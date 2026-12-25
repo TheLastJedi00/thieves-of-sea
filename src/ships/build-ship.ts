@@ -10,7 +10,7 @@ import {
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
 import { HullShape } from './hull-shape';
-import { ROPE_COLOR } from './palette';
+import { ROPE_COLOR } from './paints';
 import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';

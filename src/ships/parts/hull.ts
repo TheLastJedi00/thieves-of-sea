@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
-import { PALETTE, paint as surfacePaint } from '../palette';
+import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
 const RAIL_WIDTH = 0.16;
@@ -16,7 +16,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   const paint = surfacePaint('hullPaint', colors.paint);
   const trim = surfacePaint('trim', colors.trim);
   // Quilha → bojo e bojo → linha d'água em piche; linha d'água → cintado em tábua; acima, a faixa pintada.
-  const segmentPaints = [PALETTE.hullBottom, PALETTE.hullBottom, PALETTE.hullWood, paint];
+  const segmentPaints = [PAINTS.hullTar, PAINTS.hullTar, PAINTS.hullPlanks, paint];
   const stations = shape.stations();
   const sections = stations.map((s) => shape.section(s));
   const rows = sections[0].length;
@@ -67,7 +67,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
       .map((p) => v3(-p.x, p.y, zStern)),
   ];
   const wale = shape.waleY(0);
-  b.polygon(outline, (p, q) => ((p.y + q.y) / 2 > wale ? paint : PALETTE.hullBottom));
+  b.polygon(outline, (p, q) => ((p.y + q.y) / 2 > wale ? paint : PAINTS.hullTar));
 }
 
 /**
@@ -108,7 +108,7 @@ export function buildMainDeck(b: MeshBuilder, shape: HullShape): void {
     const s0 = stations[i];
     const s1 = stations[i + 1];
     if (shape.underCastle(s0) && shape.underCastle(s1)) continue;
-    deckStrip(b, shape, s0, s1, shape.mainDeckY(s0), shape.mainDeckY(s1), PALETTE.deck);
+    deckStrip(b, shape, s0, s1, shape.mainDeckY(s0), shape.mainDeckY(s1), PAINTS.deck);
   }
 }
 

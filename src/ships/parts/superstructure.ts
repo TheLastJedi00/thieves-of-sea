@@ -1,6 +1,6 @@
 import { v3 } from '../../core/mesh-builder';
 import { decalSize, DECALS } from '../../textures/surfaces';
-import { PALETTE, paint } from '../palette';
+import { PAINTS, paint } from '../paints';
 import type { CastleConfig } from '../types';
 import type { PartContext } from './context';
 import { deckStrip } from './hull';
@@ -23,7 +23,7 @@ function buildCastleDeck(ctx: PartContext, castle: CastleConfig): void {
     const s0 = stations[i];
     const s1 = stations[i + 1];
     if (coveredByHigher(s0) && coveredByHigher(s1)) continue;
-    deckStrip(ctx.solid, shape, s0, s1, shape.mainDeckY(s0) + castle.height, shape.mainDeckY(s1) + castle.height, PALETTE.deck);
+    deckStrip(ctx.solid, shape, s0, s1, shape.mainDeckY(s0) + castle.height, shape.mainDeckY(s1) + castle.height, PAINTS.deck);
   }
 }
 
@@ -46,7 +46,7 @@ function buildBulkhead(ctx: PartContext, castle: CastleConfig, s: number, openDi
 
   ctx.solid.polygon(
     [v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(w(y2), y2, z), v3(-w(y2), y2, z), v3(-w(y1), y1, z)],
-    PALETTE.hullWood,
+    PAINTS.hullPlanks,
   );
   // Friso no topo do parapeito, na cor de friso do navio.
   ctx.solid.box(v3(0, y2, z), v3(w(y2) * 2, 0.08, 0.2), paint('trim', config.colors.trim));
