@@ -24,8 +24,26 @@ stage.onUpdate((_dt, time) => {
     const { length, beam } = ship.userData as ShipUserData;
     applyBobbing(ship, length, beam, time);
   }
-  orbit.update();
+  if (cameraMode === 'orbit') orbit.update();
 });
+
+type CameraMode = 'orbit' | 'captain';
+let cameraMode: CameraMode = 'orbit';
+
+function setCameraMode(mode: CameraMode): void {
+  cameraMode = mode;
+  orbit.controls.enabled = mode === 'orbit';
+}
+
+hud.createSelector(
+  'Câmera',
+  [
+    { id: 'orbit', label: 'Órbita' },
+    { id: 'captain', label: 'Capitão' },
+  ],
+  (id) => setCameraMode(id as CameraMode),
+  hud.bottom,
+);
 
 hud.createSelector(
   'Navio',
