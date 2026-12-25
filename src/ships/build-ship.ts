@@ -15,6 +15,7 @@ import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
+import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { ShipConfig } from './types';
 
@@ -46,12 +47,13 @@ export function buildShip(config: ShipConfig): Group {
   const ctx = new PartContext(config, shape);
 
   buildHull(ctx.solid, shape, config.colors);
-  buildMainDeck(ctx.solid, shape);
+  buildMainDeck(ctx.solid, shape, ctx.layout.openings);
   buildCastles(ctx);
   buildHatch(ctx);
   buildCannons(ctx);
   buildHelmAndRudder(ctx);
   buildStern(ctx);
+  buildStairs(ctx);
   buildRig(ctx);
 
   const ship = new Group();

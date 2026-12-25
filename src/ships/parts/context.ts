@@ -2,6 +2,7 @@ import { Color, Vector3, type ColorRepresentation } from 'three';
 import { MeshBuilder } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
+import { ShipLayout } from '../layout';
 import type { ShipConfig } from '../types';
 
 const UP = new Vector3(0, 1, 0);
@@ -25,12 +26,15 @@ export class PartContext {
   readonly anchors: AnchorSpec[] = [];
   /** Fator de escala de detalhes em relação a um navio de 22 m. */
   readonly detailScale: number;
+  /** Disposição de canhões, escotilha, escadas e aberturas, calculada antes da geometria. */
+  readonly layout: ShipLayout;
 
   constructor(
     readonly config: ShipConfig,
     readonly shape: HullShape,
   ) {
     this.detailScale = Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    this.layout = new ShipLayout(config, shape);
   }
 
   line(a: Vector3, b: Vector3): void {

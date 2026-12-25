@@ -8,16 +8,10 @@ import type { PartContext } from './context';
 /** Canhões com portinholas emolduradas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
 export function buildCannons(ctx: PartContext): void {
   const { shape, config, solid } = ctx;
-  const { perSide, from, to, style } = config.cannons;
-  const scale = 0.75 + 0.25 * ctx.detailScale;
-  const radius = 0.15 * scale;
+  const { style } = config.cannons;
 
-  for (let i = 0; i < perSide; i++) {
-    const s = perSide === 1 ? (from + to) / 2 : lerp(from, to, i / (perSide - 1));
-    const z = shape.z(s);
-    const y = style === 'deck' ? shape.mainDeckY(s) + 0.45 : shape.mainDeckY(s) - 1.0;
-    const hullX = shape.halfWidthAt(s, y);
-
+  for (const { index: i, s, z, y, hullX, scale } of ctx.layout.cannons) {
+    const radius = 0.15 * scale;
     for (const side of [1, -1]) {
       const inner = style === 'deck' ? hullX - 1.2 * scale : hullX - 0.5;
       const muzzle = v3(side * (hullX + 0.45 * scale), y, z);
@@ -67,10 +61,8 @@ export function buildHelmAndRudder(ctx: PartContext): void {
 
 /** Escotilha no convés principal, num trecho livre de mastros: braçola de madeira e grade. */
 export function buildHatch(ctx: PartContext): void {
-  const { shape, config, solid } = ctx;
-  const candidates = [0.45, 0.55, 0.36, 0.62, 0.3];
-  const s = candidates.find((c) => config.masts.every((m) => Math.abs(m.s - c) > 0.07) && !shape.underCastle(c)) ?? 0.45;
-  const size = shape.beam * 0.28;
+  const { shape, solid } = ctx;
+  const { s, size } = ctx.layout.hatch;
   const y = shape.mainDeckY(s);
   const z = shape.z(s);
   solid.box(v3(0, y + 0.12, z), v3(size, 0.24, size), PAINTS.darkWood);
