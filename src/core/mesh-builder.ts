@@ -1,4 +1,24 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
+
+/** Atributo com a UV da face em metros (vec2). */
+export const SURFACE_UV_ATTRIBUTE = 'surfaceUv';
+/** Atributo com o índice da camada da superfície (float). */
+export const SURFACE_LAYER_ATTRIBUTE = 'surfaceLayer';
+
+/** Como pintar uma face: camada da texture array e tinta multiplicada pela textura. */
+export interface Paint {
+  readonly layer: number;
+  readonly tint: Color;
+}
+
+/** Coordenada de textura em metros. */
+export type UV = readonly [number, number];
+
+/** Dados opcionais por vértice; sem eles, a face recebe normal plana e UV projetada no seu plano. */
+export interface FaceOptions {
+  uvs?: readonly UV[];
+  normals?: readonly Vector3[];
+}
 
 const _a = new Vector3();
 const _b = new Vector3();
@@ -6,6 +26,11 @@ const _c = new Vector3();
 const _ab = new Vector3();
 const _ac = new Vector3();
 const _n = new Vector3();
+const _t = new Vector3();
+const _bt = new Vector3();
+const _vn = new Vector3();
+const AXIS_X = new Vector3(1, 0, 0);
+const AXIS_Y = new Vector3(0, 1, 0);
 
 const isDegenerate = (a: Vector3, b: Vector3, c: Vector3): boolean =>
   _n.crossVectors(_ab.subVectors(b, a), _ac.subVectors(c, a)).lengthSq() < 1e-12;
@@ -13,26 +38,47 @@ const isDegenerate = (a: Vector3, b: Vector3, c: Vector3): boolean =>
 export const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
 
 /**
- * Acumula triângulos não indexados com cor por face, para gerar geometria low-poly
- * com flat shading em um único buffer (um draw call por builder).
- * Suporta uma pilha de transformações aplicada a todo ponto adicionado.
+ * Base (tangente, bitangente) do plano de uma face para a UV automática. Paredes usam a
+ * horizontal como u e a subida como v; faces quase horizontais usam X como u, de modo que
+ * a textura fica presa ao navio e continua entre faces vizinhas do mesmo plano.
+ */
+export function planarBasis(normal: Vector3, tangent: Vector3, bitangent: Vector3): void {
+  if (Math.abs(normal.y) < 0.9) tangent.crossVectors(AXIS_Y, normal).normalize();
+  else tangent.copy(AXIS_X).addScaledVector(normal, -normal.x).normalize();
+  bitangent.crossVectors(normal, tangent);
+}
+
+interface Frame {
+  matrix: Matrix4;
+  normalMatrix: Matrix3;
+}
+
+/**
+ * Acumula triângulos não indexados em um único buffer (um draw call por builder). Cada face
+ * tem uma camada de textura e uma tinta; cada vértice tem UV em metros e normal (plana por
+ * padrão, ou suave quando informada). Suporta uma pilha de transformações aplicada a todo
+ * ponto adicionado.
  */
 export class MeshBuilder {
   private readonly positions: number[] = [];
+  private readonly normals: number[] = [];
   private readonly colors: number[] = [];
-  private readonly stack: Matrix4[] = [new Matrix4()];
+  private readonly uvs: number[] = [];
+  private readonly layers: number[] = [];
+  private readonly stack: Frame[] = [{ matrix: new Matrix4(), normalMatrix: new Matrix3() }];
 
   get triangleCount(): number {
     return this.positions.length / 9;
   }
 
-  private get matrix(): Matrix4 {
+  private get frame(): Frame {
     return this.stack[this.stack.length - 1];
   }
 
   /** Executa `fn` com `transform` aplicado sobre a transformação atual. */
   with(transform: Matrix4, fn: () => void): void {
-    this.stack.push(this.matrix.clone().multiply(transform));
+    const matrix = this.frame.matrix.clone().multiply(transform);
+    this.stack.push({ matrix, normalMatrix: new Matrix3().getNormalMatrix(matrix) });
     try {
       fn();
     } finally {
@@ -40,106 +86,149 @@ export class MeshBuilder {
     }
   }
 
-  tri(a: Vector3, b: Vector3, c: Vector3, color: Color): void {
-    const m = this.matrix;
-    for (const p of [_a.copy(a).applyMatrix4(m), _b.copy(b).applyMatrix4(m), _c.copy(c).applyMatrix4(m)]) {
+  tri(a: Vector3, b: Vector3, c: Vector3, paint: Paint, options: FaceOptions = {}): void {
+    const { matrix, normalMatrix } = this.frame;
+    const points = [_a.copy(a).applyMatrix4(matrix), _b.copy(b).applyMatrix4(matrix), _c.copy(c).applyMatrix4(matrix)];
+    _n.crossVectors(_ab.subVectors(_b, _a), _ac.subVectors(_c, _a)).normalize();
+    if (!options.uvs) planarBasis(_n, _t, _bt);
+
+    points.forEach((p, k) => {
       this.positions.push(p.x, p.y, p.z);
-      this.colors.push(color.r, color.g, color.b);
-    }
+      const normal = options.normals ? _vn.copy(options.normals[k]).applyMatrix3(normalMatrix).normalize() : _n;
+      this.normals.push(normal.x, normal.y, normal.z);
+      this.colors.push(paint.tint.r, paint.tint.g, paint.tint.b);
+      if (options.uvs) this.uvs.push(options.uvs[k][0], options.uvs[k][1]);
+      else this.uvs.push(p.dot(_t), p.dot(_bt));
+      this.layers.push(paint.layer);
+    });
   }
 
-  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color): void {
-    this.tri(a, b, c, color);
-    this.tri(a, c, d, color);
+  quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, paint: Paint, options: FaceOptions = {}): void {
+    const pick = <T>(list: readonly T[] | undefined, idx: number[]) => (list ? idx.map((i) => list[i]) : undefined);
+    this.tri(a, b, c, paint, { uvs: pick(options.uvs, [0, 1, 2]), normals: pick(options.normals, [0, 1, 2]) });
+    this.tri(a, c, d, paint, { uvs: pick(options.uvs, [0, 2, 3]), normals: pick(options.normals, [0, 2, 3]) });
   }
 
   /** Polígono convexo triangulado em leque a partir do centróide. */
-  polygon(points: Vector3[], color: Color | ((a: Vector3, b: Vector3) => Color)): void {
+  polygon(points: Vector3[], paint: Paint | ((a: Vector3, b: Vector3) => Paint)): void {
     const center = points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length);
     for (let i = 0; i < points.length; i++) {
       const a = points[i];
       const b = points[(i + 1) % points.length];
-      this.tri(center, a, b, typeof color === 'function' ? color(a, b) : color);
+      this.tri(center, a, b, typeof paint === 'function' ? paint(a, b) : paint);
     }
   }
 
   /** Caixa alinhada aos eixos locais (12 triângulos). */
-  box(center: Vector3, size: Vector3, color: Color): void {
+  box(center: Vector3, size: Vector3, paint: Paint): void {
     const hx = size.x / 2;
     const hy = size.y / 2;
     const hz = size.z / 2;
     const p = (sx: number, sy: number, sz: number) => v3(center.x + sx * hx, center.y + sy * hy, center.z + sz * hz);
     const [a, b, c, d] = [p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)];
     const [e, f, g, h] = [p(-1, -1, -1), p(1, -1, -1), p(1, 1, -1), p(-1, 1, -1)];
-    this.quad(a, b, c, d, color);
-    this.quad(f, e, h, g, color);
-    this.quad(b, f, g, c, color);
-    this.quad(e, a, d, h, color);
-    this.quad(d, c, g, h, color);
-    this.quad(e, f, b, a, color);
+    this.quad(a, b, c, d, paint);
+    this.quad(f, e, h, g, paint);
+    this.quad(b, f, g, c, paint);
+    this.quad(e, a, d, h, paint);
+    this.quad(d, c, g, h, paint);
+    this.quad(e, f, b, a, paint);
   }
 
-  /** Cilindro (ou tronco de cone) entre dois pontos; 2 triângulos por segmento, mais tampas opcionais. */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, color: Color, caps = false): void {
+  /**
+   * Cilindro (ou tronco de cone) entre dois pontos, com normais suaves: poucos lados, mas
+   * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
+   * 2 triângulos por segmento, mais tampas planas opcionais.
+   */
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps = false): void {
+    const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
     const helper = Math.abs(axis.y) < 0.95 ? v3(0, 1, 0) : v3(1, 0, 0);
     const u = new Vector3().crossVectors(axis, helper).normalize();
     const w = new Vector3().crossVectors(axis, u).normalize();
-    const ring = (origin: Vector3, radius: number) =>
-      Array.from({ length: segments }, (_, i) => {
-        const angle = (i / segments) * Math.PI * 2;
-        return origin.clone().addScaledVector(u, Math.cos(angle) * radius).addScaledVector(w, Math.sin(angle) * radius);
-      });
-    const bottom = ring(from, radiusFrom);
-    const top = ring(to, radiusTo);
+    const slope = length > 0 ? (radiusFrom - radiusTo) / length : 0;
+    const circumference = Math.PI * (radiusFrom + radiusTo);
+
+    const radial = Array.from({ length: segments + 1 }, (_, i) => {
+      const angle = (i / segments) * Math.PI * 2;
+      return u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(w, Math.sin(angle));
+    });
+    const normals = radial.map((r) => r.clone().addScaledVector(axis, slope).normalize());
+    const bottom = radial.map((r) => from.clone().addScaledVector(r, radiusFrom));
+    const top = radial.map((r) => to.clone().addScaledVector(r, radiusTo));
+
     for (let i = 0; i < segments; i++) {
-      const j = (i + 1) % segments;
-      this.quad(bottom[i], bottom[j], top[j], top[i], color);
+      const u0 = (i / segments) * circumference;
+      const u1 = ((i + 1) / segments) * circumference;
+      this.quad(bottom[i], bottom[i + 1], top[i + 1], top[i], paint, {
+        uvs: [
+          [u0, 0],
+          [u1, 0],
+          [u1, length],
+          [u0, length],
+        ],
+        normals: [normals[i], normals[i + 1], normals[i + 1], normals[i]],
+      });
     }
     if (caps) {
       for (let i = 1; i < segments - 1; i++) {
-        this.tri(bottom[0], bottom[i + 1], bottom[i], color);
-        this.tri(top[0], top[i], top[i + 1], color);
+        this.tri(bottom[0], bottom[i + 1], bottom[i], paint);
+        this.tri(top[0], top[i], top[i + 1], paint);
       }
     }
   }
 
   /**
    * Superfície bilinear entre quatro cantos, subdividida em `nu` × `nv` quads e estufada
-   * em `bulge` (máximo no centro). Cantos repetidos geram uma vela triangular.
+   * em `bulge` (máximo no centro). Cantos repetidos geram uma vela triangular. Normais
+   * suaves pela curvatura; UV em metros pela projeção no plano dos cantos, com u ao longo
+   * da borda de baixo (p00 → p10), o que mantém a densidade também em velas triangulares.
    */
-  surface(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, nu: number, nv: number, bulge: Vector3, color: Color): void {
+  surface(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, nu: number, nv: number, bulge: Vector3, paint: Paint): void {
     const point = (u: number, v: number) => {
       const bottom = p00.clone().lerp(p10, u);
       const top = p01.clone().lerp(p11, u);
       return bottom.lerp(top, v).addScaledVector(bulge, Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
     };
+    const e = 1e-3;
+    const normalAt = (u: number, v: number) => {
+      // Perto do vértice de uma vela triangular, a derivada em u some: mede um pouco abaixo.
+      const vv = Math.min(v, 0.97);
+      const du = point(Math.min(u + e, 1), vv).sub(point(Math.max(u - e, 0), vv));
+      const dv = point(u, Math.min(vv + e, 1)).sub(point(u, Math.max(vv - e, 0)));
+      return du.cross(dv).normalize();
+    };
+    const axisU = p10.clone().sub(p00).normalize();
+    const planeNormal = new Vector3().crossVectors(p10.clone().sub(p00), p01.clone().add(p11).multiplyScalar(0.5).sub(p00)).normalize();
+    const axisV = new Vector3().crossVectors(planeNormal, axisU);
+    const vertex = (i: number, j: number) => {
+      const u = i / nu;
+      const v = j / nv;
+      const p = point(u, v);
+      const local = p.clone().sub(p00);
+      return { p, n: normalAt(u, v), uv: [local.dot(axisU), local.dot(axisV)] as UV };
+    };
+
     for (let i = 0; i < nu; i++) {
       for (let j = 0; j < nv; j++) {
-        const a = point(i / nu, j / nv);
-        const b = point((i + 1) / nu, j / nv);
-        const c = point((i + 1) / nu, (j + 1) / nv);
-        const d = point(i / nu, (j + 1) / nv);
+        const a = vertex(i, j);
+        const b = vertex(i + 1, j);
+        const c = vertex(i + 1, j + 1);
+        const d = vertex(i, j + 1);
         // Pula triângulos degenerados (cantos coincidentes em velas triangulares).
-        if (!isDegenerate(a, b, c)) this.tri(a, b, c, color);
-        if (!isDegenerate(a, c, d)) this.tri(a, c, d, color);
+        if (!isDegenerate(a.p, b.p, c.p)) this.tri(a.p, b.p, c.p, paint, { uvs: [a.uv, b.uv, c.uv], normals: [a.n, b.n, c.n] });
+        if (!isDegenerate(a.p, c.p, d.p)) this.tri(a.p, c.p, d.p, paint, { uvs: [a.uv, c.uv, d.uv], normals: [a.n, c.n, d.n] });
       }
     }
   }
 
   toGeometry(): BufferGeometry {
-    const normals = new Float32Array(this.positions.length);
-    for (let i = 0; i < this.positions.length; i += 9) {
-      _a.fromArray(this.positions, i);
-      _b.fromArray(this.positions, i + 3);
-      _c.fromArray(this.positions, i + 6);
-      _n.crossVectors(_ab.subVectors(_b, _a), _ac.subVectors(_c, _a)).normalize();
-      for (let k = 0; k < 3; k++) _n.toArray(normals, i + k * 3);
-    }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+    geometry.setAttribute('normal', new Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    geometry.setAttribute(SURFACE_UV_ATTRIBUTE, new Float32BufferAttribute(this.uvs, 2));
+    geometry.setAttribute(SURFACE_LAYER_ATTRIBUTE, new Float32BufferAttribute(this.layers, 1));
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;

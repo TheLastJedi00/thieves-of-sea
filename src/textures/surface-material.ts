@@ -1,11 +1,7 @@
 import { DoubleSide, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
-
-/** Atributo com a UV da face em metros (vec2). */
-export const SURFACE_UV_ATTRIBUTE = 'surfaceUv';
-/** Atributo com o índice da camada da superfície (float). */
-export const SURFACE_LAYER_ATTRIBUTE = 'surfaceLayer';
 
 export interface SurfaceMaterialOptions {
   /** Intensidade do normal map (1 = como gerado). */
