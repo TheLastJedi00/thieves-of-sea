@@ -67,6 +67,8 @@ hud.createSelector(
   (id) => {
     const config = SHIPS.find((s) => s.id === id)!;
     showcase.show(buildShip(config), config.name);
+    const { length, waterline } = showcase.object!.userData as ShipUserData;
+    ocean.setHull(showcase.object, length, waterline);
     // Mantém o modo de câmera: no modo Capitão, vai para o timão do novo navio.
     if (cameraMode === 'captain') captain.attach(showcase.object!);
   },
