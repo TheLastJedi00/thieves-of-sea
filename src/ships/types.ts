@@ -19,7 +19,30 @@ export interface ShipConfig {
   helm: { s: number };
   /** Janelas no espelho de popa, logo abaixo do convés mais alto da popa. */
   sternWindows?: SternWindowsConfig;
+  /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */
+  quarterGalleries?: boolean;
+  interior: InteriorConfig;
   colors: ShipColors;
+}
+
+/** Interiores: sala do capitão (sob um castelo de popa) e porão (sob o convés principal). */
+export interface InteriorConfig {
+  cabin: {
+    /** Índice, em `castles`, do castelo sob o qual fica a sala (começa em s = 0). */
+    castle: number;
+    /**
+     * Altura do piso em relação ao convés principal (≤ 0). Negativa = piso rebaixado, com um
+     * poço de degraus diante da porta.
+     */
+    floor: number;
+  };
+  hold: {
+    /** Faixa do porão ao longo do casco. */
+    from: number;
+    to: number;
+    /** Profundidade do piso abaixo do convés principal (pé-direito). */
+    depth: number;
+  };
 }
 
 export interface HullConfig {

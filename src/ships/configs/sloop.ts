@@ -1,6 +1,9 @@
 import type { ShipConfig } from '../types';
 
-/** Chalupa: casco pequeno e rápido, um mastro com vela de carangueja e bujarrona. 1–2 jogadores. */
+/**
+ * Chalupa: casco pequeno e rápido, um mastro com vela de carangueja e bujarrona, e uma tolda
+ * baixa sobre a sala do capitão (de piso rebaixado). 1–2 jogadores.
+ */
 export const sloop: ShipConfig = {
   id: 'sloop',
   name: 'Chalupa',
@@ -16,7 +19,7 @@ export const sloop: ShipConfig = {
     tumblehome: 0.95,
     stations: 10,
   },
-  castles: [],
+  castles: [{ from: 0, to: 0.28, height: 1.1 }],
   masts: [
     {
       s: 0.62,
@@ -27,8 +30,12 @@ export const sloop: ShipConfig = {
   ],
   bowsprit: { length: 4, angle: 12 },
   jib: { head: 11 },
-  cannons: { perSide: 2, from: 0.3, to: 0.5, style: 'deck' },
+  cannons: { perSide: 2, from: 0.42, to: 0.54, style: 'deck' },
   helm: { s: 0.12 },
   sternWindows: { count: 1, size: 'small' },
+  interior: {
+    cabin: { castle: 0, floor: -1.0 },
+    hold: { from: 0.42, to: 0.8, depth: 2.0 },
+  },
   colors: { paint: '#2f5d62', trim: '#c9b27a' },
 };

@@ -32,7 +32,7 @@ const _vn = new Vector3();
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
 
-const isDegenerate = (a: Vector3, b: Vector3, c: Vector3): boolean =>
+export const isDegenerate = (a: Vector3, b: Vector3, c: Vector3): boolean =>
   _n.crossVectors(_ab.subVectors(b, a), _ac.subVectors(c, a)).lengthSq() < 1e-12;
 
 export const v3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);

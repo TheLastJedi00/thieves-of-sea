@@ -1,9 +1,17 @@
 import { Euler, MathUtils, Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 
-/** Altura dos olhos do capitão acima do convés, em metros. */
+/** Altura dos olhos acima do piso do anchor, em metros. */
 export const EYE_HEIGHT = 1.7;
 /** Campo de visão vertical em primeira pessoa, em graus. */
-export const CAPTAIN_FOV = 75;
+export const FIRST_PERSON_FOV = 75;
+
+/** Pontos de vista em primeira pessoa: anchor do navio e rótulo do seletor de câmera. */
+export const FIRST_PERSON_VIEWS = [
+  { id: 'captain', anchor: 'helm', label: 'Capitão' },
+  { id: 'cabin', anchor: 'captain_cabin', label: 'Sala do capitão' },
+  { id: 'hold', anchor: 'hold', label: 'Porão' },
+] as const;
+export type FirstPersonView = (typeof FIRST_PERSON_VIEWS)[number]['id'];
 /** Limite do olhar para cima e para baixo. */
 export const MAX_PITCH = MathUtils.degToRad(80);
 /** Radianos de giro por pixel arrastado. */
@@ -13,17 +21,20 @@ const _eye = new Vector3();
 const _shipQuaternion = new Quaternion();
 const _look = new Quaternion();
 const _euler = new Euler(0, 0, 0, 'YXZ');
+const _forward = new Vector3();
 
 /**
- * Câmera em primeira pessoa no timão (anchor `helm`), presa ao navio: acompanha a posição
- * e o balanço (rolagem e arfagem) dele. O olhar (yaw e pitch) é relativo à proa do navio
- * e muda arrastando com o mouse ou com um dedo, só enquanto `enabled`.
+ * Câmera em primeira pessoa num anchor do navio (timão, sala do capitão, porão), presa a
+ * ele: acompanha a posição e o balanço (rolagem e arfagem). O olhar começa na direção do
+ * anchor (ou da proa, se ele não tiver direção); yaw e pitch mudam arrastando com o mouse ou
+ * com um dedo, só enquanto `enabled`.
  */
-export class CaptainCamera {
+export class FirstPersonCamera {
   yaw = 0;
   pitch = 0;
   enabled = false;
   private ship: Object3D | null = null;
+  private anchorName = 'helm';
   private pointerId: number | null = null;
   private lastX = 0;
   private lastY = 0;
@@ -60,19 +71,26 @@ export class CaptainCamera {
     this.pitch = MathUtils.clamp(this.pitch - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
   }
 
-  /** Coloca o capitão no timão do navio, olhando para a proa. */
-  attach(ship: Object3D): void {
+  /**
+   * Põe a câmera no anchor `anchorName` do navio, olhando na direção dele (só a parte
+   * horizontal) ou para a proa. Sem `anchorName`, mantém o anchor atual (troca de navio).
+   */
+  attach(ship: Object3D, anchorName = this.anchorName): void {
     this.ship = ship;
-    this.yaw = 0;
+    this.anchorName = anchorName;
+    const direction = ship.getObjectByName(anchorName)?.userData.direction as Vector3 | undefined;
+    _forward.copy(direction ?? new Vector3(0, 0, -1));
+    // A câmera sem rotação olha para -Z: o yaw leva -Z até a direção horizontal do anchor.
+    this.yaw = Math.atan2(-_forward.x, -_forward.z) + 0; // + 0 normaliza -0
     this.pitch = 0;
   }
 
-  /** Posição dos olhos no espaço do navio, ou `null` se o navio não tiver timão. */
+  /** Posição dos olhos no espaço do navio, ou `null` se o navio não tiver o anchor. */
   eyeLocal(target = new Vector3()): Vector3 | null {
-    const helm = this.ship?.getObjectByName('helm');
-    if (!helm) return null;
+    const anchor = this.ship?.getObjectByName(this.anchorName);
+    if (!anchor) return null;
     // Os anchors ficam em um grupo sem transformação, então a posição já está no espaço do navio.
-    return target.copy(helm.position).add(new Vector3(0, EYE_HEIGHT, 0));
+    return target.copy(anchor.position).add(new Vector3(0, EYE_HEIGHT, 0));
   }
 
   update(): void {
