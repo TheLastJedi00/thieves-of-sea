@@ -72,4 +72,7 @@ hud.createSelector(
   },
 );
 
+// Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase } });
+
 stage.start();
