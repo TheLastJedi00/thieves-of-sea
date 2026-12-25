@@ -12,6 +12,13 @@ export type UpdateFn = (dt: number, time: number) => void;
 
 export const SKY_COLOR = new Color('#7fb8d6');
 
+/** Escalas de render disponíveis: frações da resolução nativa, só para desempenho. */
+export const RENDER_SCALES = [1, 0.75, 0.5] as const;
+export type RenderScale = (typeof RENDER_SCALES)[number];
+
+/** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
+export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
+
 /** Renderer, cena, câmera, luzes e loop de animação do visualizador. */
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -23,9 +30,10 @@ export class Stage {
   private readonly afterRender: UpdateFn[] = [];
   private lastTime = 0;
   private elapsed = 0;
+  private scale: RenderScale = 1;
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'scene-canvas';
     container.appendChild(this.canvas);
@@ -55,10 +63,25 @@ export class Stage {
     this.afterRender.push(fn);
   }
 
+  get renderScale(): RenderScale {
+    return this.scale;
+  }
+
+  /** Renderiza em uma fração da resolução; o navegador amplia o canvas com filtragem suave. */
+  set renderScale(value: RenderScale) {
+    this.scale = value;
+    this.resize();
+  }
+
+  /** Pixels renderizados por pixel CSS (densidade limitada × escala de render). */
+  get pixelRatio(): number {
+    return this.renderer.getPixelRatio();
+  }
+
   resize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio()) * this.scale);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
