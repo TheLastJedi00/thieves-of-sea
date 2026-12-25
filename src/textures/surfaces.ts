@@ -50,6 +50,14 @@ const C = {
   grate: hex('#8a6236'),
   trim: hex('#d2c2a6'),
   darkWood: hex('#4a3222'),
+  lining: hex('#5e3f27'),
+  stave: hex('#8a5a32'),
+  brick: hex('#8e4a32'),
+  mortar: hex('#4a3a30'),
+  fire: hex('#e0782a'),
+  paper: hex('#d8c79a'),
+  ink: hex('#5a4630'),
+  book: hex('#6e2a22'),
 } satisfies Record<string, RGB>;
 
 // ---------------------------------------------------------------------------
@@ -73,6 +81,31 @@ export const DECALS = {
   sternCarving: { surface: 'ornament', x: 0, y: 0, w: 32, h: 10 },
   /** Friso entalhado curto, para facetas estreitas: 0,5 m × ~0,3 m. */
   shortCarving: { surface: 'ornament', x: 32, y: 0, w: 16, h: 10 },
+  /**
+   * Lateral do barril (aduelas e aros): faixa no canto da camada `cargo`, envolvida por um
+   * cilindro de 0,25 m de raio e 0,75 m de altura (a UV do cilindro começa em 0).
+   */
+  barrelSide: { surface: 'cargo', x: 0, y: 0, w: 52, h: 24 },
+  /** Tampa do barril, com aro: 0,5 m. */
+  barrelTop: { surface: 'cargo', x: 48, y: 26, w: 16, h: 16 },
+  /** Face de caixote (tábuas com reforço em X): 0,75 m. */
+  crate: { surface: 'cargo', x: 0, y: 26, w: 24, h: 24 },
+  /** Topo da caixa de munição, com a pilha de balas pintada: 0,75 m. */
+  ammoTop: { surface: 'cargo', x: 24, y: 26, w: 24, h: 24 },
+  /** Lateral da caixa de munição: 0,75 m × ~0,4 m. */
+  ammoSide: { surface: 'cargo', x: 0, y: 50, w: 24, h: 13 },
+  /** Topo de uma pilha de tábuas de reparo: 1 m × ~0,4 m. */
+  planksTop: { surface: 'cargo', x: 24, y: 50, w: 32, h: 13 },
+  /** Frente do fogão de ferro, com a porta da fornalha acesa: 0,75 m × ~0,6 m. */
+  stoveFront: { surface: 'furniture', x: 0, y: 0, w: 24, h: 20 },
+  /** Frente da base de tijolos do fogão: ~0,9 m × ~0,3 m. */
+  stoveBase: { surface: 'furniture', x: 0, y: 20, w: 30, h: 10 },
+  /** Frente de baú com ferragens e fechadura: 0,75 m × 0,5 m. */
+  chestFront: { surface: 'furniture', x: 32, y: 0, w: 24, h: 16 },
+  /** Tampo da mesa de mapas, com mapa aberto: 1 m × 0,75 m. */
+  mapTop: { surface: 'furniture', x: 0, y: 32, w: 32, h: 24 },
+  /** Estante com livros e rolos de mapa: 0,75 m × 1,25 m. */
+  shelf: { surface: 'furniture', x: 32, y: 16, w: 24, h: 40 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -214,6 +247,156 @@ function drawCarving(art: PixelArt, d: DecalDef): void {
   }
 }
 
+/** Aduelas verticais com dois aros de ferro. */
+function drawBarrelSide(art: PixelArt, rng: Rng, d: DecalDef): void {
+  for (let x = d.x; x < d.x + d.w; x += 4) {
+    const tone = shadeRGB(C.stave, rng.range(0.88, 1.08));
+    art.rect(x, d.y, 3, d.h, { color: tone, height: 0.7 });
+    art.rect(x + 3, d.y, 1, d.h, { color: C.gap, height: 0.3 });
+  }
+  for (const hy of [d.y + 3, d.y + d.h - 6]) {
+    art.rect(d.x, hy, d.w, 3, { color: C.iron, height: 1 });
+    art.rect(d.x, hy + 2, d.w, 1, { color: C.ironLight, height: 1 });
+  }
+}
+
+/** Tampa redonda de barril: tábuas, aro escuro e fundo fora do círculo. */
+function drawBarrelTop(art: PixelArt, d: DecalDef): void {
+  const r = d.w / 2;
+  for (let j = 0; j < d.h; j++) {
+    for (let i = 0; i < d.w; i++) {
+      const dist = Math.hypot(i + 0.5 - r, j + 0.5 - r);
+      if (dist > r) art.pixel(d.x + i, d.y + j, { color: C.stave, height: 0.6 });
+      else if (dist > r - 2) art.pixel(d.x + i, d.y + j, { color: C.iron, height: 1 });
+      else art.pixel(d.x + i, d.y + j, { color: shadeRGB(C.stave, i % 4 === 3 ? 0.6 : 1.05), height: i % 4 === 3 ? 0.3 : 0.7 });
+    }
+  }
+}
+
+/** Face de caixote: moldura e reforço diagonal sobre tábuas. */
+function drawCrate(art: PixelArt, rng: Rng, d: DecalDef): void {
+  for (let y = d.y; y < d.y + d.h; y += 6) {
+    art.rect(d.x, y, d.w, 5, { color: shadeRGB(C.board, rng.range(0.9, 1.1)), height: 0.5 });
+    art.rect(d.x, y + 5, d.w, 1, { color: C.gap, height: 0.2 });
+  }
+  for (let k = 0; k < d.w; k++) art.rect(d.x + k, d.y + Math.round((k * (d.h - 3)) / d.w), 2, 3, { color: C.frame, height: 0.9 });
+  art.frame(d.x, d.y, d.w, d.h, 3, { color: C.frame, height: 1 });
+  for (const [cx, cy] of [[1, 1], [d.w - 2, 1], [1, d.h - 2], [d.w - 2, d.h - 2]]) art.pixel(d.x + cx, d.y + cy, { color: C.nail, height: 1 });
+}
+
+/** Pilha de balas de canhão vista de cima, dentro da moldura da caixa. */
+function drawAmmoTop(art: PixelArt, d: DecalDef): void {
+  art.rect(d.x, d.y, d.w, d.h, { color: C.hole, height: 0.1 });
+  for (let j = 3; j + 5 <= d.h - 2; j += 5) {
+    for (let i = 3 + (j % 10 === 3 ? 0 : 2); i + 5 <= d.w - 2; i += 5) {
+      for (let y = 0; y < 5; y++) {
+        for (let x = 0; x < 5; x++) {
+          const dist = Math.hypot(x - 2, y - 2);
+          if (dist > 2.4) continue;
+          const light = x + y < 3 ? C.ironLight : dist > 1.6 ? shadeRGB(C.iron, 0.7) : C.iron;
+          art.pixel(d.x + i + x, d.y + j + y, { color: light, height: 1 - dist / 3 });
+        }
+      }
+    }
+  }
+  art.frame(d.x, d.y, d.w, d.h, 2, { color: C.frame, height: 1 });
+}
+
+/** Lateral da caixa de munição: tábuas com moldura e alças de corda. */
+function drawAmmoSide(art: PixelArt, rng: Rng, d: DecalDef): void {
+  for (let y = d.y; y < d.y + d.h; y += 4) {
+    art.rect(d.x, y, d.w, 3, { color: shadeRGB(C.board, rng.range(0.9, 1.1)), height: 0.5 });
+    art.rect(d.x, y + 3, d.w, 1, { color: C.gap, height: 0.2 });
+  }
+  art.frame(d.x, d.y, d.w, d.h, 2, { color: C.frame, height: 1 });
+  art.rect(d.x + 9, d.y + 6, 6, 1, { color: C.paper, height: 1 });
+}
+
+/** Tábuas soltas empilhadas, vistas de cima. */
+function drawPlanksTop(art: PixelArt, rng: Rng, d: DecalDef): void {
+  for (let y = d.y; y < d.y + d.h; y += 3) {
+    const shift = rng.int(4);
+    art.rect(d.x + shift, y, d.w - shift - rng.int(3), 2, { color: shadeRGB(C.deck, rng.range(0.85, 1.1)), height: 0.8 });
+    art.rect(d.x, y + 2, d.w, 1, { color: C.gap, height: 0 });
+  }
+}
+
+/** Fogão de ferro: chapa com rebites e a porta da fornalha com o fogo aceso. */
+function drawStoveFront(art: PixelArt, rng: Rng, d: DecalDef): void {
+  art.rect(d.x, d.y, d.w, d.h, { color: C.iron, height: 0.6 });
+  art.noise(rng, 0.08, d.x, d.y, d.w, d.h);
+  const door = { x: d.x + 6, y: d.y + 4, w: 12, h: 8 };
+  art.rect(door.x, door.y, door.w, door.h, { color: C.hole, height: 0.1 });
+  for (let i = 0; i < door.w - 2; i++) {
+    const flame = 1 + rng.int(4);
+    art.rect(door.x + 1 + i, door.y + 1, 1, flame, { color: i % 3 === 0 ? C.paper : C.fire, height: 0.2 });
+  }
+  for (let i = 1; i < door.w; i += 3) art.rect(door.x + i, door.y, 1, door.h, { color: C.ironLight, height: 0.8 });
+  art.frame(door.x - 1, door.y - 1, door.w + 2, door.h + 2, 1, { color: C.ironLight, height: 1 });
+  art.rect(d.x, d.y + d.h - 3, d.w, 3, { color: C.ironLight, height: 1 });
+  for (const x of [d.x + 1, d.x + d.w - 2]) for (const y of [d.y + 1, d.y + d.h - 5]) art.pixel(x, y, { color: C.ironLight, height: 1.2 });
+}
+
+/** Tijolos com argamassa. */
+function drawBricks(art: PixelArt, rng: Rng, d: DecalDef): void {
+  art.rect(d.x, d.y, d.w, d.h, { color: C.mortar, height: 0.2 });
+  for (let row = 0; row * 3 < d.h; row++) {
+    for (let x = d.x + (row % 2 ? -3 : 0); x < d.x + d.w; x += 6) {
+      const x0 = Math.max(x, d.x);
+      const x1 = Math.min(x + 5, d.x + d.w);
+      art.rect(x0, d.y + row * 3, x1 - x0, 2, { color: shadeRGB(C.brick, rng.range(0.85, 1.1)), height: 0.8 });
+    }
+  }
+}
+
+/** Frente de baú: tábuas, cintas de ferro e fechadura. */
+function drawChest(art: PixelArt, rng: Rng, d: DecalDef): void {
+  for (let y = d.y; y < d.y + d.h; y += 4) {
+    art.rect(d.x, y, d.w, 3, { color: shadeRGB(C.board, rng.range(0.85, 1.05)), height: 0.5 });
+    art.rect(d.x, y + 3, d.w, 1, { color: C.gap, height: 0.2 });
+  }
+  for (const x of [d.x + 3, d.x + d.w - 5]) art.rect(x, d.y, 2, d.h, { color: C.iron, height: 1 });
+  art.rect(d.x, d.y + d.h - 6, d.w, 1, { color: C.frameDark, height: 0.3 });
+  art.rect(d.x + d.w / 2 - 2, d.y + d.h - 9, 4, 4, { color: C.trim, height: 1.1 });
+  art.pixel(d.x + d.w / 2, d.y + d.h - 8, { color: C.hole });
+  art.frame(d.x, d.y, d.w, d.h, 1, { color: C.iron, height: 1 });
+}
+
+/** Tampo de madeira com um mapa aberto, rota tracejada e um X. */
+function drawMapTop(art: PixelArt, rng: Rng, d: DecalDef): void {
+  art.rect(d.x, d.y, d.w, d.h, { color: C.darkWood, height: 0.5 });
+  const m = { x: d.x + 4, y: d.y + 3, w: d.w - 8, h: d.h - 6 };
+  art.rect(m.x, m.y, m.w, m.h, { color: C.paper, height: 0.8 });
+  art.noise(rng, 0.06, m.x, m.y, m.w, m.h);
+  // Ilha e rota.
+  art.rect(m.x + 3, m.y + 4, 6, 4, { color: shadeRGB(C.paper, 0.75), height: 0.8 });
+  art.rect(m.x + 4, m.y + 5, 4, 2, { color: shadeRGB(C.ink, 1.2), height: 0.8 });
+  for (let i = 0; i < 12; i += 2) art.pixel(m.x + 10 + i, m.y + 6 + Math.round(Math.sin(i / 3) * 2), { color: C.ink });
+  art.pixel(m.x + m.w - 4, m.y + m.h - 4, { color: C.book });
+  art.pixel(m.x + m.w - 3, m.y + m.h - 3, { color: C.book });
+  art.pixel(m.x + m.w - 4, m.y + m.h - 3, { color: C.book });
+  art.pixel(m.x + m.w - 3, m.y + m.h - 4, { color: C.book });
+  art.frame(m.x, m.y, m.w, m.h, 1, { color: shadeRGB(C.paper, 0.8), height: 0.8 });
+}
+
+/** Estante com prateleiras de livros e rolos de mapa. */
+function drawShelf(art: PixelArt, rng: Rng, d: DecalDef): void {
+  art.rect(d.x, d.y, d.w, d.h, { color: C.hole, height: 0.1 });
+  for (let y = d.y + 2; y + 9 <= d.y + d.h - 2; y += 9) {
+    let x = d.x + 2;
+    while (x < d.x + d.w - 3) {
+      const scroll = rng.chance(0.25);
+      const w = scroll ? 3 : 2;
+      const h = scroll ? 3 : 5 + rng.int(3);
+      const color = scroll ? C.paper : shadeRGB([C.book, C.ink, C.frame][rng.int(3)], rng.range(0.9, 1.2));
+      art.rect(x, y + 1, Math.min(w, d.x + d.w - 2 - x), h, { color, height: 0.7 });
+      x += w + (rng.chance(0.2) ? 1 : 0);
+    }
+    art.rect(d.x, y, d.w, 1, { color: C.frame, height: 1 });
+  }
+  art.frame(d.x, d.y, d.w, d.h, 2, { color: C.frame, height: 1 });
+}
+
 // ---------------------------------------------------------------------------
 // Catálogo
 // ---------------------------------------------------------------------------
@@ -318,6 +501,41 @@ export const SURFACES = [
       art.rect(0, y, LAYER_SIZE, 3, { color: C.ironLight, height: 1 });
       art.rect(0, y + 2, LAYER_SIZE, 1, { color: shadeRGB(C.iron, 0.7), height: 0.8 });
     }
+  }),
+  /**
+   * Forro interno do casco: tábuas mais estreitas (6 px) e escuras, ao longo de u, com
+   * cavernas verticais em relevo a cada 0,5 m.
+   */
+  surface('hullLining', 131, 1.2, (art, rng) => {
+    for (let y = 0; y < LAYER_SIZE; y += 6) {
+      art.rect(0, y, LAYER_SIZE, 5, { color: shadeRGB(C.lining, rng.range(0.85, 1.1)), height: 0.5 });
+      art.rect(0, y + 5, LAYER_SIZE, 1, { color: C.gap, height: 0.2 });
+      grain(art, rng, 0, y, LAYER_SIZE, 5, 4, false);
+    }
+    for (let x = 0; x < LAYER_SIZE; x += 16) {
+      art.rect(x, 0, 3, LAYER_SIZE, { color: shadeRGB(C.lining, 0.75), height: 1 });
+      art.rect(x, 0, 1, LAYER_SIZE, { color: shadeRGB(C.lining, 0.95), height: 1 });
+    }
+    art.noise(rng, 0.05);
+  }),
+  /** Atlas de carga: barril, caixote, caixa de munição e tábuas de reparo. */
+  surface('cargo', 137, 1.3, (art, rng) => {
+    art.fill({ color: C.darkWood, height: 0.5 });
+    drawBarrelSide(art, rng, DECALS.barrelSide);
+    drawBarrelTop(art, DECALS.barrelTop);
+    drawCrate(art, rng, DECALS.crate);
+    drawAmmoTop(art, DECALS.ammoTop);
+    drawAmmoSide(art, rng, DECALS.ammoSide);
+    drawPlanksTop(art, rng, DECALS.planksTop);
+  }),
+  /** Atlas de móveis e cozinha: fogão, tijolos, baú, mesa de mapas e estante. */
+  surface('furniture', 139, 1.3, (art, rng) => {
+    art.fill({ color: C.darkWood, height: 0.5 });
+    drawStoveFront(art, rng, DECALS.stoveFront);
+    drawBricks(art, rng, DECALS.stoveBase);
+    drawChest(art, rng, DECALS.chestFront);
+    drawMapTop(art, rng, DECALS.mapTop);
+    drawShelf(art, rng, DECALS.shelf);
   }),
   /** Entalhes e ornamentos (decalques), em madeira clara para receber a cor de friso. */
   surface('ornament', 127, 1.5, (art) => {
