@@ -35,11 +35,6 @@ body {
   touch-action: none;
 }
 
-.scene-canvas.pixelated {
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
-}
-
 .hud {
   position: absolute;
   inset: 0;

@@ -1,7 +1,11 @@
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { MeshBuilder } from '../../core/mesh-builder';
+import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
 import type { ShipConfig } from '../types';
+
+const UP = new Vector3(0, 1, 0);
+const WHITE = new Color('#ffffff');
 
 export interface AnchorSpec {
   name: string;
@@ -31,6 +35,28 @@ export class PartContext {
 
   line(a: Vector3, b: Vector3): void {
     this.rigging.push(a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+
+  /**
+   * Peça única recortada de uma camada (janela, porta, portinhola), em um quad vertical
+   * voltado para `normal`, com o tamanho exato do recorte a 32 px/m. Fica 3 cm à frente
+   * de `center` para não disputar profundidade com a parede.
+   */
+  decal(name: DecalName, center: Vector3, normal: Vector3, builder: MeshBuilder = this.solid): void {
+    const decal = DECALS[name];
+    const { width, height } = decalSize(decal);
+    const n = normal.clone().normalize();
+    const right = new Vector3().crossVectors(UP, n).normalize();
+    const up = new Vector3().crossVectors(n, right);
+    const origin = center.clone().addScaledVector(n, 0.03);
+    const corner = (sx: number, sy: number) => origin.clone().addScaledVector(right, (sx * width) / 2).addScaledVector(up, (sy * height) / 2);
+    const u0 = decal.x / TEXELS_PER_METER;
+    const v0 = decal.y / TEXELS_PER_METER;
+    const u1 = u0 + width;
+    const v1 = v0 + height;
+    builder.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), { layer: surfaceLayer(decal.surface), tint: WHITE }, {
+      uvs: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
+    });
   }
 
   anchor(name: string, position: Vector3, direction?: Vector3): void {
