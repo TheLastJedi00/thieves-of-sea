@@ -1,4 +1,4 @@
-import { Color, Vector3 } from 'three';
+import { Color, Vector3, type ColorRepresentation } from 'three';
 import { MeshBuilder } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
@@ -40,9 +40,9 @@ export class PartContext {
   /**
    * Peça única recortada de uma camada (janela, porta, portinhola), em um quad vertical
    * voltado para `normal`, com o tamanho exato do recorte a 32 px/m. Fica 3 cm à frente
-   * de `center` para não disputar profundidade com a parede.
+   * de `center` para não disputar profundidade com a parede. `tint` tinge o recorte.
    */
-  decal(name: DecalName, center: Vector3, normal: Vector3, builder: MeshBuilder = this.solid): void {
+  decal(name: DecalName, center: Vector3, normal: Vector3, tint: ColorRepresentation = WHITE): void {
     const decal = DECALS[name];
     const { width, height } = decalSize(decal);
     const n = normal.clone().normalize();
@@ -54,7 +54,7 @@ export class PartContext {
     const v0 = decal.y / TEXELS_PER_METER;
     const u1 = u0 + width;
     const v1 = v0 + height;
-    builder.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), { layer: surfaceLayer(decal.surface), tint: WHITE }, {
+    this.solid.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), { layer: surfaceLayer(decal.surface), tint: new Color(tint) }, {
       uvs: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
     });
   }

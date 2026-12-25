@@ -19,6 +19,8 @@ export interface ShipConfig {
   helm: { s: number };
   /** Janelas no espelho de popa, logo abaixo do convés mais alto da popa. */
   sternWindows?: SternWindowsConfig;
+  /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */
+  quarterGalleries?: boolean;
   colors: ShipColors;
 }
 

@@ -69,6 +69,10 @@ export const DECALS = {
   largeGunport: { surface: 'gunport', x: 0, y: 0, w: 22, h: 20 },
   /** Portinhola da amurada: 0,5 m × ~0,45 m. */
   smallGunport: { surface: 'gunport', x: 32, y: 0, w: 16, h: 14 },
+  /** Friso entalhado do espelho de popa (volutas): 1 m × ~0,3 m, tingido com a cor de friso. */
+  sternCarving: { surface: 'ornament', x: 0, y: 0, w: 32, h: 10 },
+  /** Friso entalhado curto, para facetas estreitas: 0,5 m × ~0,3 m. */
+  shortCarving: { surface: 'ornament', x: 32, y: 0, w: 16, h: 10 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -190,6 +194,26 @@ function drawGunport(art: PixelArt, d: DecalDef): void {
   art.frame(d.x, d.y, d.w, d.h, 1, { color: shadeRGB(C.darkWood, 1.25), height: 0.6 });
 }
 
+/**
+ * Friso entalhado em madeira clara (o vértice aplica a cor de friso): moldura em cima e embaixo
+ * e uma voluta contínua em relevo, com fundo rebaixado e sombreado.
+ */
+function drawCarving(art: PixelArt, d: DecalDef): void {
+  const base = C.trim;
+  art.rect(d.x, d.y, d.w, d.h, { color: shadeRGB(base, 0.55), height: 0.1 });
+  art.rect(d.x, d.y, d.w, 2, { color: shadeRGB(base, 0.9), height: 1 });
+  art.rect(d.x, d.y + d.h - 2, d.w, 2, { color: base, height: 1 });
+  art.rect(d.x, d.y + d.h - 1, d.w, 1, { color: shadeRGB(base, 1.12), height: 1 });
+  const mid = d.y + Math.floor(d.h / 2);
+  for (let i = 0; i < d.w; i++) {
+    const wave = Math.round(2 * Math.sin((i / 16) * Math.PI * 2));
+    art.pixel(d.x + i, mid + wave, { color: shadeRGB(base, 1.05), height: 0.8 });
+    art.pixel(d.x + i, mid + wave - 1, { color: shadeRGB(base, 0.8), height: 0.6 });
+    // Botões nas cristas e nos vales da voluta.
+    if (i % 8 === 4) art.rect(d.x + i - 1, mid - wave - 1, 2, 2, { color: shadeRGB(base, 1.1), height: 0.9 });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Catálogo
 // ---------------------------------------------------------------------------
@@ -294,6 +318,12 @@ export const SURFACES = [
       art.rect(0, y, LAYER_SIZE, 3, { color: C.ironLight, height: 1 });
       art.rect(0, y + 2, LAYER_SIZE, 1, { color: shadeRGB(C.iron, 0.7), height: 0.8 });
     }
+  }),
+  /** Entalhes e ornamentos (decalques), em madeira clara para receber a cor de friso. */
+  surface('ornament', 127, 1.5, (art) => {
+    art.fill({ color: C.trim, height: 0.5 });
+    drawCarving(art, DECALS.sternCarving);
+    drawCarving(art, DECALS.shortCarving);
   }),
 ] as const satisfies readonly SurfaceDef[];
 

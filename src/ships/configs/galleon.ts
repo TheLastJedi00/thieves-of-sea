@@ -59,5 +59,6 @@ export const galleon: ShipConfig = {
   cannons: { perSide: 6, from: 0.3, to: 0.76, style: 'port' },
   helm: { s: 0.26 },
   sternWindows: { count: 4, size: 'gallery' },
+  quarterGalleries: true,
   colors: { paint: '#1f3a5f', trim: '#d4a72c' },
 };
