@@ -257,10 +257,11 @@ export const SURFACES = [
     drawDoor(art, rng, DECALS.tallDoor);
     drawDoor(art, rng, DECALS.shortDoor);
   }),
-  surface('gunport', 101, 1.6, (art) => {
+  surface('gunport', 101, 1.6, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawGunport(art, DECALS.largeGunport);
     drawGunport(art, DECALS.smallGunport);
+    art.noise(rng, 0.06);
   }),
   /** Grade da escotilha: barras de 3 px a cada 8 px, vãos escuros. */
   surface('grating', 103, 1.6, (art, rng) => {
