@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
 import { PLANK, type HullShape, type SectionPoint } from '../hull-shape';
+import type { Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
@@ -206,14 +207,41 @@ function smoothNormals(grid: Vector3[][], orient: (n: Vector3) => Vector3): Vect
   return normals;
 }
 
-/** Convés principal, pulando os trechos cobertos por castelos. */
-export function buildMainDeck(b: MeshBuilder, shape: HullShape): void {
-  const stations = shape.stations();
+/**
+ * Convés principal, pulando os trechos cobertos por castelos e montado em volta das
+ * aberturas: as bordas das aberturas viram cavernas do convés, e cada faixa que cruza uma
+ * abertura é dividida em pedaços à esquerda e à direita dela.
+ */
+export function buildMainDeck(b: MeshBuilder, shape: HullShape, openings: readonly Opening[] = []): void {
+  const edges = openings.flatMap((o) => [o.s0, o.s1]);
+  const stations = [...new Set([...shape.stations(), ...edges])].sort((a, c) => a - c);
   for (let i = 0; i < stations.length - 1; i++) {
     const s0 = stations[i];
     const s1 = stations[i + 1];
+    if (s1 - s0 < 1e-6) continue;
     if (shape.underCastle(s0) && shape.underCastle(s1)) continue;
-    deckStrip(b, shape, s0, s1, shape.mainDeckY(s0), shape.mainDeckY(s1), PAINTS.deck);
+    const mid = (s0 + s1) / 2;
+    const holes = openings.filter((o) => mid > o.s0 && mid < o.s1).sort((a, c) => a.x0 - c.x0);
+    const y0 = shape.mainDeckY(s0);
+    const y1 = shape.mainDeckY(s1);
+    if (holes.length === 0) {
+      deckStrip(b, shape, s0, s1, y0, y1, PAINTS.deck);
+      continue;
+    }
+    const w0 = Math.max(shape.halfWidthAt(s0, y0) - 0.02, 0);
+    const w1 = Math.max(shape.halfWidthAt(s1, y1) - 0.02, 0);
+    const z0 = shape.zAt(s0, y0);
+    const z1 = shape.zAt(s1, y1);
+    // Intervalos em x livres de aberturas, de bombordo a estibordo.
+    const cuts = [-Infinity, ...holes.flatMap((h) => [h.x0, h.x1]), Infinity];
+    for (let k = 0; k < cuts.length; k += 2) {
+      const xa0 = Math.max(cuts[k], -w0);
+      const xb0 = Math.min(cuts[k + 1], w0);
+      const xa1 = Math.max(cuts[k], -w1);
+      const xb1 = Math.min(cuts[k + 1], w1);
+      if (xb0 - xa0 < 1e-3 && xb1 - xa1 < 1e-3) continue;
+      b.quad(v3(xa0, y0, z0), v3(xb0, y0, z0), v3(xb1, y1, z1), v3(xa1, y1, z1), PAINTS.deck);
+    }
   }
 }
 
