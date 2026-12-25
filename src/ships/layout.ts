@@ -270,6 +270,7 @@ export class ShipLayout {
       const r = mast.radius + 0.2;
       const box = { x0: -r, x1: r, z0: shape.z(mast.s) - r, z1: shape.z(mast.s) + r };
       const levels = [MAIN, HOLD, ...config.castles.flatMap((c, k) => (mast.s >= c.from && mast.s <= c.to ? [k] : []))];
+      if (this.cabinLevel === CABIN && mast.s <= this.cabinRange.to) levels.push(CABIN);
       for (const level of levels) this.add('mast', `mast_${i}`, level, box);
     });
     const z = shape.z(config.helm.s);

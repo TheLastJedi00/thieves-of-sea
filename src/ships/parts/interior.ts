@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { v3, type Paint, type UV } from '../../core/mesh-builder';
 import { LINING_INSET } from '../hull-shape';
+import { HOLD } from '../layout';
 import { paint } from '../paints';
 import type { PartContext } from './context';
 import { deckStrip, transomFacets } from './hull';
@@ -92,6 +93,22 @@ function beams(ctx: PartContext, from: number, to: number, ceiling: (s: number) 
 }
 
 /**
+ * Posição x de um ponto de vista em `s`, olhando no sentido `dirZ` (±1): o eixo, ou o
+ * primeiro desvio lateral cujo corredor de 3 m à frente não bate em mastro, escada ou
+ * objeto do nível.
+ */
+function clearViewX(ctx: PartContext, level: number, s: number, floorY: number, dirZ: 1 | -1): number {
+  const { shape, layout } = ctx;
+  const z = shape.z(s);
+  const [z0, z1] = dirZ > 0 ? [z + 0.3, z + 3] : [z - 3, z - 0.3];
+  const room = shape.innerHalfWidth(s, floorY + 0.01) - 0.4;
+  const candidates = [0, -0.8, 0.8, -1.2, 1.2].filter((x) => Math.abs(x) <= room);
+  const free = (x: number) =>
+    !layout.footprints.some((f) => f.level === level && f.x0 < x + 0.25 && f.x1 > x - 0.25 && f.z0 < z1 && f.z1 > z0);
+  return candidates.find(free) ?? 0;
+}
+
+/**
  * Sala do capitão sob o castelo da popa: piso (rebaixado na Chalupa e no Bergantim), forro
  * nos bordos, forro do espelho com as janelas por dentro, parede da frente abaixo do convés
  * principal (quando o piso é rebaixado), vaus, móveis e lanterna.
@@ -126,17 +143,15 @@ export function buildCabin(ctx: PartContext): void {
   for (const spot of layout.cabinProps) buildProp(solid, spot, config.colors.trim);
   const table = layout.cabinProps.find((p) => p.kind === 'mapTable');
   if (table) {
-    // Lanterna pendurada sobre a mesa.
+    // Lanterna pendurada sobre a borda de estibordo da mesa, fora da linha de visão da porta.
     const lantern = paint('iron', config.colors.trim);
     const s = (shape.length / 2 - table.position.z) / shape.length;
-    solid.box(v3(0, ceiling(s) - 0.25, table.position.z), v3(0.2, 0.28, 0.2), lantern);
+    solid.box(v3(0.45, ceiling(s) - 0.25, table.position.z), v3(0.2, 0.28, 0.2), lantern);
     ctx.anchor('map_table', table.position.clone().setY(table.position.y + 0.8));
   }
-  // Ponto de vista junto à porta, olhando para a popa; desviado para bombordo se um mastro
-  // atravessa a sala e taparia a vista.
-  const sView = to - 1.0 / shape.length;
-  const mastInRoom = config.masts.some((m) => m.s > from && m.s < to);
-  const xView = mastInRoom ? -Math.min(1.0, shape.innerHalfWidth(sView, floor(sView)) - 0.5) : 0;
+  // Ponto de vista junto à porta, olhando para a popa, num corredor livre de mastros e móveis.
+  const sView = to - 0.5 / shape.length;
+  const xView = clearViewX(ctx, layout.cabinLevel, sView, floor(sView), 1);
   ctx.anchor('captain_cabin', v3(xView, floor(sView), shape.z(sView)), v3(0, 0, 1));
 }
 
@@ -173,7 +188,8 @@ export function buildHold(ctx: PartContext): void {
     }
   }
   const sView = from + 0.8 / shape.length;
-  ctx.anchor('hold', v3(0, floor(sView), shape.z(sView)), v3(0, 0, -1));
+  const xView = clearViewX(ctx, HOLD, sView, floor(sView), -1);
+  ctx.anchor('hold', v3(xView, floor(sView), shape.z(sView)), v3(0, 0, -1));
   const named: [string, string][] = [['stove', 'stove'], ['ammo', 'ammo'], ['chest', 'supplies']];
   for (const [kind, name] of named) {
     const spot = layout.holdProps.find((p) => p.kind === kind);
