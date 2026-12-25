@@ -13,13 +13,12 @@ export function buildCannons(ctx: PartContext): void {
   for (const { index: i, s, z, y, hullX, scale } of ctx.layout.cannons) {
     const radius = 0.15 * scale;
     for (const side of [1, -1]) {
-      const inner = style === 'deck' ? hullX - 1.2 * scale : hullX - 0.5;
+      // Na bateria, o reparo fica no piso do porão e aparece por dentro do casco.
+      const inner = hullX - 1.2 * scale;
       const muzzle = v3(side * (hullX + 0.45 * scale), y, z);
       solid.cylinder(v3(side * inner, y, z), muzzle, radius * 1.2, radius, 8, PAINTS.iron);
-      if (style === 'deck') {
-        const deckY = shape.mainDeckY(s);
-        solid.box(v3(side * (hullX - 0.8 * scale), deckY + 0.18, z), v3(0.9 * scale, 0.36, 0.7 * scale), PAINTS.darkWood);
-      }
+      const floorY = style === 'deck' ? shape.mainDeckY(s) : ctx.layout.holdFloorY(s);
+      solid.box(v3(side * (hullX - 0.8 * scale), floorY + 0.18, z), v3(0.9 * scale, 0.36, 0.7 * scale), PAINTS.darkWood);
       ctx.decal(style === 'deck' ? 'smallGunport' : 'largeGunport', v3(side * hullX, y, z), v3(side, 0, 0));
       ctx.anchor(`cannon_${side > 0 ? 'starboard' : 'port'}_${i}`, muzzle, v3(side, 0, 0));
     }
@@ -95,16 +94,8 @@ function buildRudder(ctx: PartContext): void {
 /** Janelas, friso entalhado e lanterna no espelho de popa curvo, e varandas de alheta. */
 export function buildStern(ctx: PartContext): void {
   const { shape, config, solid } = ctx;
-  const windows = config.sternWindows;
-  if (windows && windows.count > 0) {
-    const name = windows.size === 'gallery' ? 'galleryWindow' : 'smallWindow';
-    // Logo abaixo do convés mais alto da popa, acima do porta-leme.
-    const y = shape.deckY(0) - (windows.size === 'gallery' ? 1.2 : 0.4);
-    for (let i = 0; i < windows.count; i++) {
-      const c = windows.count === 1 ? 0 : lerp(-0.6, 0.6, i / (windows.count - 1));
-      transomDecal(ctx, name, c, y);
-    }
-  }
+  // Janelas na altura dos olhos da sala do capitão (o forro da sala repete-as por dentro).
+  for (const { name, c, y } of ctx.sternWindows()) transomDecal(ctx, name, c, y);
 
   // Friso entalhado logo abaixo do alcatrate de popa, repetido pela largura do espelho.
   const top = shape.section(0)[shape.levels.length - 1];
@@ -145,20 +136,24 @@ function buildQuarterGalleries(ctx: PartContext): void {
   const y1 = y0 + 2.0;
   const zAft = shape.z(sAft);
   const zFore = shape.z(sFore);
-  const inner = Math.min(shape.halfWidthAt(sAft, y1), shape.halfWidthAt(sFore, y1)) - 0.1;
+  // A borda de dentro acompanha o costado, 3 cm para dentro: fica entre o casco e o forro da sala.
+  const inner = (s: number, y: number) => shape.halfWidthAt(s, y) - 0.03;
   const outer = Math.max(shape.halfWidthAt(sAft, y0), shape.halfWidthAt(sFore, y0)) + 0.5;
   const wall = paint('hullPaint', config.colors.paint);
   const roof = PAINTS.darkWood;
   for (const side of [1, -1]) {
-    const x0 = side * inner;
     const x1 = side * outer;
+    const ia0 = side * inner(sAft, y0);
+    const ia1 = side * inner(sAft, y1);
+    const if0 = side * inner(sFore, y0);
+    const if1 = side * inner(sFore, y1);
     const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3, p: typeof wall) =>
       side > 0 ? solid.quad(a, b, c, d, p) : solid.quad(d, c, b, a, p);
     quad(v3(x1, y0, zAft), v3(x1, y0, zFore), v3(x1, y1, zFore), v3(x1, y1, zAft), wall);
-    quad(v3(x0, y0, zAft), v3(x1, y0, zAft), v3(x1, y1, zAft), v3(x0, y1, zAft), wall);
-    quad(v3(x1, y0, zFore), v3(x0, y0, zFore), v3(x0, y1, zFore), v3(x1, y1, zFore), wall);
-    quad(v3(x0, y1, zAft), v3(x1, y1, zAft), v3(x1, y1 + 0.25, zFore), v3(x0, y1 + 0.25, zFore), roof);
-    quad(v3(x0, y0, zFore), v3(x1, y0, zFore), v3(x1, y0, zAft), v3(x0, y0, zAft), roof);
+    quad(v3(ia0, y0, zAft), v3(x1, y0, zAft), v3(x1, y1, zAft), v3(ia1, y1, zAft), wall);
+    quad(v3(x1, y0, zFore), v3(if0, y0, zFore), v3(if1, y1, zFore), v3(x1, y1, zFore), wall);
+    quad(v3(ia1, y1, zAft), v3(x1, y1, zAft), v3(x1, y1 + 0.25, zFore), v3(if1, y1 + 0.25, zFore), roof);
+    quad(v3(if0, y0, zFore), v3(x1, y0, zFore), v3(x1, y0, zAft), v3(ia0, y0, zAft), roof);
     const windowY = (y0 + y1) / 2 + 0.1;
     for (const t of [0.3, 0.7]) ctx.decal('smallWindow', v3(x1, windowY, lerp(zAft, zFore, t)), v3(side, 0, 0));
     ctx.decal('shortCarving', v3(x1, y1 - 0.2, (zAft + zFore) / 2), v3(side, 0, 0), config.colors.trim);
