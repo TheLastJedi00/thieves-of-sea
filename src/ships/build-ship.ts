@@ -86,7 +86,11 @@ export function buildShip(config: ShipConfig): Group {
     const anchor = new Object3D();
     anchor.name = spec.name;
     anchor.position.copy(spec.position);
-    if (spec.direction) anchor.quaternion.setFromUnitVectors(FORWARD, spec.direction.clone().normalize());
+    if (spec.direction) {
+      anchor.quaternion.setFromUnitVectors(FORWARD, spec.direction.clone().normalize());
+      // A direção explícita distingue "olha para +Z" de "sem direção" (ambos com quaternion identidade).
+      anchor.userData.direction = spec.direction.clone().normalize();
+    }
     anchors.add(anchor);
   }
 
