@@ -1,15 +1,14 @@
-import { Color } from 'three';
-import { MeshBuilder, v3 } from '../../core/mesh-builder';
+import { MeshBuilder, v3, type Paint } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
-import { PALETTE } from '../palette';
+import { PALETTE, paint as surfacePaint } from '../palette';
 import type { ShipColors } from '../types';
 
 const RAIL_WIDTH = 0.16;
 
 /** Costado (incluindo a face interna da amurada, vista com dupla face), espelho de popa e alcatrate. */
 export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors): void {
-  const paint = new Color(colors.paint);
-  const trim = new Color(colors.trim);
+  const paint = surfacePaint('hullPaint', colors.paint);
+  const trim = surfacePaint('trim', colors.trim);
   const segmentColors = [PALETTE.hullBottom, PALETTE.hullDark, PALETTE.hullWood, paint];
   const stations = shape.stations();
   const sections = stations.map((s) => shape.section(s));
@@ -69,7 +68,7 @@ export function buildMainDeck(b: MeshBuilder, shape: HullShape): void {
 }
 
 /** Faixa de convés entre duas cavernas, encaixada na largura do costado em cada altura. */
-export function deckStrip(b: MeshBuilder, shape: HullShape, s0: number, s1: number, y0: number, y1: number, color: Color): void {
+export function deckStrip(b: MeshBuilder, shape: HullShape, s0: number, s1: number, y0: number, y1: number, color: Paint): void {
   const w0 = Math.max(shape.halfWidthAt(s0, y0) - 0.02, 0);
   const w1 = Math.max(shape.halfWidthAt(s1, y1) - 0.02, 0);
   const z0 = shape.z(s0);

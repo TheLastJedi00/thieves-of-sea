@@ -1,7 +1,6 @@
-import { Color } from 'three';
 import { lerp } from '../../core/math';
 import { v3 } from '../../core/mesh-builder';
-import { PALETTE } from '../palette';
+import { PALETTE, paint } from '../palette';
 import type { PartContext } from './context';
 
 /** Canhões com portinholas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
@@ -88,7 +87,7 @@ export function buildStern(ctx: PartContext): void {
     const x = count === 1 ? 0 : lerp(-half * 0.6, half * 0.6, i / (count - 1));
     solid.quad(v3(x - 0.35, y - 0.45, z), v3(x + 0.35, y - 0.45, z), v3(x + 0.35, y + 0.45, z), v3(x - 0.35, y + 0.45, z), PALETTE.opening);
   }
-  const lantern = new Color(config.colors.trim);
+  const lantern = paint('iron', config.colors.trim);
   const scale = ctx.detailScale;
   solid.box(v3(0, shape.gunwaleY(0) + 0.35 * scale, shape.z(0) - 0.1), v3(0.35 * scale, 0.7 * scale, 0.35 * scale), lantern);
 }

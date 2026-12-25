@@ -1,17 +1,16 @@
 import {
   BufferGeometry,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshLambertMaterial,
   Object3D,
   Vector3,
 } from 'three';
+import { createSurfaceMaterial } from '../textures/surface-material';
 import { HullShape } from './hull-shape';
-import { PALETTE } from './palette';
+import { ROPE_COLOR } from './palette';
 import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
@@ -19,11 +18,11 @@ import { buildRig } from './parts/rig';
 import { buildCastles } from './parts/superstructure';
 import type { ShipConfig } from './types';
 
-// Materiais compartilhados entre todos os navios. Dupla face: a amurada é uma superfície
-// sem espessura, vista por fora e por dentro; o flat shading ilumina as duas faces.
-const solidMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide });
-const sailMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true, side: DoubleSide });
-const riggingMaterial = new LineBasicMaterial({ color: PALETTE.rope });
+// Materiais compartilhados entre todos os navios, lendo a mesma texture array do catálogo.
+// Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
+const solidMaterial = createSurfaceMaterial();
+const sailMaterial = createSurfaceMaterial({ normalScale: 0.8 });
+const riggingMaterial = new LineBasicMaterial({ color: ROPE_COLOR });
 
 const FORWARD = new Vector3(0, 0, 1);
 

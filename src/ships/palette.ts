@@ -1,17 +1,27 @@
-import { Color } from 'three';
+import { Color, type ColorRepresentation } from 'three';
+import type { Paint } from '../core/mesh-builder';
+import { surfaceLayer, type SurfaceName } from '../textures/surfaces';
+
+/** Pintura de uma face: superfície do catálogo e tinta opcional (branco = cor da textura). */
+export const paint = (surface: SurfaceName, tint: ColorRepresentation = '#ffffff'): Paint => ({
+  layer: surfaceLayer(surface),
+  tint: new Color(tint),
+});
 
 /** Paleta comum a todos os navios; cores específicas de cada um ficam em `ShipConfig.colors`. */
 export const PALETTE = {
-  hullBottom: new Color('#5c2b22'),
-  hullDark: new Color('#3b2a20'),
-  hullWood: new Color('#7a4b2a'),
-  hullLight: new Color('#a0673a'),
-  deck: new Color('#b98a55'),
-  deckDark: new Color('#8a6236'),
-  mast: new Color('#5a3a22'),
-  sail: new Color('#e8dcc0'),
-  flag: new Color('#7a1c1c'),
-  iron: new Color('#2a2a2e'),
-  opening: new Color('#1b130e'),
-  rope: new Color('#2a1d14'),
+  hullBottom: paint('hullTar'),
+  hullDark: paint('darkWood'),
+  hullWood: paint('hullPlanks'),
+  hullLight: paint('trim'),
+  deck: paint('deck'),
+  deckDark: paint('darkWood'),
+  mast: paint('mastWood'),
+  sail: paint('canvas'),
+  flag: paint('cloth', '#7a1c1c'),
+  iron: paint('iron'),
+  opening: paint('darkWood', '#3a3a3a'),
 } as const;
+
+/** Cor do cordame (linhas, sem textura). */
+export const ROPE_COLOR = new Color('#2a1d14');
