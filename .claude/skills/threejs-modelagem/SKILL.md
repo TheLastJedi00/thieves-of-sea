@@ -105,6 +105,16 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Escuridão por tinta**: sem luzes extras; superfícies internas usam tinta escura.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
   orçamento: objetos repetidos (barris, caixotes) são as maiores fontes de triângulos.
+- **Objetos posicionados pelo layout**: `ShipLayout` acha lugar para escadas, objetos do porão e
+  móveis da sala sem colisão (pegadas por nível: `MAIN`, `HOLD`, `CABIN`, índice do castelo). Peça
+  nova que ocupa piso registra a pegada lá antes de ser desenhada.
+- **Objetos de atlas**: cada face de um objeto (barril, caixote, fogão, baú) é um decalque esticado
+  exatamente na face (`propBox` em `parts/props.ts`), com o tamanho do objeto igual ao do recorte em
+  pixels / 32 para manter a densidade. Caixas sem a face de baixo.
+- **Água dentro do casco**: o oceano é recortado no shader dentro da linha d'água do navio
+  (`Ocean.setHull`); interiores abaixo da linha d'água dependem disso.
+- **Pontos de vista**: anchors de câmera (`helm`, `captain_cabin`, `hold`) ficam num corredor livre
+  e a lanterna/vau fica acima de 1,75 m do piso, fora da linha dos olhos (1,7 m).
 
 ## 8. Checklist de nova peça
 
@@ -133,3 +143,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   textura (o teste de densidade pega).
 - A ordem dos vértices define a normal plana (regra da mão direita, anti-horário visto de fora).
 - `MeshBuilder.with(matrix, fn)` aplica a transformação também às normais informadas.
+- **Direção de anchor**: o quaternion leva +Z à direção, então "olha para +Z" e "sem direção" dão
+  ambos a identidade. Quem precisa distinguir lê `anchor.userData.direction`.
+- **Peças que encostam no casco**: com tumblehome, uma largura reta tirada do topo atravessa o forro
+  embaixo. Faça a borda de dentro seguir `halfWidthAt(s, y)` em cada canto (veja as galerias da popa).
