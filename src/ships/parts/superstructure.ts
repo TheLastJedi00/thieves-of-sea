@@ -1,5 +1,5 @@
 import { v3 } from '../../core/mesh-builder';
-import { PALETTE } from '../palette';
+import { PALETTE, paint } from '../palette';
 import type { CastleConfig } from '../types';
 import type { PartContext } from './context';
 import { deckStrip } from './hull';
@@ -47,8 +47,8 @@ function buildBulkhead(ctx: PartContext, castle: CastleConfig, s: number, openDi
     [v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(w(y2), y2, z), v3(-w(y2), y2, z), v3(-w(y1), y1, z)],
     PALETTE.hullWood,
   );
-  // Friso no topo do parapeito.
-  ctx.solid.box(v3(0, y2, z), v3(w(y2) * 2, 0.08, 0.2), PALETTE.hullLight);
+  // Friso no topo do parapeito, na cor de friso do navio.
+  ctx.solid.box(v3(0, y2, z), v3(w(y2) * 2, 0.08, 0.2), paint('trim', config.colors.trim));
 
   const height = y1 - y0;
   if (height >= 1.4) {

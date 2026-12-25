@@ -3,7 +3,7 @@ import { v3 } from '../../core/mesh-builder';
 import { PALETTE, paint } from '../palette';
 import type { PartContext } from './context';
 
-/** Canhões com portinholas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
+/** Canhões com portinholas emolduradas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
 export function buildCannons(ctx: PartContext): void {
   const { shape, config, solid } = ctx;
   const { perSide, from, to, style } = config.cannons;
@@ -15,24 +15,16 @@ export function buildCannons(ctx: PartContext): void {
     const z = shape.z(s);
     const y = style === 'deck' ? shape.mainDeckY(s) + 0.45 : shape.mainDeckY(s) - 1.0;
     const hullX = shape.halfWidthAt(s, y);
-    const port = style === 'deck' ? { w: 0.5, h: 0.45 } : { w: 0.7, h: 0.6 };
 
     for (const side of [1, -1]) {
       const inner = style === 'deck' ? hullX - 1.2 * scale : hullX - 0.5;
       const muzzle = v3(side * (hullX + 0.45 * scale), y, z);
-      solid.cylinder(v3(side * inner, y, z), muzzle, radius * 1.2, radius, 6, PALETTE.iron);
+      solid.cylinder(v3(side * inner, y, z), muzzle, radius * 1.2, radius, 8, PALETTE.iron);
       if (style === 'deck') {
         const deckY = shape.mainDeckY(s);
         solid.box(v3(side * (hullX - 0.8 * scale), deckY + 0.18, z), v3(0.9 * scale, 0.36, 0.7 * scale), PALETTE.hullDark);
       }
-      const px = side * (hullX + 0.03);
-      solid.quad(
-        v3(px, y - port.h / 2, z + port.w / 2),
-        v3(px, y - port.h / 2, z - port.w / 2),
-        v3(px, y + port.h / 2, z - port.w / 2),
-        v3(px, y + port.h / 2, z + port.w / 2),
-        PALETTE.opening,
-      );
+      ctx.decal(style === 'deck' ? 'smallGunport' : 'largeGunport', v3(side * hullX, y, z), v3(side, 0, 0));
       ctx.anchor(`cannon_${side > 0 ? 'starboard' : 'port'}_${i}`, muzzle, v3(side, 0, 0));
     }
   }
@@ -47,7 +39,9 @@ export function buildHelmAndRudder(ctx: PartContext): void {
   const hub = y + 1.15;
 
   solid.box(v3(0, y + 0.55, z), v3(0.25, 1.1, 0.3), PALETTE.hullDark);
+  // Roda: cilindro achatado de 8 lados, com aro claro e raios em madeira de mastro.
   solid.cylinder(v3(0, hub, z - 0.06), v3(0, hub, z + 0.06), 0.55, 0.55, 8, PALETTE.hullLight, true);
+  solid.cylinder(v3(0, hub, z - 0.18), v3(0, hub, z + 0.08), 0.09, 0.09, 8, PALETTE.iron, true);
   solid.box(v3(0, hub, z - 0.1), v3(1.5, 0.07, 0.07), PALETTE.mast);
   solid.box(v3(0, hub, z - 0.1), v3(0.07, 1.5, 0.07), PALETTE.mast);
   ctx.anchor('helm', v3(0, y, z + 0.6), v3(0, 0, -1));
@@ -58,21 +52,17 @@ export function buildHelmAndRudder(ctx: PartContext): void {
   solid.box(v3(0, (bottom + top) / 2, shape.z(0) + depth / 2 + 0.05), v3(0.22, top - bottom, depth), PALETTE.hullDark);
 }
 
-/** Escotilha no convés principal, num trecho livre de mastros. */
+/** Escotilha no convés principal, num trecho livre de mastros: braçola de madeira e grade. */
 export function buildHatch(ctx: PartContext): void {
   const { shape, config, solid } = ctx;
   const candidates = [0.45, 0.55, 0.36, 0.62, 0.3];
   const s = candidates.find((c) => config.masts.every((m) => Math.abs(m.s - c) > 0.07) && !shape.underCastle(c)) ?? 0.45;
   const size = shape.beam * 0.28;
   const y = shape.mainDeckY(s);
-  solid.box(v3(0, y + 0.12, shape.z(s)), v3(size, 0.24, size), PALETTE.deckDark);
-  solid.quad(
-    v3(-size * 0.35, y + 0.25, shape.z(s) + size * 0.35),
-    v3(size * 0.35, y + 0.25, shape.z(s) + size * 0.35),
-    v3(size * 0.35, y + 0.25, shape.z(s) - size * 0.35),
-    v3(-size * 0.35, y + 0.25, shape.z(s) - size * 0.35),
-    PALETTE.opening,
-  );
+  const z = shape.z(s);
+  solid.box(v3(0, y + 0.12, z), v3(size, 0.24, size), PALETTE.deckDark);
+  const g = size * 0.42;
+  solid.quad(v3(-g, y + 0.25, z + g), v3(g, y + 0.25, z + g), v3(g, y + 0.25, z - g), v3(-g, y + 0.25, z - g), PALETTE.grating);
   ctx.anchor('deck', v3(0, shape.mainDeckY(0.5), shape.z(0.5)));
 }
 

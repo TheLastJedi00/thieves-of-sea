@@ -20,6 +20,7 @@ export const PALETTE = {
   sail: paint('canvas'),
   flag: paint('cloth', '#7a1c1c'),
   iron: paint('iron'),
+  grating: paint('grating'),
   opening: paint('darkWood', '#3a3a3a'),
 } as const;
 
