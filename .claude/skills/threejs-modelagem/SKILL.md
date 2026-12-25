@@ -1,0 +1,135 @@
+---
+name: threejs-modelagem
+description: Modelagem 3D procedural low-poly em Three.js neste projeto (navios, peças, props, interiores e cenários gerados por código com MeshBuilder, texturas pixel art e orçamentos de triângulos). Use ao criar ou alterar qualquer geometria em src/ships, src/core ou futuros cenários, ao adicionar superfícies ou decalques em src/textures, ou ao investigar custo de triângulos, UVs esticadas, normais erradas ou facetas aparentes.
+---
+
+# Modelagem 3D em Three.js (Thieves of Sea)
+
+Toda a geometria do jogo é gerada por código, sem `.glb`. A estética pixel art vem das texturas
+(32 texels por metro), não da câmera. O jogo precisa rodar em celulares médios, então cada
+triângulo e cada draw call contam. Esta skill descreve como modelar respeitando isso.
+
+## 1. Convenções
+
+- **Unidades e eixos**: 1 unidade = 1 m. Proa em -Z, popa em +Z, estibordo em +X, Y para cima.
+- **Posição ao longo do casco**: `s` ∈ [0, 1], com 0 = popa (espelho) e 1 = proa (roda). Use
+  `shape.z(s)` para converter. Alturas de mastros, velas e canhões são relativas ao convés principal.
+- **Geometria só pelo `MeshBuilder`** (`src/core/mesh-builder.ts`): cada builder vira um buffer
+  e um draw call. Os navios usam três: `ctx.solid` (opaco), `ctx.sails` (velas) e `ctx.rigging` (linhas).
+  Nunca crie `Mesh`/`Material` novos para uma peça: ela entra num builder existente.
+- **Forma do casco num lugar só**: `HullShape` (`src/ships/hull-shape.ts`) responde larguras,
+  alturas de convés, seções e interiores. As peças (`src/ships/parts/`) consultam a forma em vez
+  de repetir números; uma peça nova recebe `PartContext` (`ctx.config`, `ctx.shape`, builders,
+  `ctx.decal()`, `ctx.anchor()`).
+- **Configuração paramétrica**: tudo o que difere entre navios fica em `ShipConfig`
+  (`src/ships/types.ts`, valores em `src/ships/configs/`). Um navio novo deve exigir só uma config.
+- **Pintura**: toda face recebe uma `Paint` = camada da texture array + tinta (cor do vértice
+  multiplicada pela textura). Use `PAINTS.<superfície>` ou `paint(superfície, cor)` (`src/ships/paints.ts`).
+- **Pontos de referência**: posições que o gameplay vai usar viram `ctx.anchor(nome, posição, direção)`
+  (ex.: `helm`, `cannon_port_0`, `captain_cabin`, `stove`). O +Z local do anchor aponta para a direção.
+
+## 2. Orçamento primeiro
+
+- Meça antes e depois de mexer: `measure(objeto)` (`src/core/measure.ts`) dá triângulos e draw
+  calls sem WebGL. O teste `npm test` imprime "Triângulos por navio".
+- Orçamentos (testados em `src/ships/ships.test.ts` e `src/textures/textures.test.ts`):
+  Chalupa ≤ 1.500, Bergantim ≤ 3.000, Galeão ≤ 5.000 triângulos; ≤ 3 draw calls por navio;
+  texturas ≤ 1 MiB de GPU contando mipmaps (cada camada 64 × 64 custa ~44 KiB, cor + normal).
+- Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com tampas),
+  `polygon(n)` = n tri (leque a partir do centróide), decalque = 2 tri.
+- Gaste polígonos na **silhueta** (o que se vê contra o céu ou a água) e no que fica perto da câmera
+  em primeira pessoa. Detalhe de superfície vai para a textura.
+
+## 3. Texturas no lugar de polígonos
+
+- **Relevo pelo normal map**: cada superfície em `src/textures/surfaces.ts` desenha cor e altura em
+  pixels; o normal map sai da altura (`heightToNormals`). Frestas, molduras, rebites, aros e costuras
+  são pixels de altura, nunca geometria.
+- **Decalques** (`DECALS`): recortes de uma camada usados como peça única num quad (`ctx.decal`).
+  O tamanho no mundo vem dos pixels (w/32 × h/32 m). Use para janelas, portas, portinholas, entalhes,
+  tampos e frentes de objetos. Uma camada pode guardar vários recortes (atlas): prefira adicionar um
+  recorte a uma camada existente a criar uma camada nova para um objeto pequeno.
+- **Tinta por vértice**: variações de cor (faixa do navio, friso, sombra de interior) são tinta sobre
+  uma camada clara, sem camada nova. Interiores usam tinta mais escura para sugerir sombra.
+- **Pintar em vez de modelar**: pilhas de balas, montes de tábuas, livros numa estante, mapas numa
+  mesa ficam desenhados na textura do topo ou da frente de uma caixa.
+- Nova superfície = nova entrada no catálogo `SURFACES` (nome, semente, força do normal, `draw`).
+  O nome vira chave de `PAINTS` automaticamente.
+
+## 4. Alinhar a geometria à textura
+
+- **UV em metros**: a UV é dada em metros e o shader converte a 32 px/m. Densidade ≈ 1 m de UV por
+  1 m de mundo em toda face (testado: mediana 0,97–1,03, p5 > 0,85, p95 < 1,15).
+- **UV automática**: sem `uvs`, a face recebe UV projetada no próprio plano (`planarBasis`), contínua
+  entre faces coplanares. Bom para caixas, pisos e paredes.
+- **UV contínua em superfícies curvas**: casco, cilindros e velas passam `uvs` próprias (comprimento
+  de arco ao longo da curva), para não aparecer costura de pixel entre faces vizinhas.
+- **Arestas sobre emendas**: coloque as arestas dos polígonos onde a textura já tem uma linha (fresta
+  entre tábuas, borda de moldura, emenda de painel). A faceta some na fresta. No costado, as linhas
+  da grade ficam em múltiplos de 0,25 m de arco a partir do cintado (a tábua tem 8 px) e as trocas de
+  superfície (piche, tábua, faixa) também caem em frestas.
+- **Direção do veio**: tábuas do casco correm ao longo do navio (u = comprimento), convés idem
+  (`deck` usa tábuas ao longo de v, então u atravessa o navio). Ao criar um piso ou parede, confira
+  para onde a textura corre e escolha as UVs de acordo.
+- Distorção aceitável: só em pontas que convergem (proa, codaste) e dentro da tolerância do teste.
+
+## 5. Silhueta barata
+
+- **Amostre curvas pela curvatura**: mais pontos onde a curva fecha (bojo, alhetas, proa), menos onde
+  é quase reta. Um arco visível raramente precisa de mais de 3 a 6 segmentos.
+- **Normais suaves escondem facetas**: passe `normals` por vértice (média das faces vizinhas) em
+  superfícies curvas. A silhueta fica levemente poligonal, mas a luz a mostra redonda.
+- **Peças redondas**: `cylinder` com 8 lados e normais suaves (mastros, vergas, canhões). Peças
+  pequenas e distantes podem usar 4 a 6 lados (aro do timão, barris pequenos).
+- Caimentos, arcos e afinamentos dão forma natural com poucos vértices: prefira inclinar ou arquear
+  uma face a adicionar detalhe.
+
+## 6. Sem faces escondidas
+
+- Omita faces encostadas em outra superfície ou nunca visíveis: fundo de caixa apoiada no piso,
+  lados de degrau junto à zanca, tampa de baixo de barril, face de trás de decalque.
+- Use `quad`/`tri` diretos quando `box` geraria faces escondidas. Degrau = piso + espelho.
+- O material é de dupla face porque amurada e velas não têm espessura. Isso permite superfícies
+  finas de uma face só, mas lembre: a face de trás mostra a mesma textura. Onde a face de trás for
+  vista com outro acabamento (casco visto de dentro), cubra com uma superfície interna própria.
+
+## 7. Interiores
+
+- **Forro interno**: dentro do casco, as faces de trás do costado mostrariam piche e faixa pintada.
+  Cubra com um forro (`hullLining`) poucos centímetros para dentro, só onde há interior.
+- **Pé-direito**: mínimo 2,0 m do piso ao convés de cima (personagem ≈ 1,8 m, olhos a 1,7 m). Vaus
+  podem descer até 0,15 m. Pisos rebaixados resolvem castelos baixos sem mudar a silhueta.
+- **Aberturas**: o convés é montado em volta de uma lista de aberturas retangulares. Peças que
+  atravessam o convés (escada do porão, poço de porta) registram uma abertura em vez de recortar a
+  geometria por conta própria.
+- **Escuridão por tinta**: sem luzes extras; superfícies internas usam tinta escura.
+- Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
+  orçamento: objetos repetidos (barris, caixotes) são as maiores fontes de triângulos.
+
+## 8. Checklist de nova peça
+
+1. **Config**: o que varia entre navios entra em `ShipConfig` (com padrão sensato).
+2. **Forma**: consultas novas em `HullShape` (larguras, alturas), nunca números mágicos na peça.
+3. **Peça**: função em `src/ships/parts/` recebendo `PartContext`; chamada em `buildShip()`.
+4. **Pintura**: `PAINTS`/`paint()`; decalques para detalhe; superfície nova só se não couber num atlas.
+5. **Anchors** para tudo o que o gameplay vai usar.
+6. **Testes**: orçamento de triângulos e draw calls, camadas válidas, densidade de UV, normais para
+   fora, e um teste específico da peça (posição, dimensões, sobreposição com outras peças).
+7. **Medir**: `npm test` (triângulos por navio) e `npm run build`.
+8. **Ver no Chrome** (`npm run dev`, `localhost:4200`): de perto, de longe, em órbita e em primeira
+   pessoa, conferindo z-fighting, faces faltando e UV esticada.
+
+## 9. Armadilhas conhecidas
+
+- `polygon()` triangula em leque a partir do centróide: só funciona em polígonos **convexos** (ou
+  estrelados a partir do centróide). Divida polígonos côncavos em partes.
+- Triângulos degenerados (pontos repetidos, como o vértice de uma vela triangular) geram normais NaN:
+  pule-os (veja `isDegenerate` em `surface()`).
+- **Bombordo espelhado**: ao gerar o bordo -X espelhando X, a ordem dos vértices inverte e a normal
+  aponta para dentro. Inverta a ordem ou multiplique a normal por `side`.
+- **Z-fighting**: decalques ficam 3 cm à frente da parede (`ctx.decal`); faixas sobre outras faces
+  devem se afastar ~1–2 cm.
+- **UV esticada**: faces criadas com `uvs` próprias precisam de UV em metros; passar 0..1 estica a
+  textura (o teste de densidade pega).
+- A ordem dos vértices define a normal plana (regra da mão direita, anti-horário visto de fora).
+- `MeshBuilder.with(matrix, fn)` aplica a transformação também às normais informadas.
