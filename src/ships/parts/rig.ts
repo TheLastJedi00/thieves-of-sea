@@ -4,6 +4,9 @@ import { PALETTE } from '../palette';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
 import type { PartContext } from './context';
 
+/** Lados dos cilindros de mastros e vergas: poucos, com normais suaves para parecerem redondos. */
+const SPAR_SEGMENTS = 8;
+
 interface MastFrame {
   mast: MastConfig;
   /** Altura do pé do mastro (convés principal). */
@@ -49,12 +52,12 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const { shape } = ctx;
   const foot = base - 0.3;
   const head = base + mast.height;
-  ctx.solid.cylinder(v3(0, foot, z), v3(0, head, z), mast.radius, mast.radius * 0.55, 6, PALETTE.mast);
+  ctx.solid.cylinder(v3(0, foot, z), v3(0, head, z), mast.radius, mast.radius * 0.55, SPAR_SEGMENTS, PALETTE.mast);
 
   const shroudTop = base + (mast.top ?? mast.height * 0.8);
   if (mast.top !== undefined) {
     const size = 1.2 + ctx.detailScale * 0.6;
-    ctx.solid.box(v3(0, base + mast.top, z), v3(size, 0.25, size * 0.85), PALETTE.deckDark);
+    ctx.solid.box(v3(0, base + mast.top, z), v3(size, 0.25, size * 0.85), PALETTE.deck);
     // Enxárcias do mastaréu: da borda do cesto ao tope.
     for (const side of [1, -1]) ctx.line(v3(side * size * 0.45, base + mast.top, z), v3(side * 0.1, head - 0.4, z));
   }
@@ -86,7 +89,7 @@ function buildSquareSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: S
   const y1 = base + sail.top;
   const half = sail.width / 2;
   const zYard = z - mast.radius - 0.15;
-  ctx.solid.cylinder(v3(-half - 0.3, y1, zYard), v3(half + 0.3, y1, zYard), sparRadius(ctx), sparRadius(ctx), 5, PALETTE.mast);
+  ctx.solid.cylinder(v3(-half - 0.3, y1, zYard), v3(half + 0.3, y1, zYard), sparRadius(ctx), sparRadius(ctx), SPAR_SEGMENTS, PALETTE.mast);
   const zSail = zYard - 0.1;
   ctx.sails.surface(
     v3(-half * 1.1, y0, zSail),
@@ -110,8 +113,8 @@ function buildGaffSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: Gaf
   const throat = v3(0, base + sail.top, zLuff);
   const peak = v3(0, base + sail.top + sail.peakRise, z + sail.length * 0.85);
   const r = sparRadius(ctx);
-  ctx.solid.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, 5, PALETTE.mast);
-  ctx.solid.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, 5, PALETTE.mast);
+  ctx.solid.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, SPAR_SEGMENTS, PALETTE.mast);
+  ctx.solid.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, SPAR_SEGMENTS, PALETTE.mast);
   ctx.sails.surface(tack, clew, throat, peak, 3, 3, v3(sail.length * 0.06, 0, 0), PALETTE.sail);
   // Escota da retranca: do punho ao alcatrate logo abaixo, ou ao espelho se a retranca passa da popa.
   const { shape } = ctx;
@@ -124,7 +127,7 @@ function buildLateenSail(ctx: PartContext, { base, z }: MastFrame, sail: LateenS
   const aft = v3(0, base + sail.top, z + sail.length * 0.7);
   const clew = v3(0, base + sail.bottom, z + sail.length * 0.55);
   const r = sparRadius(ctx);
-  ctx.solid.cylinder(fore.clone().lerp(aft, -0.04), aft.clone().lerp(fore, -0.04), r, r * 0.7, 5, PALETTE.mast);
+  ctx.solid.cylinder(fore.clone().lerp(aft, -0.04), aft.clone().lerp(fore, -0.04), r, r * 0.7, SPAR_SEGMENTS, PALETTE.mast);
   ctx.sails.surface(fore, clew, aft, aft, 3, 3, v3(sail.length * 0.05, 0, 0), PALETTE.sail);
 }
 
@@ -137,7 +140,7 @@ function buildBowsprit(ctx: PartContext): Vector3 {
   const stem = v3(0, shape.mainDeckY(1) + 0.4, shape.z(1));
   const tip = stem.clone().add(v3(0, Math.sin(rad) * length, -Math.cos(rad) * length));
   const radius = 0.12 + 0.08 * ctx.detailScale;
-  ctx.solid.cylinder(root, tip, radius, radius * 0.5, 6, PALETTE.mast);
+  ctx.solid.cylinder(root, tip, radius, radius * 0.5, SPAR_SEGMENTS, PALETTE.mast);
   return tip;
 }
 
