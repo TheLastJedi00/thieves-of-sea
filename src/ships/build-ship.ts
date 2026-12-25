@@ -15,6 +15,7 @@ import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
+import { buildCabin, buildHold } from './parts/interior';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { ShipConfig } from './types';
@@ -32,6 +33,8 @@ export interface ShipUserData {
   name: string;
   length: number;
   beam: number;
+  /** Meias-larguras na linha d'água, de popa a proa (`HullShape.waterline`). */
+  waterline: number[];
 }
 
 /**
@@ -54,11 +57,19 @@ export function buildShip(config: ShipConfig): Group {
   buildHelmAndRudder(ctx);
   buildStern(ctx);
   buildStairs(ctx);
+  buildCabin(ctx);
+  buildHold(ctx);
   buildRig(ctx);
 
   const ship = new Group();
   ship.name = config.id;
-  ship.userData = { id: config.id, name: config.name, length: config.hull.length, beam: config.hull.beam } satisfies ShipUserData;
+  ship.userData = {
+    id: config.id,
+    name: config.name,
+    length: config.hull.length,
+    beam: config.hull.beam,
+    waterline: shape.waterline(),
+  } satisfies ShipUserData;
 
   const hull = new Mesh(ctx.solid.toGeometry(), solidMaterial);
   hull.name = 'hull';

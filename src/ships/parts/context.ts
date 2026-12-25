@@ -63,6 +63,18 @@ export class PartContext {
     });
   }
 
+  /**
+   * Janelas do espelho de popa, centradas na altura dos olhos da sala do capitão: coluna
+   * `c` ∈ [-1, 1] através do espelho e altura `y` do centro.
+   */
+  sternWindows(): { name: DecalName; c: number; y: number }[] {
+    const windows = this.config.sternWindows;
+    if (!windows || windows.count === 0) return [];
+    const name: DecalName = windows.size === 'gallery' ? 'galleryWindow' : 'smallWindow';
+    const y = this.layout.cabinFloorY(0) + (windows.size === 'gallery' ? 1.35 : 1.3);
+    return Array.from({ length: windows.count }, (_, i) => ({ name, c: windows.count === 1 ? 0 : -0.6 + (1.2 * i) / (windows.count - 1), y }));
+  }
+
   anchor(name: string, position: Vector3, direction?: Vector3): void {
     this.anchors.push({ name, position: position.clone(), direction: direction?.clone() });
   }

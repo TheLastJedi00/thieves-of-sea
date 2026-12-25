@@ -17,13 +17,11 @@ export function buildCastles(ctx: PartContext): void {
 
 function buildCastleDeck(ctx: PartContext, castle: CastleConfig): void {
   const { shape } = ctx;
+  // O convés corre inteiro, mesmo sob um castelo mais alto: é o teto da sala de baixo.
   const stations = shape.stations().filter((s) => s >= castle.from && s <= castle.to);
-  const coveredByHigher = (s: number) =>
-    ctx.config.castles.some((c) => c !== castle && c.height > castle.height && s >= c.from && s <= c.to);
   for (let i = 0; i < stations.length - 1; i++) {
     const s0 = stations[i];
     const s1 = stations[i + 1];
-    if (coveredByHigher(s0) && coveredByHigher(s1)) continue;
     deckStrip(ctx.solid, shape, s0, s1, shape.mainDeckY(s0) + castle.height, shape.mainDeckY(s1) + castle.height, PAINTS.deck);
   }
 }
@@ -50,12 +48,9 @@ function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s:
 
   face([v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(-w(y1), y1, z)], PAINTS.hullPlanks);
 
+  // Abaixo do convés principal, a parede da frente da sala (forro) fecha o fundo do poço.
   const well = layout.well && Math.abs(layout.well.s - s) < 1e-9 && index === config.interior.cabin.castle ? layout.well : null;
   const bottom = well ? well.floorY : y0;
-  if (well) {
-    const half = well.flight.width / 2;
-    face([v3(-half, bottom, z), v3(half, bottom, z), v3(half, y0, z), v3(-half, y0, z)], PAINTS.hullPlanks);
-  }
 
   // Parapeito com vãos nas chegadas das escadas, e friso no topo de cada trecho.
   const gaps = layout.gaps.filter((g) => g.castle === index && Math.abs(g.s - s) < 1e-9).sort((a, b) => a.x0 - b.x0);

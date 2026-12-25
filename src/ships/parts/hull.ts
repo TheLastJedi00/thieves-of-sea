@@ -92,7 +92,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
 }
 
 /** Número de facetas verticais do espelho curvo. */
-const transomFacets = (shape: HullShape) => (shape.beam >= 8 ? 6 : 4);
+export const transomFacets = (shape: HullShape) => (shape.beam >= 8 ? 6 : 4);
 
 /**
  * Espelho de popa como uma grade: colunas através da popa (curva em planta) e linhas nos
