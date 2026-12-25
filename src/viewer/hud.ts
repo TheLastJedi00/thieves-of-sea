@@ -1,6 +1,11 @@
 import type { Stage } from './stage';
 import { StatsPanel } from './stats';
 
+export interface SelectorOption {
+  id: string;
+  label: string;
+}
+
 /** Camada de interface sobre o canvas. */
 export class Hud {
   readonly root = document.createElement('div');
@@ -18,6 +23,33 @@ export class Hud {
     this.stats = new StatsPanel(stage.renderer);
     stage.onAfterRender((dt) => this.stats.update(dt));
     this.bottom.append(this.stats.element, this.createPixelToggle());
+  }
+
+  /** Cria o seletor (grupo de botões exclusivos) no topo e seleciona a primeira opção. */
+  createSelector(options: SelectorOption[], onSelect: (id: string) => void): void {
+    const group = document.createElement('div');
+    group.className = 'selector';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', 'Navio');
+
+    const buttons = options.map((option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = option.label;
+      button.dataset.id = option.id;
+      button.setAttribute('role', 'radio');
+      button.addEventListener('click', () => select(option.id));
+      return button;
+    });
+
+    const select = (id: string) => {
+      for (const button of buttons) button.setAttribute('aria-checked', String(button.dataset.id === id));
+      onSelect(id);
+    };
+
+    group.append(...buttons);
+    this.top.appendChild(group);
+    if (options.length > 0) select(options[0].id);
   }
 
   private createPixelToggle(): HTMLButtonElement {

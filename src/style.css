@@ -77,6 +77,12 @@ body {
   cursor: pointer;
 }
 
+.hud button[aria-checked='true'],
+.hud button[aria-pressed='true'] {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
 .hud button:active {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 var(--ink);
@@ -92,4 +98,40 @@ body {
   color: var(--parchment);
   background: rgba(42, 29, 20, 0.78);
   border: 2px solid var(--ink);
+}
+
+.hud-top {
+  justify-content: center;
+}
+
+.selector {
+  display: flex;
+  gap: 8px;
+}
+
+.selector button {
+  flex: 1 1 0;
+}
+
+@media (max-width: 480px) {
+  .hud button {
+    padding: 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .stats {
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 420px) {
+  .hud {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .hud-bottom {
+    align-self: flex-end;
+  }
 }
