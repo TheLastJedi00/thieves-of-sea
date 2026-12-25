@@ -28,6 +28,7 @@ stage.onUpdate((_dt, time) => {
 });
 
 hud.createSelector(
+  'Navio',
   SHIPS.map(({ id, name }) => ({ id, label: name })),
   (id) => {
     const config = SHIPS.find((s) => s.id === id)!;
