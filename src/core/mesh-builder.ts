@@ -181,7 +181,8 @@ export class MeshBuilder {
   /**
    * Superfície bilinear entre quatro cantos, subdividida em `nu` × `nv` quads e estufada
    * em `bulge` (máximo no centro). Cantos repetidos geram uma vela triangular. Normais
-   * suaves pela curvatura; UV pelos parâmetros, em metros (largura e altura médias).
+   * suaves pela curvatura; UV em metros pela projeção no plano dos cantos, com u ao longo
+   * da borda de baixo (p00 → p10), o que mantém a densidade também em velas triangulares.
    */
   surface(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, nu: number, nv: number, bulge: Vector3, paint: Paint): void {
     const point = (u: number, v: number) => {
@@ -197,12 +198,15 @@ export class MeshBuilder {
       const dv = point(u, Math.min(vv + e, 1)).sub(point(u, Math.max(vv - e, 0)));
       return du.cross(dv).normalize();
     };
-    const width = (p00.distanceTo(p10) + p01.distanceTo(p11)) / 2;
-    const height = (p00.distanceTo(p01) + p10.distanceTo(p11)) / 2;
+    const axisU = p10.clone().sub(p00).normalize();
+    const planeNormal = new Vector3().crossVectors(p10.clone().sub(p00), p01.clone().add(p11).multiplyScalar(0.5).sub(p00)).normalize();
+    const axisV = new Vector3().crossVectors(planeNormal, axisU);
     const vertex = (i: number, j: number) => {
       const u = i / nu;
       const v = j / nv;
-      return { p: point(u, v), n: normalAt(u, v), uv: [u * width, v * height] as UV };
+      const p = point(u, v);
+      const local = p.clone().sub(p00);
+      return { p, n: normalAt(u, v), uv: [local.dot(axisU), local.dot(axisV)] as UV };
     };
 
     for (let i = 0; i < nu; i++) {
