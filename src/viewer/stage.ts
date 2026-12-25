@@ -12,9 +12,6 @@ export type UpdateFn = (dt: number, time: number) => void;
 
 export const SKY_COLOR = new Color('#7fb8d6');
 
-/** Altura interna, em pixels, da renderização no modo pixelado. */
-export const PIXEL_HEIGHT = 240;
-
 /** Renderer, cena, câmera, luzes e loop de animação do visualizador. */
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -26,7 +23,6 @@ export class Stage {
   private readonly afterRender: UpdateFn[] = [];
   private lastTime = 0;
   private elapsed = 0;
-  private pixelatedMode = true;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -46,7 +42,7 @@ export class Stage {
     this.camera.lookAt(0, 0, 0);
 
     new ResizeObserver(() => this.resize()).observe(container);
-    this.pixelated = true;
+    this.resize();
   }
 
   /** Registra uma função chamada a cada frame, antes do render. */
@@ -59,32 +55,11 @@ export class Stage {
     this.afterRender.push(fn);
   }
 
-  get pixelated(): boolean {
-    return this.pixelatedMode;
-  }
-
-  /**
-   * No modo pixelado o canvas é renderizado com altura de PIXEL_HEIGHT e o CSS
-   * (`image-rendering: pixelated`) o amplia com nearest-neighbor até a tela inteira.
-   */
-  set pixelated(value: boolean) {
-    this.pixelatedMode = value;
-    this.canvas.classList.toggle('pixelated', value);
-    this.resize();
-  }
-
   resize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    if (this.pixelatedMode) {
-      const internalHeight = Math.min(PIXEL_HEIGHT, Math.round(height * window.devicePixelRatio));
-      const internalWidth = Math.max(1, Math.round((internalHeight * width) / height));
-      this.renderer.setPixelRatio(1);
-      this.renderer.setSize(internalWidth, internalHeight, false);
-    } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.renderer.setSize(width, height, false);
-    }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
