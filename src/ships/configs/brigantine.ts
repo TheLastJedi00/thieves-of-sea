@@ -44,5 +44,9 @@ export const brigantine: ShipConfig = {
   cannons: { perSide: 4, from: 0.28, to: 0.62, style: 'deck' },
   helm: { s: 0.1 },
   sternWindows: { count: 2, size: 'gallery' },
+  interior: {
+    cabin: { castle: 0, floor: -0.8 },
+    hold: { from: 0.29, to: 0.8, depth: 2.0 },
+  },
   colors: { paint: '#7a2e2e', trim: '#d1b06b' },
 };

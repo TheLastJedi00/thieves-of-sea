@@ -60,5 +60,9 @@ export const galleon: ShipConfig = {
   helm: { s: 0.26 },
   sternWindows: { count: 4, size: 'gallery' },
   quarterGalleries: true,
+  interior: {
+    cabin: { castle: 0, floor: 0 },
+    hold: { from: 0.3, to: 0.84, depth: 2.0 },
+  },
   colors: { paint: '#1f3a5f', trim: '#d4a72c' },
 };

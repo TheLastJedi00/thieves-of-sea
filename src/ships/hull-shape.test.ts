@@ -15,6 +15,7 @@ const config: ShipConfig = {
   bowsprit: { length: 4, angle: 15 },
   cannons: { perSide: 0, from: 0.3, to: 0.6, style: 'deck' },
   helm: { s: 0.2 },
+  interior: { cabin: { castle: 0, floor: 0 }, hold: { from: 0.3, to: 0.8, depth: 2 } },
   colors: { paint: '#123456', trim: '#abcdef' },
 };
 
