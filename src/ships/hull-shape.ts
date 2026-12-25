@@ -38,6 +38,10 @@ const OVERHANG = 0.05;
 const RUN = 0.22;
 /** Meia-largura do codaste. */
 const POST_HALF = 0.08;
+/** Amostras da linha d'água ao longo do casco (para recortar a água dentro dele). */
+export const WATERLINE_SAMPLES = 24;
+/** Distância do forro interno ao costado. */
+export const LINING_INSET = 0.06;
 
 interface DensePoint {
   x: number;
@@ -239,6 +243,19 @@ export class HullShape {
     }
     const sorted = list.map((s) => clamp(s, 0, 1)).sort((a, b) => a - b);
     return sorted.filter((s, i) => i === 0 || s - sorted[i - 1] > 1e-3);
+  }
+
+  /**
+   * Meia-largura na linha d'água em `count + 1` pontos igualmente espaçados de popa a proa,
+   * usada para tirar a água de dentro do casco (o interior abaixo da linha d'água).
+   */
+  waterline(count = WATERLINE_SAMPLES): number[] {
+    return Array.from({ length: count + 1 }, (_, i) => this.halfWidthAt(i / count, 0));
+  }
+
+  /** Meia-largura útil por dentro do forro interno (interiores), na altura `y` da seção `s`. */
+  innerHalfWidth(s: number, y: number): number {
+    return Math.max(this.halfWidthAt(s, y) - LINING_INSET, 0);
   }
 
   /** Se `s` está sob algum castelo (inclusive nas bordas). */

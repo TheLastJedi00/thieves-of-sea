@@ -21,6 +21,8 @@ const CLEARANCE = 0.05;
 /** Níveis do navio: índice do castelo (≥ 0), convés principal ou porão. */
 export const MAIN = -1;
 export const HOLD = -2;
+/** Piso rebaixado da sala do capitão (abaixo do convés principal). */
+export const CABIN = -3;
 
 export interface Box2 {
   x0: number;
@@ -29,7 +31,7 @@ export interface Box2 {
   z1: number;
 }
 
-export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'stairs' | 'well' | 'companionway';
+export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'stairs' | 'well' | 'companionway' | 'prop';
 
 /** Área ocupada por uma peça no piso de um nível (caixa alinhada aos eixos, em x e z). */
 export interface Footprint extends Box2 {
@@ -97,6 +99,30 @@ export interface Companionway {
   flight: Flight;
 }
 
+/** Objetos dos interiores. */
+export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf';
+
+/** Tamanho de cada objeto: largura (x, através do navio, junto à parede), altura e profundidade (z). */
+export const PROP_SIZE: Record<PropKind, { x: number; y: number; z: number }> = {
+  stove: { x: 0.7, y: 0.94, z: 0.94 },
+  barrel: { x: 0.5, y: 0.75, z: 0.5 },
+  crate: { x: 0.75, y: 0.75, z: 0.75 },
+  ammo: { x: 0.75, y: 0.406, z: 0.75 },
+  chest: { x: 0.5, y: 0.5, z: 0.75 },
+  planks: { x: 0.406, y: 0.25, z: 1.0 },
+  mapTable: { x: 1.0, y: 0.8, z: 0.75 },
+  captainChest: { x: 0.5, y: 0.5, z: 0.75 },
+  shelf: { x: 0.35, y: 1.25, z: 0.75 },
+};
+
+/** Objeto posicionado num interior: centro da base, no piso. */
+export interface PropSpot {
+  kind: PropKind;
+  position: Vector3;
+  /** Bordo da parede onde o objeto encosta (±1), ou 0 no meio do cômodo. */
+  side: number;
+}
+
 const flightRun = (f: Flight) => (f.steps - 1) * f.tread;
 
 /** Caixa ocupada por um lance de escada no nível de baixo. */
@@ -128,6 +154,10 @@ export class ShipLayout {
   readonly well: Well | null;
   readonly companionway: Companionway;
   readonly footprints: Footprint[] = [];
+  /** Objetos do porão (cozinha, comida, munição, suprimentos). */
+  readonly holdProps: PropSpot[] = [];
+  /** Objetos da sala do capitão. */
+  readonly cabinProps: PropSpot[] = [];
 
   constructor(
     private readonly config: ShipConfig,
@@ -139,6 +169,18 @@ export class ShipLayout {
     this.well = this.placeWell();
     this.placeCastleStairs();
     this.companionway = this.placeCompanionway();
+    this.placeHoldProps();
+    this.placeCabinProps();
+  }
+
+  /** Faixa da sala do capitão ao longo do casco (do espelho à antepara da porta). */
+  get cabinRange(): { from: number; to: number } {
+    return { from: 0, to: this.config.castles[this.config.interior.cabin.castle].to };
+  }
+
+  /** Nível da sala do capitão: o convés principal, ou um nível próprio se o piso é rebaixado. */
+  get cabinLevel(): number {
+    return this.config.interior.cabin.floor < 0 ? CABIN : MAIN;
   }
 
   /** Aberturas no convés principal (poço da porta e escada do porão). */
@@ -172,6 +214,16 @@ export class ShipLayout {
   /** Altura do piso da sala do capitão em `s`. */
   cabinFloorY(s: number): number {
     return this.shape.mainDeckY(s) + this.config.interior.cabin.floor;
+  }
+
+  /** Pé-direito da sala do capitão (do piso ao convés do castelo; o piso acompanha o tosado). */
+  cabinHeadroom(): number {
+    return this.config.castles[this.config.interior.cabin.castle].height - this.config.interior.cabin.floor;
+  }
+
+  /** Pé-direito do porão em `s` (do piso ao convés principal). */
+  holdHeadroom(s: number): number {
+    return this.shape.mainDeckY(s) - this.holdFloorY(s);
   }
 
   /** Se a caixa colide com alguma peça já posicionada no nível. */
@@ -333,6 +385,87 @@ export class ShipLayout {
       const outer = inner + run + TREAD;
       return tryFlight(flight, [side * Math.max(outer - 0.7, inner), side * outer]);
     }
+  }
+
+  /**
+   * Objetos do porão encostados nas paredes, procurados da popa para a proa sem colidir com
+   * mastros, canhões, escada e entre si. A quantidade cresce com o porte do navio.
+   */
+  private placeHoldProps(): void {
+    const { hold } = this.config.interior;
+    const L = this.config.hull.length;
+    const counts: [PropKind, number][] =
+      L < 15
+        ? [['stove', 1], ['ammo', 1], ['chest', 1], ['barrel', 1], ['crate', 1], ['planks', 1]]
+        : L < 30
+          ? [['stove', 1], ['ammo', 2], ['chest', 1], ['barrel', 3], ['crate', 2], ['planks', 1]]
+          : [['stove', 1], ['ammo', 3], ['chest', 2], ['barrel', 5], ['crate', 3], ['planks', 1]];
+    for (const [kind, count] of counts) {
+      for (let n = 0; n < count; n++) {
+        // A chaminé do fogão atravessa o convés principal: não pode sair dentro de outra peça.
+        const chimneyFree = (box: Box2) => {
+          const side = Math.sign(box.x0 + box.x1);
+          const x = (box.x0 + box.x1) / 2 + side * ((PROP_SIZE.stove.x - 0.6) / 2);
+          const z = (box.z0 + box.z1) / 2;
+          return !this.collides({ x0: x - 0.2, x1: x + 0.2, z0: z - 0.2, z1: z + 0.2 }, MAIN);
+        };
+        const spot = this.findWallSpot(kind, hold.from, hold.to, HOLD, (s) => this.holdFloorY(s), [1, -1], kind === 'stove' ? chimneyFree : undefined);
+        if (spot) this.holdProps.push(spot);
+      }
+    }
+  }
+
+  /** Mesa de mapas no meio da sala, baú encostado a estibordo e, no Galeão, estante a bombordo. */
+  private placeCabinProps(): void {
+    const { config, shape } = this;
+    const { from, to } = this.cabinRange;
+    const level = this.cabinLevel;
+    const floor = (s: number) => this.cabinFloorY(s);
+    // Mesa: no eixo, perto do meio da sala, livre de mastros.
+    const size = PROP_SIZE.mapTable;
+    for (let s = (from + to) / 2; s > from + 0.03; s -= 0.005) {
+      const z = shape.z(s);
+      const box = { x0: -size.x / 2, x1: size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
+      if (this.collides(box, level)) continue;
+      this.add('prop', 'mapTable', level, box);
+      this.cabinProps.push({ kind: 'mapTable', position: new Vector3(0, floor(s), z), side: 0 });
+      break;
+    }
+    const chest = this.findWallSpot('captainChest', from, to, level, floor, [1]);
+    if (chest) this.cabinProps.push(chest);
+    if (config.hull.length >= 30) {
+      const shelf = this.findWallSpot('shelf', from, to, level, floor, [-1]);
+      if (shelf) this.cabinProps.push(shelf);
+    }
+  }
+
+  /** Primeiro lugar livre junto a uma parede, entre `from` e `to`, no piso dado por `floor`. */
+  private findWallSpot(
+    kind: PropKind,
+    from: number,
+    to: number,
+    level: number,
+    floor: (s: number) => number,
+    sides = [1, -1],
+    accept: (box: Box2) => boolean = () => true,
+  ): PropSpot | null {
+    const { shape } = this;
+    const size = PROP_SIZE[kind];
+    const half = size.z / 2 / shape.length;
+    for (let s = from + half + 0.01; s <= to - half - 0.01; s += 0.005) {
+      for (const side of sides) {
+        const z = shape.z(s);
+        const y = floor(s);
+        const room = Math.min(shape.innerHalfWidth(s - half, y + 0.02), shape.innerHalfWidth(s + half, y + 0.02)) - 0.03;
+        const x = side * (room - size.x / 2);
+        if (Math.abs(x) < size.x / 2 + 0.3) continue;
+        const box = { x0: x - size.x / 2, x1: x + size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
+        if (this.collides(box, level) || !accept(box)) continue;
+        this.add('prop', kind, level, box);
+        return { kind, position: new Vector3(x, y, z), side };
+      }
+    }
+    return null;
   }
 
   /**

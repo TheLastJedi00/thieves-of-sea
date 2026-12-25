@@ -94,8 +94,6 @@ export const DECALS = {
   ammoTop: { surface: 'cargo', x: 24, y: 26, w: 24, h: 24 },
   /** Lateral da caixa de munição: 0,75 m × ~0,4 m. */
   ammoSide: { surface: 'cargo', x: 0, y: 50, w: 24, h: 13 },
-  /** Topo de uma pilha de tábuas de reparo: 1 m × ~0,4 m. */
-  planksTop: { surface: 'cargo', x: 24, y: 50, w: 32, h: 13 },
   /** Frente do fogão de ferro, com a porta da fornalha acesa: 0,75 m × ~0,6 m. */
   stoveFront: { surface: 'furniture', x: 0, y: 0, w: 24, h: 20 },
   /** Frente da base de tijolos do fogão: ~0,9 m × ~0,3 m. */
@@ -312,15 +310,6 @@ function drawAmmoSide(art: PixelArt, rng: Rng, d: DecalDef): void {
   art.rect(d.x + 9, d.y + 6, 6, 1, { color: C.paper, height: 1 });
 }
 
-/** Tábuas soltas empilhadas, vistas de cima. */
-function drawPlanksTop(art: PixelArt, rng: Rng, d: DecalDef): void {
-  for (let y = d.y; y < d.y + d.h; y += 3) {
-    const shift = rng.int(4);
-    art.rect(d.x + shift, y, d.w - shift - rng.int(3), 2, { color: shadeRGB(C.deck, rng.range(0.85, 1.1)), height: 0.8 });
-    art.rect(d.x, y + 2, d.w, 1, { color: C.gap, height: 0 });
-  }
-}
-
 /** Fogão de ferro: chapa com rebites e a porta da fornalha com o fogo aceso. */
 function drawStoveFront(art: PixelArt, rng: Rng, d: DecalDef): void {
   art.rect(d.x, d.y, d.w, d.h, { color: C.iron, height: 0.6 });
@@ -518,7 +507,7 @@ export const SURFACES = [
     }
     art.noise(rng, 0.05);
   }),
-  /** Atlas de carga: barril, caixote, caixa de munição e tábuas de reparo. */
+  /** Atlas de carga: barril, caixote e caixa de munição. */
   surface('cargo', 137, 1.3, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawBarrelSide(art, rng, DECALS.barrelSide);
@@ -526,7 +515,6 @@ export const SURFACES = [
     drawCrate(art, rng, DECALS.crate);
     drawAmmoTop(art, DECALS.ammoTop);
     drawAmmoSide(art, rng, DECALS.ammoSide);
-    drawPlanksTop(art, rng, DECALS.planksTop);
   }),
   /** Atlas de móveis e cozinha: fogão, tijolos, baú, mesa de mapas e estante. */
   surface('furniture', 139, 1.3, (art, rng) => {
