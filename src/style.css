@@ -82,3 +82,14 @@ body {
   box-shadow: 1px 1px 0 var(--ink);
 }
 
+
+.stats {
+  pointer-events: none;
+  white-space: pre;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 10px;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.78);
+  border: 2px solid var(--ink);
+}
