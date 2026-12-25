@@ -45,8 +45,8 @@ Todos têm: casco com curvatura de proa e popa, convés, amurada, leme (timão n
 - **Seletor** para alternar entre Chalupa, Bergantim e Galeão.
 - **Câmera orbital**: girar, zoom e pan com mouse; arrastar com um dedo e pinça com dois dedos no toque. A distância inicial se ajusta ao tamanho do navio selecionado.
 - **Oceano simples**: plano de água animado, low-poly, com o navio balançando (rolagem e arfagem leves). Sem física.
-- **Renderização pixelada**: a cena é renderizada em resolução interna baixa (por padrão ~240 px de altura, mantendo a proporção da tela) e ampliada com nearest-neighbor. Um botão alterna entre pixelado e resolução normal.
-- **Estatísticas** na tela: FPS, triângulos e draw calls do passe da cena. O quad de ampliação do modo pixelado não entra na contagem, para os números baterem com o orçamento dos navios mais o oceano.
+- **Renderização pixelada**: a cena é renderizada em resolução interna baixa (por padrão ~240 px de altura, mantendo a proporção da tela) e ampliada com nearest-neighbor. A ampliação é feita pelo CSS (`image-rendering: pixelated` no canvas), sem render target nem passe extra, e a interface em HTML continua nítida. Um botão alterna entre pixelado e resolução normal.
+- **Estatísticas** na tela: FPS, triângulos e draw calls do frame, além do orçamento do navio selecionado. Como a ampliação é feita pelo CSS, não há passe extra distorcendo a contagem.
 - Interface utilizável em celular (retrato e paisagem) e no desktop.
 
 ## Fora do escopo
