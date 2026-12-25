@@ -36,14 +36,28 @@ export function buildHelmAndRudder(ctx: PartContext): void {
   const s = config.helm.s;
   const y = shape.deckY(s);
   const z = shape.z(s);
-  const hub = y + 1.15;
+  const hub = y + 1.05;
+  const rim = 0.5;
 
-  solid.box(v3(0, y + 0.55, z), v3(0.25, 1.1, 0.3), PAINTS.darkWood);
-  // Roda: cilindro achatado de 8 lados, com aro claro e raios em madeira de mastro.
-  solid.cylinder(v3(0, hub, z - 0.06), v3(0, hub, z + 0.06), 0.55, 0.55, 8, PAINTS.trim, true);
+  solid.box(v3(0, y + 0.5, z), v3(0.25, 1.0, 0.3), PAINTS.darkWood);
+  // Roda vazada: aro de 8 segmentos e quatro raios que passam do aro como manetes. O topo
+  // fica abaixo dos olhos do capitão, que olha para a proa por cima dela.
+  const zWheel = z - 0.1;
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2;
+    const a1 = ((i + 1) / 8) * Math.PI * 2;
+    solid.cylinder(
+      v3(Math.cos(a0) * rim, hub + Math.sin(a0) * rim, zWheel),
+      v3(Math.cos(a1) * rim, hub + Math.sin(a1) * rim, zWheel),
+      0.035,
+      0.035,
+      4,
+      PAINTS.mastWood,
+    );
+  }
   solid.cylinder(v3(0, hub, z - 0.18), v3(0, hub, z + 0.08), 0.09, 0.09, 8, PAINTS.iron, true);
-  solid.box(v3(0, hub, z - 0.1), v3(1.5, 0.07, 0.07), PAINTS.mastWood);
-  solid.box(v3(0, hub, z - 0.1), v3(0.07, 1.5, 0.07), PAINTS.mastWood);
+  solid.box(v3(0, hub, zWheel), v3(1.4, 0.06, 0.06), PAINTS.mastWood);
+  solid.box(v3(0, hub, zWheel), v3(0.06, 1.4, 0.06), PAINTS.mastWood);
   ctx.anchor('helm', v3(0, y, z + 0.6), v3(0, 0, -1));
 
   const bottom = -shape.keelDepth(0) * 0.95;

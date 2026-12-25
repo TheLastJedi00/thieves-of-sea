@@ -2,6 +2,7 @@ import './style.css';
 import { SHIPS, buildShip } from './ships';
 import type { ShipUserData } from './ships/build-ship';
 import { applyBobbing } from './viewer/bobbing';
+import { CAPTAIN_FOV, CaptainCamera } from './viewer/captain';
 import { Hud } from './viewer/hud';
 import { Ocean } from './viewer/ocean';
 import { OrbitCamera } from './viewer/orbit';
@@ -13,6 +14,8 @@ const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const orbit = new OrbitCamera(stage.camera, stage.canvas);
 const showcase = new Showcase(stage, orbit, hud);
+const captain = new CaptainCamera(stage.camera);
+const ORBIT_FOV = stage.camera.fov;
 
 const ocean = new Ocean();
 stage.scene.add(ocean);
@@ -24,7 +27,8 @@ stage.onUpdate((_dt, time) => {
     const { length, beam } = ship.userData as ShipUserData;
     applyBobbing(ship, length, beam, time);
   }
-  if (cameraMode === 'orbit') orbit.update();
+  if (cameraMode === 'captain') captain.update();
+  else orbit.update();
 });
 
 type CameraMode = 'orbit' | 'captain';
@@ -33,6 +37,12 @@ let cameraMode: CameraMode = 'orbit';
 function setCameraMode(mode: CameraMode): void {
   cameraMode = mode;
   orbit.controls.enabled = mode === 'orbit';
+  stage.camera.fov = mode === 'captain' ? CAPTAIN_FOV : ORBIT_FOV;
+  stage.camera.updateProjectionMatrix();
+  const ship = showcase.object;
+  if (!ship) return;
+  if (mode === 'captain') captain.attach(ship);
+  else orbit.frame(ship);
 }
 
 hud.createSelector(
