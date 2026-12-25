@@ -22,6 +22,7 @@ export class Hud {
 
     this.stats = new StatsPanel(stage.renderer);
     stage.onAfterRender((dt) => this.stats.update(dt));
+    this.stats.setLine('render', () => `Render ${stage.renderScale * 100}% · ${stage.pixelRatio.toFixed(2)}x`);
     this.bottom.append(this.stats.element);
     this.createSelector(
       'Escala de render',

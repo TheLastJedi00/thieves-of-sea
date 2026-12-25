@@ -10,6 +10,7 @@ export class StatsPanel {
   private accumulated = 0;
   private fps = 0;
   private focus: { label: string; cost: RenderCost } | null = null;
+  private readonly extras = new Map<string, () => string>();
 
   constructor(private readonly renderer: WebGLRenderer) {
     this.element.className = 'stats';
@@ -18,6 +19,11 @@ export class StatsPanel {
 
   setFocus(label: string, cost: RenderCost): void {
     this.focus = { label, cost };
+  }
+
+  /** Define (ou substitui) uma linha informativa abaixo das contagens, recalculada a cada atualização. */
+  setLine(key: string, text: string | (() => string)): void {
+    this.extras.set(key, typeof text === 'string' ? () => text : text);
   }
 
   /** Chamar logo após o render, enquanto `renderer.info` ainda tem os dados do frame. */
@@ -35,6 +41,7 @@ export class StatsPanel {
       const { label, cost } = this.focus;
       lines.push(`${label}  ${formatCount(cost.triangles)} tris · ${cost.drawCalls} calls`);
     }
+    for (const text of this.extras.values()) lines.push(text());
     this.element.textContent = lines.join('\n');
   }
 }
