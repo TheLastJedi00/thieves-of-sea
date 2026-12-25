@@ -1,5 +1,7 @@
 import './style.css';
 import { SHIPS, buildShip } from './ships';
+import { getSurfaceTextures } from './textures/surface-textures';
+import { SURFACES } from './textures/surfaces';
 import type { ShipUserData } from './ships/build-ship';
 import { applyBobbing } from './viewer/bobbing';
 import { CAPTAIN_FOV, CaptainCamera } from './viewer/captain';
@@ -16,6 +18,9 @@ const orbit = new OrbitCamera(stage.camera, stage.canvas);
 const showcase = new Showcase(stage, orbit, hud);
 const captain = new CaptainCamera(stage.camera, stage.canvas);
 const ORBIT_FOV = stage.camera.fov;
+
+const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
+hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
 
 const ocean = new Ocean();
 stage.scene.add(ocean);
