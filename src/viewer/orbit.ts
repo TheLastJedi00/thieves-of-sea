@@ -24,7 +24,7 @@ export class OrbitCamera {
     const sphere = new Box3().setFromObject(object).getBoundingSphere(new Sphere());
     const radius = Math.max(sphere.radius, 1);
     const halfFov = MathUtils.degToRad(this.camera.fov / 2);
-    const distance = (radius / Math.sin(halfFov)) * 0.85;
+    const distance = (radius / Math.sin(halfFov)) * 1.1;
 
     const target = sphere.center.clone();
     target.y = Math.max(target.y * 0.6, 0.5);
