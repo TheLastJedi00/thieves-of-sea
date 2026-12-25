@@ -1,0 +1,137 @@
+:root {
+  color-scheme: light;
+  --ink: #2a1d14;
+  --parchment: #efe2c4;
+  --parchment-dark: #d6c29a;
+  --accent: #7a1c1c;
+  font-family: ui-monospace, 'Cascadia Mono', 'Consolas', 'Menlo', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #7fb8d6;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.scene-canvas.pixelated {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud button {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.hud button[aria-checked='true'],
+.hud button[aria-pressed='true'] {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
+.hud button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+
+.stats {
+  pointer-events: none;
+  white-space: pre;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 10px;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.78);
+  border: 2px solid var(--ink);
+}
+
+.hud-top {
+  justify-content: center;
+}
+
+.selector {
+  display: flex;
+  gap: 8px;
+}
+
+.selector button {
+  flex: 1 1 0;
+}
+
+@media (max-width: 480px) {
+  .hud button {
+    padding: 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .stats {
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 420px) {
+  .hud {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .hud-bottom {
+    align-self: flex-end;
+  }
+}

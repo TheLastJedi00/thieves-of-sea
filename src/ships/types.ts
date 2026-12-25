@@ -1,0 +1,118 @@
+/**
+ * Configuração paramétrica de um navio. Unidades em metros.
+ *
+ * Eixos locais: bow (proa) aponta para -Z, popa para +Z, Y para cima, X para estibordo.
+ * Posições ao longo do casco usam `s` ∈ [0, 1]: 0 = popa (espelho), 1 = proa (roda).
+ * Alturas de mastros, velas e canhões são relativas ao convés principal no ponto do mastro/canhão.
+ */
+export interface ShipConfig {
+  id: string;
+  name: string;
+  hull: HullConfig;
+  /** Conveses elevados (tolda, castelos). Podem se sobrepor para formar níveis. */
+  castles: CastleConfig[];
+  masts: MastConfig[];
+  bowsprit: BowspritConfig;
+  /** Bujarrona: vela triangular entre o gurupés e o mastro mais à proa. */
+  jib?: JibConfig;
+  cannons: CannonConfig;
+  helm: { s: number };
+  /** Janelas no espelho de popa. */
+  sternWindows?: number;
+  colors: ShipColors;
+}
+
+export interface HullConfig {
+  length: number;
+  /** Boca: largura máxima do casco. */
+  beam: number;
+  /** Calado: profundidade da quilha abaixo da linha d'água. */
+  draft: number;
+  /** Altura do convés principal acima da água, a meia-nau. */
+  freeboard: number;
+  /** Altura da amurada acima do convés. */
+  bulwark: number;
+  /** Quanto o convés sobe na proa e na popa (tosado). */
+  sheerBow: number;
+  sheerStern: number;
+  /** Largura do espelho de popa como fração da boca. */
+  transom: number;
+  /** Fração da largura que sobra no topo da amurada (recolhimento do costado). */
+  tumblehome: number;
+  /** Número de cavernas (seções) usadas para gerar o casco. */
+  stations: number;
+}
+
+export interface CastleConfig {
+  from: number;
+  to: number;
+  /** Altura do convés elevado acima do convés principal. */
+  height: number;
+}
+
+export interface MastConfig {
+  s: number;
+  height: number;
+  radius: number;
+  /** Altura do cesto da gávea, se houver. */
+  top?: number;
+  sails: SailConfig[];
+}
+
+export type SailConfig = SquareSailConfig | GaffSailConfig | LateenSailConfig;
+
+/** Vela redonda presa a uma verga horizontal. */
+export interface SquareSailConfig {
+  type: 'square';
+  bottom: number;
+  top: number;
+  width: number;
+}
+
+/** Vela de carangueja (latina quadrangular) entre retranca e carangueja, para ré do mastro. */
+export interface GaffSailConfig {
+  type: 'gaff';
+  bottom: number;
+  top: number;
+  /** Comprimento da retranca, para ré. */
+  length: number;
+  /** Quanto o pico da carangueja sobe acima da garganta. */
+  peakRise: number;
+}
+
+/** Vela latina triangular presa a uma verga inclinada. */
+export interface LateenSailConfig {
+  type: 'lateen';
+  bottom: number;
+  top: number;
+  length: number;
+}
+
+export interface BowspritConfig {
+  length: number;
+  /** Inclinação para cima, em graus. */
+  angle: number;
+}
+
+export interface JibConfig {
+  /** Altura da testa da vela no mastro de proa. */
+  head: number;
+}
+
+export interface CannonConfig {
+  perSide: number;
+  from: number;
+  to: number;
+  /**
+   * `deck`: canhões no convés atirando por portinholas na amurada.
+   * `port`: bateria abaixo do convés, por portinholas no costado.
+   */
+  style: 'deck' | 'port';
+}
+
+export interface ShipColors {
+  /** Faixa pintada do costado, acima do cintado. */
+  paint: string;
+  /** Friso do alcatrate e detalhes. */
+  trim: string;
+}

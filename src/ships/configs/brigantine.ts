@@ -1,0 +1,48 @@
+import type { ShipConfig } from '../types';
+
+/**
+ * Bergantim: dois mastros, traquete com velas redondas e mastro grande com vela de carangueja,
+ * pequena tolda na popa. 2–3 jogadores.
+ */
+export const brigantine: ShipConfig = {
+  id: 'brigantine',
+  name: 'Bergantim',
+  hull: {
+    length: 22,
+    beam: 6,
+    draft: 2.2,
+    freeboard: 1.6,
+    bulwark: 0.9,
+    sheerBow: 1.0,
+    sheerStern: 0.5,
+    transom: 0.6,
+    tumblehome: 0.92,
+    stations: 14,
+  },
+  castles: [{ from: 0, to: 0.22, height: 1.4 }],
+  masts: [
+    {
+      s: 0.7,
+      height: 17,
+      radius: 0.3,
+      top: 7.6,
+      sails: [
+        { type: 'square', bottom: 2.6, top: 7.4, width: 8.5 },
+        { type: 'square', bottom: 7.6, top: 11.8, width: 7 },
+        { type: 'square', bottom: 12, top: 15.4, width: 5 },
+      ],
+    },
+    {
+      s: 0.38,
+      height: 18,
+      radius: 0.3,
+      sails: [{ type: 'gaff', bottom: 3.3, top: 12.5, length: 9, peakRise: 2.8 }],
+    },
+  ],
+  bowsprit: { length: 6, angle: 15 },
+  jib: { head: 14 },
+  cannons: { perSide: 4, from: 0.28, to: 0.62, style: 'deck' },
+  helm: { s: 0.1 },
+  sternWindows: 2,
+  colors: { paint: '#7a2e2e', trim: '#d1b06b' },
+};

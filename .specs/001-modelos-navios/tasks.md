@@ -16,10 +16,10 @@ As fases dependem umas das outras e só são mergeadas no fim. Por isso, cada br
 ## Fase 2: Renderização e visualizador (`feat/001-viewer`)
 
 1. Cena base: renderer, luz, céu de cor sólida, loop de animação e redimensionamento.
-2. Renderização pixelada em render target de baixa resolução, ampliado com nearest-neighbor, e o toggle pixelado/normal.
+2. Renderização pixelada: canvas em baixa resolução ampliado pelo CSS com nearest-neighbor, e o toggle pixelado/normal.
 3. Câmera orbital com mouse e toque, enquadrando conforme o tamanho do objeto.
 4. Oceano low-poly animado.
-5. Painel de estatísticas (FPS, triângulos, draw calls) medindo só o passe da cena, sem o quad de ampliação do modo pixelado.
+5. Painel de estatísticas (FPS, triângulos, draw calls).
 6. UI responsiva com o seletor de navio, inicialmente com um placeholder.
 
 ## Fase 3: Modelos dos navios (`feat/001-ships`)
@@ -32,7 +32,7 @@ As fases dependem umas das outras e só são mergeadas no fim. Por isso, cada br
 6. Configuração da Chalupa.
 7. Configuração do Bergantim.
 8. Configuração do Galeão.
-9. Testes de orçamento e de presença dos pontos de referência para os três navios. Triângulos são somados das geometrias; draw calls equivalem ao número de meshes do navio. Os testes rodam no Node, sem WebGL.
+9. Testes de orçamento e de presença dos pontos de referência para os três navios. Triângulos são somados das geometrias; draw calls equivalem ao número de objetos renderizáveis do navio (meshes e linhas do cordame). Os testes rodam no Node, sem WebGL.
 10. Ligar os navios ao seletor e ao balanço no oceano.
 
 ## Fase 4: Release
