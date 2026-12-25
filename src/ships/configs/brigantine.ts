@@ -43,6 +43,6 @@ export const brigantine: ShipConfig = {
   jib: { head: 14 },
   cannons: { perSide: 4, from: 0.28, to: 0.62, style: 'deck' },
   helm: { s: 0.1 },
-  sternWindows: 2,
+  sternWindows: { count: 2, size: 'gallery' },
   colors: { paint: '#7a2e2e', trim: '#d1b06b' },
 };

@@ -69,13 +69,16 @@ export function buildHatch(ctx: PartContext): void {
 /** Janelas e lanterna no espelho de popa. */
 export function buildStern(ctx: PartContext): void {
   const { shape, config, solid } = ctx;
-  const z = shape.z(0) + 0.03;
-  const count = config.sternWindows ?? 0;
-  const y = shape.deckY(0) - 1.3;
-  const half = shape.halfWidthAt(0, y);
-  for (let i = 0; i < count; i++) {
-    const x = count === 1 ? 0 : lerp(-half * 0.6, half * 0.6, i / (count - 1));
-    solid.quad(v3(x - 0.35, y - 0.45, z), v3(x + 0.35, y - 0.45, z), v3(x + 0.35, y + 0.45, z), v3(x - 0.35, y + 0.45, z), PALETTE.opening);
+  const windows = config.sternWindows;
+  if (windows && windows.count > 0) {
+    const name = windows.size === 'gallery' ? 'galleryWindow' : 'smallWindow';
+    // Logo abaixo do convés mais alto da popa, acima do porta-leme.
+    const y = shape.deckY(0) - (windows.size === 'gallery' ? 1.2 : 0.4);
+    const half = shape.halfWidthAt(0, y);
+    for (let i = 0; i < windows.count; i++) {
+      const x = windows.count === 1 ? 0 : lerp(-half * 0.6, half * 0.6, i / (windows.count - 1));
+      ctx.decal(name, v3(x, y, shape.z(0)), v3(0, 0, 1));
+    }
   }
   const lantern = paint('iron', config.colors.trim);
   const scale = ctx.detailScale;
