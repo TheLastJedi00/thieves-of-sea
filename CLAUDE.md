@@ -2,9 +2,27 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Estado do projeto
+## Comandos
 
-Ainda não há código, `package.json`, build, lint nem testes. Quando cada parte for criada, atualize este arquivo com os comandos reais (dev server, build, lint, rodar um único teste). Não presuma comandos que ainda não existem.
+Front (Vite + TypeScript + Three.js, na raiz do repositório):
+
+```bash
+npm run dev                              # dev server em localhost:4200 (porta fixa)
+npm run build                            # checagem de tipos (tsc --noEmit) + bundle
+npm test                                 # Vitest, uma vez (ambiente Node, sem WebGL)
+npx vitest run src/ships/ships.test.ts   # um único arquivo de teste
+npx vitest run -t "orçamento"            # testes cujo nome contém o texto
+```
+
+Ainda não há lint, API na Vercel, Firebase nem workflow de deploy; atualize esta seção quando existirem.
+
+## Arquitetura do front
+
+- `src/viewer/`: visualizador. `Stage` cuida de renderer, cena, luzes e loop (`onUpdate`/`onAfterRender`). O modo pixelado renderiza o canvas com 240 px de altura e o amplia pelo CSS (`image-rendering: pixelated`), sem render target. `Hud` monta a interface em HTML sobre o canvas. `Showcase` troca o objeto exibido, enquadra a câmera e informa o custo ao painel. `oceanHeight()` é a fonte única da altura da água, usada pela malha do oceano e pelo balanço dos navios.
+- `src/ships/`: navios procedurais, gerados só por código (sem `.glb`). Cada navio é um `ShipConfig` em `configs/`. `HullShape` deriva da configuração a forma do casco (seções, alturas de convés, castelos), e as peças em `parts/` se encaixam no casco consultando-a. `buildShip()` junta tudo em 3 objetos (`hull`, `sails` e `rigging`) e em um grupo `anchors` com pontos nomeados (`helm`, `deck`, `mast_top_N`, `cannon_<starboard|port>_N`) para as specs futuras.
+- Convenções dos navios: 1 unidade = 1 m; proa em -Z, estibordo em +X; posições ao longo do casco usam `s` ∈ [0, 1], com 0 = popa. Alturas de mastros, velas e canhões são relativas ao convés principal.
+- `src/core/`: `MeshBuilder` acumula triângulos com cor por face em um buffer (um draw call por builder, flat shading). `measure()` calcula triângulos e draw calls sem WebGL e é usado nos testes de orçamento.
+- Orçamento por navio, verificado em `src/ships/ships.test.ts`: Chalupa ≤ 1.500 triângulos, Bergantim ≤ 3.000, Galeão ≤ 5.000, e no máximo 3 draw calls cada. Os materiais são compartilhados entre navios e usam dupla face, porque a amurada é uma superfície sem espessura.
 
 ## Fluxo de trabalho (obrigatório)
 
