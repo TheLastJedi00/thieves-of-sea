@@ -14,7 +14,7 @@ const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const orbit = new OrbitCamera(stage.camera, stage.canvas);
 const showcase = new Showcase(stage, orbit, hud);
-const captain = new CaptainCamera(stage.camera);
+const captain = new CaptainCamera(stage.camera, stage.canvas);
 const ORBIT_FOV = stage.camera.fov;
 
 const ocean = new Ocean();
@@ -37,6 +37,7 @@ let cameraMode: CameraMode = 'orbit';
 function setCameraMode(mode: CameraMode): void {
   cameraMode = mode;
   orbit.controls.enabled = mode === 'orbit';
+  captain.enabled = mode === 'captain';
   stage.camera.fov = mode === 'captain' ? CAPTAIN_FOV : ORBIT_FOV;
   stage.camera.updateProjectionMatrix();
   const ship = showcase.object;
@@ -61,6 +62,8 @@ hud.createSelector(
   (id) => {
     const config = SHIPS.find((s) => s.id === id)!;
     showcase.show(buildShip(config), config.name);
+    // Mantém o modo de câmera: no modo Capitão, vai para o timão do novo navio.
+    if (cameraMode === 'captain') captain.attach(showcase.object!);
   },
 );
 

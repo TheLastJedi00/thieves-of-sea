@@ -6,6 +6,8 @@ export const EYE_HEIGHT = 1.7;
 export const CAPTAIN_FOV = 75;
 /** Limite do olhar para cima e para baixo. */
 export const MAX_PITCH = MathUtils.degToRad(80);
+/** Radianos de giro por pixel arrastado. */
+const LOOK_SPEED = 0.0045;
 
 const _eye = new Vector3();
 const _shipQuaternion = new Quaternion();
@@ -14,14 +16,49 @@ const _euler = new Euler(0, 0, 0, 'YXZ');
 
 /**
  * Câmera em primeira pessoa no timão (anchor `helm`), presa ao navio: acompanha a posição
- * e o balanço (rolagem e arfagem) dele. O olhar (yaw e pitch) é relativo à proa do navio.
+ * e o balanço (rolagem e arfagem) dele. O olhar (yaw e pitch) é relativo à proa do navio
+ * e muda arrastando com o mouse ou com um dedo, só enquanto `enabled`.
  */
 export class CaptainCamera {
   yaw = 0;
   pitch = 0;
+  enabled = false;
   private ship: Object3D | null = null;
+  private pointerId: number | null = null;
+  private lastX = 0;
+  private lastY = 0;
 
-  constructor(private readonly camera: PerspectiveCamera) {}
+  constructor(
+    private readonly camera: PerspectiveCamera,
+    domElement: HTMLElement,
+  ) {
+    domElement.addEventListener('pointerdown', (event) => {
+      if (!this.enabled || this.pointerId !== null) return;
+      this.pointerId = event.pointerId;
+      this.lastX = event.clientX;
+      this.lastY = event.clientY;
+      domElement.setPointerCapture(event.pointerId);
+    });
+    domElement.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== this.pointerId) return;
+      this.look(event.clientX - this.lastX, event.clientY - this.lastY);
+      this.lastX = event.clientX;
+      this.lastY = event.clientY;
+    });
+    const release = (event: PointerEvent) => {
+      if (event.pointerId !== this.pointerId) return;
+      this.pointerId = null;
+      if (domElement.hasPointerCapture(event.pointerId)) domElement.releasePointerCapture(event.pointerId);
+    };
+    domElement.addEventListener('pointerup', release);
+    domElement.addEventListener('pointercancel', release);
+  }
+
+  /** Gira o olhar por um arrasto de `dx`, `dy` pixels (arrastar para a direita olha à direita). */
+  look(dx: number, dy: number): void {
+    this.yaw -= dx * LOOK_SPEED;
+    this.pitch = MathUtils.clamp(this.pitch - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
+  }
 
   /** Coloca o capitão no timão do navio, olhando para a proa. */
   attach(ship: Object3D): void {
