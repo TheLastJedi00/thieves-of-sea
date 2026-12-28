@@ -17,6 +17,8 @@ export interface DevHooks {
   testLights(on: boolean): void;
   /** Enche de novo os baús. */
   restock(): void;
+  /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
+  shoot(what: 'loaded' | 'volley' | 'other'): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
@@ -71,6 +73,13 @@ export class DevPanel {
       'Itens',
       [{ id: 'restock', label: 'Repor baús' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
       (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Disparar',
+      [{ id: 'loaded', label: 'Disparar carregados' }, { id: 'volley', label: 'Salva' }, { id: 'other', label: 'Tiro do navio de teste' }],
+      (id) => hooks.shoot(id as 'loaded' | 'volley' | 'other'),
       hud.dev,
       '',
     );

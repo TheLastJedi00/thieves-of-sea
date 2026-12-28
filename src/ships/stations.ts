@@ -15,12 +15,12 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
   // O alto da roda: é o que o timoneiro tem diante dos olhos.
   { kind: 'helm', index: 0, position: new Vector3(0, shape.deckY(config.helm.s) + WHEEL.hub + WHEEL.rim, shape.z(config.helm.s)), room: null },
   { kind: 'capstan', index: 0, position: layout.capstan.position.clone().add(new Vector3(0, 0.9, 0)), room: null },
-  // A culatra: é o que fica diante de quem opera o canhão.
+  // O meio do tubo, e não a culatra: quem olha para o mar por cima do canhão quase já o tem na mira.
   ...layout.guns.map(
     ({ side, hullX, y, z, scale }, index): Station => ({
       kind: 'cannon',
       index,
-      position: new Vector3(side * (hullX - 1.1 * scale), y + 0.1, z),
+      position: new Vector3(side * (hullX - 0.55 * scale), y + 0.35, z),
       room: config.cannons.style === 'port' ? 'hold' : null,
     }),
   ),

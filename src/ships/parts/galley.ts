@@ -29,7 +29,7 @@ const STOVE_BODY = { x: 0.6, y: 0.625, z: 0.75 };
 const FIREBOX = 0.42;
 const FIRE_AT = 0.4;
 /** O pé das chamas fica à frente do topo: o jogador olha para o fogão de cima. */
-const FIRE_FRONT = 0.18;
+const FIRE_FRONT = 0.03;
 const PAN_AT = 0.07;
 const PAN_HEIGHT = 0.075;
 /** Quanto a panela sai para receber a carne. */
