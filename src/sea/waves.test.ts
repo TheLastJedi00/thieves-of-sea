@@ -93,8 +93,8 @@ describe('surfaceAt', () => {
       expect(value).toBeLessThan(max);
     };
     within(significant('coast'), 0.2, 0.6);
-    within(significant('open'), 1.2, 1.8);
-    within(significant('storm'), 3.3, 4.5);
+    within(significant('open'), 3.3, 4.5);
+    within(significant('storm'), 7, 9);
   });
 });
 

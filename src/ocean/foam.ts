@@ -7,10 +7,10 @@ export interface FoamLevels {
   full: number;
 }
 
-/** Limiares por estado: os raros cumes do Litoral, carneirinhos no Alto mar e cristas largas na Tempestade. */
+/** Limiares por estado: os raros cumes do Litoral, cristas brancas no Alto mar e, com as ondas mais comprimidas, ainda mais largas na Tempestade. */
 const LEVELS: Record<SeaStateId, FoamLevels> = {
   coast: { start: 0.915, full: 0.84 },
-  open: { start: 0.87, full: 0.74 },
+  open: { start: 0.84, full: 0.6 },
   storm: { start: 0.84, full: 0.6 },
 };
 

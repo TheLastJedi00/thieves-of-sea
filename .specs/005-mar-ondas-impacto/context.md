@@ -40,10 +40,10 @@ O vento é uma constante: as ondas dominantes vêm **30° pela amura de estibord
 |---|---|---|---|---|---|---|---|---|---|---|
 | Desvio (°) | +55 | -40 | +30 | -25 | +18 | -12 | +6 | 0 | | |
 | **Litoral** | 0,03 | 0,05 | 0,08 | 0,08 | 0,04 | 0 | 0 | 0 | 0,28 | 0,13 |
-| **Alto mar** | 0,04 | 0,07 | 0,12 | 0,20 | 0,32 | 0,30 | 0,10 | 0 | 1,15 | 0,30 |
-| **Tempestade** | 0,06 | 0,10 | 0,18 | 0,32 | 0,50 | 0,75 | 0,85 | 0,50 | 3,26 | 0,58 |
+| **Alto mar** | 0,06 | 0,10 | 0,18 | 0,32 | 0,50 | 0,75 | 0,85 | 0,50 | 3,26 | 0,58 |
+| **Tempestade** | 0,06 | 0,10 | 0,18 | 0,36 | 0,50 | 0,80 | 1,40 | 2,20 | 5,60 | 0,74 |
 
-- A altura significativa (média do terço mais alto, de vale a crista) fica em ≈ 0,4 m, 1,5 m e 3,9 m.
+- A altura significativa (média do terço mais alto, de vale a crista) fica em ≈ 0,4 m, 3,9 m e 7,9 m.
 - `Σ k·A < 1` garante que a superfície nunca se dobra sobre si mesma. Como a transição interpola amplitudes, a garantia vale também no meio dela.
 - Os valores vêm de uma simulação feita ao escrever a spec e podem ser ajustados no teste visual, desde que os critérios de aceite continuem valendo.
 
@@ -114,7 +114,7 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 ### Transparência
 
 - O casco (só a malha `hull`) é renderizado com profundidade em um alvo de baixa resolução, com a cor do fundo como fundo.
-- A água lê esse alvo com um desvio dado pelas normais e o mistura com a cor do fundo conforme a distância percorrida na água: as obras vivas aparecem perto da superfície e somem com a profundidade. O alcance é ≈ 4 m no Litoral, 2,5 m no Alto mar e 1,5 m na Tempestade.
+- A água lê esse alvo com um desvio dado pelas normais e o mistura com a cor do fundo conforme a profundidade: até **1,5 m** abaixo da superfície a água é transparente em todos os estados, e dali em diante escurece até ficar opaca, a 5 m no Litoral, 4 m no Alto mar e 3 m na Tempestade.
 - Se o desvio alcançar um ponto à frente da água (casco acima da superfície), vale a leitura sem desvio, para o casco não vazar na água ao redor.
 
 ### Reflexo do navio
@@ -133,7 +133,7 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 
 - Aparece onde a crista se comprime (jacobiano abaixo de um limiar), com bordas recortadas pelo limiar da textura, sem degradê transparente.
 - Escorre pela face de trás da crista e se desfaz, em função da fase.
-- Quantidade por estado: traços raros no Litoral, carneirinhos nas cristas maiores no Alto mar, cristas brancas e largas na Tempestade.
+- Quantidade por estado: traços raros no Litoral, cristas brancas no Alto mar, ainda mais largas na Tempestade.
 
 ## Impacto do casco e jatos de água
 
@@ -144,9 +144,9 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 
 | | Litoral | Alto mar | Tempestade |
 |---|---|---|---|
-| Chalupa | 0 | 0 | 29 |
-| Bergantim | 0 | 12 | 71 |
-| Galeão | 0 | 1 | 54 |
+| Chalupa | 0 | 29 | 46 |
+| Bergantim | 0 | 71 | 74 |
+| Galeão | 0 | 54 | 56 |
 
 - **Jato**: partículas lançadas para cima e para fora a partir da superfície da água no ponto, de ≈ 1,5 m de altura (força 0) a ≈ 6 m (força 1) em um navio de 22 m, na escala do navio, com 20 a 90 partículas por ponto. Herdam parte da velocidade do navio e a da água que ainda sobe pela proa, que sem isso engoliria o jato.
 - **Animação sem estado**: o vertex shader calcula a trajetória balística pela idade da partícula. A semente vem do navio, do ponto e do passo, então todos os clientes veem o mesmo jato.
@@ -169,7 +169,7 @@ Multiplayer, RTDB e qualquer tráfego de rede; controle do navio (timão, velas,
 
 - **Determinismo**: com o mesmo relógio, estado, posição e rumo, `surfaceAt`, `shipPose` e a detecção de impacto dão resultados idênticos em qualquer ordem de chamada. `src/sea/` roda no Node, sem WebGL nem DOM.
 - **Física da onda**: `ω² = g·k` em todas as ondas; `Σ k·A < 1` em todos os estados e durante as transições; consulta da altura com erro ≤ 1 cm; altura contínua durante a troca de estado.
-- **Três modelos distintos**: altura significativa entre 0,2 e 0,6 m no Litoral, 1,2 e 1,8 m no Alto mar, e 3,3 e 4,5 m na Tempestade.
+- **Três modelos distintos**: altura significativa entre 0,2 e 0,6 m no Litoral, 3,3 e 4,5 m no Alto mar, e 7 e 9 m na Tempestade.
 - **Navio**: o Galeão arfa e rola menos que a Chalupa no mesmo mar. Em 5 minutos de tempestade, navegando, a água não passa do alcatrate na proa de nenhum navio.
 - **CPU = GPU**: o casco acompanha a água desenhada, sem flutuar nem afundar em relação a ela, nos três estados, inclusive com o relógio em valores altos e longe da origem.
 - **Interiores secos**: sem água na sala, no porão ou no convés e sem fresta entre a água e o costado, nos três navios e nos três estados.

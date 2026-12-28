@@ -15,10 +15,14 @@ const RIPPLE_DRIFT = [
   [-0.22, 0.46],
   [-0.35, 0.29],
 ] as const;
-/** Profundidade até onde se vê o casco dentro da água, em metros, por estado. */
-const CLARITY: Record<SeaStateId, number> = { coast: 4, open: 2.5, storm: 1.5 };
+/** Até esta profundidade, em metros, a água é transparente em qualquer estado; dali em diante, começa a ficar opaca. */
+const CLEAR_DEPTH = 1.5;
+/** Profundidade em que a água já é opaca, em metros, por estado. */
+const OPAQUE_DEPTH: Record<SeaStateId, number> = { coast: 5, open: 4, storm: 3 };
+/** Peso mínimo da distância percorrida na água: vista de lado, uma crista não vira vidro. */
+const SIDE_ABSORPTION = 0.35;
 /** Força do reflexo do navio por estado: com ondas altas, um plano só já não representa a água. */
-const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.8, storm: 0.5 };
+const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.5, storm: 0.3 };
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 
@@ -42,7 +46,7 @@ export function createWaterUniforms() {
     waterCrest: { value: new Color() },
     /** Altura de uma crista comum, que leva o tom até o fim da rampa. */
     waterCrestHeight: { value: 1 },
-    waterClarity: { value: 1 },
+    waterOpaqueDepth: { value: OPAQUE_DEPTH.coast },
     mirrorStrength: { value: 1 },
     /** Compressão em que a espuma começa e em que cobre tudo. */
     foamRange: { value: new Vector2() },
@@ -66,7 +70,7 @@ export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: num
     uniform.value.setRGB(0, 0, 0);
     for (const ramp of RAMPS) uniform.value.add(ramp[key].clone().multiplyScalar(mix[ramp.id]));
   }
-  uniforms.waterClarity.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * CLARITY[id], 0);
+  uniforms.waterOpaqueDepth.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * OPAQUE_DEPTH[id], 0);
   uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
   const foam = foamLevels(mix);
   uniforms.foamRange.value.set(foam.start, foam.full);
@@ -102,7 +106,7 @@ uniform vec3 waterTrough;
 uniform vec3 waterBase;
 uniform vec3 waterCrest;
 uniform float waterCrestHeight;
-uniform float waterClarity;
+uniform float waterOpaqueDepth;
 uniform highp sampler2D submergedMap;
 uniform highp sampler2D submergedDepth;
 uniform float waterPasses;
@@ -131,15 +135,16 @@ vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
 
-/** Casco visto dentro da água em \`uv\`: cor e quanto dela sobra depois de atravessar a água. */
-vec4 readSubmerged(vec2 uv, float surfaceDepth) {
+/** Casco visto dentro da água em \`uv\`: cor e quanto dela sobra depois de atravessar a água. \`descent\` é quanto o olhar desce por metro. */
+vec4 readSubmerged(vec2 uv, float surfaceDepth, float descent) {
   float depth = texture(submergedDepth, uv).x;
   if (depth >= 1.0) return vec4(0.0);
   float hullDepth = waterDepthRange.x * waterDepthRange.y / (waterDepthRange.y - depth * (waterDepthRange.y - waterDepthRange.x));
   float water = hullDepth - surfaceDepth;
   // À frente da superfície: é a parte seca do casco, que não está dentro da água.
   if (water < 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
-  return vec4(texture(submergedMap, uv).rgb, exp(-2.2 * water / waterClarity));
+  float below = water * max(descent, ${SIDE_ABSORPTION});
+  return vec4(texture(submergedMap, uv).rgb, 1.0 - smoothstep(${CLEAR_DEPTH}, waterOpaqueDepth, below));
 }
 
 /** Marolas na densidade pedida: inclinação (xy) e altura (z). A segunda leitura é espelhada, para não repetir o desenho da primeira. */
@@ -211,11 +216,13 @@ if (waterPasses > 0.0) {
   vec4 clip = waterViewProjection * vec4(waterWorld, 1.0);
   vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;
-  vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w);
-  if (submerged.a <= 0.0) submerged = readSubmerged(screen, clip.w);
-  float seen = max(submerged.a, 0.0) * 0.8 * (1.0 - foamCover);
-  // A água tinge o que está dentro dela.
-  outgoingLight = mix(outgoingLight, submerged.rgb * mix(vec3(1.0), waterCrest * 1.6, 0.5), seen);
+  float descent = (cameraPosition.y - waterWorld.y) / clip.w;
+  vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w, descent);
+  if (submerged.a < 0.0) submerged = readSubmerged(screen, clip.w, descent);
+  float seen = max(submerged.a, 0.0) * 0.85 * (1.0 - foamCover);
+  // A água tinge o que está dentro dela, sem escurecer: no mar escuro, o casco sumiria.
+  vec3 waterTint = waterCrest / max(waterCrest.r, max(waterCrest.g, waterCrest.b));
+  outgoingLight = mix(outgoingLight, submerged.rgb * mix(vec3(1.0), waterTint, 0.5), seen);
 }
 
 // Reflexo: o céu clareia a água vista de raspão, e o navio cobre o céu. As duas forças crescem com o ângulo.
