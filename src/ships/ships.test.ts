@@ -5,6 +5,7 @@ import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
+import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
 
 /** Orçamento de triângulos por navio (spec 004). */
@@ -43,6 +44,9 @@ const quantile = (sorted: number[], q: number) => sorted[Math.floor(q * (sorted.
 
 /** Folga mínima entre qualquer vela e o convés abaixo dela. */
 const SAIL_CLEARANCE = 0.3;
+
+/** Escala de detalhes do navio, como em `PartContext`. */
+const detailScale = (config: ShipConfig) => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
 
 /** Volume do timoneiro: a roda do timão e o corpo de quem a segura. A origem é a roda, não o anchor `helm`. */
 function helmsmanVolume(config: ShipConfig, shape: HullShape): Box3 {
@@ -287,7 +291,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     expect(hits.length, 'triângulos de velas').toBe(0);
 
     // Raio das vergas em `parts/rig.ts`: a caixa cresce o raio, e o eixo é testado como segmento.
-    const radius = 0.07 + 0.04 * Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    const radius = 0.07 + 0.04 * detailScale(config);
     const grown = volume.clone().expandByScalar(radius);
     const spars = sparSegments(config, shape);
     expect(spars.length).toBeGreaterThan(0);
@@ -298,6 +302,32 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
       const a = new Vector3().fromBufferAttribute(rope, i);
       const b = new Vector3().fromBufferAttribute(rope, i + 1);
       expect(segmentHitsBox(a, b, volume), `cabo de z = ${a.z.toFixed(2)} a ${b.z.toFixed(2)}`).toBe(false);
+    }
+  });
+
+  it('nenhuma vela atravessa o cesto da gávea nem o parapeito dele', () => {
+    const shape = new HullShape(config);
+    const sails = trianglesOf(ship, 'sails');
+    for (const mast of config.masts) {
+      const top = mastTop(mast, detailScale(config));
+      if (!top) continue;
+      const y = shape.mainDeckY(mast.s) + top.height;
+      const z = shape.z(mast.s) + top.offset;
+      const half = top.radius * Math.cos(Math.PI / 8);
+      const box = new Box3(new Vector3(-half, y, z - half), new Vector3(half, y + top.rail, z + half));
+      expect(sails.filter((triangle) => box.intersectsTriangle(triangle)).length, `cesto em s = ${mast.s}`).toBe(0);
+    }
+  });
+
+  it('todo cabo começa e termina preso a uma peça ou vela', () => {
+    const solids = [...trianglesOf(ship, 'hull'), ...trianglesOf(ship, 'sails')];
+    const rope = (ship.getObjectByName('rigging') as LineSegments).geometry.getAttribute('position');
+    const p = new Vector3();
+    const closest = new Vector3();
+    for (let i = 0; i < rope.count; i++) {
+      p.fromBufferAttribute(rope, i);
+      const gap = Math.min(...solids.map((triangle) => triangle.closestPointToPoint(p, closest).distanceTo(p)));
+      expect(gap, `ponta em (${p.toArray().map((c) => c.toFixed(2)).join(', ')})`).toBeLessThan(0.15);
     }
   });
 

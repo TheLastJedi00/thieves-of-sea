@@ -138,9 +138,9 @@ export class MeshBuilder {
   /**
    * Cilindro (ou tronco de cone) entre dois pontos, com normais suaves: poucos lados, mas
    * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
-   * 2 triângulos por segmento, mais tampas planas opcionais.
+   * 2 triângulos por segmento, mais tampas planas opcionais (as duas, ou só a de uma ponta).
    */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps = false): void {
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps: boolean | 'from' | 'to' = false): void {
     const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
     const helper = Math.abs(axis.y) < 0.95 ? v3(0, 1, 0) : v3(1, 0, 0);
@@ -170,11 +170,44 @@ export class MeshBuilder {
         normals: [normals[i], normals[i + 1], normals[i + 1], normals[i]],
       });
     }
-    if (caps) {
-      for (let i = 1; i < segments - 1; i++) {
-        this.tri(bottom[0], bottom[i + 1], bottom[i], paint);
-        this.tri(top[0], top[i], top[i + 1], paint);
-      }
+    for (let i = 1; i < segments - 1; i++) {
+      if (caps === true || caps === 'from') this.tri(bottom[0], bottom[i + 1], bottom[i], paint);
+      if (caps === true || caps === 'to') this.tri(top[0], top[i], top[i + 1], paint);
+    }
+  }
+
+  /**
+   * Anel de seção retangular em volta do eixo Y (corrimão redondo, aro de roda): `radius` é o
+   * raio do meio da seção, `width` a espessura radial e `height` a altura. O veio segue a volta:
+   * em u ou, com `grainV`, em v, sem passar de 1,5 m (a cinta de ferro do mastro fica acima).
+   * 8 triângulos por segmento.
+   */
+  ring(center: Vector3, radius: number, width: number, height: number, segments: number, paint: Paint, grainV = false): void {
+    const [inner, outer, h] = [radius - width / 2, radius + width / 2, height / 2];
+    const arc = 2 * radius * Math.sin(Math.PI / segments);
+    const repeat = Math.max(Math.floor(1.5 / arc), 1);
+    const up = v3(0, 1, 0);
+    // Começa a meio segmento: o anel tem faces planas para vante, ré e bordos.
+    const radial = Array.from({ length: segments + 1 }, (_, k) => {
+      const angle = ((k + 0.5) / segments) * Math.PI * 2;
+      return v3(Math.sin(angle), 0, Math.cos(angle));
+    });
+    const at = (k: number, r: number, y: number) => center.clone().addScaledVector(radial[k], r).setY(center.y + y);
+    for (let k = 0; k < segments; k++) {
+      const u0 = grainV ? (k % repeat) * arc : k * arc;
+      const face = (r0: number, y0: number, r1: number, y1: number, n0: Vector3, n1: Vector3) => {
+        const across = Math.hypot(r1 - r0, y1 - y0);
+        const uv = (u: number, v: number): UV => (grainV ? [v, u] : [u, v]);
+        this.quad(at(k, r0, y0), at(k + 1, r0, y0), at(k + 1, r1, y1), at(k, r1, y1), paint, {
+          uvs: [uv(u0, 0), uv(u0 + arc, 0), uv(u0 + arc, across), uv(u0, across)],
+          normals: [n0, n1, n1, n0],
+        });
+      };
+      const [out0, out1] = [radial[k], radial[k + 1]];
+      face(outer, -h, outer, h, out0, out1);
+      face(inner, h, inner, -h, out0.clone().negate(), out1.clone().negate());
+      face(outer, h, inner, h, up, up);
+      face(inner, -h, outer, -h, up.clone().negate(), up.clone().negate());
     }
   }
 
