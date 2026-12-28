@@ -1,5 +1,7 @@
 import { Vector3, type Object3D } from 'three';
 import './style.css';
+import { atmosphereAt } from './atmosphere/atmosphere';
+import { HOURS, changeHour, dayAt, steadyHour, type HourId } from './atmosphere/day';
 import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
@@ -48,6 +50,8 @@ const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
 stage.scene.add(spray);
 let sea = steadySea(SEA_STATES[0].id);
+const FIRST_HOUR: HourId = 'noon';
+let day = steadyHour(FIRST_HOUR);
 const ORIGIN = new Vector3();
 
 /** Rota do navio exibido; trocar de navio mantém o lugar. */
@@ -85,6 +89,7 @@ stage.onUpdate((dt) => {
   hullSpray.update(ship ? [splashing(ship)] : [], sea, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship?.position ?? ORIGIN);
+  stage.lighting.update(atmosphereAt(dayAt(day, now), mix));
   if (cameraMode === 'orbit') {
     const water = seaMoment(mix, now);
     orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
@@ -96,7 +101,7 @@ stage.onUpdate((dt) => {
   ocean.passes.enabled = !feet || (ship.userData as ShipUserData).roomAt(feet) === null;
 });
 
-stage.onBeforeRender(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera));
+stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
 
 type CameraMode = 'orbit' | FirstPersonView;
 let cameraMode: CameraMode = 'orbit';
@@ -146,6 +151,16 @@ hud.createSelector(
   (id) => {
     sea = changeSea(sea, id as SeaStateId, clock.now());
   },
+);
+
+hud.createSelector(
+  'Hora',
+  HOURS.map(({ id, label }) => ({ id, label })),
+  (id) => {
+    day = changeHour(day, id as HourId, clock.now());
+  },
+  hud.top,
+  FIRST_HOUR,
 );
 
 hud.createSelector(

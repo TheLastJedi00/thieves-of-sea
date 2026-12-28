@@ -2,7 +2,7 @@
  * Luz, céu, névoa e chuva de um instante, a partir da hora e do mar. Lógica pura, sem Three.js:
  * o desenho (`src/lighting`) só copia estes valores para as luzes e os shaders.
  */
-import { smoothstep } from '../core/math';
+import { lerp, smoothstep } from '../core/math';
 import type { SeaMix, SeaStateId } from '../sea/waves';
 import { astroAt, type DayMoment, type Direction, type HourId } from './day';
 
@@ -64,7 +64,7 @@ const LOOKS: Record<HourId, HourLook> = {
   morning: { light: linear('#ffd9a0'), intensity: 2.6, sky: linear('#d5e6f5'), ground: linear('#4b5a60'), ambient: 1.5, zenith: linear('#4f93c9'), horizon: linear('#d9d9c4'), glow: linear('#ffd48a'), glowStrength: 0.55 },
   noon: { light: linear('#fff2d6'), intensity: 2.6, sky: linear('#dff1ff'), ground: linear('#3a5466'), ambient: 1.6, zenith: linear('#3f8fce'), horizon: linear('#a3cfe2'), glow: linear('#fff4d8'), glowStrength: 0.25 },
   sunset: { light: linear('#ff9d5c'), intensity: 2.6, sky: linear('#c9b8d8'), ground: linear('#5a4750'), ambient: 1.35, zenith: linear('#4c5f9c'), horizon: linear('#e39a7c'), glow: linear('#ff9a48'), glowStrength: 0.85 },
-  night: { light: linear('#a9c4ff'), intensity: 1.1, sky: linear('#7f9fdc'), ground: linear('#2c3a5c'), ambient: 0.75, zenith: linear('#0b1530'), horizon: linear('#22365c'), glow: linear('#8fb0ea'), glowStrength: 0.18 },
+  night: { light: linear('#a9c4ff'), intensity: 1.1, sky: linear('#86a4dc'), ground: linear('#465a86'), ambient: 1.1, zenith: linear('#0e1a3a'), horizon: linear('#2a4068'), glow: linear('#8fb0ea'), glowStrength: 0.18 },
 };
 
 interface Climate {
@@ -88,7 +88,12 @@ const CLIMATES: Record<SeaStateId, Climate> = {
 };
 /** Cinza das nuvens em relação à claridade do céu limpo da mesma hora. */
 const CLOUD_TINT: LinearRGB = [0.86, 0.95, 1.06];
+const NIGHT_CLOUD_TINT: LinearRGB = [0.6, 0.95, 1.7];
+/** Quanto da cor da luz do astro as nuvens apagam. */
+const CLOUD_BLEACH = 0.75;
 const CLOUD_LIGHT = 0.6;
+/** Quanto as nuvens clareiam a mais à noite: sem isso, a névoa da Tempestade seria preta. */
+const NIGHT_CLOUD = 0.6;
 /** Raiz de -ln(0,02): leva a visibilidade à densidade de uma névoa exponencial quadrática. */
 const VEIL = Math.sqrt(-Math.log(0.02));
 
@@ -106,15 +111,21 @@ export function atmosphereAt(day: DayMoment, sea: SeaMix): Atmosphere {
   const cover = climate('cover');
   const clear = 1 - cover;
   const horizon = color('horizon');
-  const cloud = luma(horizon) * CLOUD_LIGHT;
-  const clouded = (c: LinearRGB, dim: number): LinearRGB => [0, 1, 2].map((i) => c[i] * clear + cloud * dim * CLOUD_TINT[i] * cover) as unknown as LinearRGB;
+  const cloud = luma(horizon) * CLOUD_LIGHT * (1 + NIGHT_CLOUD * day.mix.night);
+  const clouded = (c: LinearRGB, dim: number): LinearRGB => [0, 1, 2].map((i) => c[i] * clear + cloud * dim * lerp(CLOUD_TINT[i], NIGHT_CLOUD_TINT[i], day.mix.night) * cover) as unknown as LinearRGB;
   const visible = astro.strength * clear;
+  const bleached = (c: LinearRGB): LinearRGB => {
+    const gray = luma(c);
+    // De noite, a luz continua azulada mesmo encoberta.
+    const share = CLOUD_BLEACH * cover * (1 - day.mix.night);
+    return [lerp(c[0], gray, share), lerp(c[1], gray, share), lerp(c[2], gray, share)];
+  };
 
   return {
     lightDirection: astro.direction,
-    lightColor: color('light'),
+    lightColor: bleached(color('light')),
     lightIntensity: hour((l) => l.intensity) * astro.strength * climate('light'),
-    skyColor: color('sky'),
+    skyColor: bleached(color('sky')),
     groundColor: color('ground'),
     ambientIntensity: hour((l) => l.ambient) * climate('ambient'),
     zenith: clouded(color('zenith'), 0.85),
