@@ -7,6 +7,7 @@ import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
 import { TouchControls } from './input/touch-controls';
+import { adaptExposure } from './lighting/exposure';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
@@ -118,6 +119,7 @@ stage.onUpdate((dt) => {
   ocean.passes.enabled = !indoors;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && !indoors;
+  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.lantern, dt);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
