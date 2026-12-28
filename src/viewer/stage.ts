@@ -1,6 +1,7 @@
-import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { Lighting } from '../lighting/lighting';
 import { installToneMapping } from '../lighting/tone-mapping';
+import { GpuTimer } from './gpu-timer';
 
 export type UpdateFn = (dt: number, time: number) => void;
 
@@ -16,6 +17,7 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly lighting = new Lighting();
+  readonly gpu: GpuTimer;
   readonly camera = new PerspectiveCamera(50, 1, 0.1, 1000);
   readonly canvas: HTMLCanvasElement;
 
@@ -35,6 +37,11 @@ export class Stage {
     this.renderer.info.autoReset = false;
 
     this.renderer.toneMapping = installToneMapping();
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    // O quadro tem até três renders, e o mapa de sombras vale para todos: um pedido por quadro.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.gpu = new GpuTimer(this.renderer);
     this.scene.add(this.lighting);
 
     this.camera.position.set(30, 18, 30);
@@ -94,8 +101,11 @@ export class Stage {
     this.renderer.info.reset();
     for (const fn of this.updaters) fn(dt, this.elapsed);
     this.lighting.setCamera(this.camera);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.gpu.begin();
     for (const fn of this.beforeRender) fn(dt, this.elapsed);
     this.renderer.render(this.scene, this.camera);
+    this.gpu.end();
     for (const fn of this.afterRender) fn(dt, this.elapsed);
   }
 }

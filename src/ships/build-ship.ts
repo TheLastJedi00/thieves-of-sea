@@ -9,7 +9,7 @@ import {
   Vector3,
 } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { createSurfaceMaterial } from '../textures/surface-material';
+import { createSurfaceMaterial, createSwingingDepthMaterial } from '../textures/surface-material';
 import type { ShipNav, Vec3 } from '../player/nav';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
@@ -37,6 +37,7 @@ const solidMaterial = createSurfaceMaterial();
 const sailMaterial = createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7 });
 const glassMaterial = createSurfaceMaterial({ transparent: true });
 const doorMaterial = createSurfaceMaterial({ swinging: true });
+const doorDepthMaterial = createSwingingDepthMaterial();
 const riggingMaterial = applyAtmosphere(new LineBasicMaterial({ color: ROPE_COLOR }), { unlit: true });
 
 const FORWARD = new Vector3(0, 0, 1);
@@ -112,6 +113,7 @@ export function buildShip(config: ShipConfig): Group {
   const glass = new Mesh(buildGlass(ctx.layout.wallOpenings).toGeometry(), glassMaterial);
   glass.name = 'glass';
   const doors = new Doors(ctx.layout.wallOpenings.filter((o) => o.kind === 'door'), doorMaterial);
+  doors.customDepthMaterial = doorDepthMaterial;
 
   const anchors = new Group();
   anchors.name = 'anchors';
