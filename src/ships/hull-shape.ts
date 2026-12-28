@@ -15,7 +15,7 @@ export interface SectionPoint {
   deformed: boolean;
 }
 
-/** Largura de uma tábua do costado (8 px a 32 px/m): as linhas do casco caem em múltiplos dela. */
+/** Largura de uma tábua do costado (16 px a 64 px/m): as linhas do casco caem em múltiplos dela. */
 export const PLANK = 0.25;
 /** Comprimento, em metros, da rampa do costado na borda de um castelo. */
 const CASTLE_STEP = 0.5;

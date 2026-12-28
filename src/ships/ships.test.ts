@@ -25,7 +25,7 @@ const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as
 
 /**
  * Razão entre o comprimento de cada aresta em UV (metros de textura) e no mundo. Com a
- * densidade fixa de 32 px/m, a razão ideal é 1 em todas as superfícies.
+ * densidade fixa de 64 px/m, a razão ideal é 1 em todas as superfícies.
  */
 function uvDensityRatios(ship: Group, name: string, include: (triangle: number) => boolean = () => true): number[] {
   const geometry = geometryOf(ship, name);
@@ -149,7 +149,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     expect(sailLayers.has(surfaceLayer('canvas'))).toBe(true);
   });
 
-  it('mantém a densidade de textura em ~32 px/m', () => {
+  it('mantém a densidade de textura em ~64 px/m', () => {
     for (const name of ['hull', 'sails']) {
       const ratios = uvDensityRatios(ship, name);
       expect(quantile(ratios, 0.5), `${name} mediana`).toBeGreaterThan(0.97);
