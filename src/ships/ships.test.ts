@@ -20,7 +20,7 @@ const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as
  * Razão entre o comprimento de cada aresta em UV (metros de textura) e no mundo. Com a
  * densidade fixa de 32 px/m, a razão ideal é 1 em todas as superfícies.
  */
-function uvDensityRatios(ship: Group, name: string): number[] {
+function uvDensityRatios(ship: Group, name: string, include: (triangle: number) => boolean = () => true): number[] {
   const geometry = geometryOf(ship, name);
   const position = geometry.getAttribute('position');
   const uv = geometry.getAttribute(SURFACE_UV_ATTRIBUTE);
@@ -28,6 +28,7 @@ function uvDensityRatios(ship: Group, name: string): number[] {
   const b = new Vector3();
   const ratios: number[] = [];
   for (let t = 0; t < position.count; t += 3) {
+    if (!include(t)) continue;
     for (const [i, j] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]]) {
       const world = a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j));
       if (world < 0.05) continue;
@@ -86,6 +87,60 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
       expect(quantile(ratios, 0.05), `${name} p5`).toBeGreaterThan(0.85);
       expect(quantile(ratios, 0.95), `${name} p95`).toBeLessThan(1.15);
     }
+  });
+
+  it('mantém a densidade de textura nas bochechas da proa, acima d\'água', () => {
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const side = new Set(['hullTar', 'hullPlanks', 'hullPaint'].map((n) => surfaceLayer(n as never)));
+    const bow = new HullShape(config).z(0.75);
+    // Abaixo d'água, as fiadas convergem na quilha e a distorção é aceita (skill threejs-modelagem, seção 4).
+    const visible = (i: number) => position.getZ(i) < bow && position.getY(i) > -0.25;
+    const ratios = uvDensityRatios(ship, 'hull', (t) => side.has(layer.getX(t)) && [t, t + 1, t + 2].every(visible));
+    expect(ratios.length).toBeGreaterThan(100);
+    expect(quantile(ratios, 0.5)).toBeGreaterThan(0.97);
+    expect(quantile(ratios, 0.5)).toBeLessThan(1.03);
+    expect(quantile(ratios, 0.05)).toBeGreaterThan(0.85);
+    expect(quantile(ratios, 0.95)).toBeLessThan(1.15);
+  });
+
+  it('as normais da ponta da proa apontam para vante', () => {
+    const shape = new HullShape(config);
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const side = new Set(['hullPlanks', 'hullPaint'].map((n) => surfaceLayer(n as never)));
+    let checked = 0;
+    for (let i = 0; i < position.count; i++) {
+      // Só o costado, à vante da antepara do castelo de proa.
+      if (!side.has(layer.getX(i)) || shape.sAtZ(position.getZ(i), position.getY(i)) < 0.9) continue;
+      expect(normal.getZ(i)).toBeLessThan(0);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(50);
+  });
+
+  it('tem talhamar à frente da roda de proa, abaixo do gurupés', () => {
+    const shape = new HullShape(config);
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const wood = surfaceLayer('darkWood');
+    const bowspritY = (z: number) => {
+      const y = shape.mainDeckY(1) + 0.4;
+      return y + (shape.zAt(1, y) - z) * Math.tan((config.bowsprit.angle * Math.PI) / 180);
+    };
+    let reach = 0;
+    for (let i = 0; i < position.count; i++) {
+      const [y, z] = [position.getY(i), position.getZ(i)];
+      const ahead = shape.zAt(1, y) - z;
+      if (layer.getX(i) !== wood || ahead < 0.4) continue;
+      expect(y).toBeLessThan(bowspritY(z));
+      reach = Math.max(reach, ahead);
+    }
+    expect(reach).toBeGreaterThanOrEqual(config.hull.bow.beak);
   });
 
   it('o costado tem normais voltadas para fora', () => {

@@ -458,7 +458,9 @@ export class ShipLayout {
       for (const side of sides) {
         const z = shape.z(s);
         const y = floor(s);
-        const room = Math.min(shape.innerHalfWidth(s - half, y + 0.02), shape.innerHalfWidth(s + half, y + 0.02)) - 0.03;
+        // A parede se fecha para o alto (tumblehome) ou para o fundo (bojo): vale a menor largura.
+        const widths = [s - half, s + half].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
+        const room = Math.min(...widths) - 0.03;
         const x = side * (room - size.x / 2);
         if (Math.abs(x) < size.x / 2 + 0.3) continue;
         const box = { x0: x - size.x / 2, x1: x + size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };

@@ -172,20 +172,24 @@ function buildKeel(b: MeshBuilder, sections: SectionPoint[][]): void {
 /**
  * Coordenada `u` da UV do costado, em metros ao longo do casco, por caverna e nível. No corpo do
  * navio é a distância à popa. Na proa, onde o costado vira para dentro, segue o comprimento real
- * da fiada, para a textura não esticar nas bochechas.
+ * da fiada, para a textura não esticar nas bochechas. Os pontos presos à quilha, que não seguem
+ * uma fiada, partem do nível de cima.
  */
 function lengthwiseUv(shape: HullShape, stations: number[], sections: SectionPoint[][]): number[][] {
   const us: number[][] = [];
+  const wale = shape.levels.indexOf(0);
   sections.forEach((section, i) => {
-    us.push(
-      section.map((p, j) => {
-        if (stations[i] <= BOW_START) return shape.length / 2 - p.z;
-        const q = sections[i - 1][j];
-        const run = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
-        // Pontos presos à quilha ou ao alcatrate também andam em v: u fica com o resto.
-        return us[i - 1][j] + Math.sqrt(Math.max(run * run - (p.v - q.v) ** 2, 0));
-      }),
-    );
+    const row = section.map((p, j) => {
+      if (stations[i] <= BOW_START) return shape.length / 2 - p.z;
+      const q = sections[i - 1][j];
+      const run = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+      // Pontos presos ao alcatrate também andam em v: u fica com o resto.
+      return us[i - 1][j] + Math.sqrt(Math.max(run * run - (p.v - q.v) ** 2, 0));
+    });
+    if (stations[i] > BOW_START) {
+      for (let j = wale - 1; j >= 0; j--) if (section[j].clamped) row[j] = row[j + 1] + section[j + 1].z - section[j].z;
+    }
+    us.push(row);
   });
   return us;
 }
