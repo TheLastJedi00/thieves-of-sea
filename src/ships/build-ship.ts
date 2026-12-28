@@ -9,6 +9,7 @@ import {
   Vector3,
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
+import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
@@ -35,8 +36,8 @@ export interface ShipUserData {
   name: string;
   length: number;
   beam: number;
-  /** Meias-larguras na linha d'água, de popa a proa (`HullShape.waterline`). */
-  waterline: number[];
+  /** Perfil do casco para tirar a água de dentro dele. */
+  cutout: HullCutout;
 }
 
 /**
@@ -72,7 +73,7 @@ export function buildShip(config: ShipConfig): Group {
     name: config.name,
     length: config.hull.length,
     beam: config.hull.beam,
-    waterline: shape.waterline(),
+    cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 
   const hull = new Mesh(ctx.solid.toGeometry(), solidMaterial);
