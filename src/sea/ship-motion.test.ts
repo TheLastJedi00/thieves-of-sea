@@ -101,7 +101,7 @@ describe('shipPose', () => {
   it('a inclinação se acomoda em 20°, sem degrau', () => {
     expect(deg(MAX_TILT)).toBeCloseTo(20);
     // Casco minúsculo numa onda exagerada: a encosta passa de 20°.
-    const steep = { coast: 0, open: 0, storm: 1.4 };
+    const steep = { coast: 0, open: 1.4, storm: 0 };
     const hull = { length: 1, beam: 1, lag: 0 };
     let previous: number | null = null;
     let top = 0;

@@ -18,7 +18,7 @@ const RIPPLE_DRIFT = [
 /** Profundidade até onde se vê o casco dentro da água, em metros, por estado. */
 const CLARITY: Record<SeaStateId, number> = { coast: 4, open: 2.5, storm: 1.5 };
 /** Força do reflexo do navio por estado: com ondas altas, um plano só já não representa a água. */
-const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.8, storm: 0.5 };
+const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.5, storm: 0.3 };
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 

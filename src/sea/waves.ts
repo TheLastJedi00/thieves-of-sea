@@ -46,8 +46,8 @@ export type SeaStateId = 'coast' | 'open' | 'storm';
 /** Modelos de mar, com a amplitude (em metros) de cada onda do banco. */
 export const SEA_STATES: readonly { id: SeaStateId; label: string; amplitudes: readonly number[] }[] = [
   { id: 'coast', label: 'Litoral', amplitudes: [0.03, 0.05, 0.08, 0.08, 0.04, 0, 0, 0] },
-  { id: 'open', label: 'Alto mar', amplitudes: [0.04, 0.07, 0.12, 0.2, 0.32, 0.3, 0.1, 0] },
-  { id: 'storm', label: 'Tempestade', amplitudes: [0.06, 0.1, 0.18, 0.32, 0.5, 0.75, 0.85, 0.5] },
+  { id: 'open', label: 'Alto mar', amplitudes: [0.06, 0.1, 0.18, 0.32, 0.5, 0.75, 0.85, 0.5] },
+  { id: 'storm', label: 'Tempestade', amplitudes: [0.06, 0.1, 0.18, 0.36, 0.5, 0.8, 1.4, 2.2] },
 ];
 
 /** Peso de cada modelo de mar (soma 1). Amplitudes, cores e espuma saem desta mistura. */
