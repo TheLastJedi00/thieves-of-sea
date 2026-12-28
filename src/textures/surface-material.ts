@@ -1,7 +1,16 @@
 import { DoubleSide, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
-import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
+import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
+
+/**
+ * Uniforms de luz comuns a todos os materiais de superfície. `surfaceSunOcclusion`: quanto a oclusão
+ * também atenua a luz direta; 1 sem sombras (o sol atravessaria as paredes dos cômodos), 0 com elas.
+ */
+export const SURFACE_LIGHTING = { surfaceSunOcclusion: { value: 1 } };
+
+/** Luz ambiente que resta onde não se vê céu nenhum: os cômodos ficam escuros, mas legíveis. */
+const AMBIENT_FLOOR = 0.7;
 
 export interface SurfaceMaterialOptions {
   /** Intensidade do normal map (1 = como gerado). */
@@ -16,14 +25,18 @@ export interface SurfaceMaterialOptions {
 const VERTEX_PARS = /* glsl */ `
 attribute vec2 ${SURFACE_UV_ATTRIBUTE};
 attribute float ${SURFACE_LAYER_ATTRIBUTE};
+attribute float ${SURFACE_AO_ATTRIBUTE};
+attribute float ${SURFACE_AO_BACK_ATTRIBUTE};
 uniform float surfaceUvScale;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
+varying vec2 vSurfaceAo;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
 vSurfaceUv = ${SURFACE_UV_ATTRIBUTE} * surfaceUvScale;
 vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
+vSurfaceAo = vec2(${SURFACE_AO_ATTRIBUTE}, ${SURFACE_AO_BACK_ATTRIBUTE});
 `;
 
 /** Eixo do giro (x, z) e ângulo de cada vértice das portas. */
@@ -48,6 +61,8 @@ objectNormal = swing(objectNormal);
 
 const SWING_POSITION = /* glsl */ `
 {
+  // Aberta, a folha fica dentro do cômodo, e a face de fora escurece como ele.
+  vSurfaceAo *= 1.0 - abs(sin(${DOOR_ANGLE_ATTRIBUTE}));
   vec3 pivot = vec3(${DOOR_PIVOT_ATTRIBUTE}.x, 0.0, ${DOOR_PIVOT_ATTRIBUTE}.y);
   transformed = pivot + swing(transformed - pivot);
 }
@@ -57,8 +72,10 @@ const FRAGMENT_PARS = /* glsl */ `
 uniform highp sampler2DArray surfaceColorMap;
 uniform highp sampler2DArray surfaceNormalMap;
 uniform float surfaceNormalScale;
+uniform float surfaceSunOcclusion;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
+varying vec2 vSurfaceAo;
 
 // Base tangente pelas derivadas de tela (sem atributo de tangente na geometria).
 mat3 surfaceTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 uv) {
@@ -93,6 +110,15 @@ const FRAGMENT_NORMAL = /* glsl */ `
 }
 `;
 
+const FRAGMENT_AO = /* glsl */ `
+{
+  // A oclusão do lado visto: o convés é também o teto do porão.
+  float sky = gl_FrontFacing ? vSurfaceAo.x : vSurfaceAo.y;
+  reflectedLight.indirectDiffuse *= mix(${AMBIENT_FLOOR}, 1.0, sky);
+  reflectedLight.directDiffuse *= mix(1.0, smoothstep(0.05, 0.3, sky), surfaceSunOcclusion);
+}
+`;
+
 function inject(source: string, chunk: string, code: string, mode: 'after' | 'replace'): string {
   const include = `#include <${chunk}>`;
   if (!source.includes(include)) throw new Error(`Shader sem ${include}`);
@@ -115,6 +141,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceNormalMap: { value: textures.normal },
     surfaceNormalScale: { value: options.normalScale ?? 1 },
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
+    ...SURFACE_LIGHTING,
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -130,6 +157,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
     shader.fragmentShader = inject(shader.fragmentShader, 'normal_fragment_maps', FRAGMENT_NORMAL, 'replace');
+    shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
   };
   material.customProgramCacheKey = () => (swinging ? 'surface-material-swinging' : 'surface-material');
   return material;
