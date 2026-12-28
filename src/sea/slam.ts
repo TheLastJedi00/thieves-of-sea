@@ -42,6 +42,9 @@ export interface Slam {
   readonly seed: number;
 }
 
+/** Escala das velocidades de impacto pelo tamanho do navio. */
+export const slamScale = (length: number): number => Math.sqrt(length / REFERENCE_LENGTH);
+
 /** Quanto cada ponto está abaixo da água (negativo = acima) no instante `t`. */
 function immersions({ hull, course, points }: SlamShip, sea: SeaState, t: number): number[] {
   const mix = mixAt(sea, t);
@@ -60,7 +63,7 @@ function immersions({ hull, course, points }: SlamShip, sea: SeaState, t: number
  */
 export function slamsAt(ship: SlamShip, sea: SeaState, tick: number): Slam[] {
   const depths = [3, 2, 1, 0].map((back) => immersions(ship, sea, (tick - back) * SLAM_TICK));
-  const scale = Math.sqrt(ship.hull.length / REFERENCE_LENGTH);
+  const scale = slamScale(ship.hull.length);
   return ship.points.flatMap((_, point) => {
     const [before, peak, after] = [1, 2, 3].map((i) => (depths[i][point] > 0 ? (depths[i][point] - depths[i - 1][point]) / SLAM_TICK : 0));
     if (peak < SLAM_START * scale || peak <= before || peak < after) return [];

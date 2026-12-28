@@ -8,6 +8,7 @@ const burst = (over: Partial<SprayBurst> = {}): SprayBurst => ({
   outward: new Vector3(0, 0, -1),
   carry: new Vector3(0, 0, -7),
   strength: 1,
+  size: 1,
   seed: 7,
   time: 1000,
   ...over,
@@ -41,12 +42,12 @@ describe('jatos de água', () => {
       return { count: up.filter((v) => v > 0).length, height: Math.max(...up) ** 2 / (2 * 9.81) };
     };
     const [weak, strong] = [measure(0), measure(1)];
-    expect(weak.count).toBe(12);
-    expect(strong.count).toBe(48);
+    expect(weak.count).toBe(20);
+    expect(strong.count).toBe(90);
     expect(weak.height).toBeGreaterThan(1.1);
     expect(weak.height).toBeLessThanOrEqual(1.5);
     expect(strong.height).toBeGreaterThan(4);
-    expect(strong.height).toBeLessThanOrEqual(5);
+    expect(strong.height).toBeLessThanOrEqual(6);
   });
 
   it('reaproveita as partículas mais antigas', () => {
@@ -58,7 +59,7 @@ describe('jatos de água', () => {
   it('some ao cair de volta na água', () => {
     const spray = new Spray(1000);
     spray.burst(burst());
-    expect(alive(spray, 1000.5)).toBe(48);
+    expect(alive(spray, 1000.5)).toBe(90);
     expect(alive(spray, 1003)).toBe(0);
   });
 });

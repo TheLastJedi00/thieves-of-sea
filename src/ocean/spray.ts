@@ -19,11 +19,11 @@ import { SPRAY_GRID, generateSprayAtlas } from '../textures/spray-art';
 
 /** Partículas vivas ao mesmo tempo, somando todos os navios. */
 export const MAX_PARTICLES = 256;
-/** Partículas e altura do jato (metros) no impacto mais fraco e no mais forte. */
-const COUNT = [12, 48] as const;
-const HEIGHT = [1.5, 5] as const;
+/** Partículas e altura do jato (metros, em um navio de 22 m) no impacto mais fraco e no mais forte. */
+const COUNT = [20, 90] as const;
+const HEIGHT = [1.5, 6] as const;
 /** Duração da saída da água, em segundos: o jato sobe como cortina, não como estouro. */
-const EMISSION = 0.22;
+const EMISSION = 0.3;
 
 /** Nascimento das partículas ainda não usadas: um futuro que nunca chega. */
 const UNUSED = 2 ** 30;
@@ -33,21 +33,25 @@ export interface SprayBurst {
   /** Ponto de contato e direção para fora do casco, no mundo. */
   origin: Vector3;
   outward: Vector3;
-  /** Velocidade do navio, em m/s: parte dela vai com a água. */
+  /** Velocidade do navio, em m/s, que vai em parte com a água, e (em y) a da superfície subindo pela proa. */
   carry: Vector3;
   /** De 0 a 1. */
   strength: number;
+  /** Escala do jato pelo tamanho do navio (1 = 22 m). */
+  size: number;
   seed: number;
   /** Instante no relógio do mar. */
   time: number;
 }
+
+const SPRITES = SPRAY_GRID * SPRAY_GRID;
 
 const VERTEX = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 attribute vec3 origin;
 attribute vec3 velocity;
-attribute vec3 life; // nascimento, duração, sprite
+attribute vec3 life; // nascimento, duração, sprite (os índices da segunda metade são espelhados)
 uniform float time;
 varying vec2 vSpriteUv;
 flat varying float vWear;
@@ -63,8 +67,10 @@ void main() {
   vec4 mvPosition = viewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy;
   gl_Position = projectionMatrix * mvPosition;
-  vec2 cell = vec2(mod(life.z, ${SPRAY_GRID}.0), floor(life.z / ${SPRAY_GRID}.0));
-  vSpriteUv = (cell + position.xy + 0.5) / ${SPRAY_GRID}.0;
+  float sprite = mod(life.z, ${SPRITES}.0);
+  vec2 cell = vec2(mod(sprite, ${SPRAY_GRID}.0), floor(sprite / ${SPRAY_GRID}.0));
+  vec2 corner = life.z < ${SPRITES}.0 ? position.xy : vec2(-position.x, position.y);
+  vSpriteUv = (cell + corner + 0.5) / ${SPRAY_GRID}.0;
   #include <fog_vertex>
 }
 `;
@@ -79,7 +85,7 @@ flat varying float vWear;
 void main() {
   vec4 texel = texture2D(atlas, vSpriteUv);
   // O limiar sobe com a idade: a rajada se desfaz pixel a pixel.
-  if (texel.a < mix(0.12, 0.85, vWear * vWear)) discard;
+  if (texel.a < mix(0.15, 0.95, pow(vWear, 1.5))) discard;
   gl_FragColor = vec4(texel.rgb, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -139,26 +145,26 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   }
 
   /** Lança o jato de um impacto, reaproveitando as partículas mais antigas. */
-  burst({ origin, outward, carry, strength, seed, time }: SprayBurst): void {
+  burst({ origin, outward, carry, strength, size, seed, time }: SprayBurst): void {
     const rng = new Rng(seed);
     const { origin: from, velocity, life } = this.geometry.attributes;
     const count = Math.round(lerp(COUNT[0], COUNT[1], strength));
-    const speed = Math.sqrt(2 * GRAVITY * lerp(HEIGHT[0], HEIGHT[1], strength));
-    const width = lerp(0.5, 1.4, strength);
+    const speed = Math.sqrt(2 * GRAVITY * size * lerp(HEIGHT[0], HEIGHT[1], strength));
+    const width = size * lerp(0.8, 2, strength);
     for (let n = 0; n < count; n++) {
       const i = this.next;
       this.next = (this.next + 1) % MAX_PARTICLES;
       // Ao longo do costado (perpendicular à direção para fora), em leque.
       const side = rng.range(-1, 1);
-      const up = speed * rng.range(0.55, 1) * (1 - 0.25 * side * side);
-      const out = speed * rng.range(0.12, 0.42);
-      const along = speed * 0.35 * side;
-      from.setXYZ(i, origin.x + outward.x * 0.3 - outward.z * side * width, origin.y, origin.z + outward.z * 0.3 + outward.x * side * width);
-      velocity.setXYZ(i, carry.x * 0.6 + outward.x * out - outward.z * along, up, carry.z * 0.6 + outward.z * out + outward.x * along);
-      // Rajadas embaixo, gotas no alto; as rajadas saem primeiro.
-      const height = up / speed;
-      const sprite = height > 0.88 ? 2 + rng.int(2) : rng.int(3);
-      life.setXYZ(i, time - this.start + rng.next() * EMISSION, (2 * up) / GRAVITY, sprite);
+      const reach = rng.range(0.4, 1) * (1 - 0.25 * side * side);
+      const up = carry.y + speed * reach;
+      const out = speed * rng.range(0.18, 0.5);
+      const along = speed * 0.45 * side;
+      from.setXYZ(i, origin.x + outward.x * 0.5 - outward.z * side * width, origin.y, origin.z + outward.z * 0.5 + outward.x * side * width);
+      velocity.setXYZ(i, carry.x * 0.75 + outward.x * out - outward.z * along, up, carry.z * 0.75 + outward.z * out + outward.x * along);
+      // Cortina embaixo, respingos no alto.
+      const sprite = reach > 0.82 ? 2 + rng.int(2) : reach > 0.65 ? 1 + rng.int(3) : rng.int(3);
+      life.setXYZ(i, time - this.start + rng.next() * EMISSION, (2 * up) / GRAVITY, sprite + (rng.chance(0.5) ? SPRITES : 0));
     }
     for (const attribute of [from, velocity, life]) attribute.needsUpdate = true;
   }
