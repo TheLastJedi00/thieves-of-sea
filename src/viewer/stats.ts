@@ -3,7 +3,7 @@ import type { RenderCost } from '../core/measure';
 
 const formatCount = (n: number): string => (n >= 10000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
-/** Painel com FPS, triângulos e draw calls do frame e o custo do objeto em foco. */
+/** Painel com FPS, triângulos e draw calls do quadro (somando os renders extras) e o custo do objeto em foco. */
 export class StatsPanel {
   readonly element = document.createElement('div');
   private frames = 0;

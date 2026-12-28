@@ -7,6 +7,7 @@ import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
+import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
 import { applyBobbing } from './viewer/bobbing';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, type FirstPersonView } from './viewer/first-person';
@@ -25,6 +26,7 @@ const ORBIT_FOV = stage.camera.fov;
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
+hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB`);
 
 const ocean = new Ocean();
 stage.scene.add(ocean);
@@ -57,6 +59,8 @@ const anchorOf = (mode: FirstPersonView) => FIRST_PERSON_VIEWS.find((view) => vi
 
 function setCameraMode(mode: CameraMode): void {
   cameraMode = mode;
+  // A sala e o porão não veem o mar: sem reflexo nem transparência para calcular.
+  ocean.passes.enabled = mode === 'orbit' || mode === 'captain';
   orbit.controls.enabled = mode === 'orbit';
   firstPerson.enabled = mode !== 'orbit';
   stage.camera.fov = mode === 'orbit' ? ORBIT_FOV : FIRST_PERSON_FOV;

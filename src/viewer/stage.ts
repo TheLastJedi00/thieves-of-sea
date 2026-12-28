@@ -38,6 +38,8 @@ export class Stage {
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'scene-canvas';
     container.appendChild(this.canvas);
+    // Um quadro tem vários renders (a água tem os seus): as contagens só zeram no começo dele.
+    this.renderer.info.autoReset = false;
 
     this.scene.background = SKY_COLOR;
     this.scene.fog = new Fog(SKY_COLOR, 140, 420);
@@ -104,6 +106,7 @@ export class Stage {
     const dt = this.lastTime === 0 ? 0 : Math.min(now - this.lastTime, 0.1);
     this.lastTime = now;
     this.elapsed += dt;
+    this.renderer.info.reset();
     for (const fn of this.updaters) fn(dt, this.elapsed);
     for (const fn of this.beforeRender) fn(dt, this.elapsed);
     this.renderer.render(this.scene, this.camera);
