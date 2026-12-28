@@ -15,8 +15,11 @@ export function hullSight({ night, fogEnd }: Pick<Atmosphere, 'night' | 'fogEnd'
   return 1 - night * smoothstep(HULL_FADE[0], HULL_FADE[1], distance);
 }
 
+/** Até onde se vê uma luz com esta chuva, em metros. */
+export const lightReach = ({ rain }: Pick<Atmosphere, 'rain'>): number => lerp(LIGHT_REACH.clear, LIGHT_REACH.storm, rain);
+
 /** Força de uma luz acesa vista de longe, de 0 a 1. De dia, com céu limpo, o sol a apaga. */
 export function lightSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
-  const reach = lerp(LIGHT_REACH.clear, LIGHT_REACH.storm, rain);
+  const reach = lightReach({ rain });
   return Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
 }
