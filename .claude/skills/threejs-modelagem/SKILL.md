@@ -16,7 +16,8 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   `shape.z(s)` para converter. A popa e a proa se inclinam: para um ponto fora da linha d'água, use
   `shape.zAt(s, y)` e a inversa `shape.sAtZ(z, y)`, sempre na altura `y` real do ponto. Alturas de mastros, velas e canhões são relativas ao convés principal.
 - **Geometria só pelo `MeshBuilder`** (`src/core/mesh-builder.ts`): cada builder vira um buffer
-  e um draw call. Os navios usam três: `ctx.solid` (opaco), `ctx.sails` (velas) e `ctx.rigging` (linhas).
+  e um draw call. As peças usam três: `ctx.solid` (opaco), `ctx.sails` (velas) e `ctx.rigging` (linhas).
+  Vidros (`glass`) e folhas de porta (`doors`) têm meshes próprios, gerados da lista de vãos.
   Nunca crie `Mesh`/`Material` novos para uma peça: ela entra num builder existente.
 - **Forma do casco num lugar só**: `HullShape` (`src/ships/hull-shape.ts`) responde larguras,
   alturas de convés, seções e interiores. As peças (`src/ships/parts/`) consultam a forma em vez
@@ -34,9 +35,9 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - Meça antes e depois de mexer: `measure(objeto)` (`src/core/measure.ts`) dá triângulos e draw
   calls sem WebGL. O teste `npm test` imprime "Triângulos por navio".
 - Orçamentos (testados em `src/ships/ships.test.ts` e `src/textures/textures.test.ts`):
-  Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000 triângulos; ≤ 3 draw calls por navio;
+  Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000 triângulos; ≤ 5 draw calls por navio;
   texturas do catálogo ≤ 4 MiB de GPU contando mipmaps (cada camada 128 × 128 custa ~171 KiB, cor + normal).
-  A Chalupa está quase no limite (3.419): peça nova nela exige economizar em outra.
+  São tetos, não metas: o navio entra até três vezes no quadro (cena, transparência e reflexo da água).
 - Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com as
   duas tampas; 12 lados = 24 tri),
   `polygon(n)` = n tri (leque a partir do centróide), decalque = 2 tri.
@@ -49,7 +50,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   pixels; o normal map sai da altura (`heightToNormals`). Frestas, molduras, rebites, aros e costuras
   são pixels de altura, nunca geometria.
 - **Decalques** (`DECALS`): recortes de uma camada usados como peça única num quad (`ctx.decal`).
-  O tamanho no mundo vem dos pixels (w/64 × h/64 m). Use para janelas, portas, portinholas, entalhes,
+  O tamanho no mundo vem dos pixels (w/64 × h/64 m). Use para folhas de porta, entalhes,
   tampos e frentes de objetos. Uma camada pode guardar vários recortes (atlas): prefira adicionar um
   recorte a uma camada existente a criar uma camada nova para um objeto pequeno.
 - **Tinta por vértice**: variações de cor (faixa do navio, friso, sombra de interior) são tinta sobre
@@ -107,6 +108,14 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Aberturas**: o convés é montado em volta de uma lista de aberturas retangulares. Peças que
   atravessam o convés (escada do porão, poço de porta) registram uma abertura em vez de recortar a
   geometria por conta própria.
+- **Vãos nas paredes são reais**: porta, passagem, janela e portinhola são `WallOpening` em
+  `layout.wallOpenings` (`src/ships/openings.ts`), nunca um decalque. Construa a parede dentro de
+  `ctx.withOpenings([...])` e ela é recortada; moldura, folha, vidro, colisão e testes saem da mesma
+  lista. Porta: vão ≥ 0,80 × 1,90 m, patamar de 0,90 m dos dois lados e um cômodo atrás dela. Janela:
+  ≥ 0,75 × 0,75 m. Canhão: 5 a 15 cm de folga na portinhola e ≥ 0,30 m das anteparas.
+- **Mapa de navegação** (`src/ships/nav.ts`): o jogador anda pelo `ShipNav`, e não pela malha. Piso,
+  escada, parede ou móvel novo precisa aparecer lá. Deixe ≥ 0,60 m entre obstáculos (corpo de
+  0,50 m), ≥ 1,85 m sob vergas e nada a menos de 0,25 m do topo de uma escada.
 - **Escuridão por tinta**: sem luzes extras; superfícies internas usam tinta escura.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
   orçamento: objetos repetidos (barris, caixotes) são as maiores fontes de triângulos.
@@ -133,6 +142,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 5. **Anchors** para tudo o que o gameplay vai usar.
 6. **Testes**: orçamento de triângulos e draw calls, camadas válidas, densidade de UV, normais para
    fora, e um teste específico da peça (posição, dimensões, sobreposição com outras peças).
+   Se ela ocupa passagem, registre-a em `shipNav` e rode os `nav-*.test.ts`.
 7. **Medir**: `npm test` (triângulos por navio) e `npm run build`.
 8. **Ver no Chrome** (`npm run dev`, `localhost:4200`): de perto, de longe, em órbita e em primeira
    pessoa, conferindo z-fighting, faces faltando e UV esticada.
