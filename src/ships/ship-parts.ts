@@ -1,10 +1,13 @@
+import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
 import { anchorAt, helmAt, sailAt, type ShipControls } from '../controls/ship-controls';
+import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
 import type { ShipLayout } from './layout';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anchor';
 import { yardsPart } from './parts/context';
+import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
 import { runHalyard } from './parts/tackle';
@@ -37,6 +40,20 @@ export class ShipParts {
     if (this.highlighted) this.poses.set(this.highlighted, 'glow', 0);
     if (part) this.poses.set(part, 'glow', 1);
     this.highlighted = part;
+  }
+
+  /** Mira e recuo de um canhão no instante `t`. */
+  gunPose(cannon: Cannon, t: number): CannonPose {
+    return { ...aimOf(cannon, this.config.cannons.traverse, t), recoil: recoilAt(cannon, t) };
+  }
+
+  /** Aponta e recua os canhões. */
+  poseGuns(cannons: readonly Cannon[], t: number): void {
+    cannons.forEach((cannon, i) => {
+      const { carriage, barrel } = cannonPoses(this.layout.guns[i], this.gunPose(cannon, t));
+      this.poses.move(carriagePart(i), carriage);
+      this.poses.move(barrelPart(i), barrel);
+    });
   }
 
   /** Põe velas, timão, luminárias, âncora e cabrestante como estão no instante `t`. */

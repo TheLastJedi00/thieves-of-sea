@@ -42,7 +42,7 @@ export const brigantine: ShipConfig = {
   ],
   bowsprit: { length: 6, angle: 15 },
   jib: { head: 14 },
-  cannons: { perSide: 4, from: 0.33, to: 0.64, style: 'deck' },
+  cannons: { perSide: 4, from: 0.35, to: 0.64, style: 'deck', traverse: (20 * Math.PI) / 180 },
   helm: { s: 0.1 },
   anchors: 2,
   interior: {

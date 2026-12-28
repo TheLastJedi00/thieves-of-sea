@@ -113,7 +113,7 @@ export function describeNav(id: string): void {
           for (let i = 0; i < 120; i++) walker = stepPlayer(walker, { moveX: 0, moveY: 1 }, nav);
           if (standing(walker)) player = walker;
         }
-        expect(reachable(nav, player, 0.25).has(start.x, start.y, start.z, 0.4), `${name}: volta ao convés`).toBe(true);
+        expect(reachable(nav, player, 0.25).has(start.x, start.y, start.z, 0.4), `${name}: volta ao convés de (${player.x.toFixed(2)}, ${player.y.toFixed(2)}, ${player.z.toFixed(2)})`).toBe(true);
       });
     }, 120000);
 

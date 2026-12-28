@@ -13,7 +13,7 @@ const config: ShipConfig = {
   ],
   masts: [],
   bowsprit: { length: 4, angle: 15 },
-  cannons: { perSide: 0, from: 0.3, to: 0.6, style: 'deck' },
+  cannons: { perSide: 0, from: 0.3, to: 0.6, style: 'deck', traverse: 0.3 },
   helm: { s: 0.2 },
   anchors: 2,
   interior: { cabin: { castle: 0, floor: 0, windows: {} }, hold: { from: 0.3, to: 0.8, depth: 2 } },

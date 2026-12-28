@@ -57,7 +57,7 @@ export const galleon: ShipConfig = {
   ],
   bowsprit: { length: 9, angle: 25 },
   jib: { head: 15 },
-  cannons: { perSide: 6, from: 0.3, to: 0.76, style: 'port' },
+  cannons: { perSide: 6, from: 0.3, to: 0.76, style: 'port', traverse: (20 * Math.PI) / 180 },
   helm: { s: 0.26 },
   anchors: 2,
   quarterGalleries: true,

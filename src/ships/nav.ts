@@ -1,5 +1,6 @@
 import { lerp } from '../core/math';
 import type { NavBlock, NavFloor, NavRamp, NavRect, NavWall, ShipNav } from '../player/nav';
+import { carriageHalf, carriageSweep } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { BOWSPRIT_HEEL_S, flightBox, HOLD, PROP_SIZE, STRINGER_OFFSET, type Flight, type Room, type ShipLayout } from './layout';
 import { RAILING_HEIGHT, type WallOpening } from './openings';
@@ -191,7 +192,10 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
     const [a, b] = [f.foot.z - f.dir.z * f.tread, edge ?? f.foot.z + f.dir.z * (run + 0.02)];
     ramps.push({ id, axis: 'z', x0: x0 ?? box.x0, x1: x1 ?? box.x1, z0: Math.min(a, b), z1: Math.max(a, b), from: f.dir.z > 0 ? low : high, to: f.dir.z > 0 ? high : low });
   };
-  /** Zancas dos dois lados, degrau a degrau, com o corrimão do lado aberto, e as costas da escada. */
+  /**
+   * Zancas dos dois lados, degrau a degrau, e as costas da escada. Nas dos castelos, o lado aberto
+   * tem corrimão, e o outro também barra: a fresta até o costado é mais estreita que o corpo.
+   */
   const stringers = (f: Flight) => {
     const right = { x: -f.dir.z, z: f.dir.x };
     const at = (d: number, side: number) => {
@@ -202,7 +206,7 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
     for (const side of [1, -1]) {
       for (let k = 0; k < f.steps - 1; k++) {
         const height = f.foot.y + (k + 1) * f.rise;
-        wall(...at(k * f.tread, side), ...at((k + 1) * f.tread, side), f.foot.y, f.openSide === side ? height + STAIR_RAIL : height);
+        wall(...at(k * f.tread, side), ...at((k + 1) * f.tread, side), f.foot.y, f.openSide === 0 ? height : height + STAIR_RAIL);
       }
     }
     wall(...at(run, 1), ...at(run, -1), f.foot.y, f.foot.y + f.steps * f.rise - 0.35);
@@ -251,14 +255,18 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
   for (const { mount, from } of layout.lamps) if (mount === 'post') block(from.x, from.z, 0.08, 0.08, from.y, from.y + 1.7);
   // Cepo das adriças, preso ao mastro.
   for (const { position: p } of layout.halyards) block(p.x, p.z, 0.08, 0.08, p.y - 0.35, p.y);
-  const { capstan, hatch, cannons } = layout;
+  const { capstan, hatch, guns } = layout;
   block(0, capstan.position.z, capstan.reach * 0.9, capstan.reach * 0.9, capstan.position.y, capstan.position.y + 1);
   block(0, shape.z(hatch.s), hatch.size / 2, hatch.size / 2, main(hatch.s), main(hatch.s) + 0.25);
   const helmZ = shape.z(config.helm.s);
   block(0, helmZ - 0.2, 0.5, 0.3, shape.deckY(config.helm.s), shape.deckY(config.helm.s) + 1.7);
-  for (const { hullX, z, y, scale, s } of cannons) {
-    const floor = config.cannons.style === 'deck' ? main(s) : layout.holdFloorY(s);
-    for (const side of [1, -1]) block(side * (hullX - 0.6 * scale), z, 0.65 * scale, 0.32 * scale, floor, y + 0.2 * scale);
+  // Tudo o que a carreta varre ao girar, em duas caixas: perto do costado ela quase não sai do lugar.
+  for (const { side, hullX, z, y, scale, post } of guns) {
+    const { half, depth } = carriageSweep(scale, config.cannons.traverse);
+    const near = (carriageHalf(scale) + half) / 2;
+    const top = y + 0.2 * scale;
+    block(side * (hullX - depth * 0.25), z, depth * 0.25, near, post.y, top);
+    block(side * (hullX - depth * 0.75), z, depth * 0.25, half, post.y, top);
   }
   for (const { kind, position } of [...layout.holdProps, ...layout.cabinProps, ...layout.castleProps]) {
     const size = PROP_SIZE[kind];

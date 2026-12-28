@@ -6,7 +6,7 @@ import { ditherMaterial } from '../textures/surface-material';
 import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
-import type { RoomId } from './layout';
+import type { Gun, RoomId } from './layout';
 import { roomAt, shipNav, windowRoom } from './nav';
 import { rainCover, type CoverSpan } from './rain-cover';
 import { bakeLampZones } from './lamp-zones';
@@ -16,10 +16,11 @@ import { ShipParts } from './ship-parts';
 import { shipStations } from './stations';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
+import { buildCannons } from './parts/cannons';
 import { PartContext } from './parts/context';
 import { buildDoors } from './parts/doors';
 import { buildGlass } from './parts/glass';
-import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
+import { buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
@@ -59,6 +60,9 @@ export interface ShipUserData {
   glow: readonly GlowPoint[];
   /** Quanto do navio aparece, de 0 a 1. Só vale nos construídos com `foreign`. */
   sight: { value: number };
+  /** Canhões, na ordem dos controles, e o giro máximo da mira. */
+  guns: readonly Gun[];
+  traverse: number;
   /** O que se opera com as mãos. */
   stations: readonly Station[];
   /** Portas, velas, timão, cabrestante e âncora. */
@@ -122,6 +126,8 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     cover: rainCover(config, shape, ctx.layout),
     glow: glowPoints(ctx.layout, shape),
     sight,
+    guns: ctx.layout.guns,
+    traverse: config.cannons.traverse,
     stations: shipStations(config, shape, ctx.layout),
     parts,
   } satisfies ShipUserData;
