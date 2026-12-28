@@ -1,0 +1,51 @@
+import { combineMoves, type InputActions, type InputSource } from './actions';
+import { listen, type InputPage } from './dom';
+
+/**
+ * Junta as fontes de entrada em ações. Começa desligado. Perder o foco da janela, esconder a aba
+ * ou desligar solta todas as teclas e dedos.
+ */
+export class Input {
+  private readonly listeners = new AbortController();
+  private active = false;
+
+  constructor(
+    private readonly sources: readonly InputSource[],
+    page: InputPage = { window, document },
+  ) {
+    const { signal } = this.listeners;
+    listen(page.window, 'blur', signal, () => this.release());
+    listen(page.document, 'visibilitychange', signal, () => {
+      if (page.document.visibilityState === 'hidden') this.release();
+    });
+    this.enabled = false;
+  }
+
+  get enabled(): boolean {
+    return this.active;
+  }
+
+  set enabled(on: boolean) {
+    this.active = on;
+    for (const source of this.sources) source.enabled = on;
+  }
+
+  /** Ações deste quadro. Consome o giro acumulado: chame uma vez por quadro. */
+  read(): InputActions {
+    const looks = this.sources.map((source) => source.takeLook());
+    return {
+      move: combineMoves(this.sources.map((source) => source.move)),
+      look: { yaw: looks.reduce((sum, l) => sum + l.yaw, 0), pitch: looks.reduce((sum, l) => sum + l.pitch, 0) },
+    };
+  }
+
+  release(): void {
+    for (const source of this.sources) source.release();
+  }
+
+  dispose(): void {
+    this.enabled = false;
+    this.listeners.abort();
+    for (const source of this.sources) source.dispose();
+  }
+}
