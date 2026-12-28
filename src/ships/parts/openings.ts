@@ -15,7 +15,7 @@ export const PORT_RED = '#9c3a30';
  */
 export function buildFrame(ctx: PartContext, opening: WallOpening, face: Paint, reveal = face): void {
   const { solid } = ctx;
-  const { center, normal, width, height, depth, kind } = opening;
+  const { center, normal, width, height, depth, kind, openTop = false } = opening;
   const { right, up } = openingAxes(opening);
   const at = (x: number, y: number, z: number) => center.clone().addScaledVector(right, x).addScaledVector(up, y).addScaledVector(normal, z);
   const [w, h] = [width / 2, height / 2];
@@ -23,12 +23,20 @@ export function buildFrame(ctx: PartContext, opening: WallOpening, face: Paint, 
   // Cantos do vão e da moldura, em volta dele; sem soleira, os montantes descem até o piso.
   const inner = [[-w, -h], [w, -h], [w, h], [-w, h]] as const;
   const drop = open ? 0 : FRAME_WIDTH;
-  const outer = [[-w - FRAME_WIDTH, -h - drop], [w + FRAME_WIDTH, -h - drop], [w + FRAME_WIDTH, h + FRAME_WIDTH], [-w - FRAME_WIDTH, h + FRAME_WIDTH]] as const;
+  const outer = [[-w - FRAME_WIDTH, -h - drop], [w + FRAME_WIDTH, -h - drop], [w + FRAME_WIDTH, h + (openTop ? 0 : FRAME_WIDTH)], [-w - FRAME_WIDTH, h + (openTop ? 0 : FRAME_WIDTH)]] as const;
   const [back, front] = depth;
   // O veio segue cada peça (u ao longo dela), dentro de uma só tábua da textura.
   const piece = (corners: [Vector3, Vector3, Vector3, Vector3], length: number, across: number, paint: Paint) =>
     solid.quad(...corners, paint, { uvs: [[0, SEAM], [length, SEAM], [length, SEAM + across], [0, SEAM + across]] });
+  if (openTop) {
+    // Topo dos dois montantes, rente ao alcatrate.
+    for (const side of [1, -1]) {
+      const [a, b] = side > 0 ? [w, w + FRAME_WIDTH] : [-w - FRAME_WIDTH, -w];
+      piece([at(a, h, front), at(b, h, front), at(b, h, back), at(a, h, back)], FRAME_WIDTH, front - back, face);
+    }
+  }
   for (let k = open ? 1 : 0; k < 4; k++) {
+    if (openTop && k === 2) continue;
     const next = (k + 1) % 4;
     const [a, b, c, d] = [inner[k], inner[next], outer[next], outer[k]];
     const length = k % 2 === 0 ? width : height;

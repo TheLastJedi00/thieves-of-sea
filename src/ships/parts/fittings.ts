@@ -3,140 +3,15 @@ import { lerp } from '../../core/math';
 import { glowing, v3, type MeshBuilder, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import { lampPart } from '../lamps';
-import { BARREL_RADIUS, type LampSpot } from '../layout';
-import { FRAME_WIDTH, type WallOpening } from '../openings';
+import type { LampSpot } from '../layout';
 import { PAINTS, paint } from '../paints';
 import { turnAbout } from '../part-poses';
 import type { HullShape } from '../hull-shape';
 import type { ShipConfig } from '../types';
 import type { PartContext } from './context';
-import { PORT_RED } from './openings';
 
 /** Tinta das vidraças da lanterna: luz quente sobre o vidro. */
 const LANTERN_LIGHT = '#ffd98a';
-
-/**
- * Perfil do tubo do canhão, da culatra à boca: distância ao costado (em unidades de `scale`,
- * negativa para dentro) e raio, em múltiplos do raio de base. Culatra arredondada, reforço,
- * degrau, bolada e o bocal mais grosso.
- */
-const BARREL: readonly (readonly [number, number])[] = [
-  [-1.2, 0.6],
-  [-1.14, 1.2],
-  [-0.52, 1.15],
-  [-0.48, 0.98],
-  [0.3, 0.82],
-  [0.4, 1.05],
-  [0.45, 1],
-];
-/** Degraus dos lados da carreta, da culatra para o costado: fim do degrau e altura (fração da altura do eixo). */
-const CHEEK_STEPS: readonly (readonly [number, number])[] = [
-  [-0.95, 0.5],
-  [-0.7, 0.75],
-  [-0.3, 1],
-];
-const CARRIAGE_BACK = -1.18;
-const MUZZLE_DARK = '#1a1a1e';
-
-/** Tampa da portinhola, presa acima do vão e aberta para fora, um pouco erguida. */
-function buildPortLid(ctx: PartContext, { center, normal, width, height, depth }: WallOpening): void {
-  const { solid } = ctx;
-  const side = Math.sign(normal.x);
-  const lid = new Matrix4().makeRotationZ(side * 0.3).setPosition(center.x + side * depth[1], center.y + height / 2 + FRAME_WIDTH, center.z);
-  solid.with(lid, () => {
-    const reach = side * height;
-    const half = width / 2;
-    const corner = (x: number, y: number, z: number) => v3(x, y, side * z);
-    solid.quad(corner(0, 0.04, half), corner(reach, 0.04, half), corner(reach, 0.04, -half), corner(0, 0.04, -half), PAINTS.hullPlanks);
-    solid.quad(corner(0, 0, -half), corner(reach, 0, -half), corner(reach, 0, half), corner(0, 0, half), paint('trim', PORT_RED));
-    solid.quad(corner(reach, 0, half), corner(reach, 0, -half), corner(reach, 0.04, -half), corner(reach, 0.04, half), PAINTS.hullPlanks);
-    for (const z of [half, -half]) solid.quad(corner(0, 0, z), corner(reach, 0, z), corner(reach, 0.04, z), corner(0, 0.04, z), PAINTS.hullPlanks);
-  });
-}
-
-/** Canhões encaixados nas portinholas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
-export function buildCannons(ctx: PartContext): void {
-  const { shape, config, solid, layout } = ctx;
-  const { style } = config.cannons;
-  const floorAt = (s: number) => (style === 'deck' ? shape.mainDeckY(s) : layout.holdFloorY(s));
-
-  for (const { index: i, s, z, y, hullX, scale } of layout.cannons) {
-    for (const side of [1, -1]) {
-      // Espaço local: +X sai pelo costado, com a origem nele e na altura do convés principal.
-      const local = new Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(side * hullX, 0, z);
-      solid.with(local, () => {
-        buildBarrel(ctx, y, scale);
-        buildCarriage(ctx, y, scale, (dz) => floorAt(s - (side * dz) / shape.length));
-      });
-      if (style === 'port') buildPortLid(ctx, layout.wallOpenings.find((o) => o.name === `gunport_${side > 0 ? 'starboard' : 'port'}_${i}`)!);
-      ctx.anchor(`cannon_${side > 0 ? 'starboard' : 'port'}_${i}`, v3(side * (hullX + 0.45 * scale), y, z), v3(side, 0, 0));
-    }
-  }
-}
-
-/** Tubo escalonado ao longo de +X, com a culatra fechada, o botão dela e a boca escura. */
-function buildBarrel(ctx: PartContext, y: number, scale: number): void {
-  const { solid } = ctx;
-  const { iron } = PAINTS;
-  const radius = BARREL_RADIUS * scale;
-  const at = (x: number) => v3(x * scale, y, 0);
-  for (let k = 0; k < BARREL.length - 1; k++) {
-    const [[x0, r0], [x1, r1]] = [BARREL[k], BARREL[k + 1]];
-    solid.cylinder(at(x0), at(x1), r0 * radius, r1 * radius, 8, iron, k === 0 && 'from');
-  }
-  const [breech] = BARREL[0];
-  solid.cylinder(at(breech - 0.1), at(breech), 0.4 * radius, 0.3 * radius, 4, iron, 'from');
-  // Boca: o anel da frente e o escuro da alma dentro dele.
-  const [muzzle, lip] = BARREL[BARREL.length - 1];
-  solid.cylinder(at(muzzle), at(muzzle - 0.01), lip * radius, 0.6 * radius, 8, iron);
-  const bore = Array.from({ length: 8 }, (_, k) => {
-    const angle = (-k / 8) * Math.PI * 2;
-    return at(muzzle - 0.01).add(v3(0, Math.sin(angle) * 0.6 * radius, Math.cos(angle) * 0.6 * radius));
-  });
-  solid.polygon(bore, paint('iron', MUZZLE_DARK));
-}
-
-/**
- * Carreta naval: dois lados em degraus que abraçam o tubo, o leito entre eles e quatro rodas
- * maciças apoiadas no piso, dado por `floorAt` a `dz` metros do eixo do canhão.
- */
-function buildCarriage(ctx: PartContext, axisY: number, scale: number, floorAt: (dz: number) => number): void {
-  const { solid } = ctx;
-  const wood = PAINTS.darkWood;
-  const wheel = 0.12;
-  const floor = floorAt(0);
-  const bottom = floor + wheel;
-  const inner = 0.2 * scale;
-  const outer = inner + 0.08;
-  const back = CARRIAGE_BACK * scale;
-  const topOf = (fraction: number) => bottom + (axisY - bottom) * fraction;
-  for (const side of [1, -1]) {
-    // Do lado de -Z a ordem dos cantos inverte, para a face continuar voltada para fora.
-    const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3) => (side > 0 ? solid.quad(a, b, c, d, wood) : solid.quad(d, c, b, a, wood));
-    const [zi, zo] = [side * inner, side * outer];
-    let x0 = back;
-    let below = bottom;
-    for (const [end, fraction] of CHEEK_STEPS) {
-      const x1 = end * scale;
-      const y = topOf(fraction);
-      quad(v3(x0, bottom, zo), v3(x1, bottom, zo), v3(x1, y, zo), v3(x0, y, zo));
-      quad(v3(x0, y, zo), v3(x1, y, zo), v3(x1, y, zi), v3(x0, y, zi));
-      quad(v3(x0, below, zi), v3(x0, below, zo), v3(x0, y, zo), v3(x0, y, zi));
-      x0 = x1;
-      below = y;
-    }
-    quad(v3(x0, bottom, zo), v3(x0, bottom, zi), v3(x0, below, zi), v3(x0, below, zo));
-    for (const x of [back + 0.16 * scale, x0 - 0.16 * scale]) {
-      const y = floorAt(side * (outer + 0.04)) + wheel;
-      solid.cylinder(v3(x, y, zo), v3(x, y, zo + side * 0.08), wheel, wheel, 6, wood, 'to');
-    }
-  }
-  // Leito e travessa de trás, entre os dois lados.
-  const bed = topOf(0.3);
-  const front = CHEEK_STEPS[CHEEK_STEPS.length - 1][0] * scale;
-  solid.quad(v3(back, bed, inner), v3(front, bed, inner), v3(front, bed, -inner), v3(back, bed, -inner), wood);
-  solid.quad(v3(back, bottom, -inner), v3(back, bottom, inner), v3(back, bed, inner), v3(back, bed, -inner), wood);
-}
 
 /** Timão: raio do aro (no meio da madeira) e ponta dos manetes, altura do cubo e número de raios. */
 export const WHEEL = { hub: 1.05, rim: 0.5, handle: 0.7, segments: 12, spokes: 8 } as const;

@@ -198,6 +198,8 @@ export interface CannonConfig {
    * `port`: bateria abaixo do convés, por portinholas no costado.
    */
   style: 'deck' | 'port';
+  /** Giro máximo da mira para cada lado, em radianos: menor onde os canhões ficam juntos. */
+  traverse: number;
 }
 
 export interface ShipColors {

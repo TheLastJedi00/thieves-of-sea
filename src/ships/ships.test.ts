@@ -11,7 +11,8 @@ import { PartContext } from './parts/context';
 import { buildGroundTackle } from './parts/anchor';
 import { HEAD_RAIL_S } from './parts/bow';
 import { buildHull } from './parts/hull';
-import { WHEEL, buildCannons, buildHelmAndRudder } from './parts/fittings';
+import { buildCannons } from './parts/cannons';
+import { WHEEL, buildHelmAndRudder } from './parts/fittings';
 import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
 
@@ -336,7 +337,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const shape = new HullShape(config);
     const ctx = new PartContext(config, shape);
     buildCannons(ctx);
-    const geometry = ctx.solid.toGeometry();
+    const geometry = ctx.moving.toGeometry();
     const position = geometry.getAttribute('position');
     const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
     const floorAt = (s: number) => (config.cannons.style === 'deck' ? shape.mainDeckY(s) : ctx.layout.holdFloorY(s));
