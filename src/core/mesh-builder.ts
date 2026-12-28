@@ -5,6 +5,9 @@ import { subtract, type CutVertex, type CutVolume } from './cut';
 export const SURFACE_UV_ATTRIBUTE = 'surfaceUv';
 /** Atributo com o índice da camada da superfície (float). */
 export const SURFACE_LAYER_ATTRIBUTE = 'surfaceLayer';
+/** Atributos com a oclusão de ambiente da frente e do verso da face (float): 1 = céu aberto, 0 = fechado. */
+export const SURFACE_AO_ATTRIBUTE = 'surfaceAo';
+export const SURFACE_AO_BACK_ATTRIBUTE = 'surfaceAoBack';
 
 /** Como pintar uma face: camada da texture array e tinta multiplicada pela textura. */
 export interface Paint {
@@ -313,6 +316,10 @@ export class MeshBuilder {
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
     geometry.setAttribute(SURFACE_UV_ATTRIBUTE, new Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute(SURFACE_LAYER_ATTRIBUTE, new Float32BufferAttribute(this.layers, 1));
+    // A céu aberto até alguém calcular a oclusão (`ships/ambient-occlusion.ts`).
+    for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) {
+      geometry.setAttribute(name, new Float32BufferAttribute(new Float32Array(this.layers.length).fill(1), 1));
+    }
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;

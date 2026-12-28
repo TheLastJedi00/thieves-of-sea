@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
 import type { ShipNav, Vec3 } from '../player/nav';
+import { bakeAmbientOcclusion } from './ambient-occlusion';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import type { RoomId } from './layout';
@@ -99,7 +100,8 @@ export function buildShip(config: ShipConfig): Group {
     cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 
-  const hull = new Mesh(ctx.solid.toGeometry(), solidMaterial);
+  const hullGeometry = ctx.solid.toGeometry();
+  const hull = new Mesh(hullGeometry, solidMaterial);
   hull.name = 'hull';
   const sails = new Mesh(ctx.sails.toGeometry(), sailMaterial);
   sails.name = 'sails';
@@ -111,6 +113,8 @@ export function buildShip(config: ShipConfig): Group {
   const glass = new Mesh(buildGlass(ctx.layout.wallOpenings).toGeometry(), glassMaterial);
   glass.name = 'glass';
   const doors = new Doors(ctx.layout.wallOpenings.filter((o) => o.kind === 'door'), doorMaterial);
+  // Portas medidas fechadas: a face de fora fica clara, e a de dentro, com a sombra do cômodo.
+  bakeAmbientOcclusion(hullGeometry.getAttribute('position').array, [hullGeometry, doors.geometry]);
 
   const anchors = new Group();
   anchors.name = 'anchors';
