@@ -77,6 +77,20 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('braços e
     }
   });
 
+  it('em todo o giro, nenhuma atravessa a visão do timoneiro de um bordo ao outro', () => {
+    const eye = new Vector3(0, shape.deckY(config.helm.s) + EYES, shape.z(config.helm.s) + 0.6);
+    for (let k = -10; k <= 10; k++) {
+      leads(k / 10).forEach(([from, to], i) => {
+        for (let u = 0; u <= 1; u += 0.02) {
+          const p = from.clone().lerp(to, u).sub(eye);
+          // À frente dele e perto, uma corda não passa de um bordo ao outro.
+          const across = Math.sign(from.x) !== Math.sign(p.x) && Math.abs(p.x) > 1;
+          expect(p.z < 0 && p.z > -4 && across, `braço ${i} a ${k}`).toBe(false);
+        }
+      });
+    }
+  });
+
   it('a corda puxada corre para um lado e a do outro bordo, para o outro', () => {
     const slide = (i: number) => parts.poses.get(bracePart(i), 'slide');
     leads(0);
