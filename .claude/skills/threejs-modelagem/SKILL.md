@@ -17,7 +17,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   `shape.zAt(s, y)` e a inversa `shape.sAtZ(z, y)`, sempre na altura `y` real do ponto. Alturas de mastros, velas e canhões são relativas ao convés principal.
 - **Geometria só pelo `MeshBuilder`** (`src/core/mesh-builder.ts`): cada builder vira um buffer
   e um draw call. As peças usam três: `ctx.solid` (opaco), `ctx.sails` (velas) e `ctx.rigging` (linhas).
-  Vidros (`glass`) e folhas de porta (`doors`) têm meshes próprios, gerados da lista de vãos.
+  O que se mexe usa `ctx.part(nome, (b) => ...)`, na malha `moving`, e os vidros (`glass`) saem da lista de vãos.
   Nunca crie `Mesh`/`Material` novos para uma peça: ela entra num builder existente.
 - **Forma do casco num lugar só**: `HullShape` (`src/ships/hull-shape.ts`) responde larguras,
   alturas de convés, seções e interiores. As peças (`src/ships/parts/`) consultam a forma em vez
@@ -119,10 +119,15 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   0,50 m), ≥ 1,85 m sob vergas e nada a menos de 0,25 m do topo de uma escada.
 - **Escuridão pela oclusão**: `bakeAmbientOcclusion` grava em cada vértice do casco e das portas a fração
   de céu visível, um valor por lado da face (`surfaceAo` e `surfaceAoBack`). Peça nova no builder `solid`
-  entra sozinha; paredes e tetos precisam fechar o cômodo, ou a luz vaza. Sem luzes locais: a exposição
-  se adapta quando o jogador entra (`src/lighting/exposure.ts`).
-- **Sombras**: `hull`, `sails` e `doors` projetam. Uma peça mais fina que ~6 cm some no mapa ou cintila.
-- **Peça que brilha à noite**: `glowing(paint)` (vidraças da lanterna de popa); brilha, mas não ilumina.
+  entra sozinha; paredes e tetos precisam fechar o cômodo, ou a luz vaza. A exposição
+  se adapta quando o jogador entra, menos com uma luminária acesa (`src/lighting/exposure.ts`).
+- **Luminárias**: ficam em `layout.lamps`, no máximo 5 por cômodo. A luz não atravessa paredes porque cada lado
+  da face sabe o seu cômodo (`lamp-zones.ts`). Peça que passa de um cômodo a outro precisa ser dividida no
+  convés, como os mastros.
+- **Peça móvel**: construída na posição de repouso e movida por `PartPoses` (`parts/*Pose`). Peça operada com as
+  mãos entra em `shipStations`, ao alcance de 2 m dos olhos.
+- **Sombras**: `hull`, `sails` e `moving` projetam. Uma peça mais fina que ~6 cm some no mapa ou cintila.
+- **Peça que brilha à noite**: `glowing(paint)` dentro de uma `ctx.part`; acende com o ajuste `open` da peça.
 - **Convés ou telhado novo**: precisa entrar em `rainCover` (`src/ships/rain-cover.ts`), ou chove embaixo dele.
 - **Material novo**: passe por `applyAtmosphere()`, ou ele fica sem névoa e fora do céu da hora.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
