@@ -19,6 +19,7 @@ import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './part
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildCabin, buildHold } from './parts/interior';
+import { buildSlamPoints } from './parts/slam-points';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { MotionConfig, ShipConfig } from './types';
@@ -46,7 +47,8 @@ export interface ShipUserData {
  * - `hull`: mesh com todas as peças opacas;
  * - `sails`: mesh com velas e bandeira;
  * - `rigging`: linhas do cordame;
- * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras),
+ * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
+ *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
  */
 export function buildShip(config: ShipConfig): Group {
@@ -66,6 +68,7 @@ export function buildShip(config: ShipConfig): Group {
   buildCabin(ctx);
   buildHold(ctx);
   buildRig(ctx);
+  buildSlamPoints(ctx);
 
   const ship = new Group();
   ship.name = config.id;
