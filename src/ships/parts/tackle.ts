@@ -39,12 +39,15 @@ export function buildHalyards(ctx: PartContext): void {
     const corner = (side: number, y: number) => at(0.05, side * (w / 2), -0.2 - h + y);
     solid.quad(corner(-1, 0), corner(1, 0), corner(1, h), corner(-1, h), PAINTS.tackle, { uvs: [[u, v], [u + w, v], [u + w, v + h], [u, v + h]] });
 
-    const head = shape.mainDeckY(config.masts[mast].s) + Math.min(...config.masts[mast].sails.map((sail) => sail.top), height);
+    // A latina cruza o mastro: a corda some num moitão logo abaixo dela.
+    const head = shape.mainDeckY(config.masts[mast].s) + Math.min(...config.masts[mast].sails.map((sail) => (sail.type === 'lateen' ? sail.bottom - 0.3 : sail.top)), height);
     const lift = ROPE_TOP - (position.y - layout.deckAt(config.masts[mast].s));
     ctx.part(halyardPart(mast), (b) => {
       for (const side of [-1, 1]) b.cylinder(at(0, side * STRAND_GAP, -0.1), at(0, side * STRAND_GAP, lift), ROPE_RADIUS, ROPE_RADIUS, 4, PAINTS.tackle, 'to');
     });
-    const top = v3(0, head, shape.z(config.masts[mast].s)).addScaledVector(dir, radius * 0.6);
+    // Na de carangueja, o alto da corda fica à vante, fora do arco da vela.
+    const lead = config.masts[mast].sails[0].type === 'gaff' ? dir.clone().add(v3(0, 0, -1)).normalize() : dir;
+    const top = v3(0, head, shape.z(config.masts[mast].s)).addScaledVector(lead, radius * 0.6);
     for (const side of [-1, 1]) ctx.line(at(0, side * STRAND_GAP, lift), top);
     ctx.anchor(halyardPart(mast), position, dir);
   });

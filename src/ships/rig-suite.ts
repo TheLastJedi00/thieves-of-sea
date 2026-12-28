@@ -174,7 +174,7 @@ export function rigSuite(config: ShipConfig): void {
       });
     });
 
-    it('a bujarrona fica livre das velas, dos cabos e das peças', () => {
+    it('a bujarrona fica livre das velas e das peças', () => {
       jib.forEach((sail, o) => {
         config.masts.forEach((_, m) => expect(each(m, (yards, label) => hits(yards, sail, `${label}, bujarrona ${OPENINGS[o]}`))).toEqual([]));
         const foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);

@@ -27,22 +27,24 @@ export const galleon: ShipConfig = {
   ],
   masts: [
     {
-      s: 0.72,
+      s: 0.76,
       height: 24,
       radius: 0.42,
       swing: (45 * Math.PI) / 180,
+      shrouds: 3.6,
       top: 10,
       sails: [
-        { type: 'square', bottom: 3.2, top: 9.8, width: 12 },
+        { type: 'square', bottom: 4, top: 9.8, width: 12 },
         { type: 'square', bottom: 10.2, top: 16.8, width: 10 },
         { type: 'square', bottom: 17.2, top: 21.5, width: 7 },
       ],
     },
     {
-      s: 0.5,
+      s: 0.46,
       height: 28,
       radius: 0.48,
       swing: (45 * Math.PI) / 180,
+      shrouds: 3.6,
       top: 11,
       sails: [
         { type: 'square', bottom: 3.4, top: 10.8, width: 14 },
@@ -55,6 +57,7 @@ export const galleon: ShipConfig = {
       height: 18,
       radius: 0.32,
       swing: (50 * Math.PI) / 180,
+      shrouds: -0.7,
       sails: [{ type: 'lateen', bottom: 6, top: 15, length: 10 }],
     },
   ],

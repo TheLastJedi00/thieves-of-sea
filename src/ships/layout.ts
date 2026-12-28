@@ -841,6 +841,15 @@ export class ShipLayout {
     return { position: new Vector3(0, shape.mainDeckY(s), z), radius, reach, bars };
   }
 
+  /** Primeiro ponto da amurada em `z`, ou para ré dele, fora das canhoneiras. */
+  railSpot(side: number, z: number): number {
+    for (const { center, width } of this.wallOpenings.filter((o) => o.openTop && Math.sign(o.center.x) === side).sort((a, b) => a.center.z - b.center.z)) {
+      const half = width / 2 + FRAME_WIDTH;
+      if (Math.abs(z - center.z) < half) z = center.z + half;
+    }
+    return z;
+  }
+
   /** Adriças ao pé dos mastros, no convés aberto, do primeiro lado com lugar para quem puxa. */
   private placeHalyards(): void {
     const { shape, config } = this;
@@ -848,7 +857,9 @@ export class ShipLayout {
       const level = this.topLevel(mast.s);
       const z = shape.z(mast.s);
       const out = mast.radius + ROPE_GAP;
-      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, dz]) => new Vector3(x, 0, dz)).find((d) => {
+      // A retranca varre a ré do mastro: ali a corda fica à vante, se couber.
+      const sides = mast.sails[0].type === 'gaff' ? [[0, -1], [1, 0], [-1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const dir = sides.map(([x, dz]) => new Vector3(x, 0, dz)).find((d) => {
         const [cx, cz] = [d.x * (mast.radius + 0.2 + STANDING / 2), z + d.z * (mast.radius + 0.2 + STANDING / 2)];
         return !this.collides({ x0: cx - STANDING / 2, x1: cx + STANDING / 2, z0: cz - STANDING / 2, z1: cz + STANDING / 2 }, level);
       });
