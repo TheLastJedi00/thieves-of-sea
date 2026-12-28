@@ -29,6 +29,8 @@ export const PALETTE = {
   /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
   paint: material('#4b4644', '#ded8cf', '#fbf8f3'),
   trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
+  /** Água espirrada: branca à luz, azulada na sombra. */
+  spray: material('#7da6b6', '#cfe3e8', '#ffffff'),
   /** Mar: vale, meio da onda e crista de cada estado. */
   seaCoast: material('#1d7480', '#2f98a0', '#74cbbf'),
   seaOpen: material('#153c62', '#23618c', '#5196b8'),

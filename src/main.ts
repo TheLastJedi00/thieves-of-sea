@@ -1,6 +1,8 @@
 import { Vector3, type Object3D } from 'three';
 import './style.css';
+import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
+import { Spray } from './ocean/spray';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
 import { changeSpeed, courseAt, shipPose, type ShipCourse } from './sea/ship-motion';
@@ -10,6 +12,7 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
+import { SLAM_ANCHORS } from './ships/parts/slam-points';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, type FirstPersonView } from './viewer/first-person';
 import { Hud } from './viewer/hud';
 import { OrbitCamera } from './viewer/orbit';
@@ -33,6 +36,9 @@ const ocean = new Ocean();
 stage.scene.add(ocean);
 
 const clock = new SeaClock();
+const spray = new Spray(clock.now());
+const hullSpray = new HullSpray(spray, clock.now());
+stage.scene.add(spray);
 let sea = steadySea(SEA_STATES[0].id);
 const ORIGIN = new Vector3();
 
@@ -46,6 +52,19 @@ function floatShip(ship: Object3D, t: number): void {
   placeShip(ship, shipPose({ length, beam, lag: motion.lag }, courseAt(course, t), mixAt(sea, t), t));
 }
 
+/** O navio exibido, como a detecção de impactos o vê. */
+function splashing(ship: Object3D): SplashingShip {
+  const { id, length, beam, motion } = ship.userData as ShipUserData;
+  const anchors = SLAM_ANCHORS.map((name) => ship.getObjectByName(name)!);
+  return {
+    key: id,
+    hull: { length, beam, lag: motion.lag },
+    course,
+    points: anchors.map((anchor) => anchor.position),
+    outward: anchors.map((anchor) => anchor.userData.direction as Vector3),
+  };
+}
+
 /** Ajusta a velocidade do navio exibido ao seletor de navegação. */
 function updateSpeed(ship: Object3D): void {
   course = changeSpeed(course, sailing ? (ship.userData as ShipUserData).motion.speed : 0, clock.now());
@@ -55,6 +74,7 @@ stage.onUpdate(() => {
   const now = clock.now();
   const ship = showcase.object;
   if (ship) floatShip(ship, now);
+  hullSpray.update(ship ? [splashing(ship)] : [], sea, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship?.position ?? ORIGIN);
   if (cameraMode === 'orbit') {
@@ -129,6 +149,6 @@ hud.createSelector(
 );
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray } });
 
 stage.start();
