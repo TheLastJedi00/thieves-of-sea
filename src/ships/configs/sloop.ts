@@ -33,6 +33,7 @@ export const sloop: ShipConfig = {
   jib: { head: 11 },
   cannons: { perSide: 2, from: 0.42, to: 0.54, style: 'deck' },
   helm: { s: 0.12 },
+  anchors: 1,
   sternWindows: { count: 1, size: 'small' },
   interior: {
     cabin: { castle: 0, floor: -1.0 },

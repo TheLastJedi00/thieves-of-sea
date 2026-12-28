@@ -17,6 +17,8 @@ export interface ShipConfig {
   jib?: JibConfig;
   cannons: CannonConfig;
   helm: { s: number };
+  /** Âncoras nas bochechas da proa: 1 (só a estibordo) ou 2. */
+  anchors: 1 | 2;
   /** Janelas no espelho de popa, logo abaixo do convés mais alto da popa. */
   sternWindows?: SternWindowsConfig;
   /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */

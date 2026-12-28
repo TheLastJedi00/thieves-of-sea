@@ -30,6 +30,20 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Layout: %s', (_name, conf
     }
   });
 
+  it('o cabrestante fica no convés principal, livre das outras peças e com passagem dos dois lados', () => {
+    const { capstan, footprints, holdProps } = layout;
+    const box = footprints.find((f) => f.kind === 'capstan')!;
+    expect(box.level).toBe(MAIN);
+    for (const f of footprints) if (f !== box && f.level === MAIN) expect(boxesOverlap(box, f, 0), f.name).toBe(false);
+    const s = shape.sAtZ(capstan.position.z);
+    expect(shape.underCastle(s)).toBe(false);
+    expect(capstan.position.y).toBeCloseTo(shape.mainDeckY(s), 6);
+    expect(shape.halfWidthAt(s, capstan.position.y) - capstan.reach).toBeGreaterThanOrEqual(0.6);
+    // A chaminé do fogão atravessa o convés.
+    const stove = holdProps.find((p) => p.kind === 'stove')!;
+    expect(Math.hypot(stove.position.x, stove.position.z - capstan.position.z)).toBeGreaterThan(capstan.reach + 0.3);
+  });
+
   it('toda borda de castelo voltada para um nível mais baixo tem escada até o convés de cima', () => {
     config.castles.forEach((castle, index) => {
       const edges: [number, number][] = [];

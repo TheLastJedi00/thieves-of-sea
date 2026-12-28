@@ -5,7 +5,10 @@ import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
+import { detailScale } from './layout';
 import { PartContext } from './parts/context';
+import { buildGroundTackle } from './parts/anchor';
+import { HEAD_RAIL_S } from './parts/bow';
 import { WHEEL, buildCannons, buildHelmAndRudder } from './parts/fittings';
 import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
@@ -46,9 +49,6 @@ const quantile = (sorted: number[], q: number) => sorted[Math.floor(q * (sorted.
 
 /** Folga mínima entre qualquer vela e o convés abaixo dela. */
 const SAIL_CLEARANCE = 0.3;
-
-/** Escala de detalhes do navio, como em `PartContext`. */
-const detailScale = (config: ShipConfig) => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
 
 /** Volume do timoneiro: a roda do timão e o corpo de quem a segura. A origem é a roda, não o anchor `helm`. */
 function helmsmanVolume(config: ShipConfig, shape: HullShape): Box3 {
@@ -131,7 +131,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const names = anchorNames(ship);
     expect(names).toContain('helm');
     expect(names).toContain('deck');
+    expect(names).toContain('capstan');
     config.masts.forEach((_, i) => expect(names).toContain(`mast_top_${i}`));
+    expect(names.filter((n) => n.startsWith('anchor_'))).toHaveLength(config.anchors);
     const cannons = names.filter((n) => n.startsWith('cannon_'));
     expect(cannons).toHaveLength(config.cannons.perSide * 2);
     expect(new Set(names).size).toBe(names.length);
@@ -348,6 +350,29 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
         expect(Math.min(...hits)).toBeLessThan(hullX - 1.1 * scale);
       }
     }
+  });
+
+  it('as âncoras pendem para fora do costado, acima da água e à ré do beque', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildGroundTackle(ctx);
+    const position = ctx.solid.toGeometry().getAttribute('position');
+    const { capstan } = ctx.layout;
+    const p = new Vector3();
+    let hanging = 0;
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const s = shape.sAtZ(p.z, p.y);
+      // O cabrestante fica no eixo do convés, e o turco atravessa a borda acima dele.
+      const cathead = shape.underCastle(s) ? shape.deckY(s) : shape.gunwaleY(s) - 0.05;
+      if (Math.hypot(p.x, p.z - capstan.position.z) < capstan.reach + 0.1 || p.y > cathead) continue;
+      const where = `(${p.toArray().map((c) => c.toFixed(2)).join(', ')})`;
+      expect(Math.abs(p.x) - shape.halfWidthAt(s, p.y), where).toBeGreaterThan(0.03);
+      expect(p.y, where).toBeGreaterThan(0.5);
+      expect(p.z, where).toBeGreaterThan(shape.zAt(HEAD_RAIL_S, p.y) + 0.1);
+      hanging++;
+    }
+    expect(hanging).toBeGreaterThan(100 * config.anchors);
   });
 
   it('nenhuma vela atravessa o cesto da gávea nem o parapeito dele', () => {

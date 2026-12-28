@@ -23,7 +23,7 @@ const RAIL_SEGMENTS = 4;
 /** Curva da frente do talhamar: quase rente à roda na água, abrindo para vante no topo. */
 const CUTWATER_CURVE = 2.2;
 /** Onde (s) as balaustradas do beque encostam no costado. */
-const HEAD_RAIL_S = 0.955;
+export const HEAD_RAIL_S = 0.955;
 
 /** Espessura (para vante) da roda de proa acima d'água. */
 const stemDepth = (ctx: PartContext) => 0.18 + 0.12 * ctx.detailScale;

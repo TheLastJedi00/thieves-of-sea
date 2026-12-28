@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { v3 } from '../../core/mesh-builder';
+import { BOWSPRIT_HEEL_S } from '../layout';
 import { FLAG_COLOR, PAINTS, paint } from '../paints';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
 import type { PartContext } from './context';
@@ -20,8 +21,6 @@ const TOP_RAIL = 0.85;
 const TOP_SAIL_GAP = 0.08;
 /** Quanto (em s) as escotas das velas baixas descem para ré até o alcatrate. */
 const SHEET_RUN = 0.1;
-/** Onde (s) o pé do gurupés se apoia no convés. */
-const BOWSPRIT_HEEL_S = 0.92;
 
 interface MastFrame {
   mast: MastConfig;

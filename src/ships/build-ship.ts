@@ -11,6 +11,7 @@ import {
 import { createSurfaceMaterial } from '../textures/surface-material';
 import { HullShape } from './hull-shape';
 import { ROPE_COLOR } from './paints';
+import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
 import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
@@ -43,7 +44,7 @@ export interface ShipUserData {
  * - `hull`: mesh com todas as peças opacas;
  * - `sails`: mesh com velas e bandeira;
  * - `rigging`: linhas do cordame;
- * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões),
+ * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
  */
 export function buildShip(config: ShipConfig): Group {
@@ -55,6 +56,7 @@ export function buildShip(config: ShipConfig): Group {
   buildMainDeck(ctx.solid, shape, ctx.layout.openings);
   buildCastles(ctx);
   buildHatch(ctx);
+  buildGroundTackle(ctx);
   buildCannons(ctx);
   buildHelmAndRudder(ctx);
   buildStern(ctx);

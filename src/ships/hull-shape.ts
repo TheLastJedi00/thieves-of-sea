@@ -359,11 +359,18 @@ export class HullShape {
    */
   liningPoint(s: number, y: number): { x: number; z: number } {
     const p = this.sectionPointAt(s, y);
-    if (s <= 0) return { x: p.x, z: p.z - LINING_INSET };
+    const n = this.sideNormal(s, y);
+    return { x: Math.max(p.x - n.x * LINING_INSET, 0), z: p.z - n.z * LINING_INSET };
+  }
+
+  /** Normal do costado de estibordo em planta (horizontal, para fora) na altura `y` da seção `s`. */
+  sideNormal(s: number, y: number): { x: number; z: number } {
+    // Na popa, o costado já virou para o espelho.
+    if (s <= 0) return { x: 0, z: 1 };
     const a = this.sectionPointAt(Math.max(s - NORMAL_STEP, 0), y);
     const b = this.sectionPointAt(Math.min(s + NORMAL_STEP, 1), y);
     const run = Math.hypot(b.x - a.x, b.z - a.z);
-    return { x: Math.max(p.x + ((b.z - a.z) / run) * LINING_INSET, 0), z: p.z - ((b.x - a.x) / run) * LINING_INSET };
+    return { x: (a.z - b.z) / run, z: (b.x - a.x) / run };
   }
 
   /** Se `s` está sob algum castelo (inclusive nas bordas). */

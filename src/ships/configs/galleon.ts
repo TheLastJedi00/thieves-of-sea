@@ -59,6 +59,7 @@ export const galleon: ShipConfig = {
   jib: { head: 15 },
   cannons: { perSide: 6, from: 0.3, to: 0.76, style: 'port' },
   helm: { s: 0.26 },
+  anchors: 2,
   sternWindows: { count: 4, size: 'gallery' },
   quarterGalleries: true,
   interior: {
