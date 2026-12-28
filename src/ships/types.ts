@@ -62,8 +62,26 @@ export interface HullConfig {
   transom: number;
   /** Fração da largura que sobra no topo da amurada (recolhimento do costado). */
   tumblehome: number;
+  bow: BowConfig;
   /** Número de cavernas (seções) usadas para gerar o casco. */
   stations: number;
+}
+
+/** Forma da proa arredondada. */
+export interface BowConfig {
+  /** Expoente do cosseno da meia-boca em planta: menor = bochechas mais cheias (0,48 a 0,62). */
+  fullness: number;
+  /** Caimento da roda de proa em relação à vertical, da linha d'água ao alcatrate, em graus (16 a 24). */
+  rake: number;
+  /**
+   * Abertura do costado para fora na proa, como fração da largura, na amurada do convés principal
+   * (acima dela, num castelo de proa, segue abrindo). No topo do costado fica entre 0,05 e 0,12.
+   */
+  flare: number;
+  /** Quanto o talhamar avança à frente da roda, sob o gurupés, em metros. */
+  beak: number;
+  /** Balaustradas do beque por bordo, do bico do talhamar às bochechas (2 = com piso de grade). */
+  headRails: number;
 }
 
 export interface CastleConfig {

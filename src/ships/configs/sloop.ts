@@ -17,6 +17,7 @@ export const sloop: ShipConfig = {
     sheerStern: 0.3,
     transom: 0.55,
     tumblehome: 0.95,
+    bow: { fullness: 0.6, rake: 22, flare: 0.06, beak: 0.45, headRails: 0 },
     stations: 10,
   },
   castles: [{ from: 0, to: 0.28, height: 1.1 }],

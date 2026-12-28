@@ -6,6 +6,8 @@ import type { PartContext } from './context';
 
 /** Lados dos cilindros de mastros e vergas: poucos, com normais suaves para parecerem redondos. */
 const SPAR_SEGMENTS = 8;
+/** Onde (s) o pé do gurupés se apoia no convés. */
+const BOWSPRIT_HEEL_S = 0.92;
 
 interface MastFrame {
   mast: MastConfig;
@@ -137,16 +139,27 @@ function buildLateenSail(ctx: PartContext, { base, z }: MastFrame, sail: LateenS
   ctx.sails.surface(fore, clew, aft, aft, 3, 3, v3(sail.length * 0.05, 0, 0), PAINTS.canvas);
 }
 
-/** Gurupés: retorna a ponta, onde o estai de proa e a bujarrona se prendem. */
+/**
+ * Gurupés: sai pela roda de proa logo acima do convés principal, no ângulo da configuração, e
+ * apoia o pé num cepo no convés. Retorna a ponta, onde o estai de proa e a bujarrona se prendem.
+ */
 function buildBowsprit(ctx: PartContext): Vector3 {
   const { shape } = ctx;
   const { length, angle } = ctx.config.bowsprit;
   const rad = MathUtils.degToRad(angle);
-  const root = v3(0, shape.mainDeckY(0.92) + 0.3, shape.z(0.92));
-  const stem = v3(0, shape.mainDeckY(1) + 0.4, shape.z(1));
-  const tip = stem.clone().add(v3(0, Math.sin(rad) * length, -Math.cos(rad) * length));
+  const stemY = shape.mainDeckY(1) + 0.4;
+  const stem = v3(0, stemY, shape.zAt(1, stemY));
+  const axis = v3(0, Math.sin(rad), -Math.cos(rad));
+  const tip = stem.clone().addScaledVector(axis, length);
+  const root = stem.clone().addScaledVector(axis, (stem.z - shape.z(BOWSPRIT_HEEL_S)) / Math.cos(rad));
   const radius = 0.12 + 0.08 * ctx.detailScale;
   ctx.solid.cylinder(root, tip, radius, radius * 0.5, SPAR_SEGMENTS, PAINTS.mastWood);
+  // Sob um castelo de proa, o pé do gurupés não aparece.
+  if (!shape.underCastle(BOWSPRIT_HEEL_S)) {
+    const deck = shape.mainDeckY(BOWSPRIT_HEEL_S);
+    const top = root.y + radius * 1.4;
+    ctx.solid.box(v3(0, (deck + top) / 2, root.z), v3(radius * 3.4, top - deck, radius * 1.8), PAINTS.darkWood);
+  }
   return tip;
 }
 

@@ -237,8 +237,9 @@ export class ShipLayout {
     return this.footprints.some((f) => f.level === level && boxesOverlap(f, box));
   }
 
-  private sAtZ(z: number): number {
-    return (this.shape.length / 2 - z) / this.shape.length;
+  /** Posição `s` do casco em `z`, na altura `y` (que só importa perto das pontas). */
+  private sAtZ(z: number, y = 0): number {
+    return this.shape.sAtZ(z, y);
   }
 
   /**
@@ -485,7 +486,9 @@ export class ShipLayout {
       for (const side of sides) {
         const z = shape.z(s);
         const y = floor(s);
-        const room = Math.min(shape.innerHalfWidth(s - half, y + 0.02), shape.innerHalfWidth(s + half, y + 0.02)) - 0.03;
+        // A parede se fecha para o alto (tumblehome) ou para o fundo (bojo): vale a menor largura.
+        const widths = [s - half, s + half].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
+        const room = Math.min(...widths) - 0.03;
         const x = side * (room - size.x / 2);
         if (Math.abs(x) < size.x / 2 + 0.3) continue;
         const box = { x0: x - size.x / 2, x1: x + size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };

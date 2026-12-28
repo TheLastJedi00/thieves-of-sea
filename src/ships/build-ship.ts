@@ -11,6 +11,7 @@ import {
 import { createSurfaceMaterial } from '../textures/surface-material';
 import { HullShape } from './hull-shape';
 import { ROPE_COLOR } from './paints';
+import { buildBow } from './parts/bow';
 import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
@@ -50,6 +51,7 @@ export function buildShip(config: ShipConfig): Group {
   const ctx = new PartContext(config, shape);
 
   buildHull(ctx.solid, shape, config.colors);
+  buildBow(ctx);
   buildMainDeck(ctx.solid, shape, ctx.layout.openings);
   buildCastles(ctx);
   buildHatch(ctx);
