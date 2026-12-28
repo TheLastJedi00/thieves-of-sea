@@ -140,6 +140,12 @@ export const changeTurn = (course: ShipCourse, turn: number, t: number): ShipCou
   turnAt: t,
 });
 
+/** Se o rumo ainda muda depois de `t`. */
+export function isTurning(course: ShipCourse, t: number): boolean {
+  const { from, to, at } = turnRamp(course);
+  return to !== 0 || (from !== 0 && t < at + SPEED_CHANGE);
+}
+
 /** A mesma rota, contada a partir de `t`. As rampas em curso continuam de onde estavam. */
 function rebase(course: ShipCourse, t: number): ShipCourse {
   const [speed, turn] = [speedRamp(course), turnRamp(course)];

@@ -66,8 +66,8 @@ O ângulo da vela é medido a partir da posição atual. Positivo é para estibo
 
 O rendimento muda quando o navio vira, mesmo sem ninguém mexer nas velas. Para a rota continuar pura e em fórmula fechada:
 
-- A velocidade pedida pelo vento muda em **degraus de 1/16** da velocidade de cruzeiro.
-- O instante de cada degrau é **calculado** a partir da rota, e não percebido por quadro. Todo cliente encontra os mesmos degraus, em qualquer taxa de quadros.
+- A velocidade pedida pelo vento muda em **degraus de 1/20** da velocidade de cruzeiro, que dão exatamente os 35%, 100% e 110% da tabela.
+- O instante de cada degrau é **calculado** a partir da rota, em passos fixos de 1/20 s, e não percebido por quadro. Todo cliente encontra os mesmos degraus, em qualquer taxa de quadros.
 - As rampas de 4 s da spec 008 escondem os degraus.
 
 ## Cordas

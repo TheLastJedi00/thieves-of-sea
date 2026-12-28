@@ -27,7 +27,7 @@ import { createControls, helmAt, type ShipControls } from './controls/ship-contr
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
-import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
+import { courseAt, shipPose, type ShipPlace, type ShipPose } from './sea/ship-motion';
 import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -102,6 +102,8 @@ interface Vessel {
   /** Baús, fogão e canhões. */
   gear: Gear;
 }
+/** De popa para o vento, a 30° da quilha: o navio já anda, e girar as velas traz ganho visível. */
+const START: ShipPlace = { x: 0, z: 0, heading: Math.PI };
 let vessel: Vessel | null = null;
 let grip: Grip = EMPTY_GRIP;
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
@@ -256,7 +258,7 @@ function handle(own: Vessel, hands: Hands, t: number): void {
 /** Larga tudo: o trabalho em curso para onde está. */
 function letGo(own: Vessel): void {
   const t = clock.now();
-  own.voyage = advance(own.voyage, own.controls, own.data.handling, own.data.motion.speed, t);
+  own.voyage = advance(own.voyage, own.controls, own.data, t);
   ({ gear: own.gear, grip } = letGoGun(own.gear, { ...grip, menu: null }, own.data.traverse, t));
   handle(own, { target: null, actions: operator.steering ? RELEASE : NO_ACTIONS, moveX: 0, people: 1 }, t);
 }
@@ -274,7 +276,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const own = vessel!;
   const { object: ship, data } = own;
-  own.voyage = advance(own.voyage, own.controls, data.handling, data.motion.speed, now);
+  own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
@@ -355,7 +357,7 @@ hud.createSelector(
     const data = ship.userData as ShipUserData;
     const now = clock.now();
     // O navio novo recomeça parado, no lugar e no rumo do anterior.
-    const place = vessel ? courseAt(vessel.voyage.course, now) : { x: 0, z: 0, heading: 0 };
+    const place = vessel ? courseAt(vessel.voyage.course, now) : START;
     vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length) };
     operator = IDLE_OPERATOR;
     grip = EMPTY_GRIP;
