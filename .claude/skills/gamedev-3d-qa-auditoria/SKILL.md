@@ -88,7 +88,9 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
   `src/ships/ships.test.ts` e `src/textures/textures.test.ts`:
   - triângulos: Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000;
   - draw calls: ≤ 3 por navio;
-  - texturas (cor + normal + mipmaps): ≤ 4 MiB no total.
+  - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
+  - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
+    completo ≤ 65.000 triângulos e ≤ 8 draw calls, conferido no painel.
 
 ## 2. Protocolo de Inspeção Visual no Navegador
 
@@ -115,7 +117,13 @@ Ao verificar no Chrome (`localhost:4200`), siga esta sequência nos **três navi
      janelas nítidas, móveis dentro do casco, pé-direito confortável.
    - **Porão (`hold`)**: olhar 360° — sem água invadindo, escada encaixada,
      canhões/fogão/barris sem z-fighting nem vazamento pelo costado.
-3. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
+3. **Mar — Litoral, Alto mar e Tempestade, parado e navegando**:
+   - Contato da água com o casco sem fresta nem invasão, reflexo, obras vivas pela
+     transparência, espuma nas cristas, passagem entre as faixas de resolução e jatos na proa.
+   - Interiores na Tempestade: compare o quadro com `viewer.ocean.visible` ligado e desligado,
+     com o relógio parado (`viewer.clock.now = () => t`). Diferença = água dentro do navio.
+   - Para ver um jato, pare o relógio enquanto `viewer.spray.aliveAt(t)` for alto.
+4. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
    - Conferir FPS estável, nitidez dos pixels sem cintilação excessiva de longe
      (mipmaps funcionando) e painel de estatísticas dentro dos limites.
 

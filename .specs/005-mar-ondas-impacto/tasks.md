@@ -29,7 +29,7 @@ Carregar a skill `gamedev-3d-textura-pixelart` antes da task 1.
 
 1. `src/textures/water-art.ts` e `water-textures.ts`: camadas de marolas e de espuma em 256 × 256, e rampas de cor dos três estados em `PALETTE`. Testes: determinismo, normais normalizadas, repetição sem emenda e orçamento ≤ 1 MiB.
 2. Material da água: duas leituras das marolas andando em texels inteiros, normal map, cor em degraus por altura e estado, e névoa.
-3. Resolução por distância do casco: faixas de 64, 32, 16 e 8 px/m com grades encaixadas e troca por pontilhado, e só malha azul com normal map acima de 150 m. As faixas ficam em uma função pura, da qual sai o GLSL. Testes: densidade em cada distância, texel de uma faixa cobrindo 2 × 2 da anterior e faixa de 64 px/m em toda a volta do casco.
+3. Resolução por distância do casco: faixas de 64, 32, 16 e 8 px/m com grades encaixadas e troca gradual, e só malha azul com normal map acima de 150 m. As faixas ficam em uma função pura, da qual sai o GLSL. Testes: densidade em cada distância, texel de uma faixa cobrindo 2 × 2 da anterior e faixa de 64 px/m em toda a volta do casco.
 4. Espuma nas cristas pelo jacobiano da onda, com limiar por estado, rastro na face de trás e sumiço na última faixa. Teste: a fração de superfície com espuma cresce do Litoral para a Tempestade.
 5. `src/ocean/water-passes.ts`: render do casco com profundidade em baixa resolução e transparência com absorção por estado, sem vazamento do casco na água ao redor.
 6. Reflexo plano do navio (`hull` e `sails`) com projeção oblíqua, Fresnel, distorção pelas normais e cor do céu onde não há navio.
@@ -46,7 +46,7 @@ Carregar a skill `gamedev-3d-textura-pixelart` antes da task 1.
 Carregar a skill `threejs-modelagem` antes da task 1 (anchors novos nos navios).
 
 1. Anchors `slam_bow`, `slam_starboard` e `slam_port` em `buildShip()`, na linha d'água da proa e das amuras, com a direção para fora. Testes: posição sobre o costado e direção para fora nos três navios.
-2. `src/sea/slam.ts`: imersão e velocidade em passos de 1/20 s, disparo ao cruzar 1,5 m/s, força até 3,0 m/s e semente do jato. Testes: mesmo resultado em qualquer taxa de quadros, nenhum impacto no Litoral e ≥ 5 por navio na Tempestade em 5 minutos navegando.
+2. `src/sea/slam.ts`: imersão e velocidade em passos de 1/20 s, disparo no pico acima do limiar (2,0 a 3,4 m/s em um navio de 22 m, na escala do comprimento) e semente do jato. Testes: mesmo resultado em qualquer taxa de quadros, nenhum impacto no Litoral e ≥ 5 por navio na Tempestade em 5 minutos navegando.
 3. `src/ocean/spray.ts`: 256 partículas instanciadas com trajetória no vertex shader e sprites em pixel art com `alphaTest`. Testes: ≤ 512 triângulos, 1 draw call e reaproveitamento das partículas mais antigas.
 4. Ligar os impactos aos jatos no visualizador e ajustar altura, quantidade e abertura à vista, sem mudar os limites dos testes.
 

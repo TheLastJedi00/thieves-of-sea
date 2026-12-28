@@ -23,7 +23,7 @@ Limitações de hoje:
 | Fonte única | `src/sea/` traz a matemática pura, sem WebGL e sem DOM (roda no Node). O GLSL do oceano é gerado das mesmas constantes. |
 | Tempo | Relógio absoluto (`SeaClock`), em segundos desde uma época fixa, e não o tempo do loop. No multiplayer, só a origem do relógio muda (deslocamento do servidor no RTDB). |
 | Movimento do navio | **Função pura** de posição, rumo e tempo, sem simulação com estado acumulado. O navio responde à água de um instante atrás (atraso maior nos navios pesados), o que faz a proa enterrar na onda. |
-| Navegação simulada | Seletor **Parado / Navegando**. Sem avanço quase não há impacto, e os jatos não poderiam ser vistos nem testados. O navio segue reto, em velocidade constante, com a câmera junto. Não é controle de navio. |
+| Navegação simulada | Seletor **Parado / Navegando**. Sem avanço quase não há impacto, e os jatos não poderiam ser vistos nem testados. O navio segue reto, em velocidade constante depois de uma rampa de 4 s, com a câmera junto. Não é controle de navio. |
 | Densidade da água | **64 texels/m em volta do navio**, como no restante do jogo, caindo pela metade a cada faixa de distância (32, 16, 8). Ao longe, o mar é **só uma malha azul com normal map**, sem textura de cor. |
 | Reflexo | **Plano**: segundo render só do navio, espelhado, em um alvo de baixa resolução, distorcido pelas normais da água. |
 | Transparência | **Composta no shader**: um render do casco com profundidade em baixa resolução, e a água o mistura com a cor do fundo conforme a espessura de água atravessada. Não usa *blending*, que mostraria o céu por baixo do mar (não há fundo) e exigiria ordenação. |
@@ -60,7 +60,7 @@ O vento é uma constante: as ondas dominantes vêm **30° pela amura de estibord
 - amostra a água em uma grade de 5 × 3 pontos sob o casco, girada pelo rumo, e ajusta um plano (mínimos quadrados), que dá altura, arfagem e rolagem. Ondas menores que o casco se cancelam sozinhas, então o Galeão balança menos que a Chalupa;
 - lê a água em `t − atraso`: **0,25 s** na Chalupa, **0,40 s** no Bergantim e **0,60 s** no Galeão;
 - soma a leve rolagem própria de hoje, também em função do relógio;
-- limita arfagem e rolagem a 20°.
+- limita arfagem e rolagem a 20°, acomodando-se aos poucos a partir de 14°.
 
 Atraso e velocidade entram em `ShipConfig`. Velocidades da navegação simulada: Chalupa 7 m/s, Bergantim 6 m/s, Galeão 5 m/s.
 
@@ -79,11 +79,11 @@ Por isso, `src/sea/` não guarda estado global, não usa `Math.random()`, `Date.
 
 ## Superfície do oceano
 
-- **Malha em anéis**: 56 × 56 células de 1 m no centro e 4 anéis, cada um com o dobro da célula do anterior (até 16 m), em uma só geometria: 25.088 triângulos, 1 draw call e ±448 m, além do fim da névoa (420 m). As bordas entre anéis são costuradas, sem frestas.
+- **Malha em anéis**: 56 × 56 células de 1 m no centro e 4 anéis, cada um com o dobro da célula do anterior (até 16 m), em uma só geometria: 25.536 triângulos com as costuras, 1 draw call e ±448 m, além do fim da névoa (420 m). As bordas entre anéis são costuradas, sem frestas.
 - **Centro no navio em foco**, e não na câmera: em órbita, a câmera fica a dezenas de metros, e a parte fina precisa estar junto ao casco. O centro anda em passos de 16 m, para os vértices não deslizarem sobre as ondas.
 - **Deslocamento no vertex shader**, com as normais analíticas de Gerstner. Nenhum vértice é atualizado na CPU.
 - **Ondas curtas somem ao longe**: nos anéis em que a célula passa de 1/4 do comprimento, a onda é atenuada até zero. Isso é só visual; a lógica sempre usa a soma completa.
-- **Recorte do casco por altura**: no lugar da lista de meias-larguras em `y = 0`, cada navio fornece um perfil de meia-largura por (z, y), da quilha ao alcatrate, em uma textura pequena de 16 bits. Cada linha vai da popa à proa **naquela altura**, para acompanhar o espelho inclinado e a roda lançada. Acima do alcatrate vale a última linha, para a água não alagar o convés. O perfil cobre o casco inteiro, e não só o trecho dos interiores.
+- **Recorte do casco por altura**: no lugar da lista de meias-larguras em `y = 0`, cada navio fornece um perfil de meia-largura por (z, y), do piso mais baixo ao alcatrate, em uma textura pequena de 16 bits. Cada linha vai da popa à proa **naquela altura**, para acompanhar o espelho inclinado e a roda lançada. Acima do alcatrate vale a última linha, para a água não alagar o convés. O perfil cobre o casco inteiro, e não só o trecho dos interiores.
 - **Mais de um navio**: o recorte aceita até 4 navios, cada um em uma camada da textura. O visualizador usa 1.
 
 ## Água em pixel art
@@ -106,7 +106,7 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 
 - **Mesma textura em todas as faixas**, lida em escala maior: o texel dobra de tamanho, e a repetição também, o que evita o padrão em azulejo visível ao longe.
 - **Grades encaixadas**: um texel de uma faixa cobre exatamente 2 × 2 da anterior.
-- **Troca gradual**: perto do limite, as duas faixas se misturam por pontilhado (*dithering*) na grade de texels, sem linha visível nem degradê borrado.
+- **Troca gradual**: perto do limite, as marolas das duas faixas se misturam antes de a cor ser reduzida a degraus, sem linha visível nem pixels borrados. (O pontilhado previsto dava moiré em órbita e pontos visíveis de perto.)
 - **Mipmaps** continuam valendo dentro de cada faixa, para o mar junto ao navio não cintilar quando a câmera em órbita se afasta. As derivadas vêm da UV contínua, antes da escala da faixa, para não surgir uma linha na troca.
 - **Azul de longe**: é a cor média da rampa do estado, para a passagem da última faixa à malha lisa não mudar o tom do mar.
 - Os limites podem ser ajustados no teste visual. A faixa de 64 px/m deve sempre cobrir a água em contato com o casco.
@@ -139,18 +139,18 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 
 - **Pontos**: a proa e as duas amuras, publicados por `buildShip()` como anchors `slam_bow`, `slam_starboard` e `slam_port`, com a direção para fora do casco.
 - **Medida**: a imersão do ponto é a altura da água menos a altura do ponto. A cada passo de **1/20 s** do relógio do mar, a velocidade do impacto é a variação da imersão entre o passo anterior e o atual.
-- **Disparo**: há impacto quando o ponto está imerso e a velocidade cruza **1,5 m/s** subindo. A força vai de 0, em 1,5 m/s, a 1, em 3,0 m/s. Como depende só de dois passos, a detecção não guarda histórico. Depois de uma pausa (aba em segundo plano), os passos perdidos são descartados.
-- Com esses valores, a simulação de 5 minutos navegando deu, só na proa:
+- **Disparo**: há impacto quando, com o ponto imerso, a velocidade chega ao **pico** acima do limiar. Em um navio de 22 m, a força vai de 0, em **2,0 m/s**, a 1, em **3,4 m/s**; os dois valores crescem com a raiz do comprimento (escala de Froude), para a mesma batida ser forte na Chalupa e fraca no Galeão. Medir ao cruzar o limiar daria sempre força quase zero. Como depende só de quatro passos, a detecção não guarda histórico. Depois de uma pausa (aba em segundo plano), os passos perdidos são descartados.
+- Impactos na proa em 5 minutos navegando, medidos com a implementação final:
 
 | | Litoral | Alto mar | Tempestade |
 |---|---|---|---|
-| Chalupa | 0 | 0 | 11 |
-| Bergantim | 0 | 9 | 22 |
-| Galeão | 0 | 6 | 13 |
+| Chalupa | 0 | 0 | 29 |
+| Bergantim | 0 | 12 | 71 |
+| Galeão | 0 | 1 | 54 |
 
-- **Jato**: partículas lançadas para cima e para fora a partir da linha d'água no ponto, de ≈ 1,5 m de altura (força 0) a ≈ 5 m (força 1), com 12 a 48 partículas por ponto. Uma parte herda a velocidade do navio, para o jato não ficar parado no ar enquanto a proa avança.
+- **Jato**: partículas lançadas para cima e para fora a partir da superfície da água no ponto, de ≈ 1,5 m de altura (força 0) a ≈ 6 m (força 1) em um navio de 22 m, na escala do navio, com 20 a 90 partículas por ponto. Herdam parte da velocidade do navio e a da água que ainda sobe pela proa, que sem isso engoliria o jato.
 - **Animação sem estado**: o vertex shader calcula a trajetória balística pela idade da partícula. A semente vem do navio, do ponto e do passo, então todos os clientes veem o mesmo jato.
-- **Aparência**: quadrados voltados para a câmera com sprites em pixel art (rajada, gota grande, gota pequena) a 64 px/m, com recorte por `alphaTest`, sem *blending*. As partículas somem ao voltar à água.
+- **Aparência**: quadrados voltados para a câmera com sprites em pixel art (lençol, lençol rasgado, respingos grossos e finos) a 64 px/m, com recorte por `alphaTest`, sem *blending*. As partículas somem ao voltar à água.
 - **Custo**: um sistema único para todos os navios, com 256 partículas reaproveitadas (as mais antigas saem primeiro): 1 draw call e ≤ 512 triângulos.
 
 ## Visualizador
