@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
+import { ActionButtons } from './action-buttons';
 import { Input } from './input';
 import { KeyboardMouse } from './keyboard-mouse';
 import { STICK_RADIUS, TouchControls } from './touch-controls';
@@ -52,7 +53,7 @@ describe('teclado', () => {
     fire(page.window, 'keyup', { code: 'KeyW' });
     expect(input.read().move).toEqual({ x: 0, y: 0 });
     fire(page.window, 'keydown', { code: 'KeyS', ctrlKey: true });
-    fire(page.window, 'keydown', { code: 'KeyQ' });
+    fire(page.window, 'keydown', { code: 'KeyZ' });
     expect(input.read().move).toEqual({ x: 0, y: 0 });
   });
 
@@ -74,7 +75,7 @@ describe('teclado', () => {
     press();
     input.enabled = false;
     input.enabled = true;
-    expect(input.read()).toEqual({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
+    expect(input.read()).toMatchObject({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
   });
 
   it('desligada, não reage nem segura as teclas da página', () => {
@@ -203,4 +204,61 @@ it('toques que começam fora da área segura não movem nem giram', () => {
   drag(5, 700, 300);
   expect(controls.move.x).toBeGreaterThan(0);
   expect(controls.takeLook().yaw).toBeLessThan(0);
+});
+
+describe('ações', () => {
+  const withButtons = () => {
+    const base = setup();
+    const buttons = { interact: new FakeElement(), interactAlt: new FakeElement() };
+    const input = new Input([base.keyboard, base.touchControls, new ActionButtons(buttons)], base.page);
+    input.enabled = true;
+    return { ...base, input, buttons };
+  };
+
+  it('E e Q seguram as ações, e a repetição da tecla não vira outro toque', () => {
+    const { page, input } = withButtons();
+    fire(page.window, 'keydown', { code: 'KeyE' });
+    fire(page.window, 'keydown', { code: 'KeyE', repeat: true });
+    expect(input.read().actions).toEqual({ interact: { held: true, pressed: true }, interactAlt: { held: false, pressed: false } });
+    fire(page.window, 'keydown', { code: 'KeyE', repeat: true });
+    expect(input.read().actions.interact).toEqual({ held: true, pressed: false });
+    fire(page.window, 'keyup', { code: 'KeyE' });
+    fire(page.window, 'keydown', { code: 'KeyQ' });
+    expect(input.read().actions).toMatchObject({ interact: { held: false }, interactAlt: { held: true, pressed: true } });
+  });
+
+  it('um toque mais curto que o quadro ainda conta', () => {
+    const { page, input } = withButtons();
+    fire(page.window, 'keydown', { code: 'KeyE' });
+    fire(page.window, 'keyup', { code: 'KeyE' });
+    expect(input.read().actions.interact).toEqual({ held: false, pressed: true });
+    expect(input.read().actions.interact).toEqual({ held: false, pressed: false });
+  });
+
+  it('segurar o botão com um dedo não impede de andar e olhar com outros', () => {
+    const { element, input, buttons } = withButtons();
+    fire(buttons.interact, 'pointerdown', touch(1, 700, 400));
+    fire(element, 'pointerdown', touch(2, 600, 300));
+    fire(element, 'pointermove', touch(2, 620, 300));
+    fire(element, 'pointerdown', touch(3, 100, 300));
+    fire(element, 'pointermove', touch(3, 100, 300 - STICK_RADIUS));
+    const actions = input.read();
+    expect(actions.actions.interact.held).toBe(true);
+    expect(actions.look.yaw).toBeCloseTo(-20 * DRAG_LOOK_SPEED);
+    expect(actions.move.y).toBeCloseTo(1);
+    fire(buttons.interact, 'pointerup', touch(1, 0, 0));
+    expect(input.read().actions.interact.held).toBe(false);
+  });
+
+  it('perder o foco ou desligar solta as ações', () => {
+    const { page, input, buttons } = withButtons();
+    fire(page.window, 'keydown', { code: 'KeyE' });
+    fire(buttons.interactAlt, 'pointerdown', touch(1, 0, 0));
+    fire(page.window, 'blur');
+    expect(input.read().actions).toMatchObject({ interact: { held: false, pressed: false }, interactAlt: { held: false } });
+    fire(buttons.interactAlt, 'pointerdown', touch(2, 0, 0));
+    input.enabled = false;
+    fire(buttons.interactAlt, 'pointerdown', touch(3, 0, 0));
+    expect(input.read().actions.interactAlt.held).toBe(false);
+  });
 });

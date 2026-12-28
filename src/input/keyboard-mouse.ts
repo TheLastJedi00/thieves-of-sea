@@ -1,16 +1,17 @@
-import { DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, LookAccumulator, isMoveKey, keysToMove, lookFromDrag, type InputSource, type Look, type Move } from './actions';
+import { ACTION_KEYS, ActionTracker, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, LookAccumulator, isMoveKey, keysToMove, lookFromDrag, type ActionStates, type InputSource, type Look, type Move } from './actions';
 import { capturePointer, listen, type InputElement, type InputPage } from './dom';
 
 /** Arrasto, em pixels, a partir do qual soltar o botão não conta como clique. */
 const CLICK_SLOP = 4;
 
 /**
- * Teclado e mouse: WASD ou setas pela posição física da tecla, e olhar com o mouse capturado
+ * Teclado e mouse: WASD ou setas pela posição física da tecla, `E` e `Q` nas ações, e olhar com o mouse capturado
  * (pointer lock), pedido ao clicar no elemento e solto com Esc pelo próprio navegador. Sem
  * captura, o olhar é por arrasto.
  */
 export class KeyboardMouse implements InputSource {
   private readonly pressed = new Set<string>();
+  private readonly acting = new ActionTracker();
   private readonly looked = new LookAccumulator();
   private readonly listeners = new AbortController();
   private drag: { id: number; x: number; y: number; travel: number } | null = null;
@@ -24,11 +25,17 @@ export class KeyboardMouse implements InputSource {
   ) {
     const { signal } = this.listeners;
     listen<KeyboardEvent>(page.window, 'keydown', signal, (event) => {
-      if (!this.active || !isMoveKey(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!this.active || event.ctrlKey || event.metaKey || event.altKey) return;
+      const action = ACTION_KEYS[event.code];
+      if (action) this.acting.press(event.code, action);
+      else if (isMoveKey(event.code)) this.pressed.add(event.code);
+      else return;
       event.preventDefault();
-      this.pressed.add(event.code);
     });
-    listen<KeyboardEvent>(page.window, 'keyup', signal, (event) => this.pressed.delete(event.code));
+    listen<KeyboardEvent>(page.window, 'keyup', signal, (event) => {
+      this.pressed.delete(event.code);
+      this.acting.lift(event.code);
+    });
 
     listen<PointerEvent>(element, 'pointerdown', signal, (event) => {
       if (!this.active || event.pointerType === 'touch' || event.button !== 0) return;
@@ -92,8 +99,13 @@ export class KeyboardMouse implements InputSource {
     return this.looked.take();
   }
 
+  takeActions(): ActionStates {
+    return this.acting.take();
+  }
+
   release(): void {
     this.pressed.clear();
+    this.acting.release();
     this.drag = null;
     this.looked.take();
   }
