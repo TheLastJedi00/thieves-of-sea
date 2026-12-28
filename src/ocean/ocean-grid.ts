@@ -1,4 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three';
+import { fogAt, type Atmosphere } from '../atmosphere/atmosphere';
 
 /** Células por lado do quadrado central e de cada anel (múltiplo de 4, para os anéis se encaixarem). */
 const CELLS = 56;
@@ -12,6 +13,23 @@ export const CENTER_STEP = CELL * 2 ** RINGS;
 /** Distância do centro à borda da malha, em metros. */
 export const OCEAN_REACH = (CELLS / 2) * CENTER_STEP;
 
+/** Do centro à borda do penúltimo anel: até onde a malha vai sem o anel externo. */
+export const INNER_REACH = OCEAN_REACH / 2;
+/** Névoa a partir da qual a água já não se distingue do céu. O shader da água para aqui também. */
+export const FULL_FOG = 0.995;
+/** Quanto as ondas podem puxar a borda da malha para dentro, em metros (soma das amplitudes da Tempestade). */
+const EDGE_SWAY = 6;
+
+/**
+ * Se a névoa cobre toda a água do anel externo, vista de uma câmera a (`dx`, `dz`) metros do centro
+ * da malha e na altura `eyeY`. Vale o ponto mais próximo do anel, que é o menos encoberto.
+ */
+export function outerRingHidden(fog: Pick<Atmosphere, 'fogDensity' | 'fogHeight' | 'fogStart' | 'fogEnd'>, dx: number, dz: number, eyeY: number): boolean {
+  const nearest = INNER_REACH - EDGE_SWAY - Math.max(Math.abs(dx), Math.abs(dz));
+  // Com as ondas na altura dos olhos ou abaixo, o topo delas é onde a névoa é mais rala.
+  return nearest > 0 && fogAt(fog, nearest, eyeY, EDGE_SWAY) >= FULL_FOG;
+}
+
 /**
  * Distância do navio em foco até onde uma onda é desenhada: depois dela, a célula passaria de
  * 1/4 do comprimento. Infinita para as ondas que cabem no anel mais grosso.
@@ -22,12 +40,18 @@ export function waveReach(length: number): number {
   return cell >= CENTER_STEP ? Infinity : (CELLS / 2) * cell - CENTER_STEP / 2;
 }
 
+export interface OceanGrid {
+  geometry: BufferGeometry;
+  /** Índices antes do anel externo, que é o último da malha. */
+  innerCount: number;
+}
+
 /**
  * Plano em anéis concêntricos no plano y = 0: fino junto ao navio e cada vez mais grosso.
  * As células grossas que encostam em um anel mais fino incluem o vértice do meio da aresta,
  * então não há frestas quando as ondas deslocam a malha.
  */
-export function createOceanGrid(): BufferGeometry {
+export function createOceanGrid(): OceanGrid {
   const positions: number[] = [];
   const index: number[] = [];
   const vertices = new Map<string, number>();
@@ -42,7 +66,9 @@ export function createOceanGrid(): BufferGeometry {
     return i;
   };
 
+  let innerCount = 0;
   for (let ring = 0; ring <= RINGS; ring++) {
+    if (ring === RINGS) innerCount = index.length;
     const cell = CELL * 2 ** ring;
     const half = CELLS / 2;
     const hole = ring === 0 ? 0 : CELLS / 4;
@@ -66,7 +92,7 @@ export function createOceanGrid(): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setIndex(index);
-  return geometry;
+  return { geometry, innerCount };
 }
 
 /** Triangula um polígono convexo em leque a partir do primeiro vértice. */

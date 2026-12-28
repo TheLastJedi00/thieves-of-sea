@@ -16,6 +16,7 @@ import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import type { RoomId } from './layout';
 import { roomAt, shipNav, windowRoom } from './nav';
+import { rainCover, type CoverSpan } from './rain-cover';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
@@ -56,6 +57,8 @@ export interface ShipUserData {
   roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
+  /** Onde a chuva não cai: sob os conveses. */
+  cover: readonly CoverSpan[];
 }
 
 /**
@@ -102,6 +105,7 @@ export function buildShip(config: ShipConfig): Group {
     nav: shipNav(config, shape, ctx.layout),
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
+    cover: rainCover(config, shape, ctx.layout),
   } satisfies ShipUserData;
 
   const hullGeometry = ctx.solid.toGeometry();
