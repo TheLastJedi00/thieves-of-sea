@@ -21,6 +21,9 @@ export const WATER_LAYERS = [
   { name: 'foam', seed: 77, normalStrength: 0.9, draw: drawFoam },
 ] as const;
 
+/** Altura média das marolas (testada), descontada para elas não mudarem o tom médio do mar. */
+export const RIPPLE_MEAN = 0.389;
+
 /** Memória de GPU da textura, com mipmaps. */
 export const WATER_TEXTURE_BYTES = arrayTextureBytes(WATER_SIZE, WATER_LAYERS.length);
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEA_STATES } from '../sea/waves';
 import { SEA_RAMPS } from './palette';
-import { WATER_LAYERS, WATER_SIZE, WATER_TEXTURE_BYTES, generateWaterData } from './water-textures';
+import { RIPPLE_MEAN, WATER_LAYERS, WATER_SIZE, WATER_TEXTURE_BYTES, generateWaterData } from './water-textures';
 
 /** Orçamento da textura da água (spec 005), com mipmaps. */
 const WATER_TEXTURE_BUDGET = 1024 * 1024;
@@ -47,6 +47,12 @@ describe('textura da água', () => {
       for (let y = 0; y < WATER_SIZE; y++) for (let x = 0; x < WATER_SIZE; x++) if (texel(1, x, y, 2) >= (1 - amount) * 255) covered++;
       expect(covered / WATER_SIZE ** 2).toBeCloseTo(amount, 1);
     }
+  });
+
+  it('as marolas têm a altura média descontada no shader', () => {
+    let sum = 0;
+    for (let i = 2; i < layerBytes; i += 4) sum += data[i];
+    expect(sum / WATER_SIZE ** 2 / 255).toBeCloseTo(RIPPLE_MEAN, 2);
   });
 
   it('cada estado de mar tem a sua rampa, do vale escuro à crista clara', () => {

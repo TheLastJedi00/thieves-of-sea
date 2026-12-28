@@ -1,0 +1,156 @@
+import { Color, MeshLambertMaterial, SRGBColorSpace, Vector2, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
+import { SEA_STATES, type SeaMix } from '../sea/waves';
+import { SEA_RAMPS } from '../textures/palette';
+import type { RGB } from '../textures/pixel-art';
+import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
+import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
+import { WAVES_GLSL } from './wave-glsl';
+
+/** Densidade da textura junto ao navio, em texels por metro. */
+const DENSITY = 64;
+/** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
+export const WATER_PERIOD = 64;
+/** Velocidade, em m/s, de cada uma das duas leituras das marolas. */
+const RIPPLE_DRIFT = [
+  [-0.22, 0.46],
+  [-0.35, 0.29],
+] as const;
+/** Degraus de cor entre o vale e a crista. */
+const TONES = 9;
+
+const mod = (value: number, period: number): number => ((value % period) + period) % period;
+const linear = ([r, g, b]: RGB): Color => new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
+
+const RAMPS = SEA_STATES.map(({ id }) => ({ id, trough: linear(SEA_RAMPS[id].shadow), base: linear(SEA_RAMPS[id].base), crest: linear(SEA_RAMPS[id].light) }));
+
+/** Uniforms da aparência da água, atualizados a cada quadro. */
+export function createWaterUniforms() {
+  return {
+    waterTexture: { value: createWaterTexture() },
+    /** Centro da malha, módulo `WATER_PERIOD`. */
+    waterOrigin: { value: new Vector2() },
+    /** Quanto cada leitura das marolas já andou, em metros, módulo `WATER_PERIOD`. */
+    waterDrift: { value: new Vector4() },
+    waterTrough: { value: new Color() },
+    waterBase: { value: new Color() },
+    waterCrest: { value: new Color() },
+    /** Altura de uma crista comum, que leva o tom até o fim da rampa. */
+    waterCrestHeight: { value: 1 },
+  };
+}
+export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
+
+export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: number, originX: number, originZ: number, amplitudes: readonly number[]): void {
+  uniforms.waterOrigin.value.set(mod(originX, WATER_PERIOD), mod(originZ, WATER_PERIOD));
+  const [a, b] = RIPPLE_DRIFT;
+  uniforms.waterDrift.value.set(mod(a[0] * t, WATER_PERIOD), mod(a[1] * t, WATER_PERIOD), mod(b[0] * t, WATER_PERIOD), mod(b[1] * t, WATER_PERIOD));
+  for (const [uniform, key] of [
+    [uniforms.waterTrough, 'trough'],
+    [uniforms.waterBase, 'base'],
+    [uniforms.waterCrest, 'crest'],
+  ] as const) {
+    uniform.value.setRGB(0, 0, 0);
+    for (const ramp of RAMPS) uniform.value.add(ramp[key].clone().multiplyScalar(mix[ramp.id]));
+  }
+  uniforms.waterCrestHeight.value = Math.max(0.5, 0.75 * amplitudes.reduce((sum, value) => sum + value, 0));
+}
+
+const VERTEX_PARS = /* glsl */ `
+${WAVES_GLSL}
+uniform vec2 waveFocus;
+varying vec3 vOceanWorld;
+varying vec2 vOceanRest;
+varying vec3 vOceanNormal;
+`;
+
+const VERTEX_NORMAL = /* glsl */ `
+vec3 objectNormal;
+float oceanCompression;
+vec3 oceanOffset = oceanWave(position.xz, length(position.xz - waveFocus), objectNormal, oceanCompression);
+vOceanRest = position.xz;
+vOceanNormal = objectNormal;
+`;
+
+const FRAGMENT_PARS = /* glsl */ `
+varying vec3 vOceanWorld;
+varying vec2 vOceanRest;
+varying vec3 vOceanNormal;
+uniform highp sampler2DArray waterTexture;
+uniform vec2 waterOrigin;
+uniform vec4 waterDrift;
+uniform vec3 waterTrough;
+uniform vec3 waterBase;
+uniform vec3 waterCrest;
+uniform float waterCrestHeight;
+${HULL_CUTOUTS_GLSL}
+
+/** Tom da água em [0, 1]: vale, meio e crista. */
+vec3 waterRamp(float tone) {
+  return tone < 0.5 ? mix(waterTrough, waterBase, tone * 2.0) : mix(waterBase, waterCrest, tone * 2.0 - 1.0);
+}
+
+/** Camada da água na densidade pedida; a deriva anda em texels inteiros, para o desenho não borrar. */
+vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec2 dy) {
+  float scale = density / ${WATER_SIZE}.0;
+  vec2 uv = meters * scale + floor(drift * density) / ${WATER_SIZE}.0;
+  return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
+}
+`;
+
+/** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
+const FRAGMENT_COLOR = /* glsl */ `
+vec2 waterMeters = vOceanRest + waterOrigin;
+vec2 waterDx = dFdx(waterMeters);
+vec2 waterDy = dFdy(waterMeters);
+if (insideHull(vOceanWorld)) discard;
+
+float waterDensity = ${DENSITY}.0;
+// Texels por pixel de tela: acima de 1, não há mais pixel nítido a preservar, e o desenho suaviza.
+float waterFootprint = waterDensity * sqrt(max(dot(waterDx, waterDx), dot(waterDy, waterDy)));
+float waterSoft = smoothstep(0.7, 1.6, waterFootprint);
+vec2 texelDelta = (floor(waterMeters * waterDensity) + 0.5) / waterDensity - waterMeters;
+float texelDet = waterDx.x * waterDy.y - waterDy.x * waterDx.y;
+vec2 toTexel = abs(texelDet) < 1e-14 ? vec2(0.0) : vec2(waterDy.y * texelDelta.x - waterDy.x * texelDelta.y, waterDx.x * texelDelta.y - waterDx.y * texelDelta.x) / texelDet;
+toTexel *= 1.0 - waterSoft;
+#define AT_TEXEL(v) ((v) + dFdx(v) * toTexel.x + dFdy(v) * toTexel.y)
+
+vec3 waterWorld = AT_TEXEL(vOceanWorld);
+vec3 waveNormal = normalize(AT_TEXEL(vOceanNormal));
+
+vec4 rippleA = readWater(0.0, waterMeters, waterDrift.xy, waterDensity, waterDx, waterDy);
+// A segunda leitura é espelhada, para as duas não formarem o mesmo desenho.
+vec4 rippleB = readWater(0.0, waterMeters * vec2(-1.0, 1.0) + 1.5, waterDrift.zw * vec2(-1.0, 1.0), waterDensity, waterDx * vec2(-1.0, 1.0), waterDy * vec2(-1.0, 1.0));
+vec2 rippleNormal = (rippleA.xy * 2.0 - 1.0) + (rippleB.xy * 2.0 - 1.0) * vec2(-1.0, 1.0);
+float ripple = (rippleA.z + rippleB.z) * 0.5;
+
+vec3 waterNormal = normalize(waveNormal + vec3(rippleNormal.x, 0.0, rippleNormal.y) * 0.45);
+float waterTone = 0.5 + 0.34 * clamp(waterWorld.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN);
+float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
+diffuseColor.rgb = waterRamp(clamp(mix(steppedTone, waterTone, waterSoft), 0.0, 1.0));
+`;
+
+const inject = (source: string, chunk: string, code: string): string => {
+  const include = `#include <${chunk}>`;
+  if (!source.includes(include)) throw new Error(`Shader sem ${include}`);
+  return source.replace(include, code);
+};
+
+/** Material Lambert da água: malha deslocada pelas ondas e superfície em pixel art. */
+export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLambertMaterial {
+  const material = new MeshLambertMaterial();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, uniforms);
+    let vertex = shader.vertexShader;
+    vertex = inject(vertex, 'common', `#include <common>\n${VERTEX_PARS}`);
+    vertex = inject(vertex, 'beginnormal_vertex', VERTEX_NORMAL);
+    vertex = inject(vertex, 'begin_vertex', 'vec3 transformed = position + oceanOffset;');
+    vertex = inject(vertex, 'project_vertex', '#include <project_vertex>\nvOceanWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.vertexShader = vertex;
+    let fragment = shader.fragmentShader;
+    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n${FRAGMENT_PARS}`);
+    fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
+    fragment = inject(fragment, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);');
+    shader.fragmentShader = fragment;
+  };
+  return material;
+}
