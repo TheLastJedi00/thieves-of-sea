@@ -4,7 +4,7 @@ import { Ocean } from './ocean/ocean';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
 import { changeSpeed, courseAt, shipPose, type ShipCourse } from './sea/ship-motion';
-import { SEA_STATES, type SeaStateId } from './sea/waves';
+import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
@@ -53,9 +53,12 @@ stage.onUpdate(() => {
   const now = clock.now();
   const ship = showcase.object;
   if (ship) floatShip(ship, now);
-  ocean.update(mixAt(sea, now), now, ship?.position ?? ORIGIN);
-  if (cameraMode === 'orbit') orbit.update();
-  else firstPerson.update();
+  const mix = mixAt(sea, now);
+  ocean.update(mix, now, ship?.position ?? ORIGIN);
+  if (cameraMode === 'orbit') {
+    const water = seaMoment(mix, now);
+    orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
+  } else firstPerson.update();
 });
 
 type CameraMode = 'orbit' | FirstPersonView;
