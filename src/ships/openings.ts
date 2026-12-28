@@ -39,12 +39,49 @@ export interface WallOpening {
   height: number;
   /** Do lado de dentro ao de fora da moldura, ao longo da normal, a partir do centro. */
   depth: readonly [number, number];
+  /** Quanto o piso sobe, com o tosado, sob o giro da folha (portas). */
+  floorRise?: number;
 }
 
 /** Eixos do plano do vão: `right` (horizontal) e `up`. */
 export function openingAxes({ normal }: Pick<WallOpening, 'normal'>): { right: Vector3; up: Vector3 } {
   const right = new Vector3(0, 1, 0).cross(normal).normalize();
   return { right, up: new Vector3().crossVectors(normal, right) };
+}
+
+/** Folha das portas: um pouco menor que o vão, com `gap` de folga em volta. */
+export const LEAF = { width: 0.78, thickness: 0.05, gap: 0.01 } as const;
+
+export interface DoorLeaf {
+  /** Eixo vertical do giro (`y` na soleira). */
+  pivot: Vector3;
+  height: number;
+  /** Sentido do giro em Y que abre a porta para dentro do cômodo. */
+  sign: 1 | -1;
+  /** Ponto da folha fechada: a partir da dobradiça, do pé e da face de dentro. */
+  at(x: number, y: number, z: number): Vector3;
+}
+
+/**
+ * Folha de uma porta, que abre para dentro do cômodo. A dobradiça fica na face de dentro do
+ * batente, à distância de uma espessura do vão: aberta, a folha não estreita a passagem.
+ */
+export function doorLeaf(opening: WallOpening): DoorLeaf {
+  const { center, normal, width, height, depth, floorRise = 0 } = opening;
+  const { right } = openingAxes(opening);
+  const lift = floorRise + 2 * LEAF.gap;
+  // Do lado do meio do navio nas portas fora do eixo, longe do casco, e a bombordo nas demais.
+  const side = -(Math.sign(center.x) || 1) * Math.sign(right.x);
+  const along = right.clone().multiplyScalar(-side);
+  const edge = center.clone().addScaledVector(right, (side * width) / 2).addScaledVector(normal, depth[0]);
+  edge.y -= height / 2;
+  return {
+    pivot: edge.clone().addScaledVector(along, -LEAF.thickness),
+    // Leva `along` até `-normal`.
+    sign: new Vector3().crossVectors(along, normal).y < 0 ? 1 : -1,
+    height: height - lift - LEAF.gap,
+    at: (x, y, z) => edge.clone().addScaledVector(along, LEAF.gap + x).addScaledVector(normal, z).add(new Vector3(0, lift + y, 0)),
+  };
 }
 
 /** Volume a retirar das paredes para abrir o vão. */

@@ -15,6 +15,8 @@ import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
 import { PartContext } from './parts/context';
+import { Doors } from './parts/doors';
+import { buildGlass } from './parts/glass';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
@@ -29,6 +31,8 @@ import type { MotionConfig, ShipConfig } from './types';
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
 const solidMaterial = createSurfaceMaterial();
 const sailMaterial = createSurfaceMaterial({ normalScale: 0.8 });
+const glassMaterial = createSurfaceMaterial({ transparent: true });
+const doorMaterial = createSurfaceMaterial({ swinging: true });
 const riggingMaterial = new LineBasicMaterial({ color: ROPE_COLOR });
 
 const FORWARD = new Vector3(0, 0, 1);
@@ -48,6 +52,8 @@ export interface ShipUserData {
  * - `hull`: mesh com todas as peças opacas;
  * - `sails`: mesh com velas e bandeira;
  * - `rigging`: linhas do cordame;
+ * - `glass`: vidraças translúcidas, fora dos renders extras da água;
+ * - `doors`: folhas das portas (`Doors`), que abrem com `update()`;
  * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
  *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
@@ -93,6 +99,10 @@ export function buildShip(config: ShipConfig): Group {
   const rigging = new LineSegments(riggingGeometry, riggingMaterial);
   rigging.name = 'rigging';
 
+  const glass = new Mesh(buildGlass(ctx.layout.wallOpenings).toGeometry(), glassMaterial);
+  glass.name = 'glass';
+  const doors = new Doors(ctx.layout.wallOpenings.filter((o) => o.kind === 'door'), doorMaterial);
+
   const anchors = new Group();
   anchors.name = 'anchors';
   for (const spec of ctx.anchors) {
@@ -107,6 +117,6 @@ export function buildShip(config: ShipConfig): Group {
     anchors.add(anchor);
   }
 
-  ship.add(hull, sails, rigging, anchors);
+  ship.add(hull, sails, rigging, glass, doors, anchors);
   return ship;
 }

@@ -322,9 +322,11 @@ export class ShipLayout {
    */
   private placeDoors(): void {
     const { shape } = this;
-    const door = (name: string, x: number, s: number, floorY: number, facing: 1 | -1, inside: number, outside: number | null) => {
+    const door = (name: string, x: number, s: number, floor: (s: number) => number, facing: 1 | -1, inside: number, outside: number | null) => {
       const z = shape.z(s);
-      this.wallOpenings.push({ kind: 'door', name, ...bulkheadOpening(x, floorY, z, facing, DOOR) });
+      const floorY = floor(s);
+      const floorRise = Math.max(0, floor(this.sAtZ(z - facing * DOOR_LANDING)) - floorY);
+      this.wallOpenings.push({ kind: 'door', name, ...bulkheadOpening(x, floorY, z, facing, DOOR), floorRise });
       const half = DOOR.width / 2 + FRAME_WIDTH;
       const band = (dir: number) => ({ x0: x - half, x1: x + half, z0: Math.min(z, z + dir * DOOR_LANDING), z1: Math.max(z, z + dir * DOOR_LANDING) });
       this.add('landing', `${name}_inside`, inside, band(-facing));
@@ -334,11 +336,11 @@ export class ShipLayout {
       if (room.id === 'hold') {
         // O porão só tem porta na passagem que vem de uma sala rebaixada.
         if (this.cabinLevel !== CABIN) continue;
-        door('hold', PASSAGE.x0 + PASSAGE.width / 2, room.from, room.floor(room.from), 1, HOLD, HOLD);
+        door('hold', PASSAGE.x0 + PASSAGE.width / 2, room.from, room.floor, 1, HOLD, HOLD);
         continue;
       }
       const { s, facing } = roomFront(room);
-      door(room.id, 0, s, room.floor(s), facing, room.level, room.level === CABIN ? null : room.level);
+      door(room.id, 0, s, room.floor, facing, room.level, room.level === CABIN ? null : room.level);
     }
   }
 

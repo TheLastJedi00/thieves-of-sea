@@ -7,6 +7,10 @@ export interface SurfaceMaterialOptions {
   /** Intensidade do normal map (1 = como gerado). */
   normalScale?: number;
   textures?: SurfaceTextures;
+  /** Usa o alfa da textura (vidraças). */
+  transparent?: boolean;
+  /** Gira cada vértice em torno do seu eixo vertical (`doorPivot`), pelo seu `doorAngle`. */
+  swinging?: boolean;
 }
 
 const VERTEX_PARS = /* glsl */ `
@@ -20,6 +24,33 @@ flat varying float vSurfaceLayer;
 const VERTEX_MAIN = /* glsl */ `
 vSurfaceUv = ${SURFACE_UV_ATTRIBUTE} * surfaceUvScale;
 vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
+`;
+
+/** Eixo do giro (x, z) e ângulo de cada vértice das portas. */
+export const DOOR_PIVOT_ATTRIBUTE = 'doorPivot';
+export const DOOR_ANGLE_ATTRIBUTE = 'doorAngle';
+
+const SWING_PARS = /* glsl */ `
+attribute vec2 ${DOOR_PIVOT_ATTRIBUTE};
+attribute float ${DOOR_ANGLE_ATTRIBUTE};
+
+/** Giro em Y, como o do Three.js. */
+vec3 swing(vec3 v) {
+  float s = sin(${DOOR_ANGLE_ATTRIBUTE});
+  float c = cos(${DOOR_ANGLE_ATTRIBUTE});
+  return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+}
+`;
+
+const SWING_NORMAL = /* glsl */ `
+objectNormal = swing(objectNormal);
+`;
+
+const SWING_POSITION = /* glsl */ `
+{
+  vec3 pivot = vec3(${DOOR_PIVOT_ATTRIBUTE}.x, 0.0, ${DOOR_PIVOT_ATTRIBUTE}.y);
+  transformed = pivot + swing(transformed - pivot);
+}
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -75,7 +106,10 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
+  const { transparent = false, swinging = false } = options;
+  const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
+  // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
+  material.forceSinglePass = true;
   const uniforms = {
     surfaceColorMap: { value: textures.color },
     surfaceNormalMap: { value: textures.normal },
@@ -88,10 +122,15 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = inject(shader.vertexShader, 'common', VERTEX_PARS, 'after');
     shader.vertexShader = inject(shader.vertexShader, 'uv_vertex', VERTEX_MAIN, 'after');
+    if (swinging) {
+      shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', SWING_NORMAL, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
+    }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
     shader.fragmentShader = inject(shader.fragmentShader, 'normal_fragment_maps', FRAGMENT_NORMAL, 'replace');
   };
-  material.customProgramCacheKey = () => 'surface-material';
+  material.customProgramCacheKey = () => (swinging ? 'surface-material-swinging' : 'surface-material');
   return material;
 }

@@ -112,6 +112,43 @@ export function drawWindow(art: PixelArt, rng: Rng, d: Rect, style: WindowStyle)
   art.shift(d.x, d.y + sill - 2, d.w, 2, 0.3, darkWood);
 }
 
+/** Opacidade do vidro e do seu reflexo; o chumbo é opaco. */
+const GLASS_ALPHA = 0.18;
+const GLINT_ALPHA = 0.34;
+
+/**
+ * Vidraça que se repete a cada 2 m: losangos de 16 × 21 px em grade de chumbo opaca, com vidro
+ * translúcido esverdeado, de tom próprio em cada losango, e um reflexo na quina de cima.
+ */
+export function drawGlass(art: PixelArt, rng: Rng): void {
+  const { lead, pane } = PALETTE;
+  const [across, down] = [8, 6];
+  const tones = Array.from({ length: 2 * across * down }, () => rng.range(-0.3, 0.3));
+  for (let y = 0; y < art.size; y++) {
+    for (let x = 0; x < art.size; x++) {
+      const u = ((x + 0.5) / art.size) * across;
+      const v = ((y + 0.5) / art.size) * down;
+      const [a, b] = [u + v, u - v];
+      const [fa, fb] = [a - Math.floor(a), b - Math.floor(b)];
+      const line = 0.055;
+      if (Math.min(fa, 1 - fa, fb, 1 - fb) < line) {
+        const lit = fa < line || 1 - fb < line ? 0.35 : -0.1;
+        art.pixel(x, y, { color: shiftRGB(lead.base, lit, lead), height: 0.8 });
+        continue;
+      }
+      // Os losangos (floor(a), floor(b)) se repetem com a textura: `i` avança com u e `j` com v.
+      const i = Math.floor(a) + Math.floor(b);
+      const j = Math.floor(a) - Math.floor(b);
+      const cell = ((i % (2 * across)) + 2 * across) % (2 * across);
+      const row = ((j % (2 * down)) + 2 * down) % (2 * down);
+      const glint = fa > 0.6 && fa < 0.86 && fb > 0.16 && fb < 0.4;
+      const tone = tones[(cell * down + (row >> 1)) % tones.length];
+      art.pixel(x, y, { color: shiftRGB(pane.base, glint ? 0.8 : quantize(tone), pane), height: 0.2 + (fa - 0.5) * 0.1 });
+      art.setAlpha(x, y, glint ? GLINT_ALPHA : GLASS_ALPHA + tone * 0.1);
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Portas e portinholas
 // ---------------------------------------------------------------------------

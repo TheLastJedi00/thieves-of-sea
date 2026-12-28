@@ -21,6 +21,8 @@ export const PALETTE = {
   paper: material('#5c462e', '#cfba8c', '#f5ebd0'),
   /** Vidro com o reflexo frio do céu; `amber` é a luz da cabine que vaza por ele. */
   glass: material('#111c29', '#2f4b66', '#7fa3b8'),
+  /** Vidro translúcido das janelas, levemente esverdeado. */
+  pane: material('#33504a', '#86a89a', '#e2f0e4'),
   amber: material('#5c2c18', '#d99a48', '#f7dc9a'),
   /** Chumbo das vidraças. */
   lead: material('#14161b', '#30343c', '#6d7480'),

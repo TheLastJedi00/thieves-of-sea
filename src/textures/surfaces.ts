@@ -9,6 +9,7 @@ import {
   drawBunkTop,
   drawDeskTop,
   drawDoorLeaf,
+  drawGlass,
   drawMapTop,
   drawShelf,
   drawStoveFront,
@@ -126,6 +127,8 @@ export const SURFACES = [
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
     drawWindow(art, rng, DECALS.smallWindow, { lights: 1, diamonds: [3, 2], arch: 0, frame: 3 });
   }),
+  /** Vidraças das janelas: a única camada com transparência. */
+  surface('glass', 149, 0.8, drawGlass),
   surface('door', 97, 1.2, (art, rng) => {
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
     drawDoorLeaf(art, rng, DECALS.doorLeaf);
