@@ -2,6 +2,8 @@ import { Group, LineSegments, Mesh, Object3D, Vector3 } from 'three';
 import type { ShipNav, Vec3 } from '../player/nav';
 import type { Station } from '../player/targeting';
 import { bakeAmbientOcclusion } from './ambient-occlusion';
+import { ditherMaterial } from '../textures/surface-material';
+import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import type { RoomId } from './layout';
@@ -32,6 +34,11 @@ import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig } from './typ
 
 const FORWARD = new Vector3(0, 0, 1);
 
+export interface BuildOptions {
+  /** Navio que não é o do jogador: some de longe, à noite, conforme `userData.sight`. */
+  foreign?: boolean;
+}
+
 export interface ShipUserData {
   id: string;
   name: string;
@@ -48,6 +55,10 @@ export interface ShipUserData {
   cutout: HullCutout;
   /** Onde a chuva não cai: sob os conveses. */
   cover: readonly CoverSpan[];
+  /** De onde saem as luzes vistas de longe. */
+  glow: readonly GlowPoint[];
+  /** Quanto do navio aparece, de 0 a 1. Só vale nos construídos com `foreign`. */
+  sight: { value: number };
   /** O que se opera com as mãos. */
   stations: readonly Station[];
   /** Portas, velas, timão, cabrestante e âncora. */
@@ -66,7 +77,7 @@ export interface ShipUserData {
  *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
  */
-export function buildShip(config: ShipConfig): Group {
+export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions = {}): Group {
   const shape = new HullShape(config);
   const ctx = new PartContext(config, shape);
 
@@ -93,6 +104,8 @@ export function buildShip(config: ShipConfig): Group {
   const poses = new PartPoses(ctx.partNames);
   const parts = new ShipParts(config, shape, ctx.layout, poses);
   const materials = createShipMaterials(poses.texture, parts.lamps.uniforms);
+  const sight = { value: 1 };
+  if (foreign) for (const material of [materials.hull, materials.sails, materials.glass, materials.moving, materials.rigging]) ditherMaterial(material, sight);
   const ship = new Group();
   ship.name = config.id;
   ship.userData = {
@@ -107,6 +120,8 @@ export function buildShip(config: ShipConfig): Group {
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
     cover: rainCover(config, shape, ctx.layout),
+    glow: glowPoints(ctx.layout, shape),
+    sight,
     stations: shipStations(config, shape, ctx.layout),
     parts,
   } satisfies ShipUserData;

@@ -9,6 +9,8 @@ import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
 import { TouchControls } from './input/touch-controls';
+import { hullSight } from './atmosphere/sight';
+import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
@@ -33,7 +35,7 @@ import { Hud } from './viewer/hud';
 import { InteractionHud } from './viewer/interaction-hud';
 import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
-import { Showcase } from './viewer/showcase';
+import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
 
@@ -85,6 +87,47 @@ interface Vessel {
 }
 let vessel: Vessel | null = null;
 let operator: Operator = IDLE_OPERATOR;
+/** Navio parado do painel de desenvolvimento, visto como o de outra tripulação. */
+let other: Vessel | null = null;
+let otherLit = true;
+
+/** Navios que a água reconhece: o do jogador e os que estão à vista. */
+let afloat: readonly Vessel[] = [];
+function setAfloat(ships: readonly Vessel[]): void {
+  if (ships.length === afloat.length && ships.every((ship, i) => ship === afloat[i])) return;
+  afloat = ships;
+  ocean.setShips(ships.map(({ object, data: { length, beam, cutout } }) => ({ object, length, beam, cutout })));
+}
+
+const glow = new LampGlow();
+stage.scene.add(glow);
+
+function removeOther(): void {
+  if (!other) return;
+  setAfloat(afloat.filter((ship) => ship !== other));
+  stage.scene.remove(other.object);
+  disposeModel(other.object);
+  other = null;
+}
+
+function placeOther(distance: number): void {
+  removeOther();
+  const config = SHIPS.find((s) => s.id === 'brigantine')!;
+  const object = buildShip(config, { foreign: true });
+  const data = object.userData as ShipUserData;
+  const now = clock.now();
+  const { x, z, heading } = courseAt(vessel!.voyage.course, now);
+  // De lado para quem olha, para mostrar o costado.
+  const place = { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading: heading + Math.PI / 2 };
+  other = { object, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now) };
+  lightOther(otherLit);
+  stage.scene.add(object);
+}
+
+function lightOther(on: boolean): void {
+  otherLit = on;
+  if (other) other.controls = { ...other.controls, lamps: other.controls.lamps.map(() => on) };
+}
 
 const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
@@ -94,6 +137,8 @@ const dev =
           letGo(vessel);
           firstPerson.start(vessel.object, view);
         },
+        testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
+        testLights: lightOther,
         orbiting: (on) => {
           input.enabled = !on;
           interaction.visible = !on;
@@ -107,10 +152,11 @@ function floatShip({ object, data: { length, beam, motion }, voyage }: Vessel, t
 }
 
 /** O navio, como a detecção de impactos o vê. */
-function splashing({ object, data: { id, length, beam, motion }, voyage }: Vessel): SplashingShip {
+function splashing(ship: Vessel): SplashingShip {
+  const { object, data: { id, length, beam, motion }, voyage } = ship;
   const anchors = SLAM_ANCHORS.map((name) => object.getObjectByName(name)!);
   return {
-    key: id,
+    key: ship === other ? 'other' : id,
     hull: { length, beam, lag: motion.lag },
     course: voyage.course,
     points: anchors.map((anchor) => anchor.position),
@@ -133,6 +179,9 @@ function letGo(own: Vessel): void {
 }
 const RELEASE: ActionStates = { ...NO_ACTIONS, interact: { held: false, pressed: true } };
 
+/** O que some do navio de longe. */
+const SHIP_MESHES = ['hull', 'sails', 'rigging', 'glass', 'moving'];
+
 let lastFrame = performance.now();
 stage.onUpdate((dt) => {
   const now = clock.now();
@@ -144,11 +193,14 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data.handling, data.motion.speed, now);
   floatShip(own, now);
-  hullSpray.update([splashing(own)], sea, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
   const atmosphere = atmosphereAt(dayAt(day, now), mix);
   stage.lighting.update(atmosphere);
+  if (other) {
+    floatShip(other, now);
+    other.data.parts.pose(other.controls, now);
+  }
   rain.update(mix, now, atmosphere.rain);
 
   const actions = input.read();
@@ -166,6 +218,15 @@ stage.onUpdate((dt) => {
   data.parts.doors.update(feet ? [feet] : [], dt);
   interaction.showPrompt(promptFor(operator, target, own.controls, data.masts, now));
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: courseAt(own.voyage.course, now).heading } : null);
+
+  if (other) {
+    const sight = hullSight(atmosphere, stage.camera.position.distanceTo(other.object.position));
+    other.data.sight.value = sight;
+    for (const name of SHIP_MESHES) other.object.getObjectByName(name)!.visible = sight > 0;
+    setAfloat(sight > 0 ? [own, other] : [own]);
+  }
+  hullSpray.update(afloat.map(splashing), sea, now);
+  glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = room !== null;
@@ -194,10 +255,9 @@ hud.createSelector(
     data.parts.pose(vessel.controls, now);
     floatShip(vessel, now);
     showcase.show(ship, config.name);
-    const { length, beam, cutout, cover } = data;
-    ocean.setShips([{ object: ship, length, beam, cutout }]);
+    setAfloat([vessel, ...afloat.filter((ship) => ship === other)]);
     stage.lighting.follow(ship);
-    rain.setShip({ object: ship, cover });
+    rain.setShip({ object: ship, cover: data.cover });
     firstPerson.start(ship, 'captain');
     dev?.setShip(ship);
   },
