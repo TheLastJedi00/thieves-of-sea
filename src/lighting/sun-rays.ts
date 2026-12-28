@@ -22,7 +22,7 @@ import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
 
 /** Camada de visibilidade do que faz sombra nos raios. */
 const OCCLUDER_LAYER = 3;
-const OCCLUDERS = ['hull', 'sails'];
+const OCCLUDERS = ['hull', 'sails', 'moving'];
 /** Fração da resolução da tela em que os raios são calculados. */
 const SCALE = 1 / 4;
 const SAMPLES = 28;
@@ -90,7 +90,7 @@ const createTarget = (depthBuffer: boolean): WebGLRenderTarget => new WebGLRende
 /**
  * Raios crepusculares: a silhueta do navio contra o céu, em 1/4 da resolução, borrada na direção
  * do astro e somada ao quadro. O próprio objeto é o triângulo da soma, dentro da cena, então o
- * quadro continua com o MSAA nativo. Custa 4 draw calls, e nada com o astro fora da tela.
+ * quadro continua com o MSAA nativo. Custa 5 draw calls, e nada com o astro fora da tela.
  */
 export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
   /** Desligado nos interiores e nos níveis de qualidade sem raios. */

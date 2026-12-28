@@ -10,6 +10,8 @@ import { FURLED_ATTRIBUTE, FURLED_UV_ATTRIBUTE, yardsPart } from './parts/contex
 import { WHEEL } from './parts/fittings';
 import { reachable } from '../player/reach';
 
+const PLACE = { x: 0, z: 0, heading: Math.PI };
+
 const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as Mesh).geometry;
 
 /** Vértices de uma malha móvel na pose atual, como o vertex shader os põe. */
@@ -107,13 +109,13 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('peças m�
   });
 
   it('os controles põem velas, timão, âncora e cabrestante no lugar', () => {
-    parts.pose(start, 0);
+    parts.pose(start, PLACE, 0);
     const rest = posed(ship, 'moving', 'anchor');
     const wheel = posed(ship, 'moving', 'helm_wheel');
     expect(extent(rest, 'y')[0]).toBeGreaterThan(0.5);
     let controls = haulSail(start, config.handling, 0, 1, 1, 0);
     controls = dropAnchor(steer(controls, 1, 0), 0);
-    parts.pose(controls, 60);
+    parts.pose(controls, PLACE, 60);
     expect(parts.poses.get(yardsPart(0), 'open')).toBe(1);
     // No fundo, some na água.
     expect(extent(posed(ship, 'moving', 'anchor'), 'y')[1]).toBeLessThan(-3);
@@ -121,7 +123,7 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('peças m�
     const turned = posed(ship, 'moving', 'helm_wheel');
     const hub = new Vector3(0, shape.deckY(config.helm.s) + WHEEL.hub, shape.z(config.helm.s));
     turned.forEach((p, i) => expect(p.distanceTo(hub)).toBeCloseTo(wheel[i].distanceTo(hub), 4));
-    parts.pose(steer(start, 1, 0), 0.1);
+    parts.pose(steer(start, 1, 0), PLACE, 0.1);
     // Para estibordo, o alto da roda vai para estibordo.
     const [, top] = extent(wheel, 'y');
     const high = wheel.findIndex((p) => p.y === top);
@@ -146,9 +148,9 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('adriças:
 
   it('a corda corre enquanto a vela abre', () => {
     const controls = haulSail(createControls(config, 0), config.handling, 0, 1, 1, 0);
-    parts.pose(controls, 0);
+    parts.pose(controls, PLACE, 0);
     const before = parts.poses.get('halyard_0', 'slide');
-    parts.pose(controls, 0.3);
+    parts.pose(controls, PLACE, 0.3);
     expect(parts.poses.get('halyard_0', 'slide')).not.toBe(before);
   });
 });

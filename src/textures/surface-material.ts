@@ -1,5 +1,6 @@
 import { Color, DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type Vector2, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
+import { SAIL_SHAPE_GLSL } from '../ships/sail-shape';
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
@@ -98,11 +99,15 @@ const FRAGMENT_PART_GLOW = /* glsl */ `
 totalEmissiveRadiance += diffuseColor.rgb * vPartGlow * 0.6;
 `;
 
-const SAIL_PARS = /* glsl */ `
-attribute vec3 furledPosition;
-`;
+const FURLED_PARS = 'attribute vec3 furledPosition;\n';
+/** O que se move com a peça: sólido, vela (que infla e se recolhe) ou cabo (preso aos punhos dela). */
+type Posed = 'solid' | 'sail' | 'rope';
 
 const SAIL_POSITION = /* glsl */ `
+transformed = sailShape(transformed, poseTexel(4));
+`;
+
+const FURLED_POSITION = /* glsl */ `
 transformed = mix(furledPosition, transformed, poseTexel(3).y);
 `;
 
@@ -112,19 +117,46 @@ attribute vec2 furledUv;
 `;
 
 const SAIL_NORMAL = /* glsl */ `
-objectNormal = normalize(mix(furledNormal, objectNormal, poseTexel(3).y));
+{
+  vec3 plane = dot(sailFlat.xyz, objectNormal) < 0.0 ? -sailFlat.xyz : sailFlat.xyz;
+  // A onda que passa inclina o pano ao longo dele; o bojo menor o endireita.
+  vec4 wind = poseTexel(4);
+  vec3 along = normalize(cross(vec3(0.0, 1.0, 0.0), plane) + vec3(1e-4, 0.0, 0.0));
+  vec3 open = mix(plane, objectNormal, wind.x) - along * cos(sailFlat.w - wind.z) * wind.y * step(1e-4, sailBulge.w) * 0.35;
+  objectNormal = normalize(mix(furledNormal, open, poseTexel(3).y));
+}
 `;
 
 /** O pano que sobe leva a textura junto, sem esticar nem apertar os pixels. */
 const SAIL_UV = /* glsl */ `
 vSurfaceUv = mix(furledUv, surfaceUv, poseTexel(3).y) * surfaceUvScale;
+{
+  vec4 wind = poseTexel(4);
+  vSlack = vec2(poseTexel(3).y * smoothstep(0.2, 0.9, wind.y), wind.z);
+}
+`;
+
+/** Folga do pano, de 0 (esticado) a 1 (murcho), e a fase do relógio. */
+const SLACK_VARYING = 'varying vec2 vSlack;';
+
+/** Dobras que correm pelo pano murcho, em degraus e presas aos pixels da textura, como se fossem pintadas. */
+const FRAGMENT_SLACK = /* glsl */ `
+{
+  vec2 cloth = floor(vSurfaceUv * ${LAYER_SIZE}.0) / ${TEXELS_PER_METER}.0;
+  float bend = 4.0 * cloth.x + 0.9 * cloth.y + 0.9 * sin(1.1 * cloth.y + 0.6 * cloth.x);
+  float fold = 0.7 * sin(bend - vSlack.y) + 0.3 * sin(2.3 * bend + vSlack.y);
+  fold = floor(fold * 2.5 + 0.5) / 2.5;
+  // Sombra que puxa para o quente, como na rampa da lona.
+  diffuseColor.rgb *= mix(vec3(1.0), fold < 0.0 ? 1.0 + fold * vec3(0.34, 0.39, 0.45) : vec3(1.0 + 0.08 * fold), vSlack.x);
+}
 `;
 
 /** Posição da peça e da vela, igual em todos os materiais de uma malha móvel. */
-function injectPose(vertexShader: string, sail: boolean): string {
-  let source = inject(vertexShader, 'common', POSE_PARS + (sail ? SAIL_PARS : ''), 'after');
+function injectPose(vertexShader: string, kind: Posed): string {
+  const [cloth, furled] = [kind === 'sail', kind !== 'solid'];
+  let source = inject(vertexShader, 'common', POSE_PARS + (furled ? FURLED_PARS : '') + (cloth ? SAIL_SHAPE_GLSL : ''), 'after');
   // De trás para a frente: cada trecho entra logo depois do `include`.
-  source = inject(source, 'begin_vertex', (sail ? SAIL_POSITION : '') + POSE_POSITION, 'after');
+  source = inject(source, 'begin_vertex', (cloth ? SAIL_POSITION : '') + (furled ? FURLED_POSITION : '') + POSE_POSITION, 'after');
   return source;
 }
 
@@ -188,15 +220,15 @@ const FRAGMENT_TRANSLUCENCY = /* glsl */ `
 `;
 
 /** Faz um material simples mover os vértices como o da malha móvel. */
-export function poseMaterial<M extends Material>(material: M, poses: Texture, sail = false): M {
+export function poseMaterial<M extends Material>(material: M, poses: Texture, kind: Posed = 'solid'): M {
   const compile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     compile.call(material, shader, renderer);
     shader.uniforms.partPoses = { value: poses };
-    shader.vertexShader = injectPose(shader.vertexShader, sail);
+    shader.vertexShader = injectPose(shader.vertexShader, kind);
   };
-  material.customProgramCacheKey = () => `${key}|posed${sail ? '-sail' : ''}`;
+  material.customProgramCacheKey = () => `${key}|posed-${kind}`;
   return material;
 }
 
@@ -229,10 +261,10 @@ export function ditherMaterial<M extends Material>(material: M, sight: { value: 
 }
 
 /** Profundidade no mapa de sombras. */
-export const createPosedDepthMaterial = (poses: Texture, sail = false): MeshDepthMaterial => poseMaterial(new MeshDepthMaterial(), poses, sail);
+export const createPosedDepthMaterial = (poses: Texture, kind: Posed = 'solid'): MeshDepthMaterial => poseMaterial(new MeshDepthMaterial(), poses, kind);
 
 /** Silhueta preta, para a máscara dos raios. */
-export const createPosedMaskMaterial = (poses: Texture, sail = false): MeshBasicMaterial => poseMaterial(new MeshBasicMaterial({ color: 0x000000, fog: false }), poses, sail);
+export const createPosedMaskMaterial = (poses: Texture, kind: Posed = 'solid'): MeshBasicMaterial => poseMaterial(new MeshBasicMaterial({ color: 0x000000, fog: false }), poses, kind);
 
 /**
  * Luz das luminárias do cômodo do lado visto da face. Sem sombra e sem o alcance de outra zona: a
@@ -321,11 +353,14 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     shader.vertexShader = inject(shader.vertexShader, 'project_vertex', 'vShipPosition = transformed;', 'after');
     if (poses) {
       if (sail) {
+        shader.vertexShader = inject(shader.vertexShader, 'common', SLACK_VARYING, 'after');
+        shader.fragmentShader = inject(shader.fragmentShader, 'common', SLACK_VARYING, 'after');
+        shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_SLACK, 'after');
         shader.vertexShader = inject(shader.vertexShader, 'common', SAIL_SURFACE_PARS, 'after');
         shader.vertexShader = shader.vertexShader.replace(VERTEX_MAIN, () => VERTEX_MAIN + SAIL_UV);
       }
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
-      shader.vertexShader = injectPose(shader.vertexShader, sail);
+      shader.vertexShader = injectPose(shader.vertexShader, sail ? 'sail' : 'solid');
       shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
       shader.vertexShader = inject(shader.vertexShader, 'common', PART_VARYINGS, 'after');
       shader.fragmentShader = inject(shader.fragmentShader, 'common', PART_VARYINGS, 'after');

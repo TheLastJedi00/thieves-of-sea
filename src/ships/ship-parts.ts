@@ -7,6 +7,10 @@ import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
 import type { ShipLayout } from './layout';
+import { billowOf, yardTurn } from './sail-shape';
+import { sailAngle, trimsAt } from '../controls/sailing';
+import type { ShipPlace } from '../sea/ship-motion';
+import { relativeWind } from '../sea/wind';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anchor';
 import { JIB_PART, yardsPart } from './parts/context';
@@ -98,15 +102,24 @@ export class ShipParts {
     });
   }
 
-  /** Põe velas, timão, luminárias, âncora e cabrestante como estão no instante `t`. */
-  pose(controls: ShipControls, t: number): void {
+  /** Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante `t`. */
+  pose(controls: ShipControls, place: ShipPlace, t: number): void {
     const { poses } = this;
-    this.config.masts.forEach((_, i) => {
+    const { masts, jib } = this.config;
+    const wind = relativeWind(place);
+    const trims = trimsAt(controls, masts, place, t);
+    masts.forEach((mast, i) => {
       const open = sailAt(controls, i, t);
+      const angle = sailAngle(controls, masts, i, t);
+      poses.move(yardsPart(i), yardTurn(mast, this.shape.z(mast.s), angle));
+      poses.blow(yardsPart(i), billowOf(mast.sails[0].type === 'square', trims[i], angle, wind, t));
       poses.set(yardsPart(i), 'open', open);
       runHalyard(poses, i, open);
     });
-    if (this.config.jib) poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));
+    if (jib) {
+      poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));
+      poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
+    }
     this.lamps.update(controls.lamps, poses);
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);

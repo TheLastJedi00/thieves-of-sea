@@ -1,5 +1,7 @@
 import { Vector3, type Matrix4 } from 'three';
-import { turnAbout } from './part-poses';
+import { clamp, lerp } from '../core/math';
+import { fullnessOf, type SailTrim } from '../sea/sail-trim';
+import { turnAbout, type Billow } from './part-poses';
 import type { MastConfig } from './types';
 
 /**
@@ -12,7 +14,7 @@ export const SAIL_BULGE_ATTRIBUTE = 'sailBulge';
 export const SAIL_FLAT_ATTRIBUTE = 'sailFlat';
 
 /** Maior tremulação, em fração do comprimento da borda solta. */
-export const FLUTTER = 0.022;
+export const FLUTTER = 0.035;
 /** Bojo que resta na vela murcha: o pano nunca encosta no mastro. */
 export const LIMP_FILL = 0.12;
 /** Ondas ao longo do pano (em u e em v), em radianos. */
@@ -40,11 +42,16 @@ export function flutterAt(edges: SailEdges, u: number, v: number): number {
 
 export const ripplePhase = (u: number, v: number): number => RIPPLE[0] * u + RIPPLE[1] * v;
 
-/** Tremulação em -1…1 na fase dada; `time` é a fase do relógio. */
-export const ripple = (phase: number, time: number): number => 0.65 * Math.sin(phase - time) + 0.35 * Math.sin(1.6 * phase - 2 * time + 1);
+/** Ondas somadas: tamanho, fase ao longo do pano, voltas por período e deslocamento. O shader usa as mesmas. */
+const WAVELETS = [[0.65, 1, 1, 0], [0.35, 1.6, 2, 1]] as const;
+const glsl = (n: number): string => n.toFixed(4);
 
-/** Uma volta completa da fase do relógio: as duas ondas repetem nela. */
-export const RIPPLE_PERIOD = 2 * Math.PI;
+/** Tremulação em -1…1 na fase dada; `time` é a fase do relógio. */
+export const ripple = (phase: number, time: number): number => WAVELETS.reduce((sum, [size, along, turns, shift]) => sum + size * Math.sin(along * phase - turns * time + shift), 0);
+
+/** Segundos de uma volta da fase: as duas ondas repetem nela. */
+const RIPPLE_TIME = 1.4;
+export const rippleClock = (t: number): number => ((t / RIPPLE_TIME) % 1) * 2 * Math.PI;
 
 /**
  * Lugar de um vértice do pano aberto. `built` é o da malha, com o bojo cheio; `fill`, o bojo (negativo
@@ -60,7 +67,7 @@ attribute vec4 sailFlat;
 // O vento na vela: bojo, força da tremulação e fase do relógio.
 vec3 sailShape(vec3 built, vec4 wind) {
   float phase = sailFlat.w;
-  float wave = 0.65 * sin(phase - wind.z) + 0.35 * sin(1.6 * phase - 2.0 * wind.z + 1.0);
+  float wave = ${WAVELETS.map(([size, along, turns, shift]) => `${glsl(size)} * sin(${glsl(along)} * phase - ${glsl(turns)} * wind.z + ${glsl(shift)})`).join(' + ')};
   return built + sailBulge.xyz * (wind.x - 1.0) + sailFlat.xyz * (sailBulge.w * wind.y * wave);
 }
 `;
@@ -73,3 +80,16 @@ export const MAX_FILL = 1.25;
  * para lá, e a retranca das outras abre para lá.
  */
 export const yardTurn = ({ sails }: Pick<MastConfig, 'sails'>, z: number, angle: number): Matrix4 => turnAbout({ x: 0, y: 0, z }, 'y', sails[0].type === 'square' ? -angle : angle);
+
+/** Abaixo desta parcela do vento de través no pano, o bojo diminui até trocar de lado. */
+const SIDE_WIND = 0.3;
+
+/**
+ * Como o vento deixa o pano. `wind` é para onde ele vai em relação à proa e `angle`, o ângulo da vela.
+ * A redonda só enche para vante; as outras, para sotavento, passando pela vela plana ao trocar de bordo.
+ */
+export function billowOf(square: boolean, { deviation }: Pick<SailTrim, 'deviation'>, angle: number, wind: number, t: number): Billow {
+  const full = fullnessOf(deviation);
+  const side = square ? 1 : clamp(Math.sin(wind + angle) / SIDE_WIND, -1, 1);
+  return { fill: side * lerp(LIMP_FILL, 1, full), flutter: full < 1 ? lerp(1, 0.2, full) : lerp(0.2, 0.06, (full - 1) * 4), phase: rippleClock(t) };
+}
