@@ -153,7 +153,8 @@ function buildBowsprit(ctx: PartContext): Vector3 {
 function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void {
   const head = v3(0, fore.base + ctx.config.jib!.head, fore.z - fore.mast.radius - 0.1);
   const tack = bowspritTip.clone().lerp(v3(0, ctx.shape.mainDeckY(1), ctx.shape.z(1)), 0.08);
-  const clew = v3(0, ctx.shape.mainDeckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
+  // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
+  const clew = v3(0, ctx.shape.deckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
   ctx.sails.surface(tack, clew, head, head, 3, 3, v3(head.distanceTo(tack) * 0.05, 0, 0), PAINTS.canvas);
 }
 
