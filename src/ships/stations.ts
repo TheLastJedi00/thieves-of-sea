@@ -18,5 +18,17 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
 ];
 
 /** Peça móvel que se destaca quando o posto está na mira. */
-export const stationPart = ({ kind, index }: Station): string =>
-  ({ helm: HELM_PART, capstan: CAPSTAN_PART, sail: halyardPart(index), lamp: lampPart(index) })[kind];
+export function stationPart({ kind, index }: Station): string | null {
+  switch (kind) {
+    case 'helm':
+      return HELM_PART;
+    case 'capstan':
+      return CAPSTAN_PART;
+    case 'sail':
+      return halyardPart(index);
+    case 'lamp':
+      return lampPart(index);
+    default:
+      return null;
+  }
+}
