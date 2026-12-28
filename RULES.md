@@ -12,6 +12,7 @@
 - ao fim das fases faça o merge das feats em uma branch release/<nome-da-spec>
 - suba a branch em localhost 4200 caso front e 3000 caso backend
 - Abra o chrome e faça testes nas funcionalidades adiciondas, removidas ou alteradas
+- Dividir sub agentes para cada fase que possa ser executada em paralelo
 # Caso encontrar discrepância no context.md ou nas tasks.md
 - Executar caminho lógico focado em manutenção fácil e escalabilidade
 - Destacar decisões tomadas no topo do PR aberto
