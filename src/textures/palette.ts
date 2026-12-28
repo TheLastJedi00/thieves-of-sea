@@ -28,6 +28,8 @@ export const PALETTE = {
   /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
   paint: material('#4b4644', '#ded8cf', '#fbf8f3'),
   trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
+  /** Água espirrada: branca à luz, azulada na sombra. */
+  spray: material('#7da6b6', '#cfe3e8', '#ffffff'),
 } satisfies Record<string, Material>;
 
 /** Fundo de vãos e buracos: quase preto, puxado para o vermelho. */
