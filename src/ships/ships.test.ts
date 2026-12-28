@@ -248,6 +248,29 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     expect(checked).toBeGreaterThan(100);
   });
 
+  it('a borda do piche corre pelas fiadas e pelas diagonais, sem degrau na vertical', () => {
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const key = (i: number) => [position.getX(i), position.getY(i), position.getZ(i)].map((c) => c.toFixed(4)).join();
+    const edgesOf = (surface: 'hullTar' | 'hullPlanks') => {
+      const edges = new Map<string, { run: number; rise: number }>();
+      for (let t = 0; t < position.count; t += 3) {
+        if (layer.getX(t) !== surfaceLayer(surface)) continue;
+        for (const [i, j] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]]) {
+          const run = Math.abs(position.getZ(i) - position.getZ(j));
+          edges.set([key(i), key(j)].sort().join('|'), { run, rise: Math.abs(position.getY(i) - position.getY(j)) });
+        }
+      }
+      return edges;
+    };
+    const planks = edgesOf('hullPlanks');
+    const border = [...edgesOf('hullTar')].filter(([edge]) => planks.has(edge));
+    expect(border.length).toBeGreaterThan(20);
+    // Um degrau seria uma aresta que sobe de uma fiada a outra dentro da mesma caverna.
+    for (const [edge, { run, rise }] of border) expect(run, `degrau em ${edge}`).toBeGreaterThanOrEqual(rise * 0.35);
+  });
+
   it('canhões apontam para fora do casco', () => {
     const anchors = ship.getObjectByName('anchors')!;
     for (const anchor of anchors.children.filter((a) => a.name.startsWith('cannon_'))) {

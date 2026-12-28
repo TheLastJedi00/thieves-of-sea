@@ -6,7 +6,7 @@ import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
 const RAIL_WIDTH = 0.16;
-/** Uma linha do costado cujo topo fica abaixo desta altura é pintada de piche. */
+/** Até esta altura o casco é pintado de piche: a borda fica na fresta mais alta abaixo dela. */
 const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */
 export const KEEL_HEIGHT = 0.18;
@@ -32,11 +32,14 @@ function rowPainter(shape: HullShape, colors: ShipColors): (row: number, topY: n
   };
 }
 
-/** Quad de uma grade, pulando triângulos degenerados (pontos presos à quilha ou ao alcatrate). */
-function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint): void {
+/**
+ * Quad de uma grade, pulando triângulos degenerados (pontos presos à quilha ou ao alcatrate).
+ * A diagonal liga o primeiro vértice ao terceiro; cada metade pode ter a sua pintura.
+ */
+function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint, secondPaint = paint): void {
   const [a, c0, c, d] = q;
   if (!isDegenerate(a.p, c0.p, c.p)) b.tri(a.p, c0.p, c.p, paint, { uvs: [a.uv, c0.uv, c.uv], normals: [n[0], n[1], n[2]] });
-  if (!isDegenerate(a.p, c.p, d.p)) b.tri(a.p, c.p, d.p, paint, { uvs: [a.uv, c.uv, d.uv], normals: [n[0], n[2], n[3]] });
+  if (!isDegenerate(a.p, c.p, d.p)) b.tri(a.p, c.p, d.p, secondPaint, { uvs: [a.uv, c.uv, d.uv], normals: [n[0], n[2], n[3]] });
 }
 
 /**
@@ -53,6 +56,8 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   const rows = shape.levels.length;
   const us = lengthwiseUv(shape, stations, sections);
   const inner = railInnerEdge(stations, sections.map((section) => section[rows - 1]));
+  // Borda do piche em cada caverna: o nível mais alto abaixo da linha do piche.
+  const tarEdge = sections.map((section) => section.filter((p) => p.y <= TAR_LINE).length - 1);
 
   for (const side of [1, -1]) {
     const grid = sections.map((section) => section.map((p) => v3(side * p.x, p.y, p.z)));
@@ -61,15 +66,26 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
 
     for (let i = 0; i < stations.length - 1; i++) {
       for (let j = 0; j < rows - 1; j++) {
-        const cells: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        // Do lado de bombordo a ordem inverte para a face continuar voltada para fora.
-        if (side < 0) cells.reverse();
-        const topY = (grid[i][j + 1].y + grid[i + 1][j + 1].y) / 2;
+        // Os níveis acompanham o tosado e a linha do piche é reta: onde a borda dele passa de um
+        // nível a outro, a célula é cortada pela diagonal, e a borda desce inclinada, sem degrau.
+        const [aft, fore] = [tarEdge[i], tarEdge[i + 1]];
+        const crossing = j >= Math.min(aft, fore) && j < Math.max(aft, fore);
+        const falling = crossing && aft > fore;
+        const below = j < Math.max(aft, fore) ? PAINTS.hullTar : painter(j, Infinity);
+        const above = crossing ? painter(j, Infinity) : below;
+        // Triângulo de baixo e, a partir da mesma diagonal, o de cima.
+        let cells: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        if (falling) cells = [cells[3], cells[0], cells[1], cells[2]];
+        // Do lado de bombordo a ordem inverte para a face continuar voltada para fora, com a
+        // mesma diagonal: os dois bordos são espelhados.
+        if (side < 0) cells = [cells[0], cells[3], cells[2], cells[1]];
+        const paints = side > 0 ? [below, above] : [above, below];
         gridQuad(
           b,
           cells.map(([ci, cj]) => ({ p: grid[ci][cj], uv: uv(ci, cj) })),
           cells.map(([ci, cj]) => normals[ci][cj]),
-          painter(j, topY),
+          paints[0],
+          paints[1],
         );
       }
       // Alcatrate: faixa horizontal no topo da amurada, com o veio ao longo do casco.
