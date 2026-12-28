@@ -5,9 +5,16 @@ import { atRest, isMoving, setRate, workAt, type Work, type WorkSpec } from './w
  * O que a tripulação opera no navio: velas, timão, âncora e luminárias. Puro e serializável em
  * JSON: com o mesmo estado e o mesmo relógio, todo cliente vê o mesmo navio.
  */
+/** Giro das velas de um mastro: -1 no limite de bombordo, 1 no de estibordo. */
+export interface Yard extends Work {
+  /** Posição em que o vento enchia melhor a vela quando alguém pegou a corda: o giro faz uma pausa nela. */
+  readonly ideal: number;
+}
+
 export interface ShipControls {
   /** Abertura das velas de cada mastro: 0 recolhida, 0,5 meia vela, 1 aberta. */
   readonly sails: readonly Work[];
+  readonly yards: readonly Yard[];
   /** Roda do timão: -1 toda a bombordo, 1 toda a estibordo. */
   readonly helm: Work;
   /** Âncora: 0 recolhida, 1 no fundo. */
@@ -16,12 +23,13 @@ export interface ShipControls {
 }
 
 export const SAIL_SPEC: WorkSpec = { min: 0, max: 1, stops: [0.5], pause: 0.5 };
+const yardSpec = ({ ideal }: Yard): WorkSpec => ({ min: -1, max: 1, stops: [ideal], pause: 0.5 });
 export const HELM_SPEC: WorkSpec = { min: -1, max: 1, stops: [0], pause: 0.4 };
 export const ANCHOR_SPEC: WorkSpec = { min: 0, max: 1, stops: [], pause: 0 };
 
-/** Posições do timão para cada bordo, e degraus da abertura das velas que chegam à rota. */
+/** Posições do timão para cada bordo, e degraus da velocidade de cruzeiro que as velas pedem à rota. */
 export const HELM_NOTCHES = 8;
-const SAIL_NOTCHES = 8;
+export const SPEED_NOTCHES = 20;
 /** Segundos do meio a um dos lados do timão. */
 const HELM_TIME = 2.4;
 /** Segundos da âncora até o fundo. */
@@ -31,12 +39,14 @@ const OPEN_EASE = 2;
 
 export const createControls = (config: Pick<ShipConfig, 'masts'>, lamps: number): ShipControls => ({
   sails: config.masts.map(() => atRest(0)),
+  yards: config.masts.map(() => ({ ...atRest(0), ideal: 0 })),
   helm: atRest(0),
   anchor: atRest(0),
   lamps: Array.from({ length: lamps }, () => true),
 });
 
 export const sailAt = ({ sails }: ShipControls, mast: number, t: number): number => workAt(sails[mast], SAIL_SPEC, t);
+export const yardAt = ({ yards }: ShipControls, mast: number, t: number): number => workAt(yards[mast], yardSpec(yards[mast]), t);
 export const helmAt = ({ helm }: ShipControls, t: number): number => workAt(helm, HELM_SPEC, t);
 export const anchorAt = ({ anchor }: ShipControls, t: number): number => workAt(anchor, ANCHOR_SPEC, t);
 
@@ -45,6 +55,17 @@ export function haulSail(controls: ShipControls, { sail }: HandlingConfig, mast:
   const pull = Math.min(people, sail.slots) / sail.time;
   const rate = dir > 0 ? pull * OPEN_EASE : dir < 0 ? -pull : 0;
   return { ...controls, sails: controls.sails.map((work, i) => (i === mast ? setRate(work, SAIL_SPEC, rate, t) : work)) };
+}
+
+/**
+ * Puxa os braços das velas de um mastro. `pull` são as pessoas na corda de estibordo menos as da de
+ * bombordo: a vela vai para o bordo de quem é mais, e com 0 fica onde está. `ideal` é a posição de
+ * agora que melhor aproveita o vento.
+ */
+export function braceYards(controls: ShipControls, { brace }: HandlingConfig, mast: number, pull: number, ideal: number, t: number): ShipControls {
+  const rate = (Math.sign(pull) * Math.min(Math.abs(pull), brace.slots) * 2) / brace.time || 0;
+  const turn = (yard: Yard): Yard => (rate === yard.rate ? yard : { ...setRate(yard, yardSpec(yard), rate, t), ideal });
+  return { ...controls, yards: controls.yards.map((yard, i) => (i === mast ? turn(yard) : yard)) };
 }
 
 /** Gira a roda para um bordo; com 0, ela fica onde está. */
@@ -81,14 +102,17 @@ export interface Drive {
 const STOPPED: Drive = { speed: 0, turn: 0 };
 const notched = (value: number, notches: number): number => Math.round(value * notches) / notches || 0;
 
-/** Velocidade e giro pedidos no instante `t`. A âncora fora do lugar segura o navio. */
-export function driveAt(controls: ShipControls, { turn }: HandlingConfig, t: number): Drive {
+/**
+ * Velocidade e giro pedidos no instante `t`: a média, entre os mastros, da abertura pelo rendimento
+ * das velas (`yields`). A âncora fora do lugar segura o navio.
+ */
+export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields: readonly number[], t: number): Drive {
   if (anchorAt(controls, t) > 0) return STOPPED;
   const { length } = controls.sails;
-  const open = controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t), 0) / Math.max(length, 1);
-  return { speed: notched(open, SAIL_NOTCHES), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
+  const open = controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t) * yields[i], 0) / Math.max(length, 1);
+  return { speed: notched(open, SPEED_NOTCHES), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
 }
 
 /** Se alguma coisa ainda se mexe no instante `t`. */
-export const inMotion = ({ sails, helm, anchor }: ShipControls, t: number): boolean =>
-  sails.some((work) => isMoving(work, SAIL_SPEC, t)) || isMoving(helm, HELM_SPEC, t) || isMoving(anchor, ANCHOR_SPEC, t);
+export const inMotion = ({ sails, yards, helm, anchor }: ShipControls, t: number): boolean =>
+  sails.some((work) => isMoving(work, SAIL_SPEC, t)) || yards.some((yard) => isMoving(yard, yardSpec(yard), t)) || isMoving(helm, HELM_SPEC, t) || isMoving(anchor, ANCHOR_SPEC, t);

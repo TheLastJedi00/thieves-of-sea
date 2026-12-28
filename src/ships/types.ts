@@ -49,6 +49,8 @@ export interface HandlingConfig {
   turn: number;
   /** Recolher as velas de um mastro; abrir leva metade. */
   sail: EffortConfig;
+  /** Girar as velas de um mastro, de um bordo ao outro. */
+  brace: EffortConfig;
   /** Subir a âncora no cabrestante. */
   anchor: EffortConfig;
 }
@@ -145,6 +147,8 @@ export interface MastConfig {
   s: number;
   height: number;
   radius: number;
+  /** Giro máximo das velas para cada bordo, em radianos. */
+  swing: number;
   /** Altura do cesto da gávea, se houver. */
   top?: number;
   sails: SailConfig[];
