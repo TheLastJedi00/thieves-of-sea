@@ -13,8 +13,14 @@ const HOLD_TREAD = 0.2;
 const DOOR_HALF = 0.5;
 /** Patamar no fundo do poço, diante da porta. */
 const WELL_LANDING = 0.5;
+/** Distância das zancas ao eixo do lance, em meias-larguras do lance. */
+export const STRINGER_OFFSET = 1.02;
 /** Folga entre a escada e o costado. */
 const SIDE_MARGIN = 0.2;
+/** Folga menor, para os lances que não correm junto ao costado (de través, do porão e do poço). */
+const TIGHT_MARGIN = 0.15;
+/** Pontos ao longo da rampa de um lance onde a folga para o costado é medida. */
+const RAMP_SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 /** Folga mínima entre peças que não podem se sobrepor. */
 const CLEARANCE = 0.05;
 
@@ -235,6 +241,26 @@ export class ShipLayout {
     return (this.shape.length / 2 - z) / this.shape.length;
   }
 
+  /**
+   * Menor folga entre o lance (com as zancas) e o costado, medida ao longo de toda a rampa, no
+   * chão e na linha dos bicos dos degraus: o casco estreita para cima (recolhimento do costado),
+   * para baixo (bojo) e para as pontas. Negativa se o lance vaza do casco.
+   */
+  private hullClearance(flight: Flight): number {
+    const { foot, dir, width, steps, rise } = flight;
+    const right = new Vector3(-dir.z, 0, dir.x);
+    let clearance = Infinity;
+    for (const t of RAMP_SAMPLES) {
+      for (const side of [1, -1]) {
+        const p = foot.clone().addScaledVector(dir, t * flightRun(flight)).addScaledVector(right, (side * STRINGER_OFFSET * width) / 2);
+        for (const y of [foot.y, foot.y + lerp(rise, steps * rise, t)]) {
+          clearance = Math.min(clearance, this.shape.halfWidthAt(this.sAtZ(p.z), y) - Math.abs(p.x));
+        }
+      }
+    }
+    return clearance;
+  }
+
   private add(kind: FootprintKind, name: string, level: number, box: Box2): void {
     this.footprints.push({ kind, name, level, ...box });
   }
@@ -308,6 +334,7 @@ export class ShipLayout {
       stringers: false,
       lastRiser: true,
     };
+    if (this.hullClearance(flight) < TIGHT_MARGIN) throw new Error(`${config.name}: o poço da porta da sala não cabe no casco`);
     const length = WELL_LANDING + flightRun(flight);
     const opening = { s0: s, s1: this.sAtZ(zEdge - length), x0: -DOOR_HALF, x1: DOOR_HALF };
     this.add('well', 'well', MAIN, { x0: -DOOR_HALF, x1: DOOR_HALF, z0: zEdge - length, z1: zEdge });
@@ -366,10 +393,11 @@ export class ShipLayout {
       const zFoot = zEdge - climbZ * (run + 0.02);
       const sFoot = this.sAtZ(zFoot);
       const footY = shape.mainDeckY(sFoot) + lower.height;
-      const half = Math.min(shape.halfWidthAt(s, footY + 0.5), shape.halfWidthAt(sFoot, footY + 0.5));
-      const x = half - SIDE_MARGIN - width / 2;
+      const flight = makeFlight(new Vector3(0, 0, zFoot), new Vector3(0, 0, climbZ), footY, false);
+      // A folga do lance no eixo do navio é o quanto ele pode ir para o bordo.
+      const x = this.hullClearance(flight) - SIDE_MARGIN;
       if (x - width / 2 > DOOR_HALF + 0.1) {
-        const flight = makeFlight(new Vector3(side * x, 0, zFoot), new Vector3(0, 0, climbZ), footY, false);
+        flight.foot.setX(side * x);
         if (tryFlight(flight, [side * (x - width / 2), side * (x + width / 2)])) return true;
       }
     }
@@ -379,10 +407,10 @@ export class ShipLayout {
       const footY = shape.mainDeckY(s) + lower.height;
       const steps = Math.ceil((topY - footY) / MAX_RISE - 1e-6);
       const run = (steps - 1) * TREAD;
-      const half = shape.halfWidthAt(s, footY + 1);
-      if (inner + run + TREAD > half - 0.15) return false;
       const zBand = zEdge - climbZ * (width / 2 + 0.02);
       const flight = makeFlight(new Vector3(side * inner, 0, zBand), new Vector3(side, 0, 0), footY, true);
+      // Além da rampa, sobra lugar para chegar ao convés de cima.
+      if (this.hullClearance(flight) < TREAD + TIGHT_MARGIN) return false;
       const outer = inner + run + TREAD;
       return tryFlight(flight, [side * Math.max(outer - 0.7, inner), side * outer]);
     }
@@ -492,8 +520,6 @@ export class ShipLayout {
         const zFoot = zTop + run + 0.02;
         const sFoot = this.sAtZ(zFoot);
         const footY = this.holdFloorY(sFoot);
-        const room = Math.min(shape.halfWidthAt(s, footY + 0.3), shape.halfWidthAt(sFoot, footY + 0.3)) - 0.1;
-        if (Math.max(Math.abs(box.x0), Math.abs(box.x1)) > room) continue;
         const flight: Flight = {
           foot: new Vector3(x, footY, zFoot),
           dir: new Vector3(0, 0, -1),
@@ -504,6 +530,7 @@ export class ShipLayout {
           stringers: true,
           lastRiser: true,
         };
+        if (this.hullClearance(flight) < TIGHT_MARGIN) continue;
         if (this.collides(box, MAIN) || this.collides(flightBox(flight), HOLD)) continue;
         this.add('companionway', 'companionway', MAIN, box);
         this.add('companionway', 'companionway', HOLD, flightBox(flight));
