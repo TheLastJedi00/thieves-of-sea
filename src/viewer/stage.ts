@@ -1,16 +1,9 @@
-import {
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  PerspectiveCamera,
-  Scene,
-  WebGLRenderer,
-} from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { Lighting } from '../lighting/lighting';
+import { installToneMapping } from '../lighting/tone-mapping';
+import { GpuTimer } from './gpu-timer';
 
 export type UpdateFn = (dt: number, time: number) => void;
-
-export const SKY_COLOR = new Color('#7fb8d6');
 
 /** Escalas de render disponíveis: frações da resolução nativa, só para desempenho. */
 export const RENDER_SCALES = [1, 0.75, 0.5] as const;
@@ -19,10 +12,12 @@ export type RenderScale = (typeof RENDER_SCALES)[number];
 /** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
 export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
-/** Renderer, cena, câmera, luzes e loop de animação do visualizador. */
+/** Renderer, cena, câmera, iluminação e loop de animação do visualizador. */
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
+  readonly lighting = new Lighting();
+  readonly gpu: GpuTimer;
   readonly camera = new PerspectiveCamera(50, 1, 0.1, 1000);
   readonly canvas: HTMLCanvasElement;
 
@@ -41,16 +36,13 @@ export class Stage {
     // Um quadro tem vários renders (a água tem os seus): as contagens só zeram no começo dele.
     this.renderer.info.autoReset = false;
 
-    this.scene.background = SKY_COLOR;
-    this.scene.fog = new Fog(SKY_COLOR, 140, 420);
-
-    const hemi = new HemisphereLight('#dff1ff', '#3a5466', 1.6);
-    const sun = new DirectionalLight('#fff2d6', 2.2);
-    sun.position.set(40, 80, 30);
-    // A água renderiza partes da cena em outras camadas de visibilidade, com a mesma luz.
-    hemi.layers.enableAll();
-    sun.layers.enableAll();
-    this.scene.add(hemi, sun);
+    this.renderer.toneMapping = installToneMapping();
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    // O quadro tem até três renders, e o mapa de sombras vale para todos: um pedido por quadro.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.gpu = new GpuTimer(this.renderer);
+    this.scene.add(this.lighting);
 
     this.camera.position.set(30, 18, 30);
     this.camera.lookAt(0, 0, 0);
@@ -108,8 +100,12 @@ export class Stage {
     this.elapsed += dt;
     this.renderer.info.reset();
     for (const fn of this.updaters) fn(dt, this.elapsed);
+    this.lighting.setCamera(this.camera);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.gpu.begin();
     for (const fn of this.beforeRender) fn(dt, this.elapsed);
     this.renderer.render(this.scene, this.camera);
+    this.gpu.end();
     for (const fn of this.afterRender) fn(dt, this.elapsed);
   }
 }

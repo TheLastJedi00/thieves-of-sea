@@ -8,12 +8,15 @@ import {
   Object3D,
   Vector3,
 } from 'three';
-import { createSurfaceMaterial } from '../textures/surface-material';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
+import { createSurfaceMaterial, createSwingingDepthMaterial } from '../textures/surface-material';
 import type { ShipNav, Vec3 } from '../player/nav';
+import { bakeAmbientOcclusion } from './ambient-occlusion';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import type { RoomId } from './layout';
-import { roomAt, shipNav } from './nav';
+import { roomAt, shipNav, windowRoom } from './nav';
+import { rainCover, type CoverSpan } from './rain-cover';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
@@ -25,6 +28,7 @@ import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
+import { buildShafts } from './parts/shafts';
 import { buildSlamPoints } from './parts/slam-points';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
@@ -33,10 +37,11 @@ import type { MotionConfig, ShipConfig } from './types';
 // Materiais compartilhados entre todos os navios, lendo a mesma texture array do catálogo.
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
 const solidMaterial = createSurfaceMaterial();
-const sailMaterial = createSurfaceMaterial({ normalScale: 0.8 });
+const sailMaterial = createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7 });
 const glassMaterial = createSurfaceMaterial({ transparent: true });
 const doorMaterial = createSurfaceMaterial({ swinging: true });
-const riggingMaterial = new LineBasicMaterial({ color: ROPE_COLOR });
+const doorDepthMaterial = createSwingingDepthMaterial();
+const riggingMaterial = applyAtmosphere(new LineBasicMaterial({ color: ROPE_COLOR }), { unlit: true });
 
 const FORWARD = new Vector3(0, 0, 1);
 
@@ -52,6 +57,8 @@ export interface ShipUserData {
   roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
+  /** Onde a chuva não cai: sob os conveses. */
+  cover: readonly CoverSpan[];
 }
 
 /**
@@ -61,6 +68,7 @@ export interface ShipUserData {
  * - `rigging`: linhas do cordame;
  * - `glass`: vidraças translúcidas, fora dos renders extras da água;
  * - `doors`: folhas das portas (`Doors`), que abrem com `update()`;
+ * - `shafts`: feixes de luz das janelas, visíveis só com o jogador num cômodo;
  * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
  *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
@@ -97,9 +105,11 @@ export function buildShip(config: ShipConfig): Group {
     nav: shipNav(config, shape, ctx.layout),
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
+    cover: rainCover(config, shape, ctx.layout),
   } satisfies ShipUserData;
 
-  const hull = new Mesh(ctx.solid.toGeometry(), solidMaterial);
+  const hullGeometry = ctx.solid.toGeometry();
+  const hull = new Mesh(hullGeometry, solidMaterial);
   hull.name = 'hull';
   const sails = new Mesh(ctx.sails.toGeometry(), sailMaterial);
   sails.name = 'sails';
@@ -111,6 +121,16 @@ export function buildShip(config: ShipConfig): Group {
   const glass = new Mesh(buildGlass(ctx.layout.wallOpenings).toGeometry(), glassMaterial);
   glass.name = 'glass';
   const doors = new Doors(ctx.layout.wallOpenings.filter((o) => o.kind === 'door'), doorMaterial);
+  doors.customDepthMaterial = doorDepthMaterial;
+
+  const shafts = buildShafts(
+    ctx.layout.wallOpenings.filter((o) => o.kind === 'window').flatMap((opening) => {
+      const behind = windowRoom(ctx.layout, shape, opening);
+      return behind ? [{ opening, floorY: behind.floorY }] : [];
+    }),
+  );
+  // Portas medidas fechadas: a face de fora fica clara, e a de dentro, com a sombra do cômodo.
+  bakeAmbientOcclusion(hullGeometry.getAttribute('position').array, [hullGeometry, doors.geometry]);
 
   const anchors = new Group();
   anchors.name = 'anchors';
@@ -126,6 +146,6 @@ export function buildShip(config: ShipConfig): Group {
     anchors.add(anchor);
   }
 
-  ship.add(hull, sails, rigging, glass, doors, anchors);
+  ship.add(hull, sails, rigging, glass, doors, shafts, anchors);
   return ship;
 }

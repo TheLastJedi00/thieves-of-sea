@@ -284,3 +284,17 @@ export function roomAt(layout: ShipLayout, shape: HullShape, x: number, y: numbe
   return null;
 }
 
+/** Até onde se procura, em metros, o cômodo atrás de uma janela: o espelho se inclina para fora, e a varanda tem fundo. */
+const WINDOW_SEARCH = 3;
+
+/** Cômodo para o qual uma janela dá, com o piso dele ali perto; `null` nas que não dão para nenhum. */
+export function windowRoom(layout: ShipLayout, shape: HullShape, { center, normal, height }: WallOpening): { room: Room; floorY: number } | null {
+  for (let d = 0.3; d <= WINDOW_SEARCH; d += 0.3) {
+    const [x, z] = [center.x - normal.x * d, center.z - normal.z * d];
+    // Pelo peitoril: o alto da janela pode passar da altura em que o jogador ainda conta como dentro.
+    const room = roomAt(layout, shape, x, center.y - height / 2, z);
+    if (room) return { room, floorY: room.floor(0.5 - z / shape.length) };
+  }
+  return null;
+}
+

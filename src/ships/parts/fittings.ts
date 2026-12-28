@@ -1,6 +1,6 @@
 import { Color, Matrix4, Vector3 } from 'three';
 import { lerp } from '../../core/math';
-import { v3, type Paint } from '../../core/mesh-builder';
+import { glowing, v3, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import { BARREL_RADIUS } from '../layout';
 import { FRAME_WIDTH, type WallOpening } from '../openings';
@@ -256,7 +256,7 @@ function buildSternLantern(ctx: PartContext, y: number): void {
   const pane = decalSize(decal);
   const u = decal.x / TEXELS_PER_METER + (pane.width - glass.width) / 2;
   const v = decal.y / TEXELS_PER_METER + (pane.height - glass.height) / 2;
-  const lit: Paint = { layer: surfaceLayer(decal.surface), tint: new Color(LANTERN_LIGHT) };
+  const lit = glowing({ layer: surfaceLayer(decal.surface), tint: new Color(LANTERN_LIGHT) });
   const corner = (i: number, height: number) => {
     const angle = ((i + 0.5) / sides) * Math.PI * 2;
     return at(height).add(v3(Math.sin(angle) * glass.width, 0, Math.cos(angle) * glass.width));

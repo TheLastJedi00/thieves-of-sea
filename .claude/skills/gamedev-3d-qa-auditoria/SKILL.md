@@ -87,10 +87,11 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
 - Limites em `threejs-modelagem`, seção 2, já cobertos por
   `src/ships/ships.test.ts` e `src/textures/textures.test.ts`:
   - triângulos: Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000;
-  - draw calls: ≤ 5 por navio;
+  - draw calls: ≤ 6 por navio (5 fora dos cômodos);
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
   - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
-    completo ≤ 75.000 triângulos e ≤ 10 draw calls, conferido no painel.
+    completo por nível, conferido no painel: Baixo ≤ 77.000 triângulos e ≤ 12 draw calls, Médio ≤ 92.000
+    e ≤ 16, Alto ≤ 107.000 e ≤ 20.
 
 ### F. Vãos e Circulação
 - **Vãos reais** (`openings.test.ts`): um raio pelo centro e pelos cantos de cada porta, passagem e
@@ -136,7 +137,13 @@ Ao verificar no Chrome (`localhost:4200`), siga esta sequência nos **três navi
    - Interiores na Tempestade: compare o quadro com `viewer.ocean.visible` ligado e desligado,
      com o relógio parado (`viewer.clock.now = () => t`). Diferença = água dentro do navio.
    - Para ver um jato, pare o relógio enquanto `viewer.spray.aliveAt(t)` for alto.
-4. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
+4. **Luz — Manhã, Meio-dia, Pôr do sol e Noite, nos três climas e níveis de qualidade**:
+   - Horizonte sem linha entre mar e céu; convés, escadas e cômodos legíveis à noite sem luz local.
+   - Interiores: luz direta só pelos vãos. Riscos claros no teto ou nas quinas = luz vazando.
+   - Sombras sem tremor com o navio navegando na Tempestade; portas e velas projetam sombra.
+   - Leia o console: um shader que não compila só apaga uma peça ou uma sombra, sem parar o jogo.
+   - `viewer.clock.offsetMs += 9000` pula a transição de 8 s.
+5. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
    - Conferir FPS estável, nitidez dos pixels sem cintilação excessiva de longe
      (mipmaps funcionando) e painel de estatísticas dentro dos limites.
 

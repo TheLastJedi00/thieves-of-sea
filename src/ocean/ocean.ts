@@ -1,7 +1,8 @@
-import { Mesh, Vector2, Vector3, type BufferGeometry, type MeshLambertMaterial } from 'three';
+import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
+import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { WAVES, seaMoment, surfaceAt, type SeaMix, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
-import { CENTER_STEP, createOceanGrid } from './ocean-grid';
+import { CENTER_STEP, createOceanGrid, outerRingHidden } from './ocean-grid';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
 
@@ -15,6 +16,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
   private focusShip: OceanShip | null = null;
+  private readonly innerCount: number;
   private readonly uniforms = {
     ...this.cutouts.uniforms,
     ...this.passes.uniforms,
@@ -26,11 +28,14 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   };
 
   constructor() {
-    super(createOceanGrid());
+    const { geometry, innerCount } = createOceanGrid();
+    super(geometry);
+    this.innerCount = innerCount;
     this.name = 'ocean';
     // O deslocamento só existe na GPU, e a malha cerca sempre o navio em foco.
     this.frustumCulled = false;
     this.material = createWaterMaterial(this.uniforms);
+    this.receiveShadow = true;
   }
 
   /** Navios na água (até `MAX_HULLS`), que ficam secos por dentro. O primeiro é o do reflexo. */
@@ -54,6 +59,14 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.cutouts.update();
     this.passes.mirrorHeight = this.waterUnderShip(sea);
   }
+
+  /** O Three.js chama antes de desenhar a malha, já com a câmera do quadro no lugar. */
+  override onBeforeRender = (_renderer: WebGLRenderer, _scene: Scene, camera: Camera): void => {
+    const [x, y, z] = camera.matrixWorld.elements.slice(12, 15);
+    const { x: fogDensity, y: fogHeight, z: fogStart, w: fogEnd } = ATMOSPHERE_UNIFORMS.atmosphereFog.value;
+    const hidden = outerRingHidden({ fogDensity, fogHeight, fogStart, fogEnd }, x - this.position.x, z - this.position.z, y);
+    this.geometry.setDrawRange(0, hidden ? this.innerCount : Infinity);
+  };
 
   /** Altura média da água ao longo do navio em foco. */
   private waterUnderShip(sea: SeaMoment): number {

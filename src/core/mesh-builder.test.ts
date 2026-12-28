@@ -1,6 +1,6 @@
 import { Color, Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, v3, type Paint } from './mesh-builder';
+import { MeshBuilder, SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, v3, type Paint } from './mesh-builder';
 
 const red: Paint = { layer: 3, tint: new Color('#ff0000') };
 
@@ -17,6 +17,12 @@ describe('MeshBuilder', () => {
     expect(b.triangleCount).toBe(24 + 12 + 8);
     b.surface(v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0), v3(1, 1, 0), 3, 2, v3(0, 0, 0.1), red);
     expect(b.triangleCount).toBe(44 + 12);
+  });
+
+  it('nasce a céu aberto: oclusão 1 nos dois lados de cada vértice', () => {
+    const b = new MeshBuilder();
+    b.box(v3(0, 0, 0), v3(1, 1, 1), red);
+    for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) expect([...attr(b, name).array]).toEqual(new Array(36).fill(1));
   });
 
   it('fecha só a ponta pedida de um cilindro', () => {

@@ -42,10 +42,10 @@ export class Hud {
   }
 
   /**
-   * Cria um seletor (grupo de botões exclusivos) e seleciona a primeira opção.
+   * Cria um seletor (grupo de botões exclusivos) e seleciona `initial`, ou a primeira opção.
    * Por padrão fica no topo da tela.
    */
-  createSelector(label: string, options: SelectorOption[], onSelect: (id: string) => void, row: HTMLElement = this.top): Selector {
+  createSelector(label: string, options: SelectorOption[], onSelect: (id: string) => void, row: HTMLElement = this.top, initial = options[0]?.id): Selector {
     const group = document.createElement('div');
     group.className = 'selector';
     group.setAttribute('role', 'radiogroup');
@@ -68,7 +68,7 @@ export class Hud {
 
     group.append(...buttons);
     row.appendChild(group);
-    if (options.length > 0) select(options[0].id);
+    if (initial !== undefined) select(initial);
     return {
       select,
       offer: (ids) => {

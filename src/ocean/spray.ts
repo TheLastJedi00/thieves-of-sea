@@ -8,10 +8,9 @@ import {
   NearestFilter,
   SRGBColorSpace,
   ShaderMaterial,
-  UniformsLib,
-  UniformsUtils,
   type Vector3,
 } from 'three';
+import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { lerp } from '../core/math';
 import { GRAVITY } from '../sea/waves';
 import { Rng } from '../textures/pixel-art';
@@ -48,11 +47,11 @@ const SPRITES = SPRAY_GRID * SPRAY_GRID;
 
 const VERTEX = /* glsl */ `
 #include <common>
-#include <fog_pars_vertex>
 attribute vec3 origin;
 attribute vec3 velocity;
 attribute vec3 life; // nascimento, duração, sprite (os índices da segunda metade são espelhados)
 uniform float time;
+varying vec3 vAtmosphereRay;
 varying vec2 vSpriteUv;
 flat varying float vWear;
 
@@ -67,18 +66,19 @@ void main() {
   vec4 mvPosition = viewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy;
   gl_Position = projectionMatrix * mvPosition;
+  vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);
   float sprite = mod(life.z, ${SPRITES}.0);
   vec2 cell = vec2(mod(sprite, ${SPRAY_GRID}.0), floor(sprite / ${SPRAY_GRID}.0));
   vec2 corner = life.z < ${SPRITES}.0 ? position.xy : vec2(-position.x, position.y);
   vSpriteUv = (cell + corner + 0.5) / ${SPRAY_GRID}.0;
-  #include <fog_vertex>
 }
 `;
 
 const FRAGMENT = /* glsl */ `
 #include <common>
-#include <fog_pars_fragment>
+${ATMOSPHERE_GLSL}
 uniform sampler2D atlas;
+varying vec3 vAtmosphereRay;
 varying vec2 vSpriteUv;
 flat varying float vWear;
 
@@ -86,9 +86,9 @@ void main() {
   vec4 texel = texture2D(atlas, vSpriteUv);
   // O limiar sobe com a idade: a rajada se desfaz pixel a pixel.
   if (texel.a < mix(0.15, 0.95, pow(vWear, 1.5))) discard;
-  gl_FragColor = vec4(texel.rgb, 1.0);
+  gl_FragColor = vec4(atmosphereFogged(texel.rgb * atmosphereFlatLight, vAtmosphereRay), 1.0);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  #include <fog_fragment>
 }
 `;
 
@@ -122,11 +122,9 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       new ShaderMaterial({
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
-        uniforms: UniformsUtils.merge([UniformsLib.fog, { time: { value: 0 }, atlas: { value: null } }]),
-        fog: true,
+        uniforms: { ...ATMOSPHERE_UNIFORMS, time: { value: 0 }, atlas: { value: atlas } },
       }),
     );
-    this.material.uniforms.atlas.value = atlas;
     this.name = 'spray';
     this.frustumCulled = false;
   }

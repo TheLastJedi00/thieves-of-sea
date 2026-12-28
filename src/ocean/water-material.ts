@@ -1,10 +1,12 @@
-import { Color, MeshLambertMaterial, SRGBColorSpace, Vector2, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, MeshLambertMaterial, SRGBColorSpace, ShaderChunk, Vector2, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import { SEA_STATES, type SeaMix, type SeaStateId } from '../sea/waves';
 import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
 import { FOAM_TRAIL, foamLevels } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
+import { FULL_FOG } from './ocean-grid';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 
@@ -161,6 +163,16 @@ const FRAGMENT_COLOR = /* glsl */ `
 vec2 waterMeters = vOceanRest + waterOrigin;
 vec2 waterDx = dFdx(waterMeters);
 vec2 waterDy = dFdy(waterMeters);
+vec3 worldDx = dFdx(vOceanWorld), worldDy = dFdy(vOceanWorld);
+vec3 normalDx = dFdx(vOceanNormal), normalDy = dFdy(vOceanNormal);
+vec3 compressionDx = dFdx(vOceanCompression), compressionDy = dFdy(vOceanCompression);
+// Sob névoa fechada só resta a cor do céu. As derivadas vêm antes: depois de um desvio, não valem.
+if (atmosphereVeil(vAtmosphereRay) >= ${FULL_FOG}) {
+  gl_FragColor = vec4(atmosphereSky(normalize(vAtmosphereRay)), 1.0);
+  ${ShaderChunk.tonemapping_fragment}
+  ${ShaderChunk.colorspace_fragment}
+  return;
+}
 if (insideHull(vOceanWorld)) discard;
 
 float waterPixel = sqrt(max(dot(waterDx, waterDx), dot(waterDy, waterDy)));
@@ -176,10 +188,10 @@ vec2 texelDelta = (floor(waterMeters * waterDensity) + 0.5) / waterDensity - wat
 float texelDet = waterDx.x * waterDy.y - waterDy.x * waterDx.y;
 vec2 toTexel = abs(texelDet) < 1e-14 ? vec2(0.0) : vec2(waterDy.y * texelDelta.x - waterDy.x * texelDelta.y, waterDx.x * texelDelta.y - waterDx.y * texelDelta.x) / texelDet;
 toTexel *= 1.0 - waterSoft;
-#define AT_TEXEL(v) ((v) + dFdx(v) * toTexel.x + dFdy(v) * toTexel.y)
+#define AT_TEXEL(v, dx, dy) ((v) + (dx) * toTexel.x + (dy) * toTexel.y)
 
-vec3 waterWorld = AT_TEXEL(vOceanWorld);
-vec3 waveNormal = normalize(AT_TEXEL(vOceanNormal));
+vec3 waterWorld = AT_TEXEL(vOceanWorld, worldDx, worldDy);
+vec3 waveNormal = normalize(AT_TEXEL(vOceanNormal, normalDx, normalDy));
 
 vec3 ripples = readRipples(waterMeters, waterDensity, waterDx, waterDy);
 if (bandShare > 0.0) ripples = mix(ripples, readRipples(waterMeters, WATER_DENSITIES[waterBandIndex + 1], waterDx, waterDy), bandShare);
@@ -192,7 +204,7 @@ float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
 diffuseColor.rgb = waterRamp(clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0));
 
 // Espuma: a quantidade vem da onda e o desenho, do limiar de cada texel, com borda recortada.
-vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
+vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression, compressionDx, compressionDy)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
 float foamAmount = max(foamAmounts.x, max(foamAmounts.y, foamAmounts.z)) * waterDetailLeft;
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
@@ -228,9 +240,16 @@ if (waterPasses > 0.0) {
 // Reflexo: o céu clareia a água vista de raspão, e o navio cobre o céu. As duas forças crescem com o ângulo.
 vec3 toEye = normalize(cameraPosition - waterWorld);
 float grazing = pow(1.0 - clamp(dot(toEye, normalize(mix(waveNormal, waterNormal, 0.6))), 0.0, 1.0), 3.0);
-#ifdef USE_FOG
-  outgoingLight = mix(outgoingLight, fogColor, (0.02 + 0.24 * grazing) * (1.0 - foamCover));
-#endif
+vec3 mirroredSky = reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.6)));
+mirroredSky.y = abs(mirroredSky.y);
+outgoingLight = mix(outgoingLight, atmosphereSky(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
+// Caminho de luz sob o astro, em degraus como a cor da água.
+float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
+glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);
+outgoingLight += atmosphereSunLight * atmosphereSunClear * 0.35 * glint * (1.0 - foamCover);
+// Contraluz: a luz atravessa a crista e a deixa esverdeada, mais com o astro baixo.
+float backlit = pow(max(dot(-toEye, atmosphereSun), 0.0), 3.0) * (1.0 - atmosphereSun.y) * clamp(waterWorld.y / waterCrestHeight, 0.0, 1.0);
+outgoingLight += waterCrest * vec3(0.5, 1.15, 0.85) * atmosphereSunLight * atmosphereSunClear * 0.3 * backlit * waterDetailLeft * (1.0 - foamCover);
 if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
   vec4 mirrored = mirrorMatrix * vec4(waterWorld + vec3(waterNormal.x, 0.0, waterNormal.z) * 1.4, 1.0);
   vec2 mirrorUv = mirrored.xy / mirrored.w;
@@ -266,5 +285,5 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     fragment = inject(fragment, 'opaque_fragment', FRAGMENT_SURFACE);
     shader.fragmentShader = fragment;
   };
-  return material;
+  return applyAtmosphere(material);
 }
