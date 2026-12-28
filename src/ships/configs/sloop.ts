@@ -39,5 +39,6 @@ export const sloop: ShipConfig = {
     cabin: { castle: 0, floor: -1.0 },
     hold: { from: 0.42, to: 0.8, depth: 2.0 },
   },
+  motion: { lag: 0.25, speed: 7 },
   colors: { paint: '#29565c', trim: '#cfa968' },
 };

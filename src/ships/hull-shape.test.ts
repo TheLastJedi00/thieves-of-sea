@@ -17,6 +17,7 @@ const config: ShipConfig = {
   helm: { s: 0.2 },
   anchors: 2,
   interior: { cabin: { castle: 0, floor: 0 }, hold: { from: 0.3, to: 0.8, depth: 2 } },
+  motion: { lag: 0.4, speed: 6 },
   colors: { paint: '#123456', trim: '#abcdef' },
 };
 
