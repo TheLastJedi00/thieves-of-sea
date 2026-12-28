@@ -3,7 +3,7 @@ import { SHIPS } from '../ships';
 import { HullShape } from '../ships/hull-shape';
 import type { ShipConfig } from '../ships/types';
 import { changeSea, mixAt, steadySea } from './sea-state';
-import { MAX_TILT, changeSpeed, courseAt, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
+import { MAX_TILT, changeSpeed, changeTurn, courseAt, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
 import { seaMoment, surfaceAt, type SeaMix } from './waves';
 
 const STORM: SeaMix = { coast: 0, open: 0, storm: 1 };
@@ -158,5 +158,68 @@ describe('rota do navio', () => {
     }
     expect(speed).toBeCloseTo(5, 5);
     expect(courseAt(stop, 59)).toEqual(courseAt(stop, 30));
+  });
+
+  /** Muitas ordens seguidas, inclusive no meio das rampas. */
+  const orders: readonly (readonly [number, 'speed' | 'turn', number])[] = [
+    [2, 'speed', 7],
+    [3.1, 'turn', 0.2],
+    [4, 'turn', -0.15],
+    [5.5, 'speed', 3],
+    [12, 'turn', 0.1],
+    [40, 'speed', 0],
+    [41, 'turn', 0],
+  ];
+  const sail = (t: number): ShipCourse => {
+    let course = parked;
+    for (const [at, kind, value] of orders) if (at <= t) course = kind === 'speed' ? changeSpeed(course, value, at) : changeTurn(course, value, at);
+    return course;
+  };
+
+  it('nenhuma ordem dá salto de posição, rumo, velocidade ou giro', () => {
+    const step = 1 / 120;
+    let last: ShipPlace = courseAt(parked, 0);
+    let [speed, turn] = [0, 0];
+    for (let t = step; t < 50; t += step) {
+      const place = courseAt(sail(t), t);
+      const nextSpeed = Math.hypot(place.x - last.x, place.z - last.z) / step;
+      const nextTurn = (place.heading - last.heading) / step;
+      expect(Math.abs(nextSpeed - speed)).toBeLessThan(0.05);
+      expect(Math.abs(nextTurn - turn)).toBeLessThan(0.005);
+      [last, speed, turn] = [place, nextSpeed, nextTurn];
+    }
+    expect(speed).toBeCloseTo(0, 6);
+  });
+
+  it('parado, gira no próprio eixo', () => {
+    const place = courseAt(changeTurn(parked, 0.2, 0), 14);
+    expect([place.x, place.z]).toEqual([100, -50]);
+    expect(place.heading).toBeCloseTo(0.2 * 12, 9);
+  });
+
+  it('com giro constante fecha o círculo, com o raio certo', () => {
+    const course = { ...parked, fromSpeed: 6, speed: 6, fromTurn: 0.15, turn: 0.15 };
+    const lap = (2 * Math.PI) / 0.15;
+    expect(courseAt(course, lap).x).toBeCloseTo(100, 6);
+    expect(courseAt(course, lap).z).toBeCloseTo(-50, 6);
+    // Virando para estibordo (+X), o outro lado do círculo fica a um diâmetro para lá.
+    expect(courseAt(course, lap / 2).x).toBeCloseTo(100 + (2 * 6) / 0.15, 6);
+  });
+
+  it('o arco continua a integração da rampa, e mudar o ponto de partida não muda a rota', () => {
+    const course = changeTurn(changeSpeed(parked, 7, 0), 0.2, 1);
+    const moved = changeSpeed(changeSpeed(course, 7, 30), 7, 47.3);
+    const [a, b] = [courseAt(course, 90), courseAt(moved, 90)];
+    expect(b.x).toBeCloseTo(a.x, 5);
+    expect(b.z).toBeCloseTo(a.z, 5);
+    expect(b.heading).toBeCloseTo(a.heading, 9);
+  });
+
+  it('um instante antes do ponto de partida segue a mesma curva', () => {
+    const course = { ...parked, fromSpeed: 6, speed: 6, fromTurn: 0.2, turn: 0.2, startedAt: 10 };
+    const step = 1e-4;
+    const [a, b, c] = [-step, 0, step].map((d) => courseAt(course, 10 + d));
+    expect(b.x - a.x).toBeCloseTo(c.x - b.x, 6);
+    expect(b.heading - a.heading).toBeCloseTo(c.heading - b.heading, 9);
   });
 });
