@@ -31,6 +31,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     // O deslocamento só existe na GPU, e a malha cerca sempre o navio em foco.
     this.frustumCulled = false;
     this.material = createWaterMaterial(this.uniforms);
+    this.receiveShadow = true;
   }
 
   /** Navios na água (até `MAX_HULLS`), que ficam secos por dentro. O primeiro é o do reflexo. */

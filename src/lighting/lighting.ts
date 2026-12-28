@@ -1,20 +1,43 @@
-import { Color, DirectionalLight, Group, HemisphereLight, type Camera } from 'three';
+import { Box3, Color, DirectionalLight, Group, HemisphereLight, Sphere, Vector3, type Camera, type Object3D } from 'three';
 import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
 import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
+import { snapShadowCenter } from './shadow-frame';
 import { Sky } from './sky';
 
-/** Distância do alvo em que a luz direta fica: só a direção importa. */
-const LIGHT_DISTANCE = 100;
+/** Alcance das sombras além do navio, em metros: com o astro baixo, a do mastro cai longe na água. */
+const SHADOW_REACH = 160;
+/** Folga contra a sombra da superfície nela mesma, em texels do mapa. */
+const SHADOW_BIAS = 2.2;
+/** Margem em volta do navio no mapa, para o filtro da borda. */
+const SHADOW_MARGIN = 0.5;
 /** Parte da luz direta que chega ao que não tem normal. */
 const FLAT_SHARE = 0.6;
 
 const copy = (color: Color, [r, g, b]: LinearRGB, scale = 1): Color => color.setRGB(r * scale, g * scale, b * scale);
+
+/** Peças que projetam sombra. O vidro deixa passar a luz, e os cabos são mais finos que um texel. */
+const CASTERS = ['hull', 'sails', 'doors'];
+const RECEIVERS = [...CASTERS, 'glass'];
+
+/** Esfera, no espaço do navio, com tudo o que projeta sombra. */
+export function boundsOf(ship: Object3D): Sphere {
+  const box = new Box3();
+  for (const name of CASTERS) {
+    const { geometry } = ship.getObjectByName(name) as Object3D & { geometry: { boundingBox: Box3 | null; computeBoundingBox(): void } };
+    geometry.computeBoundingBox();
+    box.union(geometry.boundingBox!);
+  }
+  return box.getBoundingSphere(new Sphere());
+}
 
 /** Luzes e céu da cena, guiados pela atmosfera. Uma só luz direta serve ao sol e à lua. */
 export class Lighting extends Group {
   readonly sun = new DirectionalLight();
   readonly ambient = new HemisphereLight();
   readonly sky = new Sky();
+  private readonly toSun = new Vector3(0, 1, 0);
+  private ship: Object3D | null = null;
+  private bounds = new Sphere(new Vector3(), 1);
 
   constructor() {
     super();
@@ -22,12 +45,16 @@ export class Lighting extends Group {
     // A água renderiza partes da cena em outras camadas de visibilidade, com a mesma luz.
     this.sun.layers.enableAll();
     this.ambient.layers.enableAll();
+    // Sem isto, o mapa feito durante o primeiro render da água só teria o casco.
+    this.sun.shadow.camera.layers.enableAll();
+    this.sun.shadow.radius = 1.5;
     this.add(this.sun, this.sun.target, this.ambient, this.sky);
   }
 
   update(a: Atmosphere): void {
     const { x, y, z } = a.lightDirection;
-    this.sun.position.set(x, y, z).multiplyScalar(LIGHT_DISTANCE).add(this.sun.target.position);
+    this.toSun.set(x, y, z);
+    this.placeSun();
     copy(this.sun.color, a.lightColor);
     this.sun.intensity = a.lightIntensity;
     copy(this.ambient.color, a.skyColor);
@@ -44,6 +71,56 @@ export class Lighting extends Group {
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
     this.sky.update(a);
+  }
+
+  /** Navio em foco, em volta do qual ficam as sombras. */
+  follow(ship: Object3D): void {
+    this.ship = ship;
+    this.bounds = boundsOf(ship);
+    for (const name of CASTERS) ship.getObjectByName(name)!.castShadow = true;
+    for (const name of RECEIVERS) ship.getObjectByName(name)!.receiveShadow = true;
+    this.fitShadow();
+  }
+
+  /** Lado do mapa de sombras, em texels; 0 desliga as sombras. */
+  set shadowMap(size: number) {
+    const { shadow } = this.sun;
+    this.sun.castShadow = size > 0;
+    if (size === 0 || shadow.mapSize.x !== size) {
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    if (size === 0) return;
+    shadow.mapSize.set(size, size);
+    this.fitShadow();
+  }
+
+  /** Memória do mapa de sombras: cor e profundidade, com 4 bytes cada. */
+  get shadowBytes(): number {
+    return this.sun.castShadow ? this.sun.shadow.mapSize.x ** 2 * 8 : 0;
+  }
+
+  /** Tamanho fixo por navio: o texel não muda com o balanço. */
+  private fitShadow(): void {
+    const { camera, mapSize } = this.sun.shadow;
+    const half = this.bounds.radius + SHADOW_MARGIN;
+    [camera.left, camera.right, camera.top, camera.bottom] = [-half, half, half, -half];
+    camera.near = 0.1;
+    camera.far = 2 * half + SHADOW_REACH;
+    camera.updateProjectionMatrix();
+    this.sun.shadow.bias = (-SHADOW_BIAS * ((2 * half) / mapSize.x)) / (camera.far - camera.near);
+  }
+
+  /** Põe a luz atrás do navio em foco, na direção do astro. */
+  private placeSun(): void {
+    const { target, position, shadow } = this.sun;
+    const half = this.bounds.radius + SHADOW_MARGIN;
+    if (this.ship) {
+      this.ship.updateMatrixWorld();
+      const center = this.ship.localToWorld(this.bounds.center.clone());
+      target.position.copy(snapShadowCenter(center, this.toSun, half, shadow.mapSize.x));
+    }
+    position.copy(target.position).addScaledVector(this.toSun, half);
   }
 
   /** Chamar com a câmera já no lugar, antes do quadro. */

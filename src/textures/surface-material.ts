@@ -1,4 +1,4 @@
-import { DoubleSide, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
@@ -104,6 +104,17 @@ const FRAGMENT_TRANSLUCENCY = /* glsl */ `
   reflectedLight.directDiffuse += surfaceTranslucency * through * atmosphereSunLight * BRDF_Lambert(diffuseColor.rgb);
 }
 `;
+
+/** Profundidade das portas no mapa de sombras, com o mesmo giro de `swinging`. */
+export function createSwingingDepthMaterial(): MeshDepthMaterial {
+  const material = new MeshDepthMaterial();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
+    shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
+  };
+  material.customProgramCacheKey = () => 'surface-depth-swinging';
+  return material;
+}
 
 function inject(source: string, chunk: string, code: string, mode: 'after' | 'replace'): string {
   const include = `#include <${chunk}>`;

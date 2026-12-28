@@ -24,6 +24,7 @@ import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, viewsOf, type 
 import { Hud } from './viewer/hud';
 import { OrbitCamera } from './viewer/orbit';
 import { placeShip } from './viewer/ship-placement';
+import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 
@@ -41,6 +42,12 @@ const ORBIT_FOV = stage.camera.fov;
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
 hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB`);
+
+const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
+  stage.lighting.shadowMap = settings.shadowMap;
+});
+hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${(stage.lighting.shadowBytes / 2 ** 20).toFixed(1)} MiB`);
+hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medida' : `GPU ${stage.gpu.milliseconds.toFixed(1)} ms`));
 
 const ocean = new Ocean();
 stage.scene.add(ocean);
@@ -82,8 +89,13 @@ function updateSpeed(ship: Object3D): void {
   course = changeSpeed(course, sailing ? (ship.userData as ShipUserData).motion.speed : 0, clock.now());
 }
 
+let lastFrame = performance.now();
 stage.onUpdate((dt) => {
   const now = clock.now();
+  // Tempo real do quadro: o `dt` do palco é limitado e esconderia a lentidão.
+  const frame = performance.now();
+  quality.frame((frame - lastFrame) / 1000);
+  lastFrame = frame;
   const ship = showcase.object;
   if (ship) floatShip(ship, now);
   hullSpray.update(ship ? [splashing(ship)] : [], sea, now);
@@ -138,6 +150,7 @@ hud.createSelector(
     showcase.show(ship, config.name);
     const { length, beam, cutout } = ship.userData as ShipUserData;
     ocean.setShips([{ object: ship, length, beam, cutout }]);
+    stage.lighting.follow(ship);
     // Em primeira pessoa, vai para o mesmo ponto de partida do novo navio, ou para o timão se não houver.
     const views = viewsOf(ship);
     cameraSelector.offer(['orbit', ...views]);
@@ -175,7 +188,9 @@ hud.createSelector(
   },
 );
 
+hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
+
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray, firstPerson, input } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray, firstPerson, input, quality } });
 
 stage.start();
