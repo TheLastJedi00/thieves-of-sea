@@ -9,6 +9,10 @@ const ORBIT_FOV = 50;
 export interface DevHooks {
   /** Leva o jogador a um ponto de partida do navio. */
   goTo(view: FirstPersonView): void;
+  /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
+  testShip(distance: number | null): void;
+  /** Acende ou apaga todas as luzes do navio de teste. */
+  testLights(on: boolean): void;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   orbiting(on: boolean): void;
 }
@@ -42,6 +46,20 @@ export class DevPanel {
         this.helpers = Number(id);
       },
       hud.dev,
+    );
+    hud.createSelector(
+      'Navio de teste',
+      [{ id: '', label: 'Sem navio' }, ...[60, 250, 400].map((m) => ({ id: String(m), label: `${m} m` }))],
+      (id) => hooks.testShip(id === '' ? null : Number(id)),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Luzes do navio de teste',
+      [{ id: 'on', label: 'Luzes' }, { id: 'off', label: 'Apagado' }],
+      (id) => hooks.testLights(id === 'on'),
+      hud.dev,
+      'on',
     );
   }
 

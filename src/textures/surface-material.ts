@@ -200,6 +200,34 @@ export function poseMaterial<M extends Material>(material: M, poses: Texture, sa
   return material;
 }
 
+/** Quanto do navio aparece, em pontilhado de blocos: 1 = inteiro. */
+const FRAGMENT_DITHER = /* glsl */ `
+{
+  ivec2 cell = ivec2(gl_FragCoord.xy / 2.0) & 3;
+  int m = cell.x ^ cell.y;
+  // Matriz de Bayer 4 × 4.
+  int order = ((m & 1) << 3) | ((cell.y & 1) << 2) | (m & 2) | ((cell.y & 2) >> 1);
+  if ((float(order) + 0.5) / 16.0 > shipSight) discard;
+}
+`;
+
+/**
+ * Desfaz um material em pontilhado conforme `sight`. Só para os navios dos outros: o `discard`
+ * tira da GPU o descarte antecipado de pixels escondidos.
+ */
+export function ditherMaterial<M extends Material>(material: M, sight: { value: number }): M {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.shipSight = sight;
+    shader.fragmentShader = inject(shader.fragmentShader, 'common', 'uniform float shipSight;', 'after');
+    shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_fragment', FRAGMENT_DITHER, 'after');
+  };
+  material.customProgramCacheKey = () => `${key}|dither`;
+  return material;
+}
+
 /** Profundidade no mapa de sombras. */
 export const createPosedDepthMaterial = (poses: Texture, sail = false): MeshDepthMaterial => poseMaterial(new MeshDepthMaterial(), poses, sail);
 
