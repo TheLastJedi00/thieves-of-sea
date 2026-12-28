@@ -24,7 +24,16 @@ export interface ShipConfig {
   /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */
   quarterGalleries?: boolean;
   interior: InteriorConfig;
+  motion: MotionConfig;
   colors: ShipColors;
+}
+
+/** Como o navio se move na água. */
+export interface MotionConfig {
+  /** Atraso da resposta às ondas, em segundos: maior nos navios pesados. */
+  lag: number;
+  /** Velocidade de cruzeiro, em m/s. */
+  speed: number;
 }
 
 /** Interiores: sala do capitão (sob um castelo de popa) e porão (sob o convés principal). */

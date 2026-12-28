@@ -21,7 +21,7 @@ import { buildRig } from './parts/rig';
 import { buildCabin, buildHold } from './parts/interior';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
-import type { ShipConfig } from './types';
+import type { MotionConfig, ShipConfig } from './types';
 
 // Materiais compartilhados entre todos os navios, lendo a mesma texture array do catálogo.
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
@@ -36,6 +36,7 @@ export interface ShipUserData {
   name: string;
   length: number;
   beam: number;
+  motion: MotionConfig;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
 }
@@ -73,6 +74,7 @@ export function buildShip(config: ShipConfig): Group {
     name: config.name,
     length: config.hull.length,
     beam: config.hull.beam,
+    motion: config.motion,
     cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 

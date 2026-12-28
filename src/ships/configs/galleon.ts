@@ -66,5 +66,6 @@ export const galleon: ShipConfig = {
     cabin: { castle: 0, floor: 0 },
     hold: { from: 0.3, to: 0.84, depth: 2.0 },
   },
+  motion: { lag: 0.6, speed: 5 },
   colors: { paint: '#1c365c', trim: '#d9aa34' },
 };

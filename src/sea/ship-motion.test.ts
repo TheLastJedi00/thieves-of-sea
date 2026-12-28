@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { SHIPS } from '../ships';
+import { HullShape } from '../ships/hull-shape';
+import type { ShipConfig } from '../ships/types';
+import { changeSea, mixAt, steadySea } from './sea-state';
+import { MAX_TILT, changeSpeed, courseAt, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
+import { seaMoment, surfaceAt, type SeaMix } from './waves';
+
+const STORM: SeaMix = { coast: 0, open: 0, storm: 1 };
+const FLAT: SeaMix = { coast: 0, open: 0, storm: 0 };
+const deg = (rad: number) => (rad * 180) / Math.PI;
+
+const floating = ({ hull, motion }: ShipConfig): FloatingHull => ({ length: hull.length, beam: hull.beam, lag: motion.lag });
+const sailing = (config: ShipConfig): ShipCourse => ({ x: 0, z: 0, heading: 0, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 });
+const [sloop, , galleon] = SHIPS;
+
+/** Poses em 5 minutos, a cada 1/20 s. */
+function* voyage(config: ShipConfig, course: ShipCourse, mix: SeaMix) {
+  for (let i = 0; i < 6000; i++) {
+    const t = i / 20;
+    yield { t, pose: shipPose(floating(config), courseAt(course, t), mix, t) };
+  }
+}
+
+const largest = (config: ShipConfig, course: ShipCourse, mix: SeaMix) => {
+  let pitch = 0;
+  let roll = 0;
+  for (const { pose } of voyage(config, course, mix)) {
+    pitch = Math.max(pitch, Math.abs(pose.pitch));
+    roll = Math.max(roll, Math.abs(pose.roll));
+  }
+  return { pitch, roll };
+};
+
+describe('shipPose', () => {
+  it('é uma função pura: a ordem das chamadas não importa', () => {
+    const times = Array.from({ length: 50 }, (_, i) => 3e7 + i * 1.37);
+    const read = (list: number[]) => list.map((t) => shipPose(floating(sloop), { x: 40, z: -900, heading: 0.7 }, STORM, t));
+    expect(read([...times].reverse()).reverse()).toEqual(read(times));
+  });
+
+  it('em água lisa sobra só a leve rolagem própria', () => {
+    for (let t = 0; t < 30; t += 0.7) {
+      const pose = shipPose(floating(sloop), { x: 10, z: 20, heading: 1 }, FLAT, t);
+      expect(pose.y).toBeCloseTo(0, 9);
+      expect(Math.abs(deg(pose.roll))).toBeLessThan(3);
+      expect(Math.abs(deg(pose.pitch))).toBeLessThan(1);
+    }
+  });
+
+  it('girar meia-volta inverte arfagem e rolagem e mantém a altura', () => {
+    for (let t = 0; t < 40; t += 1.9) {
+      const own = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 }, FLAT, t);
+      const a = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 }, STORM, t);
+      const b = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 + Math.PI }, STORM, t);
+      expect(b.y).toBeCloseTo(a.y, 9);
+      expect(b.pitch - own.pitch).toBeCloseTo(-(a.pitch - own.pitch), 9);
+      expect(b.roll - own.roll).toBeCloseTo(-(a.roll - own.roll), 9);
+    }
+  });
+
+  it('a proa sobe com a água à frente dela, em qualquer rumo', () => {
+    const hull = { length: 6, beam: 2, lag: 0 };
+    for (const heading of [0, 0.9, -2.2, Math.PI]) {
+      for (let t = 0; t < 20; t += 1.3) {
+        const water = seaMoment(STORM, t);
+        const at = (side: number, fore: number) =>
+          surfaceAt(water, side * Math.cos(heading) + fore * Math.sin(heading), side * Math.sin(heading) - fore * Math.cos(heading)).height;
+        const own = shipPose(hull, { x: 0, z: 0, heading }, FLAT, t);
+        const pose = shipPose(hull, { x: 0, z: 0, heading }, STORM, t);
+        expect(Math.abs(Math.tan(pose.pitch - own.pitch) - (at(0, 2) - at(0, -2)) / 4)).toBeLessThan(0.06);
+        expect(Math.abs(Math.tan(pose.roll - own.roll) - (at(0.8, 0) - at(-0.8, 0)) / 1.6)).toBeLessThan(0.06);
+      }
+    }
+  });
+
+  it('responde à água de um instante atrás', () => {
+    const place = { x: 5, z: 5, heading: 0 };
+    const hull = floating(galleon);
+    expect(shipPose(hull, place, STORM, 50).y).toBeCloseTo(shipPose({ ...hull, lag: 0 }, place, STORM, 50 - hull.lag).y, 9);
+  });
+
+  it('não salta quando o mar muda no meio de uma transição', () => {
+    const first = changeSea(steadySea('coast'), 'storm', 100);
+    const second = changeSea(first, 'coast', 104);
+    const place = { x: 0, z: 0, heading: 0 };
+    const before = shipPose(floating(galleon), place, mixAt(first, 104), 104);
+    const after = shipPose(floating(galleon), place, mixAt(second, 104), 104);
+    expect(after).toEqual(before);
+  });
+
+  it('o Galeão arfa e rola menos que a Chalupa no mesmo mar', () => {
+    for (const mix of [STORM, { coast: 0, open: 1, storm: 0 }]) {
+      const small = largest(sloop, sailing(sloop), mix);
+      const big = largest(galleon, sailing(galleon), mix);
+      expect(big.pitch).toBeLessThan(small.pitch);
+      expect(big.roll).toBeLessThan(small.roll);
+    }
+  });
+
+  it('a inclinação se acomoda em 20°, sem degrau', () => {
+    expect(deg(MAX_TILT)).toBeCloseTo(20);
+    // Casco minúsculo numa onda exagerada: a encosta passa de 20°.
+    const steep = { coast: 0, open: 0, storm: 1.4 };
+    const hull = { length: 1, beam: 1, lag: 0 };
+    let previous: number | null = null;
+    let top = 0;
+    for (let t = 0; t < 60; t += 1 / 60) {
+      const { pitch } = shipPose(hull, { x: 0, z: 0, heading: 0 }, steep, t);
+      top = Math.max(top, Math.abs(pitch));
+      if (previous !== null) expect(Math.abs(pitch - previous)).toBeLessThan(0.05);
+      previous = pitch;
+    }
+    expect(top).toBeLessThanOrEqual(MAX_TILT);
+    expect(deg(top)).toBeGreaterThan(17);
+  });
+
+  it.each(SHIPS.map((config) => ({ name: config.name, config })))('$name: a água não passa do alcatrate na proa em 5 minutos de tempestade', ({ config }) => {
+    const shape = new HullShape(config);
+    const rail = shape.gunwaleY(1);
+    for (const course of [sailing(config), { ...sailing(config), fromSpeed: 0, speed: 0 }]) {
+      for (const { t, pose } of voyage(config, course, STORM)) {
+        const bow = shipPoint(pose, 0, rail, shape.zAt(1, rail));
+        expect(surfaceAt(seaMoment(STORM, t), bow.x, bow.z).height).toBeLessThan(bow.y);
+      }
+    }
+  });
+});
+
+describe('rota do navio', () => {
+  const start: ShipPlace = { x: 100, z: -50, heading: 0 };
+  const parked: ShipCourse = { ...start, fromSpeed: 0, speed: 0, startedAt: 0 };
+
+  it('parado, fica no lugar', () => {
+    expect(courseAt(parked, 1e6)).toEqual(start);
+  });
+
+  it('com rumo 0 avança para -Z, e com rumo de 90° para +X (estibordo)', () => {
+    const north = courseAt({ ...parked, fromSpeed: 5, speed: 5 }, 10);
+    expect(north.x).toBeCloseTo(100);
+    expect(north.z).toBeCloseTo(-100);
+    const east = courseAt({ ...parked, heading: Math.PI / 2, fromSpeed: 5, speed: 5 }, 10);
+    expect(east.x).toBeCloseTo(150);
+    expect(east.z).toBeCloseTo(-50);
+  });
+
+  it('largar e parar não dá salto de posição nem de velocidade, nem trocando no meio', () => {
+    const sail = changeSpeed(parked, 7, 10);
+    const stop = changeSpeed(sail, 0, 11.5);
+    const again = changeSpeed(stop, 5, 60);
+    const at = (t: number) => courseAt(t < 10 ? parked : t < 11.5 ? sail : t < 60 ? stop : again, t).z;
+    const step = 1 / 60;
+    let speed = 0;
+    for (let t = 9; t < 80; t += step) {
+      const next = (at(t) - at(t + step)) / step;
+      expect(Math.abs(next - speed)).toBeLessThan(0.1);
+      speed = next;
+    }
+    expect(speed).toBeCloseTo(5, 5);
+    expect(courseAt(stop, 59)).toEqual(courseAt(stop, 30));
+  });
+});
