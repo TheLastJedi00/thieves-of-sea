@@ -1,8 +1,9 @@
 import { Color, MeshLambertMaterial, SRGBColorSpace, Vector2, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import { SEA_STATES, type SeaMix } from '../sea/waves';
-import { SEA_RAMPS } from '../textures/palette';
+import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
+import { FOAM_TRAIL, foamLevels } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
@@ -37,6 +38,11 @@ export function createWaterUniforms() {
     waterCrest: { value: new Color() },
     /** Altura de uma crista comum, que leva o tom até o fim da rampa. */
     waterCrestHeight: { value: 1 },
+    /** Compressão em que a espuma começa e em que cobre tudo. */
+    foamRange: { value: new Vector2() },
+    foamShadow: { value: linear(PALETTE.foam.shadow) },
+    foamBase: { value: linear(PALETTE.foam.base) },
+    foamLight: { value: linear(PALETTE.foam.light) },
   };
 }
 export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
@@ -54,6 +60,8 @@ export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: num
     uniform.value.setRGB(0, 0, 0);
     for (const ramp of RAMPS) uniform.value.add(ramp[key].clone().multiplyScalar(mix[ramp.id]));
   }
+  const foam = foamLevels(mix);
+  uniforms.foamRange.value.set(foam.start, foam.full);
   uniforms.waterCrestHeight.value = Math.max(0.5, 0.75 * amplitudes.reduce((sum, value) => sum + value, 0));
 }
 
@@ -63,12 +71,12 @@ uniform vec2 waveFocus;
 varying vec3 vOceanWorld;
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
+varying vec3 vOceanCompression;
 `;
 
 const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
-float oceanCompression;
-vec3 oceanOffset = oceanWave(position.xz, length(position.xz - waveFocus), objectNormal, oceanCompression);
+vec3 oceanOffset = oceanWave(position.xz, length(position.xz - waveFocus), objectNormal, vOceanCompression);
 vOceanRest = position.xz;
 vOceanNormal = objectNormal;
 `;
@@ -77,6 +85,7 @@ const FRAGMENT_PARS = /* glsl */ `
 varying vec3 vOceanWorld;
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
+varying vec3 vOceanCompression;
 uniform highp sampler2DArray waterTexture;
 uniform vec2 waterOrigin;
 uniform vec2 waterToWorld;
@@ -85,6 +94,10 @@ uniform vec3 waterTrough;
 uniform vec3 waterBase;
 uniform vec3 waterCrest;
 uniform float waterCrestHeight;
+uniform vec2 foamRange;
+uniform vec3 foamShadow;
+uniform vec3 foamBase;
+uniform vec3 foamLight;
 ${HULL_CUTOUTS_GLSL}
 ${WATER_BANDS_GLSL}
 const float WATER_DENSITIES[${FAR_BAND + 1}] = float[${FAR_BAND + 1}](${[...WATER_BANDS.map((b) => b.density), FAR_DENSITY].map((d) => `${d}.0`).join(', ')});
@@ -144,6 +157,22 @@ vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45
 float waterTone = 0.5 + waterDetailLeft * (0.34 * clamp(waterWorld.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN));
 float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
 diffuseColor.rgb = waterRamp(clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0));
+
+// Espuma: a quantidade vem da onda e o desenho, do limiar de cada texel, com borda recortada.
+vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
+float foamAmount = max(foamAmounts.x, max(foamAmounts.y, foamAmounts.z)) * waterDetailLeft;
+if (foamAmount > 0.0) {
+  vec3 pattern = readWater(1.0, waterMeters, vec2(0.0), waterDensity, waterDx, waterDy).xyz;
+  if (bandShare > 0.0) pattern = mix(pattern, readWater(1.0, waterMeters, vec2(0.0), WATER_DENSITIES[waterBandIndex + 1], waterDx, waterDy).xyz, bandShare);
+  // Quanto a espuma passa do limiar do texel: a borda é a parte fina, azulada.
+  float thickness = foamAmount - (1.0 - pattern.z);
+  float edge = 0.5 * waterSoft + 1e-4;
+  float foam = smoothstep(-edge, edge, thickness) * min(1.0, foamAmount * 12.0);
+  vec3 foamColor = thickness < 0.1 ? foamShadow : thickness < 0.3 ? foamBase : foamLight;
+  foamColor = mix(foamColor, foamBase, waterSoft);
+  diffuseColor.rgb = mix(diffuseColor.rgb, foamColor, foam);
+  waterNormal = normalize(mix(waterNormal, waveNormal + vec3(pattern.x * 2.0 - 1.0, 0.0, pattern.y * 2.0 - 1.0) * 0.6, foam));
+}
 `;
 
 const inject = (source: string, chunk: string, code: string): string => {
@@ -164,7 +193,7 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     vertex = inject(vertex, 'project_vertex', '#include <project_vertex>\nvOceanWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.vertexShader = vertex;
     let fragment = shader.fragmentShader;
-    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n${FRAGMENT_PARS}`);
+    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}`);
     fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
     fragment = inject(fragment, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);');
     shader.fragmentShader = fragment;
