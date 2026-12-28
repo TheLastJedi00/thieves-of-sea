@@ -131,6 +131,8 @@ export function describeNav(id: string): void {
         // A abertura do convés é um pouco mais larga que a escada: ali o corpo já toca a zanca.
         const rect = nav.ramps.find((r) => support.kind === 'ramp' && r.id === support.id);
         if (rect && Math.min(p.x - rect.x0, rect.x1 - p.x) < 0.08) return;
+        // Bem na borda do nível de cima, o raio desce pela aresta entre as duas peças.
+        if (rect && Math.min(p.z - rect.z0, rect.z1 - p.z) < 0.01) return;
         const ray = new Ray(new Vector3(p.x, p.y + 0.4, p.z), new Vector3(0, -1, 0));
         const tolerance = support.kind === 'ramp' ? 0.26 : 0.05;
         const gaps = triangles.flatMap(([a, b, c]) =>

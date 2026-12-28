@@ -149,6 +149,8 @@ export interface MastConfig {
   radius: number;
   /** Giro máximo das velas para cada bordo, em radianos. */
   swing: number;
+  /** Enxárcias: a que distância do mastro, para ré, fica o pé da primeira. O arco das velas passa à vante delas. */
+  shrouds: number;
   /** Altura do cesto da gávea, se houver. */
   top?: number;
   sails: SailConfig[];
@@ -190,7 +192,7 @@ export interface BowspritConfig {
 }
 
 export interface JibConfig {
-  /** Altura da testa da vela no mastro de proa. */
+  /** Altura em que a ponta da vela se prende ao estai de proa. */
   head: number;
 }
 

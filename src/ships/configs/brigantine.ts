@@ -27,6 +27,7 @@ export const brigantine: ShipConfig = {
       height: 17,
       radius: 0.3,
       swing: (45 * Math.PI) / 180,
+      shrouds: 2.6,
       top: 7.6,
       sails: [
         { type: 'square', bottom: 2.6, top: 7.4, width: 8.5 },
@@ -39,6 +40,7 @@ export const brigantine: ShipConfig = {
       height: 18,
       radius: 0.3,
       swing: (60 * Math.PI) / 180,
+      shrouds: -1,
       sails: [{ type: 'gaff', bottom: 4.15, top: 13.2, length: 9, peakRise: 2.8 }],
     },
   ],

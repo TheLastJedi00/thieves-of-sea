@@ -27,6 +27,7 @@ export const sloop: ShipConfig = {
       height: 13,
       radius: 0.2,
       swing: (60 * Math.PI) / 180,
+      shrouds: -0.4,
       sails: [{ type: 'gaff', bottom: 3.65, top: 9.8, length: 7, peakRise: 2.8 }],
     },
   ],
