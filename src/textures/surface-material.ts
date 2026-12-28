@@ -1,4 +1,4 @@
-import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
@@ -19,8 +19,10 @@ export interface SurfaceMaterialOptions {
   textures?: SurfaceTextures;
   /** Usa o alfa da textura (vidraças). */
   transparent?: boolean;
-  /** Gira cada vértice em torno do seu eixo vertical (`doorPivot`), pelo seu `doorAngle`. */
-  swinging?: boolean;
+  /** Move cada vértice com a sua peça, lida desta textura (`PartPoses`). */
+  poses?: Texture;
+  /** Vela: vai da forma recolhida à aberta conforme a peça. Precisa de `poses`. */
+  sail?: boolean;
   /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
   translucency?: number;
 }
@@ -42,38 +44,62 @@ vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
 vSurfaceAo = vec2(${SURFACE_AO_ATTRIBUTE}, ${SURFACE_AO_BACK_ATTRIBUTE});
 `;
 
-/** Eixo do giro (x, z) e ângulo de cada vértice das portas. */
-export const DOOR_PIVOT_ATTRIBUTE = 'doorPivot';
-export const DOOR_ANGLE_ATTRIBUTE = 'doorAngle';
+/** Lê a pose da peça do vértice: três linhas da matriz e os ajustes (oclusão que some, abertura da vela). */
+const POSE_PARS = /* glsl */ `
+attribute float partIndex;
+uniform highp sampler2D partPoses;
 
-const SWING_PARS = /* glsl */ `
-attribute vec2 ${DOOR_PIVOT_ATTRIBUTE};
-attribute float ${DOOR_ANGLE_ATTRIBUTE};
+vec4 poseTexel(int column) {
+  return texelFetch(partPoses, ivec2(column, int(partIndex + 0.5)), 0);
+}
 
-/** Giro em Y, como o do Three.js. */
-vec3 swing(vec3 v) {
-  float s = sin(${DOOR_ANGLE_ATTRIBUTE});
-  float c = cos(${DOOR_ANGLE_ATTRIBUTE});
-  return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+vec3 posed(vec4 p) {
+  return vec3(dot(poseTexel(0), p), dot(poseTexel(1), p), dot(poseTexel(2), p));
 }
 `;
 
-const SWING_NORMAL = /* glsl */ `
-objectNormal = swing(objectNormal);
+const POSE_NORMAL = /* glsl */ `
+objectNormal = posed(vec4(objectNormal, 0.0));
+`;
+
+const POSE_POSITION = /* glsl */ `
+transformed = posed(vec4(transformed, 1.0));
 `;
 
 /** Só no material de cor: o de profundidade não tem oclusão. */
-const SWING_AO = /* glsl */ `
-// Aberta, a folha fica dentro do cômodo, e a face de fora escurece como ele.
-vSurfaceAo *= 1.0 - abs(sin(${DOOR_ANGLE_ATTRIBUTE}));
+const POSE_AO = /* glsl */ `
+vSurfaceAo *= 1.0 - poseTexel(3).x;
 `;
 
-const SWING_POSITION = /* glsl */ `
-{
-  vec3 pivot = vec3(${DOOR_PIVOT_ATTRIBUTE}.x, 0.0, ${DOOR_PIVOT_ATTRIBUTE}.y);
-  transformed = pivot + swing(transformed - pivot);
-}
+const SAIL_PARS = /* glsl */ `
+attribute vec3 furledPosition;
 `;
+
+const SAIL_POSITION = /* glsl */ `
+transformed = mix(furledPosition, transformed, poseTexel(3).y);
+`;
+
+const SAIL_SURFACE_PARS = /* glsl */ `
+attribute vec3 furledNormal;
+attribute vec2 furledUv;
+`;
+
+const SAIL_NORMAL = /* glsl */ `
+objectNormal = normalize(mix(furledNormal, objectNormal, poseTexel(3).y));
+`;
+
+/** O pano que sobe leva a textura junto, sem esticar nem apertar os pixels. */
+const SAIL_UV = /* glsl */ `
+vSurfaceUv = mix(furledUv, surfaceUv, poseTexel(3).y) * surfaceUvScale;
+`;
+
+/** Posição da peça e da vela, igual em todos os materiais de uma malha móvel. */
+function injectPose(vertexShader: string, sail: boolean): string {
+  let source = inject(vertexShader, 'common', POSE_PARS + (sail ? SAIL_PARS : ''), 'after');
+  // De trás para a frente: cada trecho entra logo depois do `include`.
+  source = inject(source, 'begin_vertex', (sail ? SAIL_POSITION : '') + POSE_POSITION, 'after');
+  return source;
+}
 
 const FRAGMENT_PARS = /* glsl */ `
 uniform highp sampler2DArray surfaceColorMap;
@@ -134,16 +160,24 @@ const FRAGMENT_TRANSLUCENCY = /* glsl */ `
 }
 `;
 
-/** Profundidade das portas no mapa de sombras, com o mesmo giro de `swinging`. */
-export function createSwingingDepthMaterial(): MeshDepthMaterial {
-  const material = new MeshDepthMaterial();
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
-    shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
+/** Faz um material simples mover os vértices como o da malha móvel. */
+export function poseMaterial<M extends Material>(material: M, poses: Texture, sail = false): M {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.partPoses = { value: poses };
+    shader.vertexShader = injectPose(shader.vertexShader, sail);
   };
-  material.customProgramCacheKey = () => 'surface-depth-swinging';
+  material.customProgramCacheKey = () => `${key}|posed${sail ? '-sail' : ''}`;
   return material;
 }
+
+/** Profundidade no mapa de sombras. */
+export const createPosedDepthMaterial = (poses: Texture, sail = false): MeshDepthMaterial => poseMaterial(new MeshDepthMaterial(), poses, sail);
+
+/** Silhueta preta, para a máscara dos raios. */
+export const createPosedMaskMaterial = (poses: Texture, sail = false): MeshBasicMaterial => poseMaterial(new MeshBasicMaterial({ color: 0x000000, fog: false }), poses, sail);
 
 /** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a lanterna. */
 const FRAGMENT_GLOW = /* glsl */ `
@@ -175,7 +209,7 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, swinging = false, translucency = 0 } = options;
+  const { transparent = false, poses, sail = false, translucency = 0 } = options;
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
   material.forceSinglePass = true;
@@ -186,6 +220,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
     surfaceTranslucency: { value: translucency },
     ...SURFACE_LIGHTING,
+    ...(poses ? { partPoses: { value: poses } } : {}),
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -193,11 +228,14 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = inject(shader.vertexShader, 'common', VERTEX_PARS, 'after');
     shader.vertexShader = inject(shader.vertexShader, 'uv_vertex', VERTEX_MAIN, 'after');
-    if (swinging) {
-      shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', SWING_NORMAL, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_AO, 'after');
+    if (poses) {
+      if (sail) {
+        shader.vertexShader = inject(shader.vertexShader, 'common', SAIL_SURFACE_PARS, 'after');
+        shader.vertexShader = shader.vertexShader.replace(VERTEX_MAIN, () => VERTEX_MAIN + SAIL_UV);
+      }
+      shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
+      shader.vertexShader = injectPose(shader.vertexShader, sail);
+      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
     }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
@@ -208,6 +246,6 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW, 'after');
   };
-  material.customProgramCacheKey = () => `surface-material${swinging ? '-swinging' : ''}${translucency > 0 ? '-translucent' : ''}`;
+  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${translucency > 0 ? '-translucent' : ''}`;
   return applyAtmosphere(material);
 }

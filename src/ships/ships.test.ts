@@ -1,4 +1,5 @@
 import { Box3, LineSegments, Mesh, Ray, Triangle, Vector3, type Group } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
@@ -109,6 +110,9 @@ const trianglesOf = (ship: Group, name: string): Triangle[] => {
   return Array.from({ length: position.count / 3 }, (_, t) => new Triangle(at(3 * t), at(3 * t + 1), at(3 * t + 2)));
 };
 
+/** Posições das peças fixas e móveis de um contexto. */
+const everything = (ctx: PartContext) => mergeGeometries([ctx.solid, ctx.moving].map((b) => b.toGeometry()));
+
 const anchorNames = (ship: Group) => ship.getObjectByName('anchors')!.children.map((a) => a.name);
 
 describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_name, config) => {
@@ -141,7 +145,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
   });
 
   it('toda face usa uma camada válida do catálogo', () => {
-    for (const name of ['hull', 'sails']) {
+    for (const name of ['hull', 'sails', 'moving']) {
       const layers = Array.from(geometryOf(ship, name).getAttribute(SURFACE_LAYER_ATTRIBUTE).array);
       expect(layers.length).toBe(geometryOf(ship, name).getAttribute('position').count);
       expect(layers.every((l) => Number.isInteger(l) && l >= 0 && l < SURFACES.length), name).toBe(true);
@@ -151,7 +155,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
   });
 
   it('mantém a densidade de textura em ~64 px/m', () => {
-    for (const name of ['hull', 'sails']) {
+    for (const name of ['hull', 'sails', 'moving']) {
       const ratios = uvDensityRatios(ship, name);
       expect(quantile(ratios, 0.5), `${name} mediana`).toBeGreaterThan(0.97);
       expect(quantile(ratios, 0.5), `${name} mediana`).toBeLessThan(1.03);
@@ -317,7 +321,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const shape = new HullShape(config);
     const ctx = new PartContext(config, shape);
     buildHelmAndRudder(ctx);
-    const position = ctx.solid.toGeometry().getAttribute('position');
+    const position = everything(ctx).getAttribute('position');
     const deck = shape.deckY(config.helm.s);
     const heights = (include: (x: number) => boolean) =>
       Array.from({ length: position.count }, (_, i) => i).filter((i) => include(Math.abs(position.getX(i)))).map((i) => position.getY(i) - deck);
@@ -360,7 +364,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const shape = new HullShape(config);
     const ctx = new PartContext(config, shape);
     buildGroundTackle(ctx);
-    const position = ctx.solid.toGeometry().getAttribute('position');
+    const position = everything(ctx).getAttribute('position');
     const { capstan } = ctx.layout;
     const p = new Vector3();
     let hanging = 0;
@@ -394,7 +398,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
   });
 
   it('todo cabo começa e termina preso a uma peça ou vela', () => {
-    const solids = [...trianglesOf(ship, 'hull'), ...trianglesOf(ship, 'sails')];
+    const solids = [...trianglesOf(ship, 'hull'), ...trianglesOf(ship, 'moving'), ...trianglesOf(ship, 'sails')];
     const rope = (ship.getObjectByName('rigging') as LineSegments).geometry.getAttribute('position');
     const p = new Vector3();
     const closest = new Vector3();

@@ -3,7 +3,7 @@ import { v3 } from '../../core/mesh-builder';
 import { BOWSPRIT_HEEL_S } from '../layout';
 import { FLAG_COLOR, PAINTS, paint } from '../paints';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
-import type { PartContext } from './context';
+import { yardsPart, type PartContext } from './context';
 
 /** Lados dos cilindros de mastros, gurupés e vergas principais, com normais suaves. */
 const MAIN_SPAR_SEGMENTS = 12;
@@ -23,6 +23,8 @@ const TOP_SAIL_GAP = 0.08;
 const SHEET_RUN = 0.1;
 
 interface MastFrame {
+  /** Peça móvel com as velas do mastro. */
+  part: string;
   mast: MastConfig;
   /** Altura do convés principal no mastro, de onde se medem as alturas dele. */
   base: number;
@@ -48,7 +50,8 @@ export function mastTop(mast: MastConfig, detailScale: number): { height: number
   return { height: mast.top, radius, offset: front + radius * Math.cos(Math.PI / TOP_SIDES), rail: TOP_FLOOR + TOP_RAIL };
 }
 
-const mastFrame = (ctx: PartContext, mast: MastConfig): MastFrame => ({
+const mastFrame = (ctx: PartContext, mast: MastConfig, index: number): MastFrame => ({
+  part: yardsPart(index),
   mast,
   base: ctx.shape.mainDeckY(mast.s),
   z: ctx.shape.z(mast.s),
@@ -56,7 +59,7 @@ const mastFrame = (ctx: PartContext, mast: MastConfig): MastFrame => ({
 
 /** Mastros, cestos, vergas, velas, gurupés, bujarrona, bandeira e cordame. */
 export function buildRig(ctx: PartContext): void {
-  const frames = ctx.config.masts.map((mast) => mastFrame(ctx, mast));
+  const frames = ctx.config.masts.map((mast, i) => mastFrame(ctx, mast, i));
   frames.forEach((frame, index) => buildMast(ctx, frame, index));
 
   const bowspritTip = buildBowsprit(ctx);
@@ -162,11 +165,14 @@ function buildTop(ctx: PartContext, { mast, base, z }: MastFrame): void {
   }
 }
 
+/** Raio do rolo de uma vela recolhida. */
+const rollRadius = (ctx: PartContext): number => 0.1 + 0.07 * ctx.detailScale;
+
 function sparRadius(ctx: PartContext): number {
   return 0.07 + 0.04 * ctx.detailScale;
 }
 
-function buildSquareSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: SquareSailConfig, below: SquareSailConfig | null): void {
+function buildSquareSail(ctx: PartContext, { part, mast, base, z }: MastFrame, sail: SquareSailConfig, below: SquareSailConfig | null): void {
   const y0 = base + sail.bottom;
   const y1 = base + sail.top;
   const half = sail.width / 2;
@@ -174,30 +180,28 @@ function buildSquareSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: S
   const r = sparRadius(ctx);
   ctx.solid.cylinder(v3(-half - 0.3, y1, zYard), v3(half + 0.3, y1, zYard), r, r, below ? SPAR_SEGMENTS : MAIN_SPAR_SEGMENTS, PAINTS.mastWood, true);
   const zSail = squareSailZ(mast, z);
-  ctx.sails.surface(
-    v3(-half * 1.1, y0, zSail),
-    v3(half * 1.1, y0, zSail),
-    v3(-half, y1 - 0.15, zSail),
-    v3(half, y1 - 0.15, zSail),
-    sail.width >= LARGE_SAIL ? 5 : 4,
-    4,
-    v3(0, 0, -sail.width * 0.12),
-    PAINTS.canvas,
-  );
+  const clews = ctx.sail({
+    part,
+    corners: [v3(-half * 1.1, y0, zSail), v3(half * 1.1, y0, zSail), v3(-half, y1 - 0.15, zSail), v3(half, y1 - 0.15, zSail)],
+    grid: [sail.width >= LARGE_SAIL ? 5 : 4, 4],
+    bulge: v3(0, 0, -sail.width * 0.12),
+    paint: PAINTS.canvas,
+    furl: 'head',
+    roll: rollRadius(ctx),
+  });
   // Escotas: dos punhos da vela ao lais da verga de baixo ou, na vela mais baixa, ao alcatrate, para ré.
   const { shape } = ctx;
   const sheetS = Math.max(mast.s - SHEET_RUN, 0);
   const railY = shape.gunwaleY(sheetS);
   for (const side of [1, -1]) {
-    const clew = v3(side * half * 1.1, y0, zSail);
     const end = below
       ? v3(side * Math.min(half * 1.1, below.width / 2 + 0.2), base + below.top + r, zYard)
       : v3(side * shape.halfWidthAt(sheetS, railY), railY, shape.zAt(sheetS, railY));
-    ctx.line(clew, end);
+    ctx.line(clews[side > 0 ? 1 : 0], below ? { at: end, part } : end);
   }
 }
 
-function buildGaffSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: GaffSailConfig): void {
+function buildGaffSail(ctx: PartContext, { part, mast, base, z }: MastFrame, sail: GaffSailConfig): void {
   const zLuff = z + mast.radius + 0.1;
   const tack = v3(0, base + sail.bottom, zLuff);
   const clew = v3(0, base + sail.bottom, z + sail.length);
@@ -206,24 +210,24 @@ function buildGaffSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: Gaf
   const r = sparRadius(ctx);
   ctx.solid.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
   ctx.solid.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
-  ctx.sails.surface(tack, clew, throat, peak, 5, 4, v3(sail.length * 0.06, 0, 0), PAINTS.canvas);
+  ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.06, 0, 0), paint: PAINTS.canvas, furl: 'head', roll: rollRadius(ctx) });
   // Escota da retranca: do punho ao coroamento, atrás do timoneiro, em duas pernas que passam
   // pelos lados da lanterna de popa.
   const { shape } = ctx;
   const railY = shape.gunwaleY(0);
   for (const c of [-0.5, 0.5]) {
     const y = railY + shape.archHeight * (1 - c * c);
-    ctx.line(clew, v3(c * shape.transomHalfWidth(railY), y, shape.transomZ(c, y)));
+    ctx.line({ at: clew, part }, v3(c * shape.transomHalfWidth(railY), y, shape.transomZ(c, y)));
   }
 }
 
-function buildLateenSail(ctx: PartContext, { base, z }: MastFrame, sail: LateenSailConfig): void {
+function buildLateenSail(ctx: PartContext, { part, base, z }: MastFrame, sail: LateenSailConfig): void {
   const fore = v3(0, base + sail.bottom, z - sail.length * 0.3);
   const aft = v3(0, base + sail.top, z + sail.length * 0.7);
   const clew = v3(0, base + sail.bottom, z + sail.length * 0.55);
   const r = sparRadius(ctx);
   ctx.solid.cylinder(fore.clone().lerp(aft, -0.04), aft.clone().lerp(fore, -0.04), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, true);
-  ctx.sails.surface(fore, clew, aft, aft, 4, 4, v3(sail.length * 0.05, 0, 0), PAINTS.canvas);
+  ctx.sail({ part, corners: [fore, clew, aft, aft], grid: [4, 4], bulge: v3(sail.length * 0.05, 0, 0), paint: PAINTS.canvas, furl: 'luff', roll: rollRadius(ctx) });
 }
 
 /**
@@ -255,11 +259,12 @@ function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void
   const tack = bowspritTip.clone().lerp(v3(0, ctx.shape.mainDeckY(1), ctx.shape.z(1)), 0.08);
   // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
   const clew = v3(0, ctx.shape.deckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
-  ctx.sails.surface(tack, clew, head, head, 4, 4, v3(head.distanceTo(tack) * 0.05, 0, 0), PAINTS.canvas);
+  // A bujarrona abre e recolhe com o mastro de proa.
+  ctx.sail({ part: fore.part, corners: [tack, clew, head, head], grid: [4, 4], bulge: v3(head.distanceTo(tack) * 0.05, 0, 0), paint: PAINTS.canvas, furl: 'luff', roll: rollRadius(ctx) * 0.7 });
 }
 
 function buildFlag(ctx: PartContext, { mast, base, z }: MastFrame): void {
   const top = base + mast.height + 0.1;
   const size = ctx.detailScale;
-  ctx.sails.tri(v3(0, top, z), v3(0, top - 1.2 * size, z), v3(0.05, top - 0.6 * size, z + 2.6 * size), paint('cloth', FLAG_COLOR));
+  ctx.cloth('flag', (b) => b.tri(v3(0, top, z), v3(0, top - 1.2 * size, z), v3(0.05, top - 0.6 * size, z + 2.6 * size), paint('cloth', FLAG_COLOR)));
 }
