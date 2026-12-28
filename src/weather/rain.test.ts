@@ -1,10 +1,12 @@
 import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { QUALITY } from '../atmosphere/quality';
+import { windAt } from '../sea/wind';
 import { RAIN_ATLAS, RAIN_TEXTURE_BYTES, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textures/rain-art';
-import { MAX_DROPS, MAX_TUFTS, RAIN_BOX, RAIN_VELOCITIES, Rain, TUFT_VELOCITY, rainCounts, wrapOffset } from './rain';
+import { GUST_VELOCITY, MAX_DROPS, MAX_GUSTS, MAX_TUFTS, RAIN_BOX, RAIN_VELOCITIES, Rain, TUFT_VELOCITY, gustCount, rainCounts, wrapOffset } from './rain';
 
 const STORM = { coast: 0, open: 0, storm: 1 };
+const CALM = { coast: 1, open: 0, storm: 0 };
 const DAY = 86_400;
 
 const cameraAt = (x: number, y: number, z: number): PerspectiveCamera => {
@@ -32,8 +34,8 @@ describe('chuva', () => {
     expect(Array.isArray(rain.material)).toBe(false);
     expect(rain.geometry.groups).toHaveLength(0);
     const triangles = (rain.geometry.instanceCount * rain.geometry.index!.count) / 3;
-    expect(triangles).toBeLessThanOrEqual(2 * (512 + 64));
-    expect(rain.geometry.getAttribute('seed').count).toBe(512 + 64);
+    expect(triangles).toBeLessThanOrEqual(2 * (512 + 64 + 24));
+    expect(rain.geometry.getAttribute('seed').count).toBe(512 + 64 + 24);
     console.info(`Chuva: ${triangles} triângulos, ${RAIN_TEXTURE_BYTES / 1024} KiB de textura`);
   });
 
@@ -53,13 +55,26 @@ describe('chuva', () => {
     }
   });
 
-  it('sem chuva, não desenha nada', () => {
+  it('sem chuva, desenha só os riscos de vento', () => {
     const rain = new Rain();
     expect(rain.visible).toBe(false);
-    rain.update(STORM, 0, 1);
+    rain.update(CALM, 0, 0);
     expect(rain.visible).toBe(true);
-    rain.update(STORM, 0, 0);
-    expect(rain.visible).toBe(false);
+    expect(rain.geometry.instanceCount).toBe(MAX_TUFTS + MAX_GUSTS);
+    expect(rain.material.uniforms.tuftCount.value).toBe(0);
+  });
+
+  it('os riscos de vento são até 24, mais raros no Litoral, e correm com o vento', () => {
+    const [calm, open, storm] = [CALM, { coast: 0, open: 1, storm: 0 }, STORM].map(gustCount);
+    expect(calm).toBeGreaterThan(4);
+    expect(calm).toBeLessThan(open);
+    expect(open).toBeLessThan(storm);
+    expect(storm).toBe(MAX_GUSTS);
+    expect(MAX_GUSTS).toBe(24);
+    const { dirX, dirZ } = windAt(0, 0);
+    expect(GUST_VELOCITY.clone().normalize().dot(new Vector3(dirX, 0, dirZ))).toBeCloseTo(1);
+    // A conta de abrigo da chuva, igual à do teste de `rain-cover`, tira os que caem num cômodo.
+    expect(new Rain().material.vertexShader).toMatch(/gustCount\) return;[\s\S]*sheltered\(ray, margin\)/);
   });
 
   it('o mesmo instante dá a mesma chuva, em qualquer ordem de chamada', () => {
