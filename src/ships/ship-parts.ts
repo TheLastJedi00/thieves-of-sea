@@ -6,6 +6,7 @@ import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anch
 import { yardsPart } from './parts/context';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
+import { runHalyard } from './parts/tackle';
 import type { ShipConfig } from './types';
 
 /** Peças móveis de um navio, postas conforme os controles e os jogadores. */
@@ -26,7 +27,11 @@ export class ShipParts {
   /** Põe velas, timão, âncora e cabrestante como estão no instante `t`. */
   pose(controls: ShipControls, t: number): void {
     const { poses } = this;
-    this.config.masts.forEach((_, i) => poses.set(yardsPart(i), 'open', sailAt(controls, i, t)));
+    this.config.masts.forEach((_, i) => {
+      const open = sailAt(controls, i, t);
+      poses.set(yardsPart(i), 'open', open);
+      runHalyard(poses, i, open);
+    });
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);
     poses.move(ANCHOR_PART, anchorPose(this.anchorY, depth));

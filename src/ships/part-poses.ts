@@ -13,8 +13,12 @@ export interface PartState {
   shade: number;
   /** Abertura da vela: 0 recolhida, 1 aberta. */
   open: number;
+  /** Quanto a textura correu ao longo da peça, em metros (cordas). */
+  slide: number;
+  /** Destaque de quem está na mira, de 0 a 1. */
+  glow: number;
 }
-const CHANNEL: Record<keyof PartState, number> = { shade: 0, open: 1 };
+const CHANNEL: Record<keyof PartState, number> = { shade: 0, open: 1, slide: 2, glow: 3 };
 
 /**
  * Movimento de cada peça móvel de um navio, em relação ao lugar em que foi construída. Fica numa

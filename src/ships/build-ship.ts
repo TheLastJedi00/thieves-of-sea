@@ -21,6 +21,7 @@ import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
 import { buildSlamPoints } from './parts/slam-points';
+import { buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { MotionConfig, ShipConfig } from './types';
@@ -77,6 +78,7 @@ export function buildShip(config: ShipConfig): Group {
   buildFrames(ctx);
   buildDoors(ctx);
   buildRig(ctx);
+  buildHalyards(ctx);
   buildSlamPoints(ctx);
 
   const poses = new PartPoses(ctx.partNames);

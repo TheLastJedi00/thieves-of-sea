@@ -42,6 +42,11 @@ export const detailScale = (config: ShipConfig): number => Math.min(Math.max(con
 
 /** Navios menores que isto não têm espaço para o cabrestante com as barras armadas. */
 const CAPSTAN_BARS_MIN_LENGTH = 15;
+/** Altura da mão nas cordas e afastamento delas do mastro. */
+const HAND_HEIGHT = 1.25;
+const ROPE_GAP = 0.12;
+/** Espaço diante de uma corda, para quem a puxa. */
+const STANDING = 0.6;
 /** Passagem livre em volta do cabrestante: até as outras peças e até o costado. */
 const CAPSTAN_CLEARANCE = 0.3;
 const CAPSTAN_PASSAGE = 0.6;
@@ -190,6 +195,15 @@ export interface Capstan {
   bars: boolean;
 }
 
+/** Corda que abre e recolhe as velas de um mastro, presa a ele na altura da mão. */
+export interface Halyard {
+  mast: number;
+  /** Onde a mão pega. */
+  position: Vector3;
+  /** Do mastro para quem puxa. */
+  dir: Vector3;
+}
+
 /** Objetos dos interiores. */
 export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf' | 'bunk' | 'bed' | 'desk';
 
@@ -249,6 +263,7 @@ export class ShipLayout {
   readonly well: Well | null;
   readonly companionway: Companionway;
   readonly capstan: Capstan;
+  readonly halyards: Halyard[] = [];
   readonly footprints: Footprint[] = [];
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
@@ -279,6 +294,7 @@ export class ShipLayout {
     this.cabinStair = this.placeCabinStair();
     this.companionway = this.placeCompanionway();
     this.capstan = this.placeCapstan();
+    this.placeHalyards();
     this.placeHoldProps();
     this.placeCabinProps();
     this.placeCastleProps();
@@ -425,6 +441,11 @@ export class ShipLayout {
       if (c.height > best.height && s >= c.from && s <= c.to) best = { level: i, height: c.height };
     });
     return best.level;
+  }
+
+  /** Altura do convés mais alto em `s`. */
+  deckAt(s: number): number {
+    return this.shape.deckY(s);
   }
 
   /** Altura do piso do porão em `s`. */
@@ -770,6 +791,22 @@ export class ShipLayout {
     const z = shape.z(s);
     this.add('capstan', 'capstan', MAIN, { x0: -reach, x1: reach, z0: z - reach, z1: z + reach });
     return { position: new Vector3(0, shape.mainDeckY(s), z), radius, reach, bars };
+  }
+
+  /** Adriças ao pé dos mastros, no convés aberto, do primeiro lado com lugar para quem puxa. */
+  private placeHalyards(): void {
+    const { shape, config } = this;
+    config.masts.forEach((mast, i) => {
+      const level = this.topLevel(mast.s);
+      const z = shape.z(mast.s);
+      const out = mast.radius + ROPE_GAP;
+      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, dz]) => new Vector3(x, 0, dz)).find((d) => {
+        const [cx, cz] = [d.x * (mast.radius + 0.2 + STANDING / 2), z + d.z * (mast.radius + 0.2 + STANDING / 2)];
+        return !this.collides({ x0: cx - STANDING / 2, x1: cx + STANDING / 2, z0: cz - STANDING / 2, z1: cz + STANDING / 2 }, level);
+      });
+      if (!dir) throw new Error(`${config.name}: sem espaço para a adriça do mastro ${i}`);
+      this.halyards.push({ mast: i, dir, position: new Vector3(dir.x * out, this.deckAt(mast.s) + HAND_HEIGHT, z + dir.z * out) });
+    });
   }
 
   /**

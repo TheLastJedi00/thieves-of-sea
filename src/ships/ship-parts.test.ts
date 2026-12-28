@@ -8,6 +8,7 @@ import { SHIPS, buildShip } from './index';
 import { PART_ATTRIBUTE } from './part-poses';
 import { FURLED_ATTRIBUTE, FURLED_UV_ATTRIBUTE, yardsPart } from './parts/context';
 import { WHEEL } from './parts/fittings';
+import { reachable } from '../player/reach';
 
 const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as Mesh).geometry;
 
@@ -125,5 +126,29 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('peças m�
     const [, top] = extent(wheel, 'y');
     const high = wheel.findIndex((p) => p.y === top);
     expect(posed(ship, 'moving', 'helm_wheel')[high].x).toBeGreaterThan(wheel[high].x);
+  });
+});
+
+describe.each(SHIPS.map((config) => ({ name: config.name, config })))('adriças: $name', ({ config }) => {
+  const ship = buildShip(config);
+  const { nav, parts } = ship.userData as ShipUserData;
+  const reach = reachable(nav, ship.getObjectByName('helm')!.position);
+
+  it('há uma por mastro, na altura da mão, com lugar para quem puxa', () => {
+    config.masts.forEach((mast, i) => {
+      const { position, userData } = ship.getObjectByName(`halyard_${i}`)!;
+      const deck = new HullShape(config).deckY(mast.s);
+      const p = position.clone().addScaledVector(userData.direction as Vector3, 0.45);
+      expect(reach.has(p.x, deck, p.z, 0.3), `mastro ${i}`).toBe(true);
+      expect(position.y - deck).toBeCloseTo(1.25);
+    });
+  });
+
+  it('a corda corre enquanto a vela abre', () => {
+    const controls = haulSail(createControls(config, 0), config.handling, 0, 1, 1, 0);
+    parts.pose(controls, 0);
+    const before = parts.poses.get('halyard_0', 'slide');
+    parts.pose(controls, 0.3);
+    expect(parts.poses.get('halyard_0', 'slide')).not.toBe(before);
   });
 });

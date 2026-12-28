@@ -66,9 +66,16 @@ const POSE_POSITION = /* glsl */ `
 transformed = posed(vec4(transformed, 1.0));
 `;
 
-/** Só no material de cor: o de profundidade não tem oclusão. */
+/** Só no material de cor: o de profundidade não tem oclusão nem textura. */
 const POSE_AO = /* glsl */ `
 vSurfaceAo *= 1.0 - poseTexel(3).x;
+vSurfaceUv.y += poseTexel(3).z * surfaceUvScale;
+vPartGlow = poseTexel(3).w;
+`;
+
+/** Destaque da peça na mira. */
+const FRAGMENT_PART_GLOW = /* glsl */ `
+totalEmissiveRadiance += diffuseColor.rgb * vPartGlow * 0.6;
 `;
 
 const SAIL_PARS = /* glsl */ `
@@ -236,6 +243,9 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
       shader.vertexShader = injectPose(shader.vertexShader, sail);
       shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'common', 'varying float vPartGlow;', 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', 'varying float vPartGlow;', 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_PART_GLOW, 'after');
     }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
