@@ -1,4 +1,20 @@
+import { PALETTE } from './palette';
 import { PixelArt, Rng, hex, shadeRGB, type RGB } from './pixel-art';
+import {
+  drawCanvas,
+  drawCarving,
+  drawCloth,
+  drawDarkWood,
+  drawDeck,
+  drawGrating,
+  drawHullLining,
+  drawHullPaint,
+  drawHullPlanks,
+  drawIron,
+  drawMast,
+  drawTar,
+  drawTrim,
+} from './structure-art';
 
 /** Densidade de textura em todas as superfícies: um pixel ≈ 1,6 cm. */
 export const TEXELS_PER_METER = 64;
@@ -29,28 +45,16 @@ export interface DecalDef {
 const C = {
   gap: hex('#2e1e12'),
   nail: hex('#2b2b30'),
-  deck: hex('#b98a55'),
-  hullWood: hex('#7a4b2a'),
-  hullSeam: hex('#3a2415'),
-  tar: hex('#33251c'),
-  tarSeam: hex('#18110b'),
-  paint: hex('#e4dccf'),
-  paintSeam: hex('#6a6158'),
-  mast: hex('#7a5030'),
   iron: hex('#36363c'),
   ironLight: hex('#55555e'),
-  canvas: hex('#e8dcc0'),
-  cloth: hex('#ece6de'),
   frame: hex('#6b4a2e'),
   frameDark: hex('#3e2a1a'),
   glass: hex('#1f3142'),
   glassLight: hex('#6f93ad'),
   board: hex('#7a5232'),
   hole: hex('#120c08'),
-  grate: hex('#8a6236'),
   trim: hex('#d2c2a6'),
   darkWood: hex('#4a3222'),
-  lining: hex('#5e3f27'),
   stave: hex('#8a5a32'),
   brick: hex('#8e4a32'),
   mortar: hex('#4a3a30'),
@@ -136,54 +140,6 @@ function grain(art: PixelArt, rng: Rng, x: number, y: number, w: number, h: numb
   }
 }
 
-/** Tábuas ao longo de v (vertical na textura), com frestas, emendas, pregos e nós. */
-function planksAlongV(art: PixelArt, rng: Rng, base: RGB): void {
-  const widths = [5, 5, 6, 5, 5, 6, 5, 5, 6, 5, 6, 5];
-  let x = 0;
-  for (const w of widths) {
-    const tone = shadeRGB(base, rng.range(0.86, 1.1));
-    art.rect(x, 0, w - 1, OLD_SIZE, { color: tone, height: 1 });
-    art.rect(x + w - 1, 0, 1, OLD_SIZE, { color: C.gap, height: 0 });
-    grain(art, rng, x, 0, w - 1, OLD_SIZE, 3, true);
-    const first = rng.int(OLD_SIZE);
-    const joints = rng.chance(0.5) ? [first, first + 32] : [first];
-    for (const jy of joints) {
-      art.rect(x, jy, w - 1, 1, { color: C.gap, height: 0 });
-      for (const ny of [jy - 2, jy + 2]) {
-        art.pixel(x + 1, ny, { color: C.nail });
-        art.pixel(x + w - 3, ny, { color: C.nail });
-      }
-    }
-    if (rng.chance(0.35)) {
-      const kx = x + rng.int(w - 2);
-      const ky = rng.int(OLD_SIZE);
-      art.rect(kx, ky, 2, 2, { color: shadeRGB(tone, 0.6), height: 0.75 });
-    }
-    x += w;
-  }
-}
-
-/**
- * Tábuas ao longo de u (horizontais) com 8 px (25 cm), em trincado: a borda de baixo de
- * cada tábua cobre a de baixo, então a altura cai de baixo para cima e marca um degrau.
- */
-function planksAlongU(art: PixelArt, rng: Rng, base: RGB, seam: RGB, clinker: boolean): void {
-  const plank = 8;
-  for (let y0 = 0; y0 < OLD_SIZE; y0 += plank) {
-    const tone = shadeRGB(base, rng.range(0.88, 1.08));
-    for (let j = 0; j < plank; j++) {
-      const height = clinker ? 1 - (j / plank) * 0.7 : 1;
-      art.rect(0, y0 + j, OLD_SIZE, 1, { color: j === 0 ? shadeRGB(tone, 1.08) : tone, height });
-    }
-    art.rect(0, y0 + plank - 1, OLD_SIZE, 1, { color: seam, height: clinker ? 0.25 : 0 });
-    grain(art, rng, 0, y0, OLD_SIZE, plank - 1, 5, false);
-    const jx = rng.int(OLD_SIZE);
-    art.rect(jx, y0, 1, plank - 1, { color: seam, height: 0.3 });
-    art.pixel(jx - 2, y0 + 3, { color: C.nail });
-    art.pixel(jx + 2, y0 + 3, { color: C.nail });
-  }
-}
-
 function drawWindow(art: PixelArt, rng: Rng, d: DecalDef, panesX: number, panesY: number): void {
   art.rect(d.x, d.y, d.w, d.h, { color: C.glass, height: 0 });
   // Reflexo: um traço diagonal claro em parte das vidraças.
@@ -227,26 +183,6 @@ function drawGunport(art: PixelArt, d: DecalDef): void {
   art.rect(d.x, d.y, d.w, d.h, { color: C.hole, height: 0 });
   art.frame(d.x, d.y, d.w, d.h, 3, { color: C.darkWood, height: 1 });
   art.frame(d.x, d.y, d.w, d.h, 1, { color: shadeRGB(C.darkWood, 1.25), height: 0.6 });
-}
-
-/**
- * Friso entalhado em madeira clara (o vértice aplica a cor de friso): moldura em cima e embaixo
- * e uma voluta contínua em relevo, com fundo rebaixado e sombreado.
- */
-function drawCarving(art: PixelArt, d: DecalDef): void {
-  const base = C.trim;
-  art.rect(d.x, d.y, d.w, d.h, { color: shadeRGB(base, 0.55), height: 0.1 });
-  art.rect(d.x, d.y, d.w, 2, { color: shadeRGB(base, 0.9), height: 1 });
-  art.rect(d.x, d.y + d.h - 2, d.w, 2, { color: base, height: 1 });
-  art.rect(d.x, d.y + d.h - 1, d.w, 1, { color: shadeRGB(base, 1.12), height: 1 });
-  const mid = d.y + Math.floor(d.h / 2);
-  for (let i = 0; i < d.w; i++) {
-    const wave = Math.round(2 * Math.sin((i / 16) * Math.PI * 2));
-    art.pixel(d.x + i, mid + wave, { color: shadeRGB(base, 1.05), height: 0.8 });
-    art.pixel(d.x + i, mid + wave - 1, { color: shadeRGB(base, 0.8), height: 0.6 });
-    // Botões nas cristas e nos vales da voluta.
-    if (i % 8 === 4) art.rect(d.x + i - 1, mid - wave - 1, 2, 2, { color: shadeRGB(base, 1.1), height: 0.9 });
-  }
 }
 
 /** Aduelas verticais com dois aros de ferro. */
@@ -394,8 +330,11 @@ function drawShelf(art: PixelArt, rng: Rng, d: DecalDef): void {
 // Catálogo
 // ---------------------------------------------------------------------------
 
-/** Desenho ainda na grade de 64 × 64, ampliado 2× até ser refeito em 128 × 128. */
 const surface = <N extends string>(name: N, seed: number, normalStrength: number, draw: SurfaceDef['draw']) =>
+  ({ name, seed, normalStrength, draw }) as const;
+
+/** Desenho ainda na grade de 64 × 64, ampliado 2× até ser refeito em 128 × 128. */
+const oldSurface = <N extends string>(name: N, seed: number, normalStrength: number, draw: SurfaceDef['draw']) =>
   ({
     name,
     seed,
@@ -411,120 +350,39 @@ const surface = <N extends string>(name: N, seed: number, normalStrength: number
 
 /** Superfícies dos navios; cada uma vira uma camada da texture array, nesta ordem. */
 export const SURFACES = [
-  surface('deck', 11, 1.4, (art, rng) => {
-    planksAlongV(art, rng, C.deck);
-    art.noise(rng, 0.05);
-  }),
-  surface('hullPlanks', 23, 1.2, (art, rng) => {
-    planksAlongU(art, rng, C.hullWood, C.hullSeam, true);
-    art.noise(rng, 0.05);
-  }),
-  surface('hullTar', 37, 0.6, (art, rng) => {
-    planksAlongU(art, rng, C.tar, C.tarSeam, false);
-    art.noise(rng, 0.12);
-    for (let k = 0; k < 40; k++) art.raise(rng.int(OLD_SIZE), rng.int(OLD_SIZE), 2, 1, -0.4);
-  }),
+  surface('deck', 11, 1.2, drawDeck),
+  surface('hullPlanks', 23, 1.1, (art, rng) => drawHullPlanks(art, rng, { material: PALETTE.oak, grain: 0.36, tone: 0.14, warmth: 0.05, rust: 6 })),
+  surface('hullTar', 37, 0.8, drawTar),
   /** Tábua pintada em tom claro: o vértice aplica a cor da faixa de cada navio. */
-  surface('hullPaint', 41, 1.2, (art, rng) => {
-    planksAlongU(art, rng, C.paint, C.paintSeam, true);
-    for (let k = 0; k < 18; k++) art.shade(rng.int(OLD_SIZE), rng.int(OLD_SIZE), 1 + rng.int(3), 1, 0.72);
-    art.noise(rng, 0.04);
-  }),
-  surface('mastWood', 53, 1.3, (art, rng) => {
-    for (let x = 0; x < OLD_SIZE; x++) art.rect(x, 0, 1, OLD_SIZE, { color: shadeRGB(C.mast, rng.range(0.9, 1.08)), height: 0.3 });
-    grain(art, rng, 0, 0, OLD_SIZE, OLD_SIZE, 30, true);
-    // Anel de ferro a cada 2 m, com rebites.
-    art.rect(0, 56, OLD_SIZE, 6, { color: C.iron, height: 1 });
-    art.rect(0, 61, OLD_SIZE, 1, { color: C.ironLight, height: 0.8 });
-    art.rect(0, 56, OLD_SIZE, 1, { color: shadeRGB(C.iron, 0.7), height: 0.8 });
-    for (let x = 2; x < OLD_SIZE; x += 8) art.pixel(x, 58, { color: C.ironLight, height: 1.3 });
-    art.noise(rng, 0.04);
-  }),
-  /** Lona das velas: trama e painéis verticais de 0,5 m com costura dupla. */
-  surface('canvas', 67, 0.8, (art, rng) => {
-    art.fill({ color: C.canvas, height: 0.5 });
-    for (let y = 0; y < OLD_SIZE; y++) for (let x = 0; x < OLD_SIZE; x++) if ((x + y) % 2 === 0) art.shade(x, y, 1, 1, 0.97);
-    for (let x = 0; x < OLD_SIZE; x += 16) {
-      art.rect(x, 0, 1, OLD_SIZE, { color: shadeRGB(C.canvas, 0.84), height: 1 });
-      art.rect(x + 1, 0, 1, OLD_SIZE, { color: shadeRGB(C.canvas, 0.93), height: 0.8 });
-      for (let y = 0; y < OLD_SIZE; y += 3) art.pixel(x + 1, y, { color: shadeRGB(C.canvas, 0.8) });
-    }
-    art.noise(rng, 0.03);
-  }),
+  surface('hullPaint', 41, 1.1, drawHullPaint),
+  surface('mastWood', 53, 1.2, drawMast),
+  surface('canvas', 67, 0.8, drawCanvas),
   /** Tecido da bandeira em tom claro: o vértice aplica a cor. */
-  surface('cloth', 71, 0.6, (art, rng) => {
-    art.fill({ color: C.cloth, height: 0 });
-    for (let y = 0; y < OLD_SIZE; y++) {
-      for (let x = 0; x < OLD_SIZE; x++) if ((x + y) % 2 === 0) art.pixel(x, y, { color: shadeRGB(C.cloth, 0.9), height: 0.2 });
-    }
-    art.noise(rng, 0.04);
-  }),
-  surface('window', 83, 1.6, (art, rng) => {
+  surface('cloth', 71, 0.6, drawCloth),
+  oldSurface('window', 83, 1.6, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawWindow(art, rng, half(DECALS.galleryWindow), 2, 3);
     drawWindow(art, rng, half(DECALS.smallWindow), 2, 2);
   }),
-  surface('door', 97, 1.4, (art, rng) => {
+  oldSurface('door', 97, 1.4, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawDoor(art, rng, half(DECALS.tallDoor));
     drawDoor(art, rng, half(DECALS.shortDoor));
   }),
-  surface('gunport', 101, 1.6, (art, rng) => {
+  oldSurface('gunport', 101, 1.6, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawGunport(art, half(DECALS.largeGunport));
     drawGunport(art, half(DECALS.smallGunport));
     art.noise(rng, 0.06);
   }),
-  /** Grade da escotilha: barras de 3 px a cada 8 px, vãos escuros. */
-  surface('grating', 103, 1.6, (art, rng) => {
-    for (let y = 0; y < OLD_SIZE; y++) {
-      for (let x = 0; x < OLD_SIZE; x++) {
-        const barX = x % 8 < 3;
-        const barY = y % 8 < 3;
-        if (barX || barY) art.pixel(x, y, { color: shadeRGB(C.grate, barY ? 1.06 : 0.94), height: barY ? 1 : 0.85 });
-        else art.pixel(x, y, { color: C.hole, height: 0 });
-      }
-    }
-    art.noise(rng, 0.06);
-  }),
+  surface('grating', 103, 1.4, drawGrating),
   /** Madeira clara de friso e alcatrate: o vértice aplica a cor do friso de cada navio. */
-  surface('trim', 107, 1.0, (art, rng) => {
-    art.fill({ color: C.trim, height: 1 });
-    grain(art, rng, 0, 0, OLD_SIZE, OLD_SIZE, 30, false);
-    for (let y = 0; y < OLD_SIZE; y += 16) art.rect(0, y, OLD_SIZE, 1, { color: shadeRGB(C.trim, 0.7), height: 0.4 });
-    art.noise(rng, 0.04);
-  }),
-  surface('darkWood', 109, 1.0, (art, rng) => {
-    planksAlongU(art, rng, C.darkWood, shadeRGB(C.darkWood, 0.5), false);
-    art.noise(rng, 0.06);
-  }),
-  /** Ferro fundido: aros em relevo a cada 0,5 m ao longo de v. */
-  surface('iron', 113, 1.2, (art, rng) => {
-    art.fill({ color: C.iron, height: 0.3 });
-    art.noise(rng, 0.1);
-    for (let y = 0; y < OLD_SIZE; y += 16) {
-      art.rect(0, y, OLD_SIZE, 3, { color: C.ironLight, height: 1 });
-      art.rect(0, y + 2, OLD_SIZE, 1, { color: shadeRGB(C.iron, 0.7), height: 0.8 });
-    }
-  }),
-  /**
-   * Forro interno do casco: tábuas mais estreitas (6 px) e escuras, ao longo de u, com
-   * cavernas verticais em relevo a cada 0,5 m.
-   */
-  surface('hullLining', 131, 1.2, (art, rng) => {
-    for (let y = 0; y < OLD_SIZE; y += 6) {
-      art.rect(0, y, OLD_SIZE, 5, { color: shadeRGB(C.lining, rng.range(0.85, 1.1)), height: 0.5 });
-      art.rect(0, y + 5, OLD_SIZE, 1, { color: C.gap, height: 0.2 });
-      grain(art, rng, 0, y, OLD_SIZE, 5, 4, false);
-    }
-    for (let x = 0; x < OLD_SIZE; x += 16) {
-      art.rect(x, 0, 3, OLD_SIZE, { color: shadeRGB(C.lining, 0.75), height: 1 });
-      art.rect(x, 0, 1, OLD_SIZE, { color: shadeRGB(C.lining, 0.95), height: 1 });
-    }
-    art.noise(rng, 0.05);
-  }),
+  surface('trim', 107, 1.0, drawTrim),
+  surface('darkWood', 109, 1.0, drawDarkWood),
+  surface('iron', 113, 1.1, drawIron),
+  surface('hullLining', 131, 1.2, drawHullLining),
   /** Atlas de carga: barril, caixote e caixa de munição. */
-  surface('cargo', 137, 1.3, (art, rng) => {
+  oldSurface('cargo', 137, 1.3, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawBarrelSide(art, rng, half(DECALS.barrelSide));
     drawBarrelTop(art, half(DECALS.barrelTop));
@@ -533,7 +391,7 @@ export const SURFACES = [
     drawAmmoSide(art, rng, half(DECALS.ammoSide));
   }),
   /** Atlas de móveis e cozinha: fogão, tijolos, baú, mesa de mapas e estante. */
-  surface('furniture', 139, 1.3, (art, rng) => {
+  oldSurface('furniture', 139, 1.3, (art, rng) => {
     art.fill({ color: C.darkWood, height: 0.5 });
     drawStoveFront(art, rng, half(DECALS.stoveFront));
     drawBricks(art, rng, half(DECALS.stoveBase));
@@ -542,10 +400,10 @@ export const SURFACES = [
     drawShelf(art, rng, half(DECALS.shelf));
   }),
   /** Entalhes e ornamentos (decalques), em madeira clara para receber a cor de friso. */
-  surface('ornament', 127, 1.5, (art) => {
-    art.fill({ color: C.trim, height: 0.5 });
-    drawCarving(art, half(DECALS.sternCarving));
-    drawCarving(art, half(DECALS.shortCarving));
+  surface('ornament', 127, 1.4, (art) => {
+    art.fill({ color: PALETTE.trim.base, height: 0.5 });
+    drawCarving(art, DECALS.sternCarving);
+    drawCarving(art, DECALS.shortCarving);
   }),
 ] as const satisfies readonly SurfaceDef[];
 

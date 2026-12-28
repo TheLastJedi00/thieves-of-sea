@@ -148,6 +148,44 @@ describe('catálogo de superfícies', () => {
     }
   });
 
+  it('as frestas do costado caem a cada 0,25 m, com a borda de baixo da tábua sobressaindo', () => {
+    const plank = 0.25 * TEXELS_PER_METER;
+    for (const name of ['hullPlanks', 'hullPaint', 'hullTar'] as const) {
+      const art = drawSurface(SURFACES[surfaceLayer(name)]);
+      const rowHeight = Array.from({ length: LAYER_SIZE }, (_, y) => {
+        let sum = 0;
+        for (let x = 0; x < LAYER_SIZE; x++) sum += art.getHeight(x, y);
+        return sum / LAYER_SIZE;
+      });
+      for (let y = 0; y < LAYER_SIZE; y += plank) {
+        const rows = rowHeight.slice(y, y + plank);
+        expect(rows.indexOf(Math.min(...rows)), name).toBe(plank - 1);
+        expect(rows.indexOf(Math.max(...rows)), name).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('as camadas repetidas não têm emenda visível', () => {
+    const atlases = new Set<string>(Object.values(DECALS).map((d) => d.surface));
+    for (const def of SURFACES.filter((s) => !atlases.has(s.name))) {
+      const art = drawSurface(def);
+      /** Diferença média de cor entre a linha (ou coluna) k e a seguinte. */
+      const step = (k: number, alongU: boolean) => {
+        let sum = 0;
+        for (let i = 0; i < LAYER_SIZE; i++) {
+          const a = alongU ? art.getColor(k, i) : art.getColor(i, k);
+          const b = alongU ? art.getColor(k + 1, i) : art.getColor(i, k + 1);
+          sum += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+        }
+        return sum / LAYER_SIZE;
+      };
+      for (const alongU of [true, false]) {
+        const inner = Array.from({ length: LAYER_SIZE - 1 }, (_, k) => step(k, alongU));
+        expect(step(LAYER_SIZE - 1, alongU), `${def.name} em ${alongU ? 'u' : 'v'}`).toBeLessThanOrEqual(Math.max(...inner) * 1.25);
+      }
+    }
+  });
+
   it('decalques cabem na camada e têm tamanho pela densidade', () => {
     for (const [name, decal] of Object.entries(DECALS)) {
       expect(decal.x + decal.w, name).toBeLessThanOrEqual(LAYER_SIZE);
