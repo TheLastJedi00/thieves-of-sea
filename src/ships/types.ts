@@ -17,8 +17,8 @@ export interface ShipConfig {
   jib?: JibConfig;
   cannons: CannonConfig;
   helm: { s: number };
-  /** Janelas no espelho de popa. */
-  sternWindows?: number;
+  /** Janelas no espelho de popa, logo abaixo do convés mais alto da popa. */
+  sternWindows?: SternWindowsConfig;
   colors: ShipColors;
 }
 
@@ -108,6 +108,12 @@ export interface CannonConfig {
    * `port`: bateria abaixo do convés, por portinholas no costado.
    */
   style: 'deck' | 'port';
+}
+
+export interface SternWindowsConfig {
+  count: number;
+  /** `gallery`: janelas de 0,75 m × 1 m; `small`: 0,5 m × 0,5 m. */
+  size: 'gallery' | 'small';
 }
 
 export interface ShipColors {

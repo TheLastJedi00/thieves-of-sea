@@ -1,4 +1,4 @@
-import type { Stage } from './stage';
+import { RENDER_SCALES, type Stage } from './stage';
 import { StatsPanel } from './stats';
 
 export interface SelectorOption {
@@ -13,7 +13,7 @@ export class Hud {
   readonly bottom = document.createElement('div');
   readonly stats: StatsPanel;
 
-  constructor(container: HTMLElement, private readonly stage: Stage) {
+  constructor(container: HTMLElement, stage: Stage) {
     this.root.className = 'hud';
     this.top.className = 'hud-row hud-top';
     this.bottom.className = 'hud-row hud-bottom';
@@ -22,15 +22,27 @@ export class Hud {
 
     this.stats = new StatsPanel(stage.renderer);
     stage.onAfterRender((dt) => this.stats.update(dt));
-    this.bottom.append(this.stats.element, this.createPixelToggle());
+    this.stats.setLine('render', () => `Render ${stage.renderScale * 100}% · ${stage.pixelRatio.toFixed(2)}x`);
+    this.bottom.append(this.stats.element);
+    this.createSelector(
+      'Escala de render',
+      RENDER_SCALES.map((scale) => ({ id: String(scale), label: `${scale * 100}%` })),
+      (id) => {
+        stage.renderScale = RENDER_SCALES.find((scale) => String(scale) === id) ?? 1;
+      },
+      this.bottom,
+    );
   }
 
-  /** Cria o seletor (grupo de botões exclusivos) no topo e seleciona a primeira opção. */
-  createSelector(options: SelectorOption[], onSelect: (id: string) => void): void {
+  /**
+   * Cria um seletor (grupo de botões exclusivos) e seleciona a primeira opção.
+   * Por padrão fica no topo da tela.
+   */
+  createSelector(label: string, options: SelectorOption[], onSelect: (id: string) => void, row: HTMLElement = this.top): void {
     const group = document.createElement('div');
     group.className = 'selector';
     group.setAttribute('role', 'radiogroup');
-    group.setAttribute('aria-label', 'Navio');
+    group.setAttribute('aria-label', label);
 
     const buttons = options.map((option) => {
       const button = document.createElement('button');
@@ -48,22 +60,7 @@ export class Hud {
     };
 
     group.append(...buttons);
-    this.top.appendChild(group);
+    row.appendChild(group);
     if (options.length > 0) select(options[0].id);
-  }
-
-  private createPixelToggle(): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const render = () => {
-      button.textContent = this.stage.pixelated ? 'Pixel: on' : 'Pixel: off';
-      button.setAttribute('aria-pressed', String(this.stage.pixelated));
-    };
-    button.addEventListener('click', () => {
-      this.stage.pixelated = !this.stage.pixelated;
-      render();
-    });
-    render();
-    return button;
   }
 }

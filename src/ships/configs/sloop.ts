@@ -29,5 +29,6 @@ export const sloop: ShipConfig = {
   jib: { head: 11 },
   cannons: { perSide: 2, from: 0.3, to: 0.5, style: 'deck' },
   helm: { s: 0.12 },
+  sternWindows: { count: 1, size: 'small' },
   colors: { paint: '#2f5d62', trim: '#c9b27a' },
 };

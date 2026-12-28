@@ -1,15 +1,42 @@
 import { Box3, LineSegments, Mesh, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
+import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 
-/** Orçamento de triângulos por navio (spec 001). */
+/** Orçamento de triângulos por navio (specs 001 e 002). */
 const TRIANGLE_BUDGET: Record<string, number> = {
   sloop: 1500,
   brigantine: 3000,
   galleon: 5000,
 };
 const MAX_DRAW_CALLS = 3;
+
+const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as Mesh).geometry;
+
+/**
+ * Razão entre o comprimento de cada aresta em UV (metros de textura) e no mundo. Com a
+ * densidade fixa de 32 px/m, a razão ideal é 1 em todas as superfícies.
+ */
+function uvDensityRatios(ship: Group, name: string): number[] {
+  const geometry = geometryOf(ship, name);
+  const position = geometry.getAttribute('position');
+  const uv = geometry.getAttribute(SURFACE_UV_ATTRIBUTE);
+  const a = new Vector3();
+  const b = new Vector3();
+  const ratios: number[] = [];
+  for (let t = 0; t < position.count; t += 3) {
+    for (const [i, j] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]]) {
+      const world = a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j));
+      if (world < 0.05) continue;
+      ratios.push(Math.hypot(uv.getX(i) - uv.getX(j), uv.getY(i) - uv.getY(j)) / world);
+    }
+  }
+  return ratios.sort((x, y) => x - y);
+}
+
+const quantile = (sorted: number[], q: number) => sorted[Math.floor(q * (sorted.length - 1))];
 
 const anchorNames = (ship: Group) => ship.getObjectByName('anchors')!.children.map((a) => a.name);
 
@@ -38,6 +65,41 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const cannons = names.filter((n) => n.startsWith('cannon_'));
     expect(cannons).toHaveLength(config.cannons.perSide * 2);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('toda face usa uma camada válida do catálogo', () => {
+    for (const name of ['hull', 'sails']) {
+      const layers = Array.from(geometryOf(ship, name).getAttribute(SURFACE_LAYER_ATTRIBUTE).array);
+      expect(layers.length).toBe(geometryOf(ship, name).getAttribute('position').count);
+      expect(layers.every((l) => Number.isInteger(l) && l >= 0 && l < SURFACES.length), name).toBe(true);
+    }
+    const sailLayers = new Set(geometryOf(ship, 'sails').getAttribute(SURFACE_LAYER_ATTRIBUTE).array);
+    expect(sailLayers.has(surfaceLayer('canvas'))).toBe(true);
+  });
+
+  it('mantém a densidade de textura em ~32 px/m', () => {
+    for (const name of ['hull', 'sails']) {
+      const ratios = uvDensityRatios(ship, name);
+      expect(quantile(ratios, 0.5), `${name} mediana`).toBeGreaterThan(0.97);
+      expect(quantile(ratios, 0.5), `${name} mediana`).toBeLessThan(1.03);
+      expect(quantile(ratios, 0.05), `${name} p5`).toBeGreaterThan(0.85);
+      expect(quantile(ratios, 0.95), `${name} p95`).toBeLessThan(1.15);
+    }
+  });
+
+  it('o costado tem normais voltadas para fora', () => {
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const hullLayers = new Set([surfaceLayer('hullTar'), surfaceLayer('hullPlanks'), surfaceLayer('hullPaint')]);
+    let checked = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (!hullLayers.has(layer.getX(i)) || Math.abs(normal.getX(i)) < 0.3 || Math.abs(position.getX(i)) < 0.3) continue;
+      expect(Math.sign(normal.getX(i))).toBe(Math.sign(position.getX(i)));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(100);
   });
 
   it('canhões apontam para fora do casco', () => {
