@@ -47,6 +47,30 @@ export function describeNav(id: string): void {
       expect(reachable(without('passage', 'cabin_stair'), top, 0.2).has(start.x, start.y, start.z, 0.4), 'da escada interna à porta').toBe(true);
     }, 60000);
 
+    it('toda escada se sobe e se desce em linha reta, sem nada no caminho', () => {
+      for (const ramp of nav.ramps) {
+        const alongX = ramp.axis === 'x';
+        const [low, high] = [Math.min(ramp.from, ramp.to), Math.max(ramp.from, ramp.to)];
+        const up = Math.sign(ramp.to - ramp.from);
+        const [min, max] = alongX ? [ramp.x0, ramp.x1] : [ramp.z0, ramp.z1];
+        // Um corpo adiante das pontas, no meio da largura.
+        const end = (positive: boolean, y: number) => {
+          const d = positive ? max + 0.3 : min - 0.3;
+          return alongX ? { x: d, y, z: (ramp.z0 + ramp.z1) / 2 } : { x: (ramp.x0 + ramp.x1) / 2, y, z: d };
+        };
+        const [foot, top] = [end(up < 0, low), end(up > 0, high)];
+        for (const [from, to, way] of [[foot, top, 'subindo'], [top, foot, 'descendo']] as const) {
+          let player = createPlayer(from.x, from.y, from.z, Math.atan2(from.x - to.x, from.z - to.z));
+          let nearest = Infinity;
+          for (let i = 0; i < 240; i++) {
+            player = stepPlayer(player, { moveX: 0, moveY: 1 }, nav);
+            if (Math.abs(player.y - to.y) < 0.35) nearest = Math.min(nearest, Math.hypot(player.x - to.x, player.z - to.z));
+          }
+          expect(nearest, `${ramp.id} ${way}`).toBeLessThan(0.15);
+        }
+      }
+    });
+
     it('de cada cômodo e convés se volta ao convés principal', () => {
       for (const [name, p] of places) expect(reachable(nav, p, 0.25).has(start.x, start.y, start.z, 0.4), name).toBe(true);
     }, 120000);

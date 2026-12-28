@@ -34,6 +34,9 @@ const RAMP_SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 /** Folga mínima entre peças que não podem se sobrepor. */
 const CLEARANCE = 0.05;
 
+/** Do topo dos degraus do poço à escotilha: quem sobe reto precisa já estar no convés ao pisar nela. */
+const HATCH_WELL_GAP = 0.25;
+
 /** Escala de detalhes (peças que crescem com o navio), em relação a um navio de 22 m. */
 export const detailScale = (config: ShipConfig): number => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
 
@@ -534,7 +537,7 @@ export class ShipLayout {
     const free = (s: number) =>
       config.masts.every((m) => Math.abs(m.s - s) > 0.07) &&
       !shape.underCastle(s) &&
-      box(s).z1 < shape.z(this.cabinRange.to) - well - CLEARANCE &&
+      box(s).z1 < shape.z(this.cabinRange.to) - well - HATCH_WELL_GAP &&
       !this.collides(box(s), MAIN);
     // Perto de cada lugar preferido, o primeiro livre do poço, das portas e dos canhões.
     const nearby = [0, 0.01, 0.02, 0.03, 0.04];
