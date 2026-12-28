@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
-import type { HullShape } from './hull-shape';
+import { LINING_INSET, type HullShape } from './hull-shape';
 import type { ShipConfig } from './types';
 
 /** Altura máxima do espelho de um degrau. */
@@ -24,6 +24,17 @@ const RAMP_SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 /** Folga mínima entre peças que não podem se sobrepor. */
 const CLEARANCE = 0.05;
 
+/** Escala de detalhes (peças que crescem com o navio), em relação a um navio de 22 m. */
+export const detailScale = (config: ShipConfig): number => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+
+/** Navios menores que isto não têm espaço para o cabrestante com as barras armadas. */
+const CAPSTAN_BARS_MIN_LENGTH = 15;
+/** Passagem livre em volta do cabrestante: até as outras peças e até o costado. */
+const CAPSTAN_CLEARANCE = 0.3;
+const CAPSTAN_PASSAGE = 0.6;
+/** Onde (s) fica o cepo do gurupés, no convés principal da proa. */
+export const BOWSPRIT_HEEL_S = 0.92;
+
 /** Níveis do navio: índice do castelo (≥ 0), convés principal ou porão. */
 export const MAIN = -1;
 export const HOLD = -2;
@@ -37,7 +48,7 @@ export interface Box2 {
   z1: number;
 }
 
-export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'stairs' | 'well' | 'companionway' | 'prop';
+export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'capstan' | 'stairs' | 'well' | 'companionway' | 'prop';
 
 /** Área ocupada por uma peça no piso de um nível (caixa alinhada aos eixos, em x e z). */
 export interface Footprint extends Box2 {
@@ -59,6 +70,11 @@ export interface Flight {
   tread: number;
   /** Zancas laterais (fechadas até o chão). O poço usa as próprias paredes. */
   stringers: boolean;
+  /**
+   * Lado sem parede, que recebe corrimão: 1 ou -1 no sentido de `dir` × vertical, ou 0 se nenhum
+   * (porão e poço).
+   */
+  openSide: 1 | -1 | 0;
   /** O último espelho não é desenhado quando encosta numa antepara (ela faz o papel dele). */
   lastRiser: boolean;
 }
@@ -105,6 +121,17 @@ export interface Companionway {
   flight: Flight;
 }
 
+/** Cabrestante no eixo do convés principal. */
+export interface Capstan {
+  /** Centro da base, no convés. */
+  position: Vector3;
+  /** Raio do tambor. */
+  radius: number;
+  /** Raio ocupado, com as barras. */
+  reach: number;
+  bars: boolean;
+}
+
 /** Objetos dos interiores. */
 export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf';
 
@@ -148,8 +175,8 @@ export const boxesOverlap = (a: Box2, b: Box2, clearance = CLEARANCE): boolean =
   a.x0 < b.x1 - clearance && b.x0 < a.x1 - clearance && a.z0 < b.z1 - clearance && b.z0 < a.z1 - clearance;
 
 /**
- * Disposição das peças que dividem o espaço dos conveses: canhões, escotilha, escadas dos
- * castelos, poço da porta da sala do capitão e escada do porão. Calculada antes da geometria,
+ * Disposição das peças que dividem o espaço dos conveses: canhões, escotilha, cabrestante,
+ * escadas dos castelos, poço da porta da sala do capitão e escada do porão. Calculada antes da geometria,
  * para que o convés seja montado em volta das aberturas e as peças não se sobreponham.
  */
 export class ShipLayout {
@@ -159,6 +186,7 @@ export class ShipLayout {
   readonly gaps: ParapetGap[] = [];
   readonly well: Well | null;
   readonly companionway: Companionway;
+  readonly capstan: Capstan;
   readonly footprints: Footprint[] = [];
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
@@ -175,6 +203,7 @@ export class ShipLayout {
     this.well = this.placeWell();
     this.placeCastleStairs();
     this.companionway = this.placeCompanionway();
+    this.capstan = this.placeCapstan();
     this.placeHoldProps();
     this.placeCabinProps();
   }
@@ -255,7 +284,7 @@ export class ShipLayout {
       for (const side of [1, -1]) {
         const p = foot.clone().addScaledVector(dir, t * flightRun(flight)).addScaledVector(right, (side * STRINGER_OFFSET * width) / 2);
         for (const y of [foot.y, foot.y + lerp(rise, steps * rise, t)]) {
-          clearance = Math.min(clearance, this.shape.halfWidthAt(this.sAtZ(p.z), y) - Math.abs(p.x));
+          clearance = Math.min(clearance, this.shape.halfWidthAt(this.sAtZ(p.z, y), y) - Math.abs(p.x));
         }
       }
     }
@@ -269,7 +298,7 @@ export class ShipLayout {
   private placeCannons(): void {
     const { shape, config } = this;
     const { perSide, from, to, style } = config.cannons;
-    const scale = 0.75 + 0.25 * Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    const scale = 0.75 + 0.25 * detailScale(config);
     for (let i = 0; i < perSide; i++) {
       const s = perSide === 1 ? (from + to) / 2 : lerp(from, to, i / (perSide - 1));
       const z = shape.z(s);
@@ -333,6 +362,7 @@ export class ShipLayout {
       rise: drop / steps,
       tread: TREAD,
       stringers: false,
+      openSide: 0,
       lastRiser: true,
     };
     if (this.hullClearance(flight) < TIGHT_MARGIN) throw new Error(`${config.name}: o poço da porta da sala não cabe no casco`);
@@ -384,7 +414,10 @@ export class ShipLayout {
     const makeFlight = (foot: Vector3, dir: Vector3, footY: number, lastRiser: boolean): Flight => {
       const rise = topY - footY;
       const steps = Math.ceil(rise / MAX_RISE - 1e-6);
-      return { foot: foot.setY(footY), dir, width, steps, rise: rise / steps, tread: TREAD, stringers: true, lastRiser };
+      // Junto ao costado, o lado aberto é o do meio do navio; de través, o oposto à antepara. Nos
+      // dois casos, o sinal em relação à direita do lance é o mesmo.
+      const openSide = side * climbZ * (dir.x === 0 ? 1 : -1) > 0 ? 1 : -1;
+      return { foot: foot.setY(footY), dir, width, steps, rise: rise / steps, tread: TREAD, stringers: true, openSide, lastRiser };
     };
 
     // Ao longo do navio, junto ao costado: o último espelho encosta na antepara.
@@ -415,6 +448,32 @@ export class ShipLayout {
       const outer = inner + run + TREAD;
       return tryFlight(flight, [side * Math.max(outer - 0.7, inner), side * outer]);
     }
+  }
+
+  /**
+   * Cabrestante no eixo do convés principal, de meia-nau para a proa e, sem lugar ali, para a
+   * popa: longe das outras peças e com passagem dos dois lados. Vem depois das escadas, que têm
+   * prioridade, e antes do fogão, cuja chaminé se desvia dele.
+   */
+  private placeCapstan(): Capstan {
+    const { shape, config } = this;
+    const bars = config.hull.length >= CAPSTAN_BARS_MIN_LENGTH;
+    const radius = 0.14 + 0.06 * detailScale(config);
+    const reach = bars ? radius + 0.6 : radius * 1.35;
+    const around = (reach + CAPSTAN_CLEARANCE) / shape.length;
+    const free = (s: number) => {
+      const z = shape.z(s);
+      const half = reach + CAPSTAN_CLEARANCE;
+      if (shape.underCastle(s - around) || shape.underCastle(s + around) || s + around > BOWSPRIT_HEEL_S) return false;
+      if (shape.halfWidthAt(s, shape.mainDeckY(s)) < reach + CAPSTAN_PASSAGE) return false;
+      return !this.collides({ x0: -half, x1: half, z0: z - half, z1: z + half }, MAIN);
+    };
+    const steps = Array.from({ length: 36 }, (_, k) => k * 0.01);
+    const s = [...steps.map((d) => 0.55 + d), ...steps.map((d) => 0.54 - d)].find(free);
+    if (s === undefined) throw new Error(`${config.name}: sem espaço para o cabrestante`);
+    const z = shape.z(s);
+    this.add('capstan', 'capstan', MAIN, { x0: -reach, x1: reach, z0: z - reach, z1: z + reach });
+    return { position: new Vector3(0, shape.mainDeckY(s), z), radius, reach, bars };
   }
 
   /**
@@ -487,7 +546,9 @@ export class ShipLayout {
         const z = shape.z(s);
         const y = floor(s);
         // A parede se fecha para o alto (tumblehome) ou para o fundo (bojo): vale a menor largura.
-        const widths = [s - half, s + half].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
+        // O recuo do forro também conta em z, porque nas alhetas a parede vira de través.
+        const reach = half + LINING_INSET / shape.length;
+        const widths = [s - reach, s + reach].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
         const room = Math.min(...widths) - 0.03;
         const x = side * (room - size.x / 2);
         if (Math.abs(x) < size.x / 2 + 0.3) continue;
@@ -531,6 +592,7 @@ export class ShipLayout {
           rise: (shape.mainDeckY(s) - footY) / steps,
           tread: HOLD_TREAD,
           stringers: true,
+          openSide: 0,
           lastRiser: true,
         };
         if (this.hullClearance(flight) < TIGHT_MARGIN) continue;

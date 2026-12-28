@@ -29,6 +29,8 @@ const _n = new Vector3();
 const _t = new Vector3();
 const _bt = new Vector3();
 const _vn = new Vector3();
+/** Variação do raio por metro a partir da qual um cilindro é tratado como cone aberto na UV. */
+const STEEP_CONE = 0.3;
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
 
@@ -138,9 +140,9 @@ export class MeshBuilder {
   /**
    * Cilindro (ou tronco de cone) entre dois pontos, com normais suaves: poucos lados, mas
    * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
-   * 2 triângulos por segmento, mais tampas planas opcionais.
+   * 2 triângulos por segmento, mais tampas planas opcionais (as duas, ou só a de uma ponta).
    */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps = false): void {
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps: boolean | 'from' | 'to' = false): void {
     const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
     const helper = Math.abs(axis.y) < 0.95 ? v3(0, 1, 0) : v3(1, 0, 0);
@@ -160,21 +162,67 @@ export class MeshBuilder {
     for (let i = 0; i < segments; i++) {
       const u0 = (i / segments) * circumference;
       const u1 = ((i + 1) / segments) * circumference;
+      const middle = (u0 + u1) / 2;
+      // Cone aberto: cada face recebe o próprio trapézio, com a largura real em cada ponta, porque
+      // a circunferência média esticaria a textura na ponta larga.
+      const steep = Math.abs(slope) > STEEP_CONE;
+      const [half0, half1] = steep ? [radiusFrom, radiusTo].map((r) => r * Math.sin(Math.PI / segments)) : [middle - u0, middle - u0];
+      const height = steep ? Math.hypot(length, radiusFrom - radiusTo) : length;
       this.quad(bottom[i], bottom[i + 1], top[i + 1], top[i], paint, {
         uvs: [
-          [u0, 0],
-          [u1, 0],
-          [u1, length],
-          [u0, length],
+          [middle - half0, 0],
+          [middle + half0, 0],
+          [middle + half1, height],
+          [middle - half1, height],
         ],
         normals: [normals[i], normals[i + 1], normals[i + 1], normals[i]],
       });
     }
-    if (caps) {
-      for (let i = 1; i < segments - 1; i++) {
-        this.tri(bottom[0], bottom[i + 1], bottom[i], paint);
-        this.tri(top[0], top[i], top[i + 1], paint);
-      }
+    // UV das tampas perto do começo da camada, longe das cintas de ferro do mastro e do canhão.
+    const capUv = (i: number, radius: number): UV => {
+      const angle = (i / segments) * Math.PI * 2;
+      return [Math.cos(angle) * radius, 0.25 + Math.sin(angle) * radius];
+    };
+    const cap = (ring: Vector3[], radius: number, order: number[]) =>
+      this.tri(ring[order[0]], ring[order[1]], ring[order[2]], paint, { uvs: order.map((i) => capUv(i, radius)) });
+    for (let i = 1; i < segments - 1; i++) {
+      if (caps === true || caps === 'from') cap(bottom, radiusFrom, [0, i + 1, i]);
+      if (caps === true || caps === 'to') cap(top, radiusTo, [0, i, i + 1]);
+    }
+  }
+
+  /**
+   * Anel de seção retangular em volta do eixo Y (corrimão redondo, aro de roda): `radius` é o
+   * raio do meio da seção, `width` a espessura radial e `height` a altura. O veio segue a volta:
+   * em u ou, com `grainV`, em v, sem passar de 1,5 m (a cinta de ferro do mastro fica acima).
+   * 8 triângulos por segmento.
+   */
+  ring(center: Vector3, radius: number, width: number, height: number, segments: number, paint: Paint, grainV = false): void {
+    const [inner, outer, h] = [radius - width / 2, radius + width / 2, height / 2];
+    const arc = 2 * radius * Math.sin(Math.PI / segments);
+    const repeat = Math.max(Math.floor(1.5 / arc), 1);
+    const up = v3(0, 1, 0);
+    // Começa a meio segmento: o anel tem faces planas para vante, ré e bordos.
+    const radial = Array.from({ length: segments + 1 }, (_, k) => {
+      const angle = ((k + 0.5) / segments) * Math.PI * 2;
+      return v3(Math.sin(angle), 0, Math.cos(angle));
+    });
+    const at = (k: number, r: number, y: number) => center.clone().addScaledVector(radial[k], r).setY(center.y + y);
+    for (let k = 0; k < segments; k++) {
+      const u0 = grainV ? (k % repeat) * arc : k * arc;
+      const face = (r0: number, y0: number, r1: number, y1: number, n0: Vector3, n1: Vector3) => {
+        const across = Math.hypot(r1 - r0, y1 - y0);
+        const uv = (u: number, v: number): UV => (grainV ? [v, u] : [u, v]);
+        this.quad(at(k, r0, y0), at(k + 1, r0, y0), at(k + 1, r1, y1), at(k, r1, y1), paint, {
+          uvs: [uv(u0, 0), uv(u0 + arc, 0), uv(u0 + arc, across), uv(u0, across)],
+          normals: [n0, n1, n1, n0],
+        });
+      };
+      const [out0, out1] = [radial[k], radial[k + 1]];
+      face(outer, -h, outer, h, out0, out1);
+      face(inner, h, inner, -h, out0.clone().negate(), out1.clone().negate());
+      face(outer, h, inner, h, up, up);
+      face(inner, -h, outer, -h, up.clone().negate(), up.clone().negate());
     }
   }
 

@@ -1,10 +1,16 @@
-import { Box3, LineSegments, Mesh, Triangle, Vector3, type Group } from 'three';
+import { Box3, LineSegments, Mesh, Ray, Triangle, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
+import { detailScale } from './layout';
+import { PartContext } from './parts/context';
+import { buildGroundTackle } from './parts/anchor';
+import { HEAD_RAIL_S } from './parts/bow';
+import { WHEEL, buildCannons, buildHelmAndRudder } from './parts/fittings';
+import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
 
 /** Orçamento de triângulos por navio (spec 004). */
@@ -125,7 +131,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const names = anchorNames(ship);
     expect(names).toContain('helm');
     expect(names).toContain('deck');
+    expect(names).toContain('capstan');
     config.masts.forEach((_, i) => expect(names).toContain(`mast_top_${i}`));
+    expect(names.filter((n) => n.startsWith('anchor_'))).toHaveLength(config.anchors);
     const cannons = names.filter((n) => n.startsWith('cannon_'));
     expect(cannons).toHaveLength(config.cannons.perSide * 2);
     expect(new Set(names).size).toBe(names.length);
@@ -248,6 +256,29 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     expect(checked).toBeGreaterThan(100);
   });
 
+  it('a borda do piche corre pelas fiadas e pelas diagonais, sem degrau na vertical', () => {
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const key = (i: number) => [position.getX(i), position.getY(i), position.getZ(i)].map((c) => c.toFixed(4)).join();
+    const edgesOf = (surface: 'hullTar' | 'hullPlanks') => {
+      const edges = new Map<string, { run: number; rise: number }>();
+      for (let t = 0; t < position.count; t += 3) {
+        if (layer.getX(t) !== surfaceLayer(surface)) continue;
+        for (const [i, j] of [[t, t + 1], [t + 1, t + 2], [t + 2, t]]) {
+          const run = Math.abs(position.getZ(i) - position.getZ(j));
+          edges.set([key(i), key(j)].sort().join('|'), { run, rise: Math.abs(position.getY(i) - position.getY(j)) });
+        }
+      }
+      return edges;
+    };
+    const planks = edgesOf('hullPlanks');
+    const border = [...edgesOf('hullTar')].filter(([edge]) => planks.has(edge));
+    expect(border.length).toBeGreaterThan(20);
+    // Um degrau seria uma aresta que sobe de uma fiada a outra dentro da mesma caverna.
+    for (const [edge, { run, rise }] of border) expect(run, `degrau em ${edge}`).toBeGreaterThanOrEqual(rise * 0.35);
+  });
+
   it('canhões apontam para fora do casco', () => {
     const anchors = ship.getObjectByName('anchors')!;
     for (const anchor of anchors.children.filter((a) => a.name.startsWith('cannon_'))) {
@@ -264,7 +295,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     expect(hits.length, 'triângulos de velas').toBe(0);
 
     // Raio das vergas em `parts/rig.ts`: a caixa cresce o raio, e o eixo é testado como segmento.
-    const radius = 0.07 + 0.04 * Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    const radius = 0.07 + 0.04 * detailScale(config);
     const grown = volume.clone().expandByScalar(radius);
     const spars = sparSegments(config, shape);
     expect(spars.length).toBeGreaterThan(0);
@@ -278,6 +309,98 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     }
   });
 
+  it('o timão deixa a vista da proa livre: aro até 1,55 m, manetes até 1,75 m e nada no meio acima do aro', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildHelmAndRudder(ctx);
+    const position = ctx.solid.toGeometry().getAttribute('position');
+    const deck = shape.deckY(config.helm.s);
+    const heights = (include: (x: number) => boolean) =>
+      Array.from({ length: position.count }, (_, i) => i).filter((i) => include(Math.abs(position.getX(i)))).map((i) => position.getY(i) - deck);
+    expect(WHEEL.hub + WHEEL.rim).toBeLessThanOrEqual(1.55 + 1e-9);
+    expect(WHEEL.hub + WHEEL.handle).toBeLessThanOrEqual(1.75 + 1e-9);
+    expect(Math.max(...heights(() => true))).toBeLessThanOrEqual(1.75);
+    // Meia espessura do aro acima do eixo dele.
+    expect(Math.max(...heights((x) => x < 0.15))).toBeLessThanOrEqual(1.55 + 0.04);
+  });
+
+  it('os canhões têm a culatra fechada e a carreta apoiada no piso, dentro do casco', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildCannons(ctx);
+    const geometry = ctx.solid.toGeometry();
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const floorAt = (s: number) => (config.cannons.style === 'deck' ? shape.mainDeckY(s) : ctx.layout.holdFloorY(s));
+    const p = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (layer.getX(i) !== surfaceLayer('darkWood')) continue;
+      p.fromBufferAttribute(position, i);
+      const s = shape.sAtZ(p.z, p.y);
+      expect(Math.abs(p.x)).toBeLessThan(shape.halfWidthAt(s, p.y) - 0.02);
+      expect(p.y - floorAt(s)).toBeGreaterThan(-0.03);
+    }
+    const at = (i: number) => new Vector3().fromBufferAttribute(position, i);
+    const triangles = Array.from({ length: position.count / 3 }, (_, t) => [at(3 * t), at(3 * t + 1), at(3 * t + 2)]);
+    for (const { hullX, y, z, scale } of ctx.layout.cannons) {
+      for (const side of [1, -1]) {
+        // De dentro do navio, um pouco fora do eixo, o olhar para na culatra (e não no fundo do tubo).
+        const ray = new Ray(new Vector3(side * (hullX - 2 * scale), y + 0.06 * scale, z + 0.01), new Vector3(side, 0, 0));
+        const hits = triangles.flatMap(([a, b, c]) => (ray.intersectTriangle(a, b, c, false, p) ? [Math.abs(p.x)] : []));
+        expect(Math.min(...hits)).toBeLessThan(hullX - 1.1 * scale);
+      }
+    }
+  });
+
+  it('as âncoras pendem para fora do costado, acima da água e à ré do beque', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildGroundTackle(ctx);
+    const position = ctx.solid.toGeometry().getAttribute('position');
+    const { capstan } = ctx.layout;
+    const p = new Vector3();
+    let hanging = 0;
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const s = shape.sAtZ(p.z, p.y);
+      // O cabrestante fica no eixo do convés, e o turco atravessa a borda acima dele.
+      const cathead = shape.underCastle(s) ? shape.deckY(s) : shape.gunwaleY(s) - 0.05;
+      if (Math.hypot(p.x, p.z - capstan.position.z) < capstan.reach + 0.1 || p.y > cathead) continue;
+      const where = `(${p.toArray().map((c) => c.toFixed(2)).join(', ')})`;
+      expect(Math.abs(p.x) - shape.halfWidthAt(s, p.y), where).toBeGreaterThan(0.03);
+      expect(p.y, where).toBeGreaterThan(0.5);
+      expect(p.z, where).toBeGreaterThan(shape.zAt(HEAD_RAIL_S, p.y) + 0.1);
+      hanging++;
+    }
+    expect(hanging).toBeGreaterThan(100 * config.anchors);
+  });
+
+  it('nenhuma vela atravessa o cesto da gávea nem o parapeito dele', () => {
+    const shape = new HullShape(config);
+    const sails = trianglesOf(ship, 'sails');
+    for (const mast of config.masts) {
+      const top = mastTop(mast, detailScale(config));
+      if (!top) continue;
+      const y = shape.mainDeckY(mast.s) + top.height;
+      const z = shape.z(mast.s) + top.offset;
+      const half = top.radius * Math.cos(Math.PI / 8);
+      const box = new Box3(new Vector3(-half, y, z - half), new Vector3(half, y + top.rail, z + half));
+      expect(sails.filter((triangle) => box.intersectsTriangle(triangle)).length, `cesto em s = ${mast.s}`).toBe(0);
+    }
+  });
+
+  it('todo cabo começa e termina preso a uma peça ou vela', () => {
+    const solids = [...trianglesOf(ship, 'hull'), ...trianglesOf(ship, 'sails')];
+    const rope = (ship.getObjectByName('rigging') as LineSegments).geometry.getAttribute('position');
+    const p = new Vector3();
+    const closest = new Vector3();
+    for (let i = 0; i < rope.count; i++) {
+      p.fromBufferAttribute(rope, i);
+      const gap = Math.min(...solids.map((triangle) => triangle.closestPointToPoint(p, closest).distanceTo(p)));
+      expect(gap, `ponta em (${p.toArray().map((c) => c.toFixed(2)).join(', ')})`).toBeLessThan(0.15);
+    }
+  });
+
   it(`toda vela fica pelo menos ${SAIL_CLEARANCE} m acima do convés mais alto`, () => {
     const shape = new HullShape(config);
     // O convés tem degraus nos castelos: amostra o interior dos triângulos, não só os vértices.
@@ -288,8 +411,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
       for (let i = 0; i <= steps; i++) {
         for (let j = 0; j <= steps - i; j++) {
           p.copy(a).multiplyScalar(steps - i - j).addScaledVector(b, i).addScaledVector(c, j).divideScalar(steps);
-          const s = (shape.length / 2 - p.z) / shape.length;
-          if (s >= 0 && s <= 1) lowest = Math.min(lowest, p.y - shape.deckY(s));
+          // Com a proa lançada, o convés passa de `z(1)`: o `s` sai da altura do convés ali.
+          const s = shape.sAtZ(p.z, shape.deckY(shape.sAtZ(p.z)));
+          if (p.z <= shape.length / 2 && p.z >= shape.zAt(1, shape.deckY(1))) lowest = Math.min(lowest, p.y - shape.deckY(s));
         }
       }
     }
@@ -301,9 +425,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const hull = ship.getObjectByName('hull') as Mesh;
     const box = new Box3().setFromBufferAttribute(hull.geometry.getAttribute('position') as never);
     const { length, beam } = config.hull;
-    // O gurupés passa da proa e o leme, da popa.
+    // O gurupés passa da proa; o leme e a lanterna sobre o espelho inclinado, da popa.
     expect(box.max.z).toBeGreaterThanOrEqual(length / 2);
-    expect(box.max.z).toBeLessThan(length / 2 + 2);
+    expect(box.max.z).toBeLessThan(length / 2 + 2.25);
     expect(box.min.z).toBeLessThan(-length / 2);
     expect(box.max.x).toBeGreaterThanOrEqual(beam / 2 - 0.01);
     // As vergas das velas redondas passam do costado.

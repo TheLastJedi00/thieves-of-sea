@@ -18,7 +18,7 @@ export const brigantine: ShipConfig = {
     transom: 0.6,
     tumblehome: 0.92,
     bow: { fullness: 0.55, rake: 20, flare: 0.08, beak: 1.2, headRails: 1 },
-    stations: 14,
+    stations: 24,
   },
   castles: [{ from: 0, to: 0.22, height: 1.4 }],
   masts: [
@@ -44,6 +44,7 @@ export const brigantine: ShipConfig = {
   jib: { head: 14 },
   cannons: { perSide: 4, from: 0.28, to: 0.62, style: 'deck' },
   helm: { s: 0.1 },
+  anchors: 2,
   sternWindows: { count: 2, size: 'gallery' },
   interior: {
     cabin: { castle: 0, floor: -0.8 },
