@@ -5,9 +5,16 @@ import { surfaceLayer } from '../textures/surfaces';
 import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
 import { boxesOverlap, MAIN, MAX_RISE, ShipLayout, type FootprintKind } from './layout';
+import { PartContext } from './parts/context';
+import { buildStairs } from './parts/stairs';
 
 /** Peças de circulação, que não podem invadir nenhuma outra. */
 const CIRCULATION: FootprintKind[] = ['stairs', 'well', 'companionway'];
+/** Folga mínima entre qualquer vértice de escada e a face externa do costado. */
+const HULL_MARGIN = 0.02;
+
+/** Meia-largura do casco no ponto: a seção `s` é a que passa por `z` na altura `y` dele. */
+const halfWidthAtPoint = (shape: HullShape, p: Vector3): number => shape.halfWidthAt(shape.sAtZ(p.z, p.y), p.y);
 
 describe.each(SHIPS.map((c) => [c.name, c] as const))('Layout: %s', (_name, config) => {
   const shape = new HullShape(config);
@@ -45,12 +52,31 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Layout: %s', (_name, conf
     for (const f of flights) {
       expect(f.rise).toBeLessThanOrEqual(MAX_RISE + 1e-9);
       expect(f.rise).toBeGreaterThan(0.12);
-      const end = f.foot.clone().addScaledVector(f.dir, (f.steps - 1) * f.tread);
-      for (const p of [f.foot, end]) {
-        const s = (shape.length / 2 - p.z) / shape.length;
-        expect(Math.abs(p.x) + f.width / 2).toBeLessThan(shape.halfWidthAt(s, p.y + 0.3));
+      // Bordas de cada degrau, da base ao topo, na altura real dele.
+      const right = new Vector3(-f.dir.z, 0, f.dir.x);
+      for (let k = 0; k <= f.steps; k++) {
+        const p = f.foot.clone().addScaledVector(f.dir, Math.max(k - 1, 0) * f.tread);
+        p.y += k * f.rise;
+        for (const side of [1, -1]) {
+          const edge = p.clone().addScaledVector(right, (side * f.width) / 2);
+          expect(Math.abs(edge.x), `degrau ${k} em z = ${edge.z.toFixed(2)}`).toBeLessThan(halfWidthAtPoint(shape, edge));
+        }
       }
     }
+  });
+
+  it('nenhum vértice de escada, zanca, poço ou braçola sai do casco', () => {
+    const ctx = new PartContext(config, shape);
+    buildStairs(ctx);
+    const position = ctx.solid.toGeometry().getAttribute('position');
+    expect(position.count).toBeGreaterThan(0);
+    const p = new Vector3();
+    let clearance = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      clearance = Math.min(clearance, halfWidthAtPoint(shape, p) - Math.abs(p.x));
+    }
+    expect(clearance).toBeGreaterThanOrEqual(HULL_MARGIN);
   });
 
   it('desce do convés ao porão pela escada da abertura', () => {

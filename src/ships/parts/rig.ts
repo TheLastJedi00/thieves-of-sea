@@ -120,10 +120,14 @@ function buildGaffSail(ctx: PartContext, { mast, base, z }: MastFrame, sail: Gaf
   ctx.solid.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, SPAR_SEGMENTS, PAINTS.mastWood);
   ctx.solid.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, SPAR_SEGMENTS, PAINTS.mastWood);
   ctx.sails.surface(tack, clew, throat, peak, 3, 3, v3(sail.length * 0.06, 0, 0), PAINTS.canvas);
-  // Escota da retranca: do punho ao alcatrate logo abaixo, ou ao espelho se a retranca passa da popa.
+  // Escota da retranca: do punho ao coroamento, atrás do timoneiro, em duas pernas que passam
+  // pelos lados da lanterna de popa.
   const { shape } = ctx;
-  const sheetS = MathUtils.clamp((shape.length / 2 - clew.z) / shape.length, 0.01, 1);
-  ctx.line(clew, v3(0, shape.gunwaleY(sheetS), shape.z(sheetS)));
+  const railY = shape.gunwaleY(0);
+  for (const c of [-0.5, 0.5]) {
+    const y = railY + shape.archHeight * (1 - c * c);
+    ctx.line(clew, v3(c * shape.transomHalfWidth(railY), y, shape.transomZ(c, y)));
+  }
 }
 
 function buildLateenSail(ctx: PartContext, { base, z }: MastFrame, sail: LateenSailConfig): void {
@@ -162,7 +166,8 @@ function buildBowsprit(ctx: PartContext): Vector3 {
 function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void {
   const head = v3(0, fore.base + ctx.config.jib!.head, fore.z - fore.mast.radius - 0.1);
   const tack = bowspritTip.clone().lerp(v3(0, ctx.shape.mainDeckY(1), ctx.shape.z(1)), 0.08);
-  const clew = v3(0, ctx.shape.mainDeckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
+  // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
+  const clew = v3(0, ctx.shape.deckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
   ctx.sails.surface(tack, clew, head, head, 3, 3, v3(head.distanceTo(tack) * 0.05, 0, 0), PAINTS.canvas);
 }
 

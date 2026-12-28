@@ -37,7 +37,7 @@ export const brigantine: ShipConfig = {
       s: 0.38,
       height: 18,
       radius: 0.3,
-      sails: [{ type: 'gaff', bottom: 3.3, top: 12.5, length: 9, peakRise: 2.8 }],
+      sails: [{ type: 'gaff', bottom: 4.15, top: 13.2, length: 9, peakRise: 2.8 }],
     },
   ],
   bowsprit: { length: 6, angle: 15 },

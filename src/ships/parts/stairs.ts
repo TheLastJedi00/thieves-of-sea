@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { MeshBuilder, v3, type Paint } from '../../core/mesh-builder';
-import type { Flight } from '../layout';
+import { STRINGER_OFFSET, type Flight } from '../layout';
 import { PAINTS } from '../paints';
 import type { PartContext } from './context';
 
@@ -30,7 +30,7 @@ export function buildFlight(b: MeshBuilder, f: Flight, tread: Paint = PAINTS.dec
   const run = (f.steps - 1) * f.tread;
   const top = f.steps * f.rise;
   for (const side of [1, -1]) {
-    const s = side * 1.02;
+    const s = side * STRINGER_OFFSET;
     const corners = [at(0, 0, s), at(run, 0, s), at(run, top, s), at(0, f.rise, s)];
     // Face para fora do lance (sentido de `right` × lado).
     if (side > 0) b.quad(corners[0], corners[1], corners[2], corners[3], riser);
