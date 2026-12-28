@@ -99,6 +99,7 @@ export function drawBone(art: PixelArt, rng: Rng, d: Rect): void {
 }
 
 /** Do miolo à borda. Mais escuras que `ember`: a peça brilha, e o brilho as clareia. */
+const SPARK = hex('#f0c25e');
 const FLAME = ['#d09a34', '#b8641c', '#8e3410', '#541809'].map(hex);
 
 /** Fogo visto pela boca do fogão: línguas sobre um leito de brasas, um quadro por faixa. */
@@ -120,6 +121,7 @@ export function drawFire(art: PixelArt, rng: Rng, d: Rect): void {
       const h = 2 + rng.int(3);
       art.rect(d.x + x, y0, 4, h, { color: mixRGB(VOID, ember.shadow, 0.6), height: 0.5 });
       art.rect(d.x + x, y0 + h - 1, 3, 1, { color: rng.chance(0.5) ? ember.base : ember.light, height: 0.6 });
+      art.rect(d.x + x + rng.int(4), y0 + h + rng.int(8), 1, 1, { color: SPARK, height: 0.7 });
     }
   }
 }
