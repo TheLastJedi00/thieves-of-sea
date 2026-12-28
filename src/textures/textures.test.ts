@@ -122,13 +122,15 @@ describe('catálogo de superfícies', () => {
   });
 
   it('gera normais normalizadas e voltadas para fora', () => {
+    const wrong: number[] = [];
     for (let i = 0; i < data.normal.length; i += 4) {
       const x = data.normal[i] / 127.5 - 1;
       const y = data.normal[i + 1] / 127.5 - 1;
       const z = data.normal[i + 2] / 127.5 - 1;
-      expect(Math.abs(Math.hypot(x, y, z) - 1)).toBeLessThan(0.02);
-      expect(z).toBeGreaterThan(0);
+      if (!(Math.abs(Math.hypot(x, y, z) - 1) < 0.02 && z > 0)) wrong.push(i / 4);
     }
+    // Um só `expect`: são quase 300 mil pixels.
+    expect(wrong).toEqual([]);
   });
 
   it('é determinístico', () => {
@@ -160,6 +162,21 @@ describe('catálogo de superfícies', () => {
       expect(mean[0], name).toBeGreaterThanOrEqual(mean[1]);
       expect(mean[1], name).toBeGreaterThanOrEqual(mean[2]);
       expect(mean[0] - mean[2], name).toBeLessThan(40);
+    }
+  });
+
+  it('só o vidro é translúcido: até 35% de opacidade, em grade de chumbo opaca', () => {
+    for (const def of SURFACES) {
+      const { color } = drawSurface(def);
+      const alphas = Array.from({ length: color.length / 4 }, (_, i) => color[i * 4 + 3]);
+      const clear = alphas.filter((a) => a < 255);
+      if (def.name !== 'glass') {
+        expect(clear.length, def.name).toBe(0);
+        continue;
+      }
+      expect(Math.max(...clear)).toBeLessThanOrEqual(0.35 * 255);
+      expect(clear.length / alphas.length).toBeGreaterThan(0.6);
+      expect(clear.length / alphas.length).toBeLessThan(0.9);
     }
   });
 
@@ -223,8 +240,7 @@ describe('catálogo de superfícies', () => {
       expect(decal.y + decal.h, name).toBeLessThanOrEqual(LAYER_SIZE);
       expect(surfaceLayer(decal.surface)).toBeGreaterThanOrEqual(0);
     }
-    expect(decalSize(DECALS.galleryWindow)).toEqual({ width: 0.75, height: 1 });
-    expect(decalSize(DECALS.tallDoor)).toEqual({ width: 0.875, height: 1.8125 });
+    expect(decalSize(DECALS.bunkTop)).toEqual({ width: 0.75, height: 1.875 });
     expect(decalSize(DECALS.barrelTop)).toEqual({ width: 0.5, height: 0.5 });
   });
 

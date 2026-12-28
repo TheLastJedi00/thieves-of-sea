@@ -1,0 +1,206 @@
+import { describe, expect, it, vi } from 'vitest';
+import { DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
+import { Input } from './input';
+import { KeyboardMouse } from './keyboard-mouse';
+import { STICK_RADIUS, TouchControls } from './touch-controls';
+
+/** DOM mínimo sobre o `EventTarget` do Node. */
+class FakeElement extends EventTarget {
+  requestPointerLock = vi.fn((): Promise<void> | void => Promise.resolve());
+  setPointerCapture = vi.fn();
+  getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 });
+}
+class FakeDocument extends EventTarget {
+  pointerLockElement: unknown = null;
+  visibilityState = 'visible';
+  exitPointerLock = vi.fn(() => this.lock(null));
+  lock(element: unknown): void {
+    this.pointerLockElement = element;
+    this.dispatchEvent(new Event('pointerlockchange'));
+  }
+}
+
+const fire = (target: EventTarget, type: string, props: object = {}): Event => {
+  const event = Object.assign(new Event(type, { cancelable: true }), props);
+  target.dispatchEvent(event);
+  return event;
+};
+
+const pointer = (type: 'mouse' | 'touch') => (pointerId: number, clientX: number, clientY: number) => ({ pointerType: type, pointerId, clientX, clientY, button: 0 });
+const mouse = pointer('mouse');
+const touch = pointer('touch');
+
+/** Visual do joystick sem DOM. */
+const fakeView = () => ({ element: { remove: vi.fn() } as unknown as HTMLElement, show: vi.fn(), hide: vi.fn() });
+
+function setup() {
+  const element = new FakeElement();
+  const page = { window: new EventTarget(), document: new FakeDocument() };
+  const keyboard = new KeyboardMouse(element, page);
+  const view = fakeView();
+  const touchControls = new TouchControls(element, view);
+  const input = new Input([keyboard, touchControls], page);
+  input.enabled = true;
+  return { element, page, keyboard, touchControls, view, input };
+}
+
+describe('teclado', () => {
+  it('anda enquanto a tecla está apertada e ignora atalhos do navegador', () => {
+    const { page, input } = setup();
+    expect(fire(page.window, 'keydown', { code: 'KeyW' }).defaultPrevented).toBe(true);
+    expect(input.read().move).toEqual({ x: 0, y: 1 });
+    fire(page.window, 'keyup', { code: 'KeyW' });
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+    fire(page.window, 'keydown', { code: 'KeyS', ctrlKey: true });
+    fire(page.window, 'keydown', { code: 'KeyQ' });
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+  });
+
+  it('solta tudo ao perder o foco, esconder a aba ou ser desligado', () => {
+    const { page, input, element } = setup();
+    const press = () => {
+      fire(page.window, 'keydown', { code: 'KeyW' });
+      fire(element, 'pointerdown', touch(1, 100, 300));
+      fire(element, 'pointermove', touch(1, 200, 300));
+      expect(input.read().move.x).toBeGreaterThan(0.5);
+    };
+    press();
+    fire(page.window, 'blur');
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+    press();
+    page.document.visibilityState = 'hidden';
+    fire(page.document, 'visibilitychange');
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+    press();
+    input.enabled = false;
+    input.enabled = true;
+    expect(input.read()).toEqual({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
+  });
+
+  it('desligada, não reage nem segura as teclas da página', () => {
+    const { page, input, element } = setup();
+    input.enabled = false;
+    expect(fire(page.window, 'keydown', { code: 'ArrowUp' }).defaultPrevented).toBe(false);
+    fire(element, 'click', mouse(1, 0, 0));
+    expect(element.requestPointerLock).not.toHaveBeenCalled();
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('mouse', () => {
+  it('o clique pede pointer lock, e o movimento capturado gira o olhar uma só vez', () => {
+    const { page, input, element, keyboard } = setup();
+    fire(element, 'pointerdown', mouse(1, 10, 10));
+    fire(element, 'pointerup', mouse(1, 10, 10));
+    fire(element, 'click', mouse(1, 10, 10));
+    expect(element.requestPointerLock).toHaveBeenCalledOnce();
+    page.document.lock(element);
+    expect(keyboard.locked).toBe(true);
+    fire(page.document, 'mousemove', { movementX: 100, movementY: 50 });
+    const { look } = input.read();
+    expect(look.yaw).toBeCloseTo(-100 * LOCKED_LOOK_SPEED);
+    expect(look.pitch).toBeCloseTo(-50 * LOCKED_LOOK_SPEED);
+    expect(input.read().look.yaw).toBeCloseTo(0);
+    input.enabled = false;
+    expect(page.document.exitPointerLock).toHaveBeenCalledOnce();
+  });
+
+  it('sem captura, olha por arrasto, e soltar o arrasto não captura o mouse', () => {
+    const { input, element } = setup();
+    fire(element, 'pointermove', mouse(1, 50, 0));
+    expect(input.read().look.yaw).toBeCloseTo(0);
+    fire(element, 'pointerdown', mouse(1, 0, 0));
+    fire(element, 'pointermove', mouse(1, 100, 0));
+    fire(element, 'pointerup', mouse(1, 100, 0));
+    fire(element, 'click', mouse(1, 100, 0));
+    expect(input.read().look.yaw).toBeCloseTo(-100 * DRAG_LOOK_SPEED);
+    expect(element.requestPointerLock).not.toHaveBeenCalled();
+  });
+
+  it('aguenta a recusa do pointer lock e a falta dele', async () => {
+    const { element } = setup();
+    const click = () => fire(element, 'click', mouse(1, 0, 0));
+    element.requestPointerLock.mockImplementationOnce(() => Promise.reject(new Error('recusado')));
+    click();
+    element.requestPointerLock.mockImplementationOnce(() => {
+      throw new Error('recusado');
+    });
+    expect(click).not.toThrow();
+    element.requestPointerLock.mockImplementationOnce(() => undefined);
+    expect(click).not.toThrow();
+    // Uma rejeição sem tratamento faria o Vitest falhar aqui.
+    await new Promise((done) => setTimeout(done));
+  });
+});
+
+describe('toque', () => {
+  it('anda com um dedo à esquerda e olha com outro à direita, ao mesmo tempo', () => {
+    const { input, element, view } = setup();
+    fire(element, 'pointerdown', touch(1, 100, 300));
+    fire(element, 'pointerdown', touch(2, 600, 300));
+    fire(element, 'pointermove', touch(1, 100, 300 - STICK_RADIUS * 3));
+    fire(element, 'pointermove', touch(2, 580, 310));
+    const { move, look } = input.read();
+    expect(move.x).toBeCloseTo(0);
+    expect(move.y).toBeCloseTo(1);
+    expect(look.yaw).toBeCloseTo(20 * DRAG_LOOK_SPEED);
+    expect(look.pitch).toBeCloseTo(-10 * DRAG_LOOK_SPEED);
+    // O botão do joystick não sai do aro.
+    expect(view.show).toHaveBeenLastCalledWith(100, 300, 0, -STICK_RADIUS);
+
+    fire(element, 'pointerup', touch(1, 100, 200));
+    expect(view.hide).toHaveBeenCalled();
+    fire(element, 'pointermove', touch(2, 570, 310));
+    const after = input.read();
+    expect(after.move).toEqual({ x: 0, y: 0 });
+    expect(after.look.yaw).toBeCloseTo(10 * DRAG_LOOK_SPEED);
+  });
+
+  it('um terceiro dedo não rouba o joystick nem o olhar, e o dedo que cruza a tela continua seu papel', () => {
+    const { input, element } = setup();
+    fire(element, 'pointerdown', touch(1, 390, 300));
+    fire(element, 'pointerdown', touch(3, 50, 50));
+    fire(element, 'pointermove', touch(3, 50, 250));
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+    fire(element, 'pointermove', touch(1, 700, 300));
+    const { move, look } = input.read();
+    expect(move.x).toBeCloseTo(1);
+    expect(look.yaw).toBeCloseTo(0);
+    fire(element, 'pointercancel', touch(1, 700, 300));
+    expect(input.read().move).toEqual({ x: 0, y: 0 });
+  });
+
+  it('o toque não captura o mouse', () => {
+    const { element } = setup();
+    fire(element, 'pointerdown', touch(1, 600, 300));
+    fire(element, 'pointerup', touch(1, 600, 300));
+    fire(element, 'click', touch(1, 600, 300));
+    expect(element.requestPointerLock).not.toHaveBeenCalled();
+  });
+});
+
+it('dispose para de ouvir a página', () => {
+  const { page, input } = setup();
+  input.dispose();
+  fire(page.window, 'keydown', { code: 'KeyW' });
+  expect(input.read().move).toEqual({ x: 0, y: 0 });
+});
+
+it('toques que começam fora da área segura não movem nem giram', () => {
+  const element = new FakeElement();
+  const controls = new TouchControls(element, fakeView(), () => ({ top: 0, right: 30, bottom: 20, left: 40 }));
+  controls.enabled = true;
+  const drag = (id: number, x: number, y: number) => {
+    fire(element, 'pointerdown', touch(id, x, y));
+    fire(element, 'pointermove', touch(id, x + 50, y - 50));
+  };
+  drag(1, 30, 300);
+  drag(2, 780, 300);
+  drag(3, 200, 590);
+  expect(controls.move).toEqual({ x: 0, y: 0 });
+  expect(controls.takeLook()).toEqual({ yaw: 0, pitch: 0 });
+  drag(4, 50, 300);
+  drag(5, 700, 300);
+  expect(controls.move.x).toBeGreaterThan(0);
+  expect(controls.takeLook().yaw).toBeLessThan(0);
+});

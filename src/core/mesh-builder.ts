@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
+import { subtract, type CutVertex, type CutVolume } from './cut';
 
 /** Atributo com a UV da face em metros (vec2). */
 export const SURFACE_UV_ATTRIBUTE = 'surfaceUv';
@@ -67,6 +68,7 @@ export class MeshBuilder {
   private readonly colors: number[] = [];
   private readonly uvs: number[] = [];
   private readonly layers: number[] = [];
+  private cuts: readonly CutVolume[] = [];
   private readonly stack: Frame[] = [{ matrix: new Matrix4(), normalMatrix: new Matrix3() }];
 
   get triangleCount(): number {
@@ -88,21 +90,55 @@ export class MeshBuilder {
     }
   }
 
+  /**
+   * Executa `fn` abrindo vãos: o que cair dentro de algum volume (no espaço do builder, sem a
+   * pilha de transformações) é recortado das faces, e o resto mantém UV e normais.
+   */
+  cutting(volumes: readonly CutVolume[], fn: () => void): void {
+    const previous = this.cuts;
+    this.cuts = [...previous, ...volumes];
+    try {
+      fn();
+    } finally {
+      this.cuts = previous;
+    }
+  }
+
   tri(a: Vector3, b: Vector3, c: Vector3, paint: Paint, options: FaceOptions = {}): void {
     const { matrix, normalMatrix } = this.frame;
     const points = [_a.copy(a).applyMatrix4(matrix), _b.copy(b).applyMatrix4(matrix), _c.copy(c).applyMatrix4(matrix)];
     _n.crossVectors(_ab.subVectors(_b, _a), _ac.subVectors(_c, _a)).normalize();
     if (!options.uvs) planarBasis(_n, _t, _bt);
 
-    points.forEach((p, k) => {
-      this.positions.push(p.x, p.y, p.z);
-      const normal = options.normals ? _vn.copy(options.normals[k]).applyMatrix3(normalMatrix).normalize() : _n;
-      this.normals.push(normal.x, normal.y, normal.z);
-      this.colors.push(paint.tint.r, paint.tint.g, paint.tint.b);
-      if (options.uvs) this.uvs.push(options.uvs[k][0], options.uvs[k][1]);
-      else this.uvs.push(p.dot(_t), p.dot(_bt));
-      this.layers.push(paint.layer);
+    const vertex = (k: number): CutVertex => ({
+      p: points[k],
+      n: options.normals ? _vn.copy(options.normals[k]).applyMatrix3(normalMatrix).normalize().clone() : _n,
+      uv: options.uvs ? options.uvs[k] : [points[k].dot(_t), points[k].dot(_bt)],
     });
+    const triangle = [vertex(0), vertex(1), vertex(2)];
+    if (this.cuts.length === 0) {
+      this.push(triangle, paint);
+      return;
+    }
+    // O recorte guarda os vértices em mais de um polígono: precisa de cópias dos temporários.
+    const own = triangle.map((v) => ({ p: v.p.clone(), n: v.n.clone(), uv: v.uv }));
+    let pieces: CutVertex[][] = [own];
+    for (const volume of this.cuts) pieces = pieces.flatMap((piece) => subtract(piece, volume));
+    for (const piece of pieces) {
+      for (let k = 1; k < piece.length - 1; k++) {
+        if (!isDegenerate(piece[0].p, piece[k].p, piece[k + 1].p)) this.push([piece[0], piece[k], piece[k + 1]], paint);
+      }
+    }
+  }
+
+  private push(vertices: readonly CutVertex[], paint: Paint): void {
+    for (const { p, n, uv } of vertices) {
+      this.positions.push(p.x, p.y, p.z);
+      this.normals.push(n.x, n.y, n.z);
+      this.colors.push(paint.tint.r, paint.tint.g, paint.tint.b);
+      this.uvs.push(uv[0], uv[1]);
+      this.layers.push(paint.layer);
+    }
   }
 
   quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, paint: Paint, options: FaceOptions = {}): void {

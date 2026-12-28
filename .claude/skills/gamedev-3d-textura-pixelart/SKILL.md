@@ -113,10 +113,9 @@ Ao criar qualquer variação tonal num gerador procedural:
   ordem em que cada pixel some. Bolotas lisas parecem algodão; pontas retas, cristal.
 
 ### Decalques Arquitetônicos (Janelas, Portas, Portinholas, Móveis)
-- **Janelas de popa**: moldura chanfrada de 3–4 px e grade de chumbo de 1 px em
-  losangos (`galleryWindow`, de 48 × 64 px, com duas folhas em arco; `smallWindow`,
-  de 32 × 32 px), vidro com gradiente sutil
-  (reflexo frio do céu no topo + sugestão de calor âmbar vindo da cabine).
+- **Janelas**: vãos reais, com moldura em geometria e a camada `glass`: grade de chumbo opaca em
+  losangos de 16 × 21 px, com vidro translúcido esverdeado (≤ 35% de opacidade), tom próprio em cada
+  losango e um reflexo na quina de cima. A lanterna de popa usa `smallWindow` (32 × 32 px), com luz âmbar.
 - **Portas**: tábuas verticais com travessas horizontais/diagonais, dobradiças
   longas em ferro forjado com ponta em lança simplificada e puxador.
 - **Móveis e carga**: mapas com ilhas e rota em sépia e
@@ -137,4 +136,4 @@ Ao criar qualquer variação tonal num gerador procedural:
   suaves nos chanfros.
 - **Orçamento de VRAM**: ≤ 4 MiB no total, com ~171 KiB por camada (cor + normal +
   mipmaps). Agrupe decalques pequenos nos atlas temáticos existentes (`window`,
-  `door`, `gunport`, `cargo`, `furniture`, `ornament`) antes de criar camada nova.
+  `door`, `quarters`, `cargo`, `furniture`, `ornament`) antes de criar camada nova.

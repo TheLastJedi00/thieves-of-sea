@@ -23,6 +23,14 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* As bordas do aparelho (entalhe, barra de gestos), lidas pelos controles de toque. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
 #app {
   position: fixed;
   inset: 0;
@@ -78,6 +86,10 @@ body {
   background: var(--accent);
 }
 
+.hud button[hidden] {
+  display: none;
+}
+
 .hud button:active {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 var(--ink);
@@ -106,6 +118,7 @@ body {
 
 .selector {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -129,6 +142,12 @@ body {
   .hud {
     flex-direction: row;
     align-items: flex-start;
+  }
+
+  .hud-top,
+  .hud-bottom {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .hud-bottom {

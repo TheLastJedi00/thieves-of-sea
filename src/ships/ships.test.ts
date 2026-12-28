@@ -1,6 +1,6 @@
 import { Box3, LineSegments, Mesh, Ray, Triangle, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
+import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
@@ -9,17 +9,18 @@ import { detailScale } from './layout';
 import { PartContext } from './parts/context';
 import { buildGroundTackle } from './parts/anchor';
 import { HEAD_RAIL_S } from './parts/bow';
+import { buildHull } from './parts/hull';
 import { WHEEL, buildCannons, buildHelmAndRudder } from './parts/fittings';
 import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
 
-/** Orçamento de triângulos por navio (spec 004). */
+/** Orçamento de triângulos por navio (spec 006). */
 const TRIANGLE_BUDGET: Record<string, number> = {
-  sloop: 3500,
-  brigantine: 6500,
-  galleon: 11000,
+  sloop: 5000,
+  brigantine: 8500,
+  galleon: 15000,
 };
-const MAX_DRAW_CALLS = 3;
+const MAX_DRAW_CALLS = 5;
 
 const geometryOf = (ship: Group, name: string) => (ship.getObjectByName(name) as Mesh).geometry;
 
@@ -230,7 +231,10 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
 
   it('põe as arestas e as trocas de superfície do costado nas frestas das tábuas', () => {
     const shape = new HullShape(config);
-    const geometry = geometryOf(ship, 'hull');
+    // Sem os vãos, que cortam as células que atravessam sem mexer nas outras.
+    const side = new MeshBuilder();
+    buildHull(side, shape, config.colors);
+    const geometry = side.toGeometry();
     const position = geometry.getAttribute('position');
     const normal = geometry.getAttribute('normal');
     const uv = geometry.getAttribute(SURFACE_UV_ATTRIBUTE);

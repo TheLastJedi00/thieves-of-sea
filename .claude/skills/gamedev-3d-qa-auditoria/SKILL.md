@@ -22,7 +22,7 @@ de malha, problemas de textura ou quedas de FPS sejam pegos antes do merge.
 
 ## 1. Suite de Testes Automatizados de Geometria (Node, sem WebGL)
 
-Toda alteração significativa de modelo 3D deve passar por 5 categorias de teste:
+Toda alteração significativa de modelo 3D deve passar por 6 categorias de teste:
 
 ### A. Contenção no Casco (*Hull Containment*)
 - **Regra**: nenhum vértice de escadas (incluindo zancas e corrimãos),
@@ -86,11 +86,22 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
 ### E. Orçamentos de Performance
 - Limites em `threejs-modelagem`, seção 2, já cobertos por
   `src/ships/ships.test.ts` e `src/textures/textures.test.ts`:
-  - triângulos: Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000;
-  - draw calls: ≤ 3 por navio;
+  - triângulos: Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000;
+  - draw calls: ≤ 5 por navio;
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
   - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
-    completo ≤ 65.000 triângulos e ≤ 8 draw calls, conferido no painel.
+    completo ≤ 75.000 triângulos e ≤ 10 draw calls, conferido no painel.
+
+### F. Vãos e Circulação
+- **Vãos reais** (`openings.test.ts`): um raio pelo centro e pelos cantos de cada porta, passagem e
+  janela não encontra casco, antepara nem forro, e a moldura cobre a espessura dos dois lados.
+- **Portas** (`doors.test.ts`): patamar livre dos dois lados e folha que não cruza nada em todo o giro.
+- **Circulação** (`nav-suite.ts`, um arquivo por navio): ida e volta entre o convés e cada cômodo.
+  Teste cada ligação **com as outras rotas retiradas do mapa**: uma escada alternativa esconde uma
+  passagem bloqueada. Suba e desça cada escada **em linha reta**: a busca em grade contorna na
+  diagonal o que trava o jogador de frente.
+- **Mapa = desenho**: a altura do mapa difere ≤ 5 cm do piso desenhado (nas escadas, um degrau).
+- `supportAt` não limita a queda: compare a altura do piso com a do pé antes de dizer que há apoio.
 
 ## 2. Protocolo de Inspeção Visual no Navegador
 
@@ -110,13 +121,15 @@ Ao verificar no Chrome (`localhost:4200`), siga esta sequência nos **três navi
      (tábuas, chanfros, calafetagem, pregos, sem ruído "Minecraft" nem costura).
    - **Abaixo/linha d'água**: conferir transição de breu, quilha e recorte do
      oceano sem invadir o interior.
-2. **Primeira pessoa — todas as câmeras**:
+2. **Primeira pessoa — todos os pontos de partida, e andando entre eles** (portas abrindo e
+   fechando, escadas, quedas dos castelos e pela abertura do porão):
    - **Capitão (`helm`)**: olhar à frente, para cima e para os lados — zero
      vela/retranca/cabo atravessando a roda do timão ou a visão.
    - **Sala do capitão (`captain_cabin`)**: olhar 360° — forro sem frestas,
      janelas nítidas, móveis dentro do casco, pé-direito confortável.
    - **Porão (`hold`)**: olhar 360° — sem água invadindo, escada encaixada,
      canhões/fogão/barris sem z-fighting nem vazamento pelo costado.
+   - **Alojamento e camarote (Galeão)**: mar pelas janelas, móveis encostados no forro.
 3. **Mar — Litoral, Alto mar e Tempestade, parado e navegando**:
    - Contato da água com o casco sem fresta nem invasão, reflexo, obras vivas pela
      transparência, espuma nas cristas, passagem entre as faixas de resolução e jatos na proa.

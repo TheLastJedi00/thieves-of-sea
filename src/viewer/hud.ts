@@ -6,6 +6,13 @@ export interface SelectorOption {
   label: string;
 }
 
+export interface Selector {
+  /** Escolhe uma opção, como se o botão fosse apertado. */
+  select(id: string): void;
+  /** Mostra só estas opções. */
+  offer(ids: readonly string[]): void;
+}
+
 /** Camada de interface sobre o canvas. */
 export class Hud {
   readonly root = document.createElement('div');
@@ -38,7 +45,7 @@ export class Hud {
    * Cria um seletor (grupo de botões exclusivos) e seleciona a primeira opção.
    * Por padrão fica no topo da tela.
    */
-  createSelector(label: string, options: SelectorOption[], onSelect: (id: string) => void, row: HTMLElement = this.top): void {
+  createSelector(label: string, options: SelectorOption[], onSelect: (id: string) => void, row: HTMLElement = this.top): Selector {
     const group = document.createElement('div');
     group.className = 'selector';
     group.setAttribute('role', 'radiogroup');
@@ -62,5 +69,11 @@ export class Hud {
     group.append(...buttons);
     row.appendChild(group);
     if (options.length > 0) select(options[0].id);
+    return {
+      select,
+      offer: (ids) => {
+        for (const button of buttons) button.hidden = !ids.includes(button.dataset.id!);
+      },
+    };
   }
 }

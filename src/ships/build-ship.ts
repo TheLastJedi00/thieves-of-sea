@@ -9,16 +9,22 @@ import {
   Vector3,
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
+import type { ShipNav, Vec3 } from '../player/nav';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
+import type { RoomId } from './layout';
+import { roomAt, shipNav } from './nav';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
 import { PartContext } from './parts/context';
+import { Doors } from './parts/doors';
+import { buildGlass } from './parts/glass';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
-import { buildCabin, buildHold } from './parts/interior';
+import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
+import { buildFrames } from './parts/openings';
 import { buildSlamPoints } from './parts/slam-points';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
@@ -28,6 +34,8 @@ import type { MotionConfig, ShipConfig } from './types';
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
 const solidMaterial = createSurfaceMaterial();
 const sailMaterial = createSurfaceMaterial({ normalScale: 0.8 });
+const glassMaterial = createSurfaceMaterial({ transparent: true });
+const doorMaterial = createSurfaceMaterial({ swinging: true });
 const riggingMaterial = new LineBasicMaterial({ color: ROPE_COLOR });
 
 const FORWARD = new Vector3(0, 0, 1);
@@ -38,6 +46,10 @@ export interface ShipUserData {
   length: number;
   beam: number;
   motion: MotionConfig;
+  /** Por onde o jogador anda. */
+  nav: ShipNav;
+  /** Cômodo coberto em que está um ponto do navio, ou `null` a céu aberto. */
+  roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
 }
@@ -47,6 +59,8 @@ export interface ShipUserData {
  * - `hull`: mesh com todas as peças opacas;
  * - `sails`: mesh com velas e bandeira;
  * - `rigging`: linhas do cordame;
+ * - `glass`: vidraças translúcidas, fora dos renders extras da água;
+ * - `doors`: folhas das portas (`Doors`), que abrem com `update()`;
  * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
  *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
@@ -55,7 +69,7 @@ export function buildShip(config: ShipConfig): Group {
   const shape = new HullShape(config);
   const ctx = new PartContext(config, shape);
 
-  buildHull(ctx.solid, shape, config.colors);
+  ctx.withOpenings(['side', 'transom'], () => buildHull(ctx.solid, shape, config.colors));
   buildBow(ctx);
   buildMainDeck(ctx.solid, shape, ctx.layout.openings);
   buildCastles(ctx);
@@ -67,6 +81,8 @@ export function buildShip(config: ShipConfig): Group {
   buildStairs(ctx);
   buildCabin(ctx);
   buildHold(ctx);
+  buildCastleRooms(ctx);
+  buildFrames(ctx);
   buildRig(ctx);
   buildSlamPoints(ctx);
 
@@ -78,6 +94,8 @@ export function buildShip(config: ShipConfig): Group {
     length: config.hull.length,
     beam: config.hull.beam,
     motion: config.motion,
+    nav: shipNav(config, shape, ctx.layout),
+    roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 
@@ -89,6 +107,10 @@ export function buildShip(config: ShipConfig): Group {
   riggingGeometry.setAttribute('position', new Float32BufferAttribute(ctx.rigging, 3));
   const rigging = new LineSegments(riggingGeometry, riggingMaterial);
   rigging.name = 'rigging';
+
+  const glass = new Mesh(buildGlass(ctx.layout.wallOpenings).toGeometry(), glassMaterial);
+  glass.name = 'glass';
+  const doors = new Doors(ctx.layout.wallOpenings.filter((o) => o.kind === 'door'), doorMaterial);
 
   const anchors = new Group();
   anchors.name = 'anchors';
@@ -104,6 +126,6 @@ export function buildShip(config: ShipConfig): Group {
     anchors.add(anchor);
   }
 
-  ship.add(hull, sails, rigging, anchors);
+  ship.add(hull, sails, rigging, glass, doors, anchors);
   return ship;
 }

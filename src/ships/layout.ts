@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
 import { LINING_INSET, type HullShape } from './hull-shape';
-import type { ShipConfig } from './types';
+import { bulkheadOpening, DOOR, DOOR_LANDING, FRAME_WIDTH, sideOpening, transomOpening, type WallOpening } from './openings';
+import type { RoomWindows, ShipConfig } from './types';
 
 /** Altura máxima do espelho de um degrau. */
 export const MAX_RISE = 0.25;
@@ -11,8 +12,17 @@ export const TREAD = 0.25;
 const HOLD_TREAD = 0.2;
 /** Meia-largura do poço da porta (e da porta) da sala do capitão. */
 const DOOR_HALF = 0.5;
-/** Patamar no fundo do poço, diante da porta. */
-const WELL_LANDING = 0.5;
+/** Espaço livre no pé e no topo das escadas, para entrar nelas. */
+const STAIR_ACCESS = 0.6;
+/** Afastamento mínimo entre um canhão e uma antepara. */
+export const CANNON_BULKHEAD_GAP = 0.3;
+/** Raio do tubo do canhão no costado e a folga da portinhola em volta dele, na escala 1. */
+export const BARREL_RADIUS = 0.15;
+export const PORT_CLEARANCE = 0.1;
+/** Onde (s) uma parede fecha o alojamento da proa, antes de os bordos se encontrarem. */
+const FORECASTLE_END = 0.96;
+/** Passagem da sala ao porão: bordo de dentro, largura e patamar sob a antepara. */
+const PASSAGE = { x0: 0.6, width: 0.8, landing: 0.4 } as const;
 /** Distância das zancas ao eixo do lance, em meias-larguras do lance. */
 export const STRINGER_OFFSET = 1.02;
 /** Folga entre a escada e o costado. */
@@ -23,6 +33,9 @@ const TIGHT_MARGIN = 0.15;
 const RAMP_SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 /** Folga mínima entre peças que não podem se sobrepor. */
 const CLEARANCE = 0.05;
+
+/** Do topo dos degraus do poço à escotilha: quem sobe reto precisa já estar no convés ao pisar nela. */
+const HATCH_WELL_GAP = 0.25;
 
 /** Escala de detalhes (peças que crescem com o navio), em relação a um navio de 22 m. */
 export const detailScale = (config: ShipConfig): number => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
@@ -48,7 +61,7 @@ export interface Box2 {
   z1: number;
 }
 
-export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'capstan' | 'stairs' | 'well' | 'companionway' | 'prop';
+export type FootprintKind = 'cannon' | 'mast' | 'helm' | 'hatch' | 'capstan' | 'stairs' | 'well' | 'companionway' | 'prop' | 'landing' | 'passage';
 
 /** Área ocupada por uma peça no piso de um nível (caixa alinhada aos eixos, em x e z). */
 export interface Footprint extends Box2 {
@@ -121,6 +134,51 @@ export interface Companionway {
   flight: Flight;
 }
 
+/**
+ * Descida da sala rebaixada ao porão (Chalupa e Bergantim): degraus dentro da sala, ao lado do
+ * poço, e um corredor sob o convés principal até a porta na antepara de ré do porão.
+ */
+export interface Passage {
+  flight: Flight;
+  /** Abertura no piso da sala, em metros. */
+  hole: Box2;
+  /** Parede de dentro do corredor, junto ao poço. */
+  innerX: number;
+  /** Faixa do corredor, da antepara da sala à do porão. */
+  corridor: { from: number; to: number };
+}
+
+/** Escada do porão à sala por uma abertura no piso dela (Galeão). */
+export interface CabinStair {
+  flight: Flight;
+  hole: Box2;
+}
+
+export type RoomId = 'cabin' | 'hold' | 'forecastle' | 'upper_cabin';
+
+/** Cômodo coberto, da popa para a proa. */
+export interface Room {
+  id: RoomId;
+  from: number;
+  to: number;
+  level: number;
+  floor(s: number): number;
+  ceiling(s: number): number;
+}
+
+/** Parede da porta de um cômodo de castelo: a de vante na popa, a de ré na proa. `facing` é o sentido para fora. */
+export const roomFront = ({ from, to }: Room): { s: number; facing: 1 | -1 } => (from === 0 ? { s: to, facing: -1 } : { s: from, facing: 1 });
+
+/** Varanda de alheta em cada bordo da sala do Galeão. */
+export interface Gallery {
+  zAft: number;
+  zFore: number;
+  y0: number;
+  y1: number;
+  /** Distância da parede de fora ao eixo do navio. */
+  outer: number;
+}
+
 /** Cabrestante no eixo do convés principal. */
 export interface Capstan {
   /** Centro da base, no convés. */
@@ -133,7 +191,7 @@ export interface Capstan {
 }
 
 /** Objetos dos interiores. */
-export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf';
+export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf' | 'bunk' | 'bed' | 'desk';
 
 /** Tamanho de cada objeto: largura (x, através do navio, junto à parede), altura e profundidade (z). */
 export const PROP_SIZE: Record<PropKind, { x: number; y: number; z: number }> = {
@@ -146,6 +204,10 @@ export const PROP_SIZE: Record<PropKind, { x: number; y: number; z: number }> = 
   mapTable: { x: 1.0, y: 0.8, z: 0.75 },
   captainChest: { x: 0.5, y: 0.5, z: 0.75 },
   shelf: { x: 0.35, y: 1.25, z: 0.75 },
+  /** Beliche de duas camas. */
+  bunk: { x: 0.75, y: 1.35, z: 1.875 },
+  bed: { x: 0.75, y: 0.5, z: 1.875 },
+  desk: { x: 0.625, y: 0.8, z: 1.0 },
 };
 
 /** Objeto posicionado num interior: centro da base, no piso. */
@@ -192,20 +254,144 @@ export class ShipLayout {
   readonly holdProps: PropSpot[] = [];
   /** Objetos da sala do capitão. */
   readonly cabinProps: PropSpot[] = [];
+  /** Móveis do alojamento e do camarote. */
+  readonly castleProps: PropSpot[] = [];
+  readonly rooms: Room[];
+  /** Vãos nas paredes: portas, janelas e portinholas. */
+  readonly wallOpenings: WallOpening[] = [];
+  readonly passage: Passage | null;
+  readonly cabinStair: CabinStair | null;
+  readonly gallery: Gallery | null;
 
   constructor(
     private readonly config: ShipConfig,
     private readonly shape: HullShape,
   ) {
+    this.rooms = this.listRooms();
+    this.gallery = this.placeGallery();
     this.placeCannons();
     this.placeMastsAndHelm();
+    this.placeDoors();
     this.hatch = this.placeHatch();
     this.well = this.placeWell();
+    this.passage = this.placePassage();
     this.placeCastleStairs();
+    this.cabinStair = this.placeCabinStair();
     this.companionway = this.placeCompanionway();
     this.capstan = this.placeCapstan();
     this.placeHoldProps();
     this.placeCabinProps();
+    this.placeCastleProps();
+    this.placeWindows();
+  }
+
+  room(id: RoomId): Room | undefined {
+    return this.rooms.find((r) => r.id === id);
+  }
+
+  private listRooms(): Room[] {
+    const { config, shape } = this;
+    const { hold, forecastle, upperCabin } = config.interior;
+    const main = (s: number) => shape.mainDeckY(s);
+    const cabin = config.castles[config.interior.cabin.castle];
+    const rooms: Room[] = [
+      { id: 'cabin', ...this.cabinRange, level: this.cabinLevel, floor: (s) => this.cabinFloorY(s), ceiling: (s) => main(s) + cabin.height },
+      { id: 'hold', from: hold.from, to: hold.to, level: HOLD, floor: (s) => this.holdFloorY(s), ceiling: main },
+    ];
+    for (const [id, room] of [['forecastle', forecastle], ['upper_cabin', upperCabin]] as const) {
+      if (!room) continue;
+      const { from, height } = config.castles[room.castle];
+      const to = Math.min(config.castles[room.castle].to, FORECASTLE_END);
+      const lower = this.levelBelow((from + to) / 2, height);
+      rooms.push({ id, from, to, level: lower.level, floor: (s) => main(s) + lower.height, ceiling: (s) => main(s) + height });
+    }
+    return rooms;
+  }
+
+  private placeGallery(): Gallery | null {
+    const { config, shape } = this;
+    if (!config.quarterGalleries) return null;
+    const sAft = shape.quarterRadius / shape.length;
+    const zAft = shape.z(sAft);
+    const zFore = zAft - 2.4;
+    const y0 = shape.mainDeckY(0) + 0.3;
+    const outer = Math.max(shape.halfWidthAt(sAft, y0), shape.halfWidthAt(shape.sAtZ(zFore), y0)) + 0.5;
+    return { zAft, zFore, y0, y1: y0 + 2, outer };
+  }
+
+  /**
+   * Porta de cada cômodo e o patamar dos dois lados dela. O patamar entra nas pegadas antes das
+   * outras peças, para que nada seja posto diante de uma porta. No poço, ele é o fundo do poço.
+   */
+  private placeDoors(): void {
+    const { shape } = this;
+    const door = (name: string, x: number, s: number, floor: (s: number) => number, facing: 1 | -1, inside: number, outside: number | null) => {
+      const z = shape.z(s);
+      const floorY = floor(s);
+      const floorRise = Math.max(0, floor(this.sAtZ(z - facing * DOOR_LANDING)) - floorY);
+      this.wallOpenings.push({ kind: 'door', name, ...bulkheadOpening(x, floorY, z, facing, DOOR), floorRise });
+      const half = DOOR.width / 2 + FRAME_WIDTH;
+      const band = (dir: number) => ({ x0: x - half, x1: x + half, z0: Math.min(z, z + dir * DOOR_LANDING), z1: Math.max(z, z + dir * DOOR_LANDING) });
+      this.add('landing', `${name}_inside`, inside, band(-facing));
+      if (outside !== null) this.add('landing', `${name}_outside`, outside, band(facing));
+    };
+    for (const room of this.rooms) {
+      if (room.id === 'hold') {
+        // O porão só tem porta na passagem que vem de uma sala rebaixada.
+        if (this.cabinLevel !== CABIN) continue;
+        door('hold', PASSAGE.x0 + PASSAGE.width / 2, room.from, room.floor, 1, HOLD, HOLD);
+        continue;
+      }
+      const { s, facing } = roomFront(room);
+      door(room.id, 0, s, room.floor, facing, room.level, room.level === CABIN ? null : room.level);
+    }
+  }
+
+  /** Janelas do espelho, do costado, da antepara da frente e das varandas, conforme cada cômodo. */
+  private placeWindows(): void {
+    const { shape, config, gallery } = this;
+    const { cabin, forecastle, upperCabin } = config.interior;
+    const add = (name: string, opening: Omit<WallOpening, 'kind' | 'name'>, kind: WallOpening['kind'] = 'window') =>
+      this.wallOpenings.push({ kind, name, ...opening });
+    const place = (id: RoomId, windows: RoomWindows | undefined) => {
+      const room = this.room(id);
+      if (!room || !windows) return;
+      const small = { width: 0.75, height: 0.75 };
+      if (windows.stern) {
+        const { count, ...size } = windows.stern;
+        const spacing = size.width + 2 * FRAME_WIDTH;
+        for (let i = 0; i < count; i++) add(`${id}_stern_${i}`, transomOpening(shape, (i - (count - 1) / 2) * spacing, room.floor(0) + 1.3, size));
+      }
+      for (const s of windows.sides ?? []) {
+        const y = room.floor(s) + 1.35;
+        for (const side of [1, -1]) add(`${id}_side_${side > 0 ? 'starboard' : 'port'}`, sideOpening(shape, side, shape.zAt(s, y), y, shape.sideNormal(s, y), small));
+      }
+      if (windows.front) {
+        const { s, facing } = roomFront(room);
+        for (const side of [1, -1]) add(`${id}_front_${side > 0 ? 'starboard' : 'port'}`, bulkheadOpening(side * 1.3, room.floor(s) + 1, shape.z(s), facing, small));
+      }
+    };
+    place('cabin', cabin.windows);
+    place('forecastle', forecastle?.windows);
+    place('upper_cabin', upperCabin?.windows);
+    if (!gallery) return;
+    const { zAft, zFore, y0, y1, outer } = gallery;
+    const y = (y0 + y1) / 2;
+    const zMid = (zAft + zFore) / 2;
+    for (const side of [1, -1]) {
+      const name = side > 0 ? 'starboard' : 'port';
+      add(`gallery_${name}`, sideOpening(shape, side, zMid, y, shape.sideNormal(shape.sAtZ(zMid, y), y), { width: 1.6, height: 1.5 }), 'alcove');
+      [0.27, 0.73].forEach((t, i) =>
+        add(`gallery_${name}_${i}`, {
+          wall: 'gallery',
+          center: new Vector3(side * outer, y - 0.12, lerp(zAft, zFore, t)),
+          normal: new Vector3(side, 0, 0),
+          width: 0.75,
+          height: 1,
+          depth: [-0.06, 0.05],
+        }),
+      );
+    }
   }
 
   /** Faixa da sala do capitão ao longo do casco (do espelho à antepara da porta). */
@@ -307,6 +493,9 @@ export class ShipLayout {
       const hullX = shape.halfWidthAt(s, y);
       this.cannons.push({ index: i, s, z, y, hullX, scale });
       const level = style === 'deck' ? MAIN : HOLD;
+      const walls = style === 'deck' ? config.castles.flatMap((c) => [c.from, c.to]) : [config.interior.hold.from, config.interior.hold.to];
+      const gap = Math.min(...walls.map((w) => Math.abs(shape.z(w) - z))) - 0.4 * scale;
+      if (gap < CANNON_BULKHEAD_GAP) throw new Error(`${config.name}: o canhão ${i} fica a ${gap.toFixed(2)} m de uma antepara`);
       const reach = style === 'deck' ? 1.3 * scale : 1.5 * scale;
       for (const side of [1, -1]) {
         const xs = [side * (hullX - reach), side * hullX];
@@ -315,6 +504,12 @@ export class ShipLayout {
           x1: Math.max(...xs),
           z0: z - 0.4 * scale,
           z1: z + 0.4 * scale,
+        });
+        const size = 2 * (BARREL_RADIUS * scale + PORT_CLEARANCE);
+        this.wallOpenings.push({
+          kind: 'gunport',
+          name: `gunport_${side > 0 ? 'starboard' : 'port'}_${i}`,
+          ...sideOpening(shape, side, z, y, { x: 1, z: 0 }, { width: size, height: size }),
         });
       }
     }
@@ -336,12 +531,31 @@ export class ShipLayout {
   /** Escotilha no convés principal, num trecho livre de mastros e de castelos. */
   private placeHatch(): { s: number; size: number } {
     const { shape, config } = this;
-    const candidates = [0.45, 0.55, 0.36, 0.62, 0.3];
-    const s = candidates.find((c) => config.masts.every((m) => Math.abs(m.s - c) > 0.07) && !shape.underCastle(c)) ?? 0.45;
     const size = shape.beam * 0.28;
-    const z = shape.z(s);
-    this.add('hatch', 'hatch', MAIN, { x0: -size / 2, x1: size / 2, z0: z - size / 2, z1: z + size / 2 });
+    const box = (s: number) => ({ x0: -size / 2, x1: size / 2, z0: shape.z(s) - size / 2, z1: shape.z(s) + size / 2 });
+    const well = this.wellLength();
+    const free = (s: number) =>
+      config.masts.every((m) => Math.abs(m.s - s) > 0.07) &&
+      !shape.underCastle(s) &&
+      box(s).z1 < shape.z(this.cabinRange.to) - well - HATCH_WELL_GAP &&
+      !this.collides(box(s), MAIN);
+    // Perto de cada lugar preferido, o primeiro livre do poço, das portas e dos canhões.
+    const nearby = [0, 0.01, 0.02, 0.03, 0.04];
+    const s = [0.45, 0.55, 0.36, 0.62].flatMap((c) => nearby.map((d) => c + d)).find(free);
+    if (s === undefined) throw new Error(`${config.name}: sem espaço para a escotilha`);
+    this.add('hatch', 'hatch', MAIN, box(s));
     return { s, size };
+  }
+
+  /** Degraus do poço, ou 0 se o piso da sala não é rebaixado. */
+  private wellSteps(): number {
+    return Math.ceil(Math.max(-this.config.interior.cabin.floor, 0) / MAX_RISE - 1e-6);
+  }
+
+  /** Comprimento do poço no convés: o patamar diante da porta e os degraus. */
+  private wellLength(): number {
+    const steps = this.wellSteps();
+    return steps === 0 ? 0 : DOOR_LANDING + (steps - 1) * TREAD;
   }
 
   /** Poço com degraus diante da porta da sala, quando o piso dela é rebaixado. */
@@ -353,9 +567,9 @@ export class ShipLayout {
     const zEdge = shape.z(s);
     const floorY = this.cabinFloorY(s);
     const drop = shape.mainDeckY(s) - floorY;
-    const steps = Math.ceil(drop / MAX_RISE - 1e-6);
+    const steps = this.wellSteps();
     const flight: Flight = {
-      foot: new Vector3(0, floorY, zEdge - WELL_LANDING),
+      foot: new Vector3(0, floorY, zEdge - DOOR_LANDING),
       dir: new Vector3(0, 0, -1),
       width: DOOR_HALF * 2,
       steps,
@@ -366,10 +580,86 @@ export class ShipLayout {
       lastRiser: true,
     };
     if (this.hullClearance(flight) < TIGHT_MARGIN) throw new Error(`${config.name}: o poço da porta da sala não cabe no casco`);
-    const length = WELL_LANDING + flightRun(flight);
+    const length = this.wellLength();
     const opening = { s0: s, s1: this.sAtZ(zEdge - length), x0: -DOOR_HALF, x1: DOOR_HALF };
     this.add('well', 'well', MAIN, { x0: -DOOR_HALF, x1: DOOR_HALF, z0: zEdge - length, z1: zEdge });
     return { opening, flight, floorY, s };
+  }
+
+  /**
+   * Passagem da sala rebaixada ao porão, a estibordo do poço. A descida fica toda dentro da sala,
+   * porque à frente da antepara o convés principal está a menos de um corpo do piso dela.
+   */
+  private placePassage(): Passage | null {
+    const { shape, config } = this;
+    if (this.cabinLevel !== CABIN) return null;
+    const { hold } = config.interior;
+    const s = this.cabinRange.to;
+    const zWall = shape.z(s);
+    const zFoot = zWall + PASSAGE.landing;
+    const x = PASSAGE.x0 + PASSAGE.width / 2;
+    const steps = Math.ceil((hold.depth + config.interior.cabin.floor) / MAX_RISE - 1e-6);
+    const zTop = zFoot + (steps - 1) * TREAD;
+    const footY = this.holdFloorY(s);
+    const flight: Flight = {
+      foot: new Vector3(x, footY, zFoot),
+      dir: new Vector3(0, 0, 1),
+      width: PASSAGE.width,
+      steps,
+      rise: (this.cabinFloorY(this.sAtZ(zTop)) - footY) / steps,
+      tread: TREAD,
+      stringers: false,
+      openSide: 0,
+      lastRiser: true,
+    };
+    if (this.hullClearance(flight) < TIGHT_MARGIN) throw new Error(`${config.name}: a passagem para o porão não cabe no casco`);
+    const [x0, x1] = [PASSAGE.x0, PASSAGE.x0 + PASSAGE.width];
+    const hole = { x0, x1, z0: zWall, z1: zTop };
+    this.add('passage', 'passage', CABIN, hole);
+    this.add('landing', 'passage_top', CABIN, { x0, x1, z0: zTop, z1: zTop + STAIR_ACCESS });
+    // A moldura encosta no convés: cada centímetro conta para a cabeça de quem desce.
+    const height = hold.depth - FRAME_WIDTH;
+    this.wallOpenings.push({ kind: 'passage', name: 'passage', ...bulkheadOpening(x, footY, zWall, -1, { width: PASSAGE.width, height }) });
+    return { flight, hole, innerX: DOOR_HALF + 0.04, corridor: { from: s, to: hold.from } };
+  }
+
+  /** Escada do porão à sala, onde ele passa por baixo dela: sobe para a proa, perto da antepara da frente. */
+  private placeCabinStair(): CabinStair | null {
+    const { shape, config } = this;
+    const { hold } = config.interior;
+    const cabinTo = this.cabinRange.to;
+    if (this.cabinLevel === CABIN || hold.from >= cabinTo) return null;
+    const width = 0.8;
+    const steps = Math.ceil(hold.depth / MAX_RISE - 1e-6) + 1;
+    const run = (steps - 1) * HOLD_TREAD;
+    for (let zTop = shape.z(cabinTo) + STAIR_ACCESS; zTop + run + STAIR_ACCESS < shape.z(hold.from); zTop += 0.05) {
+      for (const x of [-1.6, 1.6, -2, 2, -1.2, 1.2]) {
+        const zFoot = zTop + run + 0.02;
+        const footY = this.holdFloorY(this.sAtZ(zFoot));
+        const flight: Flight = {
+          foot: new Vector3(x, footY, zFoot),
+          dir: new Vector3(0, 0, -1),
+          width,
+          steps,
+          rise: (this.cabinFloorY(this.sAtZ(zTop)) - footY) / steps,
+          tread: HOLD_TREAD,
+          stringers: true,
+          openSide: 0,
+          lastRiser: true,
+        };
+        const hole = { x0: x - width / 2 - 0.05, x1: x + width / 2 + 0.05, z0: zTop, z1: zFoot + 0.45 };
+        const top = { x0: hole.x0, x1: hole.x1, z0: zTop - STAIR_ACCESS, z1: zTop };
+        const foot = { x0: hole.x0, x1: hole.x1, z0: zFoot, z1: zFoot + STAIR_ACCESS };
+        const box = flightBox(flight);
+        if (this.collides(hole, MAIN) || this.collides(top, MAIN) || this.collides(box, HOLD) || this.collides(foot, HOLD)) continue;
+        this.add('companionway', 'cabin_stair', MAIN, hole);
+        this.add('companionway', 'cabin_stair', HOLD, box);
+        this.add('landing', 'cabin_stair_top', MAIN, top);
+        this.add('landing', 'cabin_stair_foot', HOLD, foot);
+        return { flight, hole };
+      }
+    }
+    throw new Error(`${config.name}: sem espaço para a escada entre o porão e a sala`);
   }
 
   /**
@@ -405,8 +695,12 @@ export class ShipLayout {
 
     const tryFlight = (flight: Flight, gap: [number, number]): boolean => {
       const box = flightBox(flight);
-      if (this.collides(box, lower.level)) return false;
+      const access = flight.foot.clone().addScaledVector(flight.dir, -STAIR_ACCESS / 2);
+      const [hx, hz] = flight.dir.x === 0 ? [width / 2, STAIR_ACCESS / 2] : [STAIR_ACCESS / 2, width / 2];
+      const foot = { x0: access.x - hx, x1: access.x + hx, z0: access.z - hz, z1: access.z + hz };
+      if (this.collides(box, lower.level) || this.collides(foot, lower.level)) return false;
       this.flights.push(flight);
+      this.add('landing', `stairs_${castle}_foot_${side > 0 ? 'starboard' : 'port'}`, lower.level, foot);
       this.add('stairs', `stairs_${castle}_${side > 0 ? 'starboard' : 'port'}`, lower.level, box);
       this.gaps.push({ castle, s, x0: Math.min(...gap), x1: Math.max(...gap) });
       return true;
@@ -422,11 +716,13 @@ export class ShipLayout {
 
     // Ao longo do navio, junto ao costado: o último espelho encosta na antepara.
     {
-      const approx = Math.ceil((topY - shape.mainDeckY(s) - lower.height) / MAX_RISE);
-      const run = (approx - 1) * TREAD;
-      const zFoot = zEdge - climbZ * (run + 0.02);
-      const sFoot = this.sAtZ(zFoot);
-      const footY = shape.mainDeckY(sFoot) + lower.height;
+      // O tosado muda a altura do pé conforme o comprimento do lance, e com ela o número de degraus.
+      let footY = shape.mainDeckY(s) + lower.height;
+      let zFoot = zEdge;
+      for (let i = 0; i < 3; i++) {
+        zFoot = zEdge - climbZ * ((Math.ceil((topY - footY) / MAX_RISE - 1e-6) - 1) * TREAD + 0.02);
+        footY = shape.mainDeckY(this.sAtZ(zFoot)) + lower.height;
+      }
       const flight = makeFlight(new Vector3(0, 0, zFoot), new Vector3(0, 0, climbZ), footY, false);
       // A folga do lance no eixo do navio é o quanto ele pode ir para o bordo.
       const x = this.hullClearance(flight) - SIDE_MARGIN;
@@ -493,6 +789,8 @@ export class ShipLayout {
       for (let n = 0; n < count; n++) {
         // A chaminé do fogão atravessa o convés principal: não pode sair dentro de outra peça.
         const chimneyFree = (box: Box2) => {
+          // Sob um castelo, ela sairia dentro da sala.
+          if (this.shape.underCastle(this.sAtZ(box.z1 + 0.2)) || this.shape.underCastle(this.sAtZ(box.z0 - 0.2))) return false;
           const side = Math.sign(box.x0 + box.x1);
           const x = (box.x0 + box.x1) / 2 + side * ((PROP_SIZE.stove.x - 0.6) / 2);
           const z = (box.z0 + box.z1) / 2;
@@ -510,9 +808,9 @@ export class ShipLayout {
     const { from, to } = this.cabinRange;
     const level = this.cabinLevel;
     const floor = (s: number) => this.cabinFloorY(s);
-    // Mesa: no eixo, perto do meio da sala, livre de mastros.
+    // Mesa: no eixo, logo a vante do meio da sala, livre de mastros e com passagem até o baú.
     const size = PROP_SIZE.mapTable;
-    for (let s = (from + to) / 2; s > from + 0.03; s -= 0.005) {
+    for (let s = (from + to) / 2 + 0.25 / shape.length; s > from + 0.03; s -= 0.005) {
       const z = shape.z(s);
       const box = { x0: -size.x / 2, x1: size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
       if (this.collides(box, level)) continue;
@@ -526,6 +824,21 @@ export class ShipLayout {
       const shelf = this.findWallSpot('shelf', from, to, level, floor, [-1]);
       if (shelf) this.cabinProps.push(shelf);
     }
+  }
+
+  /** Beliches e baús no alojamento; cama, escrivaninha e baú no camarote. */
+  private placeCastleProps(): void {
+    const furnish = (id: RoomId, list: readonly [PropKind, number][]) => {
+      const room = this.room(id);
+      if (!room) return;
+      for (const [kind, side] of list) {
+        const spot = this.findWallSpot(kind, room.from, room.to, room.level, room.floor, [side]);
+        if (!spot) throw new Error(`${this.config.name}: sem espaço para ${kind} em ${id}`);
+        this.castleProps.push(spot);
+      }
+    };
+    furnish('forecastle', [['bunk', 1], ['bunk', -1], ['chest', 1], ['chest', -1]]);
+    furnish('upper_cabin', [['bed', -1], ['desk', 1], ['captainChest', 1]]);
   }
 
   /** Primeiro lugar livre junto a uma parede, entre `from` e `to`, no piso dado por `floor`. */
@@ -576,7 +889,7 @@ export class ShipLayout {
     const length = run + HOLD_TREAD + 0.3;
     const lengthS = length / shape.length;
     const shift = Math.max(...config.masts.map((m) => m.radius), 0) + 0.3 + width / 2;
-    for (let s = hold.from + lengthS; s <= hold.to + 1e-9; s += 0.005) {
+    for (let s = Math.max(hold.from, this.cabinRange.to) + lengthS + 0.15 / shape.length; s <= hold.to + 1e-9; s += 0.005) {
       for (const x of [0, shift, -shift]) {
         // A escada sobe para a proa: o topo fica na borda de vante da abertura.
         const zTop = shape.z(s);
@@ -596,7 +909,11 @@ export class ShipLayout {
           lastRiser: true,
         };
         if (this.hullClearance(flight) < TIGHT_MARGIN) continue;
-        if (this.collides(box, MAIN) || this.collides(flightBox(flight), HOLD)) continue;
+        const foot = { x0: box.x0, x1: box.x1, z0: zFoot, z1: zFoot + STAIR_ACCESS };
+        const top = { x0: box.x0, x1: box.x1, z0: zTop - STAIR_ACCESS, z1: zTop };
+        if (this.collides(box, MAIN) || this.collides(top, MAIN) || this.collides(flightBox(flight), HOLD) || this.collides(foot, HOLD)) continue;
+        this.add('landing', 'companionway_foot', HOLD, foot);
+        this.add('landing', 'companionway_top', MAIN, top);
         this.add('companionway', 'companionway', MAIN, box);
         this.add('companionway', 'companionway', HOLD, flightBox(flight));
         return { opening: { s0: this.sAtZ(zTop + length), s1: s, x0: box.x0, x1: box.x1 }, flight };

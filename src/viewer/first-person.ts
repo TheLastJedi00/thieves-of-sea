@@ -1,106 +1,88 @@
-import { Euler, MathUtils, Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import type { InputActions } from '../input/actions';
+import { STEP_HEIGHT, type Vec3 } from '../player/nav';
+import { PlayerSim, createPlayer, type PlayerState } from '../player/player';
+import type { ShipUserData } from '../ships/build-ship';
 
-/** Altura dos olhos acima do piso do anchor, em metros. */
-export const EYE_HEIGHT = 1.7;
 /** Campo de visão vertical em primeira pessoa, em graus. */
 export const FIRST_PERSON_FOV = 75;
 
-/** Pontos de vista em primeira pessoa: anchor do navio e rótulo do seletor de câmera. */
+/** Pontos de partida em primeira pessoa: anchor do navio e rótulo do seletor de câmera. */
 export const FIRST_PERSON_VIEWS = [
   { id: 'captain', anchor: 'helm', label: 'Capitão' },
   { id: 'cabin', anchor: 'captain_cabin', label: 'Sala do capitão' },
   { id: 'hold', anchor: 'hold', label: 'Porão' },
+  { id: 'forecastle', anchor: 'forecastle', label: 'Alojamento' },
+  { id: 'upper_cabin', anchor: 'upper_cabin', label: 'Camarote' },
 ] as const;
 export type FirstPersonView = (typeof FIRST_PERSON_VIEWS)[number]['id'];
-/** Limite do olhar para cima e para baixo. */
-export const MAX_PITCH = MathUtils.degToRad(80);
-/** Radianos de giro por pixel arrastado. */
-const LOOK_SPEED = 0.0045;
 
-const _eye = new Vector3();
+/** Pontos de partida que o navio tem. */
+export const viewsOf = (ship: Object3D): FirstPersonView[] =>
+  FIRST_PERSON_VIEWS.filter(({ anchor }) => ship.getObjectByName(anchor)).map(({ id }) => id);
+
+/** Mudança de altura num quadro, em metros, tratada como degrau, e a rapidez com que a câmera a alcança (1/s). */
+const STEP_JUMP = 0.1;
+const STEP_CATCH_UP = 12;
+
 const _shipQuaternion = new Quaternion();
 const _look = new Quaternion();
 const _euler = new Euler(0, 0, 0, 'YXZ');
-const _forward = new Vector3();
+const FORWARD = new Vector3(0, 0, -1);
 
 /**
- * Câmera em primeira pessoa num anchor do navio (timão, sala do capitão, porão), presa a
- * ele: acompanha a posição e o balanço (rolagem e arfagem). O olhar começa na direção do
- * anchor (ou da proa, se ele não tiver direção); yaw e pitch mudam arrastando com o mouse ou
- * com um dedo, só enquanto `enabled`.
+ * Câmera nos olhos do jogador, que anda pelo navio e é levado por ele: posição e olhar ficam no
+ * espaço do navio e acompanham o balanço (rolagem e arfagem).
  */
 export class FirstPersonCamera {
-  yaw = 0;
-  pitch = 0;
-  enabled = false;
   private ship: Object3D | null = null;
-  private anchorName = 'helm';
-  private pointerId: number | null = null;
-  private lastX = 0;
-  private lastY = 0;
+  private sim: PlayerSim | null = null;
+  /** Atraso da altura dos olhos ao vencer um degrau de uma vez, em metros. */
+  private lag = 0;
 
-  constructor(
-    private readonly camera: PerspectiveCamera,
-    domElement: HTMLElement,
-  ) {
-    domElement.addEventListener('pointerdown', (event) => {
-      if (!this.enabled || this.pointerId !== null) return;
-      this.pointerId = event.pointerId;
-      this.lastX = event.clientX;
-      this.lastY = event.clientY;
-      domElement.setPointerCapture(event.pointerId);
-    });
-    domElement.addEventListener('pointermove', (event) => {
-      if (event.pointerId !== this.pointerId) return;
-      this.look(event.clientX - this.lastX, event.clientY - this.lastY);
-      this.lastX = event.clientX;
-      this.lastY = event.clientY;
-    });
-    const release = (event: PointerEvent) => {
-      if (event.pointerId !== this.pointerId) return;
-      this.pointerId = null;
-      if (domElement.hasPointerCapture(event.pointerId)) domElement.releasePointerCapture(event.pointerId);
-    };
-    domElement.addEventListener('pointerup', release);
-    domElement.addEventListener('pointercancel', release);
+  constructor(private readonly camera: PerspectiveCamera) {}
+
+  get state(): PlayerState | null {
+    return this.sim?.state ?? null;
   }
 
-  /** Gira o olhar por um arrasto de `dx`, `dy` pixels (arrastar para a direita olha à direita). */
-  look(dx: number, dy: number): void {
-    this.yaw -= dx * LOOK_SPEED;
-    this.pitch = MathUtils.clamp(this.pitch - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
+  /** Pés do jogador no espaço do navio. */
+  get feet(): Vec3 | null {
+    return this.sim?.position() ?? null;
   }
 
-  /**
-   * Põe a câmera no anchor `anchorName` do navio, olhando na direção dele (só a parte
-   * horizontal) ou para a proa. Sem `anchorName`, mantém o anchor atual (troca de navio).
-   */
-  attach(ship: Object3D, anchorName = this.anchorName): void {
-    this.ship = ship;
-    this.anchorName = anchorName;
-    const direction = ship.getObjectByName(anchorName)?.userData.direction as Vector3 | undefined;
-    _forward.copy(direction ?? new Vector3(0, 0, -1));
+  /** Põe o jogador num ponto de partida do navio, olhando na direção do anchor ou para a proa. */
+  start(ship: Object3D, view: FirstPersonView): void {
+    const { anchor: name } = FIRST_PERSON_VIEWS.find(({ id }) => id === view)!;
+    const anchor = ship.getObjectByName(name);
+    if (!anchor) throw new Error(`${ship.name} não tem o ponto de partida ${view}`);
+    const { x, y, z } = anchor.position;
+    const direction = (anchor.userData.direction as Vector3 | undefined) ?? FORWARD;
     // A câmera sem rotação olha para -Z: o yaw leva -Z até a direção horizontal do anchor.
-    this.yaw = Math.atan2(-_forward.x, -_forward.z) + 0; // + 0 normaliza -0
-    this.pitch = 0;
+    const player = createPlayer(x, y, z, Math.atan2(-direction.x, -direction.z) + 0); // + 0 normaliza -0
+    this.ship = ship;
+    this.sim = new PlayerSim((ship.userData as ShipUserData).nav, player);
+    this.lag = 0;
   }
 
-  /** Posição dos olhos no espaço do navio, ou `null` se o navio não tiver o anchor. */
-  eyeLocal(target = new Vector3()): Vector3 | null {
-    const anchor = this.ship?.getObjectByName(this.anchorName);
-    if (!anchor) return null;
-    // Os anchors ficam em um grupo sem transformação, então a posição já está no espaço do navio.
-    return target.copy(anchor.position).add(new Vector3(0, EYE_HEIGHT, 0));
-  }
+  update(dt: number, { move, look }: InputActions): void {
+    const { ship, sim } = this;
+    if (!ship || !sim) return;
+    const before = sim.position().y;
+    const wasGrounded = sim.state.grounded;
+    sim.look(look.yaw, look.pitch);
+    sim.update(dt, { moveX: move.x, moveY: move.y });
 
-  update(): void {
-    const ship = this.ship;
-    if (!ship || !this.eyeLocal(_eye)) return;
+    const eye = sim.eye();
+    const rise = sim.position().y - before;
+    if (wasGrounded && sim.state.grounded && Math.abs(rise) > STEP_JUMP) this.lag = MathUtils.clamp(this.lag - rise, -STEP_HEIGHT, STEP_HEIGHT);
+    this.lag *= Math.exp(-STEP_CATCH_UP * dt);
+
     ship.updateMatrixWorld(true);
-    ship.localToWorld(_eye);
-    this.camera.position.copy(_eye);
+    this.camera.position.set(eye.x, eye.y + this.lag, eye.z);
+    ship.localToWorld(this.camera.position);
     ship.getWorldQuaternion(_shipQuaternion);
-    _euler.set(this.pitch, this.yaw, 0);
+    _euler.set(sim.state.pitch, sim.state.yaw, 0);
     // A proa do navio fica em -Z, como a direção da câmera sem rotação.
     this.camera.quaternion.copy(_shipQuaternion).multiply(_look.setFromEuler(_euler));
   }
