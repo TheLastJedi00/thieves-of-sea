@@ -1,7 +1,7 @@
 import { ShaderLib } from 'three';
 import { describe, expect, it } from 'vitest';
 import { heightToNormals } from './normal-map';
-import { PixelArt, Rng } from './pixel-art';
+import { PixelArt, Rng, hex, organicField, shiftRGB, type Material } from './pixel-art';
 import { createSurfaceMaterial } from './surface-material';
 import { arrayTextureBytes, generateSurfaceData, getSurfaceTextures } from './surface-textures';
 import { DECALS, LAYER_SIZE, SURFACES, TEXELS_PER_METER, decalSize, drawSurface, surfaceLayer } from './surfaces';
@@ -21,6 +21,71 @@ describe('PixelArt', () => {
     const a = new Rng(42);
     const b = new Rng(42);
     expect(Array.from({ length: 5 }, () => a.next())).toEqual(Array.from({ length: 5 }, () => b.next()));
+  });
+});
+
+describe('primitivas pictóricas', () => {
+  const oak: Material = { shadow: hex('#231712'), base: hex('#744729'), light: hex('#b88052') };
+  /** Relação azul/vermelho: sobe quando a cor perde saturação rumo ao pergaminho. */
+  const blueRatio = ([r, , b]: readonly number[]) => b / r;
+
+  it('shiftRGB interpola até os extremos da rampa e muda o matiz, não só o brilho', () => {
+    expect(shiftRGB(oak.base, 0, oak)).toEqual(oak.base);
+    expect(shiftRGB(oak.base, 1, oak)).toEqual(oak.light);
+    expect(shiftRGB(oak.base, -1, oak)).toEqual(oak.shadow);
+    expect(shiftRGB(oak.base, 3, oak)).toEqual(oak.light);
+    expect(blueRatio(shiftRGB(oak.base, 0.5, oak))).toBeGreaterThan(blueRatio(oak.base) + 0.03);
+    expect(blueRatio(shiftRGB(oak.base, -0.9, oak))).toBeGreaterThan(blueRatio(oak.base) + 0.03);
+  });
+
+  it('o campo orgânico repete sem emenda e varia aos poucos', () => {
+    const field = organicField(new Rng(5), 128, 24, 4);
+    let largestStep = 0;
+    for (let y = 0; y < 128; y += 3) {
+      for (let x = 0; x < 128; x++) {
+        expect(field(x + 128, y - 128)).toBeCloseTo(field(x, y));
+        expect(Math.abs(field(x, y))).toBeLessThanOrEqual(1);
+        largestStep = Math.max(largestStep, Math.abs(field(x + 1, y) - field(x, y)));
+      }
+    }
+    expect(largestStep).toBeLessThan(0.2);
+  });
+
+  it('veios e manchas respeitam o recorte', () => {
+    const art = new PixelArt(32);
+    art.fill({ color: oak.base });
+    const clip = { x: 8, y: 8, w: 12, h: 6 };
+    const rng = new Rng(9);
+    art.vein(rng, { x: 0, y: 10, length: 32, vertical: false, sway: 6 }, -0.5, oak, clip);
+    art.cluster(rng, 10, 9, 8, 8, 0.5, oak, clip);
+    let changed = 0;
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const same = art.getColor(x, y).every((c, i) => c === oak.base[i]);
+        if (x < 8 || x >= 20 || y < 8 || y >= 14) expect(same).toBe(true);
+        else if (!same) changed++;
+      }
+    }
+    expect(changed).toBeGreaterThan(10);
+  });
+
+  it('o chanfro sobe em degraus para dentro, com luz em cima e sombra embaixo', () => {
+    const art = new PixelArt(16);
+    art.fill({ color: oak.base });
+    art.bevel(2, 2, 10, 8, [0.3, 0.7, 1], oak);
+    expect([2, 3, 4, 7].map((x) => art.getHeight(x, 6))).toEqual([0.3, 0.7, 1, 1].map(Math.fround));
+    expect(art.getColor(6, 9)[0]).toBeGreaterThan(oak.base[0]);
+    expect(art.getColor(6, 2)[0]).toBeLessThan(oak.base[0]);
+  });
+
+  it('a oclusão escurece mais junto à borda, sem tocar o retângulo por fora', () => {
+    const art = new PixelArt(16);
+    art.fill({ color: oak.base });
+    art.ao(5, 5, 5, 5, [-0.6, -0.3], oak);
+    expect(art.getColor(5, 7)).toEqual(oak.base);
+    expect(art.getColor(4, 7)[0]).toBeLessThan(art.getColor(3, 7)[0]);
+    expect(art.getColor(3, 7)[0]).toBeLessThan(oak.base[0]);
+    expect(art.getColor(2, 7)).toEqual(oak.base);
   });
 });
 
