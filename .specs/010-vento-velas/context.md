@@ -98,6 +98,8 @@ Nas velas de carangueja e latina, a escota faz o papel do braço.
 
 **Aparência**: perto da mão, a corda tem espessura e fica presa num cunho. Dali à vela, segue como cabo do cordame. Ela corre enquanto é puxada, e a mirada se destaca. As pontas acompanham vergas, retranca e punhos em qualquer ângulo.
 
+Para isso, cada corda desce por um **pau de amarração** sobre o alcatrate, com a ponta a 2,3 m do piso. Na latina, ela vai ao alto da verga: o punho fica baixo demais sobre a popa.
+
 **Lugar**: as cordas não cruzam passagens a menos de 1,9 m do piso, nem a visão do timoneiro, nem as canhoneiras e canhões da spec 009. Na Chalupa, todas ficam a até 5 m do timão, para um jogador só.
 
 ## Vela cheia e vela murcha

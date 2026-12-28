@@ -59,6 +59,9 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
     ≥ 2,30 m acima do piso do timão.
 - **Altura do timão**: topo do aro (no eixo do tubo) ≤ 1,55 m do piso; manetes
   até 1,75 m.
+- **Velas em movimento** (`rig-suite.ts`, um arquivo por navio): cada mastro gira de 5 em 5 graus, com velas abertas, à
+  meia vela e recolhidas, contra peças, cabos fixos, mastros vizinhos, bujarrona, convés e timoneiro. Os cabos que giram
+  com as velas (`braces.test.ts`) passam a ≥ 1,90 m do piso.
 - **Velas × Castelos / Convés**: nenhuma vela ou retranca, inclusive a bujarrona
   sobre o castelo de proa, pode descer abaixo de `deckY(s) + 0,30 m` ao longo do
   seu comprimento.
@@ -90,8 +93,8 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
   - draw calls: ≤ 6 por navio (5 fora dos cômodos);
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
   - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
-    completo por nível, conferido no painel: Baixo ≤ 79.000 triângulos e ≤ 16 draw calls, Médio ≤ 94.000
-    e ≤ 20, Alto ≤ 109.000 e ≤ 24, com itens, projéteis e efeitos.
+    completo por nível, conferido no painel: Baixo ≤ 81.000 triângulos e ≤ 17 draw calls, Médio ≤ 96.000
+    e ≤ 21, Alto ≤ 111.000 e ≤ 26, com itens, projéteis e efeitos.
 
 ### F. Vãos e Circulação
 - **Vãos reais** (`openings.test.ts`): um raio pelo centro e pelos cantos de cada porta, passagem e
