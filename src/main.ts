@@ -27,6 +27,7 @@ import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { Stage } from './viewer/stage';
+import { Rain } from './weather/rain';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const stage = new Stage(app);
@@ -43,8 +44,12 @@ const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
 hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB`);
 
+const rain = new Rain();
+stage.scene.add(rain);
+
 const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
+  rain.dropLimit = settings.rainDrops;
 });
 hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${(stage.lighting.shadowBytes / 2 ** 20).toFixed(1)} MiB`);
 hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medida' : `GPU ${stage.gpu.milliseconds.toFixed(1)} ms`));
@@ -101,7 +106,9 @@ stage.onUpdate((dt) => {
   hullSpray.update(ship ? [splashing(ship)] : [], sea, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship?.position ?? ORIGIN);
-  stage.lighting.update(atmosphereAt(dayAt(day, now), mix));
+  const atmosphere = atmosphereAt(dayAt(day, now), mix);
+  stage.lighting.update(atmosphere);
+  rain.update(mix, now, atmosphere.rain);
   if (cameraMode === 'orbit') {
     const water = seaMoment(mix, now);
     orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
@@ -148,9 +155,10 @@ hud.createSelector(
     updateSpeed(ship);
     floatShip(ship, clock.now());
     showcase.show(ship, config.name);
-    const { length, beam, cutout } = ship.userData as ShipUserData;
+    const { length, beam, cutout, cover } = ship.userData as ShipUserData;
     ocean.setShips([{ object: ship, length, beam, cutout }]);
     stage.lighting.follow(ship);
+    rain.setShip({ object: ship, cover });
     // Em primeira pessoa, vai para o mesmo ponto de partida do novo navio, ou para o timão se não houver.
     const views = viewsOf(ship);
     cameraSelector.offer(['orbit', ...views]);
@@ -191,6 +199,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray, firstPerson, input, quality } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray, rain, firstPerson, input, quality } });
 
 stage.start();
