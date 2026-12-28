@@ -1,17 +1,19 @@
-import { ACTION_KEYS, ActionTracker, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, LookAccumulator, isMoveKey, keysToMove, lookFromDrag, type ActionStates, type InputSource, type Look, type Move } from './actions';
+import { ACTION_KEYS, ActionTracker, ChoiceTracker, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, LookAccumulator, isMoveKey, keyToPick, keysToMove, lookFromDrag, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
 import { capturePointer, listen, type InputElement, type InputPage } from './dom';
 
 /** Arrasto, em pixels, a partir do qual soltar o botão não conta como clique. */
 const CLICK_SLOP = 4;
 
 /**
- * Teclado e mouse: WASD ou setas pela posição física da tecla, `E` e `Q` nas ações, e olhar com o mouse capturado
+ * Teclado e mouse: WASD ou setas pela posição física da tecla, `E` e `Q` nas ações, números e roda
+ * nas listas, e olhar com o mouse capturado
  * (pointer lock), pedido ao clicar no elemento e solto com Esc pelo próprio navegador. Sem
  * captura, o olhar é por arrasto.
  */
 export class KeyboardMouse implements InputSource {
   private readonly pressed = new Set<string>();
   private readonly acting = new ActionTracker();
+  private readonly choosing = new ChoiceTracker();
   private readonly looked = new LookAccumulator();
   private readonly listeners = new AbortController();
   private drag: { id: number; x: number; y: number; travel: number } | null = null;
@@ -29,6 +31,7 @@ export class KeyboardMouse implements InputSource {
       const action = ACTION_KEYS[event.code];
       if (action) this.acting.press(event.code, action);
       else if (isMoveKey(event.code)) this.pressed.add(event.code);
+      else if (keyToPick(event.code) !== null) this.choosing.pick(keyToPick(event.code)!);
       else return;
       event.preventDefault();
     });
@@ -62,6 +65,10 @@ export class KeyboardMouse implements InputSource {
     }
     listen<PointerEvent>(element, 'click', signal, (event) => {
       if (this.active && !this.locked && !this.dragged && event.pointerType !== 'touch') this.lock();
+    });
+
+    listen<WheelEvent>(element, 'wheel', signal, (event) => {
+      if (this.active && event.deltaY !== 0) this.choosing.scroll(Math.sign(event.deltaY));
     });
 
     listen<MouseEvent>(page.document, 'mousemove', signal, (event) => {
@@ -103,7 +110,12 @@ export class KeyboardMouse implements InputSource {
     return this.acting.take();
   }
 
+  takeChoice(): Choice {
+    return this.choosing.take();
+  }
+
   release(): void {
+    this.choosing.take();
     this.pressed.clear();
     this.acting.release();
     this.drag = null;

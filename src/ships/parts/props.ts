@@ -2,14 +2,14 @@ import { Color, Vector3 } from 'three';
 import { MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import { PROP_SIZE, type PropSpot } from '../layout';
-import { PAINTS, paint } from '../paints';
+import { PAINTS } from '../paints';
 
 const WHITE = new Color('#ffffff');
 
-/** Uma face de objeto: pintura com UV pelo plano, ou um decalque esticado exatamente na face. */
-type Face = Paint | DecalName;
+/** Uma face de objeto: pintura com UV pelo plano, um decalque esticado exatamente na face, ou nada. */
+type Face = Paint | DecalName | null;
 
-const decalPaint = (name: DecalName): Paint => ({ layer: surfaceLayer(DECALS[name].surface), tint: WHITE });
+export const decalPaint = (name: DecalName): Paint => ({ layer: surfaceLayer(DECALS[name].surface), tint: WHITE });
 
 /** Cantos da UV (em metros) de um decalque: inferior esquerdo, inferior direito, superior direito, superior esquerdo. */
 export function decalUvs(name: DecalName): UV[] {
@@ -23,6 +23,7 @@ export function decalUvs(name: DecalName): UV[] {
 
 /** Quad com uma face: decalque (UV do recorte) ou pintura (UV pelo plano). Cantos em ordem anti-horária vista de fora. */
 function faceQuad(b: MeshBuilder, corners: Vector3[], face: Face): void {
+  if (!face) return;
   const [a, c, d, e] = corners;
   if (typeof face === 'string') b.quad(a, c, d, e, decalPaint(face), { uvs: decalUvs(face) });
   else b.quad(a, c, d, e, face);
@@ -92,7 +93,7 @@ function buildBunk(b: MeshBuilder, base: Vector3): void {
 }
 
 /** Constrói um objeto de interior na posição do layout, de frente para o meio do cômodo. */
-export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): void {
+export function buildProp(b: MeshBuilder, spot: PropSpot): void {
   const { kind, position, side } = spot;
   const size = PROP_SIZE[kind];
   const facing = side === 0 ? v3(0, 0, 1) : v3(-side, 0, 0);
@@ -131,15 +132,8 @@ export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): vo
     case 'bunk':
       buildBunk(b, position);
       return;
-    case 'stove': {
-      // Base de tijolos e fogão de ferro por cima, recuado para a parede; chaminé à parte.
-      const baseSize = { x: size.x, y: 0.31, z: size.z };
-      propBox(b, position, baseSize, { top: PAINTS.iron, front: 'stoveBase', sides: PAINTS.darkWood }, facing);
-      const body = { x: 0.6, y: 0.625, z: 0.75 };
-      const top = position.clone().setY(position.y + baseSize.y).addScaledVector(facing, -(size.x - body.x) / 2);
-      propBox(b, top, body, { top: PAINTS.iron, front: 'stoveFront', sides: paint('iron', trimColor) }, facing);
-      return;
-    }
+    case 'stove':
+      throw new Error('O fogão é construído por `buildStove`');
   }
 }
 

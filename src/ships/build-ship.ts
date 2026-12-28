@@ -6,6 +6,7 @@ import { ditherMaterial } from '../textures/surface-material';
 import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
+import { insideHull, touchesShip } from './hits';
 import type { Gun, RoomId } from './layout';
 import { roomAt, shipNav, windowRoom } from './nav';
 import { rainCover, type CoverSpan } from './rain-cover';
@@ -31,7 +32,7 @@ import { buildSlamPoints } from './parts/slam-points';
 import { buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
-import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig } from './types';
+import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig, StoresConfig } from './types';
 
 const FORWARD = new Vector3(0, 0, 1);
 
@@ -63,6 +64,11 @@ export interface ShipUserData {
   /** Canhões, na ordem dos controles, e o giro máximo da mira. */
   guns: readonly Gun[];
   traverse: number;
+  /** Quanto cabe nos baús. */
+  stores: StoresConfig;
+  /** Se uma bala neste ponto acertou o casco, e se um item arremessado do navio encosta nele. */
+  hit(point: Vec3): boolean;
+  touch(point: Vec3): boolean;
   /** O que se opera com as mãos. */
   stations: readonly Station[];
   /** Portas, velas, timão, cabrestante e âncora. */
@@ -110,6 +116,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   const materials = createShipMaterials(poses.texture, parts.lamps.uniforms);
   const sight = { value: 1 };
   if (foreign) for (const material of [materials.hull, materials.sails, materials.glass, materials.moving, materials.rigging]) ditherMaterial(material, sight);
+  const nav = shipNav(config, shape, ctx.layout);
   const ship = new Group();
   ship.name = config.id;
   ship.userData = {
@@ -120,7 +127,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     motion: config.motion,
     handling: config.handling,
     masts: config.masts,
-    nav: shipNav(config, shape, ctx.layout),
+    nav,
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
     cover: rainCover(config, shape, ctx.layout),
@@ -128,6 +135,9 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     sight,
     guns: ctx.layout.guns,
     traverse: config.cannons.traverse,
+    stores: config.stores,
+    hit: (point) => insideHull(shape, point),
+    touch: (point) => touchesShip(shape, nav, point),
     stations: shipStations(config, shape, ctx.layout),
     parts,
   } satisfies ShipUserData;

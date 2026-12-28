@@ -1,4 +1,4 @@
-import { ACTIONS, ActionTracker, NO_MOVE, type Action, type ActionStates, type InputSource, type Look, type Move } from './actions';
+import { ACTIONS, ActionTracker, ChoiceTracker, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
 import { capturePointer, listen, type InputElement } from './dom';
 
 const NO_LOOK: Look = { yaw: 0, pitch: 0 };
@@ -10,11 +10,21 @@ const NO_LOOK: Look = { yaw: 0, pitch: 0 };
 export class ActionButtons implements InputSource {
   readonly move: Move = NO_MOVE;
   private readonly acting = new ActionTracker();
+  private readonly choosing = new ChoiceTracker();
   private readonly listeners = new AbortController();
   private active = false;
 
-  constructor(buttons: Readonly<Record<Action, InputElement>>) {
+  /** `list`: lista aberta, com a linha de cada botão em `data-pick`. */
+  constructor(buttons: Readonly<Record<Action, InputElement>>, list?: InputElement) {
     const { signal } = this.listeners;
+    if (list) {
+      listen<PointerEvent>(list, 'pointerdown', signal, (event) => {
+        const row = (event.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-pick]')?.dataset.pick;
+        if (!this.active || event.button > 0 || row === undefined) return;
+        event.preventDefault();
+        this.choosing.pick(Number(row));
+      });
+    }
     for (const action of ACTIONS) {
       const button = buttons[action];
       listen<PointerEvent>(button, 'pointerdown', signal, (event) => {
@@ -46,7 +56,12 @@ export class ActionButtons implements InputSource {
     return this.acting.take();
   }
 
+  takeChoice(): Choice {
+    return this.choosing.take();
+  }
+
   release(): void {
+    this.choosing.take();
     this.acting.release();
   }
 

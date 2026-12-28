@@ -157,7 +157,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
 
   it('mantém a densidade de textura em ~64 px/m', () => {
     for (const name of ['hull', 'sails', 'moving']) {
-      const ratios = uvDensityRatios(ship, name);
+      // As carnes e a panela são pequenas e curvas, com a pele inteira num recorte: a distorção é aceita.
+      const layer = geometryOf(ship, name).getAttribute(SURFACE_LAYER_ATTRIBUTE);
+      const ratios = uvDensityRatios(ship, name, (t) => layer.getX(t) !== surfaceLayer('items'));
       expect(quantile(ratios, 0.5), `${name} mediana`).toBeGreaterThan(0.97);
       expect(quantile(ratios, 0.5), `${name} mediana`).toBeLessThan(1.03);
       expect(quantile(ratios, 0.05), `${name} p5`).toBeGreaterThan(0.85);

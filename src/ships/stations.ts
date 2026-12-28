@@ -2,10 +2,11 @@ import { Vector3 } from 'three';
 import type { Station } from '../player/targeting';
 import type { HullShape } from './hull-shape';
 import { lampPart } from './lamps';
-import type { ShipLayout } from './layout';
+import { PROP_SIZE, type ShipLayout } from './layout';
 import { CAPSTAN_PART } from './parts/anchor';
 import { barrelPart } from './parts/cannons';
 import { HELM_PART, WHEEL } from './parts/fittings';
+import { chestsOf, lidPart, PAN_PART, panSpot } from './parts/galley';
 import { halyardPart } from './parts/tackle';
 import type { ShipConfig } from './types';
 
@@ -23,12 +24,18 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
       room: config.cannons.style === 'port' ? 'hold' : null,
     }),
   ),
+  ...(['food', 'ammo'] as const).flatMap((chest) =>
+    chestsOf(layout, chest).map(
+      ({ kind, position }, index): Station => ({ kind: chest === 'food' ? 'foodChest' : 'ammoChest', index, position: position.clone().add(new Vector3(0, PROP_SIZE[kind].y, 0)), room: 'hold' }),
+    ),
+  ),
+  ...layout.holdProps.filter(({ kind }) => kind === 'stove').map((spot, index): Station => ({ kind: 'stove', index, position: panSpot(spot), room: 'hold' })),
   ...layout.halyards.map(({ mast, position }): Station => ({ kind: 'sail', index: mast, position, room: null })),
   ...layout.lamps.map(({ position, room }, index): Station => ({ kind: 'lamp', index, position, room })),
 ];
 
 /** Peça móvel que se destaca quando o posto está na mira. */
-export function stationPart({ kind, index }: Station): string | null {
+export function stationPart({ kind, index }: Station): string {
   switch (kind) {
     case 'helm':
       return HELM_PART;
@@ -40,7 +47,11 @@ export function stationPart({ kind, index }: Station): string | null {
       return lampPart(index);
     case 'cannon':
       return barrelPart(index);
-    default:
-      return null;
+    case 'foodChest':
+      return lidPart('food', index);
+    case 'ammoChest':
+      return lidPart('ammo', index);
+    case 'stove':
+      return PAN_PART;
   }
 }

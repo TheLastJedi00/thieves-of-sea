@@ -31,12 +31,20 @@ export type ActionStates = Readonly<Record<Action, ActionState>>;
 const IDLE: ActionState = { held: false, pressed: false };
 export const NO_ACTIONS: ActionStates = { interact: IDLE, interactAlt: IDLE };
 
+/** Escolha numa lista aberta: a linha pedida, a partir de 0, e os passos da roda do mouse. */
+export interface Choice {
+  readonly pick: number | null;
+  readonly scroll: number;
+}
+export const NO_CHOICE: Choice = { pick: null, scroll: 0 };
+
 export interface InputActions {
   /** Direção atual, com comprimento de no máximo 1. */
   readonly move: Move;
   /** Giro acumulado desde a última leitura. */
   readonly look: Look;
   readonly actions: ActionStates;
+  readonly choice: Choice;
 }
 
 /** Um dispositivo. Gamepad e outros entram implementando esta interface. */
@@ -48,6 +56,8 @@ export interface InputSource {
   takeLook(): Look;
   /** Ações apertadas desde a última leitura. */
   takeActions(): ActionStates;
+  /** Escolha feita desde a última leitura, nos dispositivos que têm como fazê-la. */
+  takeChoice?(): Choice;
   /** Solta teclas, botões e dedos, e descarta o giro acumulado. */
   release(): void;
   dispose(): void;
@@ -73,6 +83,12 @@ const KEYS: Readonly<Record<string, Move>> = {
 
 /** Tecla → ação. */
 export const ACTION_KEYS: Readonly<Record<string, Action>> = { KeyE: 'interact', KeyQ: 'interactAlt' };
+
+/** Tecla de número, da fileira ou do teclado numérico → linha da lista. */
+export function keyToPick(code: string): number | null {
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+  return digit && Number(digit[1]) - 1;
+}
 
 export const isMoveKey = (code: string): boolean => Object.hasOwn(KEYS, code);
 
@@ -165,5 +181,24 @@ export class LookAccumulator {
     this.yaw = 0;
     this.pitch = 0;
     return look;
+  }
+}
+
+/** Guarda a escolha até ser lida. */
+export class ChoiceTracker {
+  private choice: Choice = NO_CHOICE;
+
+  pick(row: number): void {
+    this.choice = { ...this.choice, pick: row };
+  }
+
+  scroll(steps: number): void {
+    this.choice = { ...this.choice, scroll: this.choice.scroll + steps };
+  }
+
+  take(): Choice {
+    const { choice } = this;
+    this.choice = NO_CHOICE;
+    return choice;
   }
 }

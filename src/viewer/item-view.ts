@@ -1,0 +1,109 @@
+import { Euler, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Vector3, type BufferAttribute, type Object3D } from 'three';
+import { MeshBuilder, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
+import { browning } from '../items/galley';
+import { isMeat, ITEM_KINDS, MEATS, type Item, type MeatKind } from '../items/items';
+import type { Vec3 } from '../player/nav';
+import { browningSlide, buildItem } from '../ships/item-models';
+import { LAMP_ZONES, zoneOf } from '../ships/lamp-zones';
+import type { RoomId } from '../ships/layout';
+import { FIXED_PART, PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
+import { NOWHERE } from '../ships/ship-parts';
+import { createSurfaceMaterial, type LampUniforms } from '../textures/surface-material';
+
+/** Projéteis desenhados ao mesmo tempo. */
+export const MAX_SHOTS = 16;
+
+const handPart = (kind: Item['kind']): string => `hand_${kind}`;
+const shotPart = (index: number): string => `shot_${index}`;
+const tossPart = (kind: MeatKind): string => `toss_${kind}`;
+
+/** Lugar do item na mão, a partir dos olhos: embaixo e à direita, perto do corpo. */
+const HAND = new Vector3(0.25, -0.2, -0.46);
+const HAND_SCALE: Partial<Record<Item['kind'], number>> = { ball: 0.75, bomb: 0.75 };
+const HAND_TURN = new Quaternion().setFromEuler(new Euler(0.25, 0.55, 0.1));
+
+/** Geometria de tudo o que se carrega ou voa, com a peça de cada vértice. */
+export function itemGeometry(): { geometry: ReturnType<MeshBuilder['toGeometry']>; names: string[] } {
+  const b = new MeshBuilder();
+  const names = [FIXED_PART];
+  const rows: number[] = [];
+  const add = (name: string, kind: Item['kind']) => {
+    buildItem(b, kind);
+    names.push(name);
+    while (rows.length < b.vertexCount) rows.push(names.length - 1);
+  };
+  for (const kind of ITEM_KINDS) add(handPart(kind), kind);
+  for (const kind of MEATS) add(tossPart(kind), kind);
+  for (let i = 0; i < MAX_SHOTS; i++) add(shotPart(i), 'ball');
+  return { geometry: b.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(rows, 1)), names };
+}
+
+/**
+ * O item na mão e tudo o que voa, em 1 draw call. Fica preso ao navio, no espaço dele, e recebe a
+ * luz das luminárias do cômodo em que o jogador está.
+ */
+export class ItemView extends Mesh {
+  private readonly poses: PartPoses;
+  private room: RoomId | null | undefined = undefined;
+  private readonly handVertices: number;
+  private held = false;
+  private flying = 0;
+
+  constructor(lamps: LampUniforms) {
+    const { geometry, names } = itemGeometry();
+    const poses = new PartPoses(names);
+    super(geometry, createSurfaceMaterial({ poses: poses.texture, lamps }));
+    this.poses = poses;
+    this.name = 'items';
+    this.frustumCulled = false;
+    const rows = geometry.getAttribute(PART_ATTRIBUTE);
+    let last = 0;
+    while (last < rows.count && rows.getX(last) <= ITEM_KINDS.length) last++;
+    this.handVertices = last;
+    for (const name of names.slice(1)) poses.move(name, NOWHERE);
+    this.visible = false;
+  }
+
+  /** Põe o item na mão de quem olha de `eye` com esse giro, no espaço do navio. */
+  hold(item: Item | null, eye: Vec3 | null, yaw: number, pitch: number, room: RoomId | null): void {
+    const here = item !== null && eye !== null;
+    for (const kind of ITEM_KINDS) if (!here || item.kind !== kind) this.poses.move(handPart(kind), NOWHERE);
+    this.held = here;
+    this.visible = this.held || this.flying > 0;
+    if (!here) return;
+    const look = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
+    const at = HAND.clone().applyQuaternion(look).add(new Vector3(eye.x, eye.y, eye.z));
+    this.poses.move(handPart(item.kind), new Matrix4().compose(at, look.multiply(HAND_TURN), new Vector3().setScalar(HAND_SCALE[item.kind] ?? 0.62)));
+    if (isMeat(item)) this.poses.set(handPart(item.kind), 'slide', browningSlide(browning(item)));
+    if (room === this.room) return;
+    this.room = room;
+    const zones = this.geometry.getAttribute(SURFACE_ZONES_ATTRIBUTE) as BufferAttribute;
+    const zone = zoneOf(room) * (1 + LAMP_ZONES.length);
+    for (let i = 0; i < this.handVertices; i++) zones.setX(i, zone);
+    zones.needsUpdate = true;
+  }
+
+  /** Projéteis e itens arremessados, em posições do mundo. */
+  fly(ship: Object3D, shots: readonly { position: Vec3; spin: number; item: Item }[]): void {
+    const inverse = ship.matrixWorld.clone().invert();
+    const at = new Matrix4();
+    let next = 0;
+    const tossed = new Set<MeatKind>();
+    for (const { position, spin, item } of shots) {
+      at.makeRotationFromEuler(new Euler(spin, spin * 0.7, 0)).setPosition(position.x, position.y, position.z).premultiply(inverse);
+      if (isMeat(item)) {
+        tossed.add(item.kind);
+        this.poses.move(tossPart(item.kind), at);
+        this.poses.set(tossPart(item.kind), 'slide', browningSlide(browning(item)));
+      } else if (next < MAX_SHOTS) this.poses.move(shotPart(next++), at);
+    }
+    for (const kind of MEATS) if (!tossed.has(kind)) this.poses.move(tossPart(kind), NOWHERE);
+    for (let i = next; i < MAX_SHOTS; i++) this.poses.move(shotPart(i), NOWHERE);
+    this.flying = shots.length;
+    this.visible = this.held || this.flying > 0;
+  }
+
+  dispose(): void {
+    this.poses.texture.dispose();
+  }
+}
