@@ -5,10 +5,12 @@ export const REACH = 2;
 /** Maior ângulo entre o olhar e o alvo, em radianos. */
 export const AIM_ANGLE = 0.38;
 
+export type StationKind = 'lamp' | 'sail' | 'capstan' | 'helm' | 'foodChest' | 'ammoChest' | 'stove' | 'cannon';
+
 /** Lugar do navio que se opera com as mãos. */
 export interface Station {
-  readonly kind: 'lamp' | 'sail' | 'capstan' | 'helm';
-  /** Qual luminária ou mastro. */
+  readonly kind: StationKind;
+  /** Qual luminária, mastro ou canhão. */
   readonly index: number;
   readonly position: Readonly<Vec3>;
   /** Cômodo, ou `null` a céu aberto. */
