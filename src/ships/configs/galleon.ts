@@ -68,5 +68,6 @@ export const galleon: ShipConfig = {
     upperCabin: { castle: 1, windows: { stern: { count: 3, width: 0.75, height: 1 } } },
   },
   motion: { lag: 0.6, speed: 5 },
+  handling: { turn: (6 * Math.PI) / 180, sail: { time: 18, slots: 3 }, anchor: { time: 32, slots: 4 } },
   colors: { paint: '#1c365c', trim: '#d9aa34' },
 };

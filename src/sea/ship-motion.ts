@@ -41,31 +41,110 @@ export interface ShipPose extends ShipPlace {
   readonly roll: number;
 }
 
-/** Rota em linha reta, compartilhável como JSON. A velocidade vai de `fromSpeed` a `speed` depois de `startedAt`. */
+/**
+ * Rota compartilhável como JSON. Velocidade e giro mudam em rampas independentes: cada um vai do
+ * valor `from…` ao pedido em `SPEED_CHANGE` segundos, a partir do instante `…At`. Sem giro, é uma reta.
+ */
 export interface ShipCourse extends ShipPlace {
   /** Velocidades em m/s. */
   readonly fromSpeed: number;
   readonly speed: number;
-  /** Instante, no relógio do mar, em que o navio estava em (x, z). */
+  /** Instante, no relógio do mar, em que o navio estava em (x, z), com o rumo `heading`. */
   readonly startedAt: number;
+  /** Início da rampa de velocidade; sem ele, `startedAt`. */
+  readonly speedAt?: number;
+  /** Giro em rad/s, positivo para estibordo. */
+  readonly fromTurn?: number;
+  readonly turn?: number;
+  readonly turnAt?: number;
 }
 
-/** Onde o navio está no instante `t`. */
-export function courseAt({ x, z, heading, fromSpeed, speed, startedAt }: ShipCourse, t: number): ShipPlace {
-  const elapsed = t - startedAt;
-  const ramp = clamp(elapsed, 0, SPEED_CHANGE);
-  // A velocidade muda em linha reta durante a rampa; antes e depois dela é constante.
-  const distance = fromSpeed * (Math.min(elapsed, 0) + ramp) + ((speed - fromSpeed) * ramp * ramp) / (2 * SPEED_CHANGE) + speed * Math.max(elapsed - SPEED_CHANGE, 0);
-  return { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading };
+/** Passo máximo da integração durante as rampas, em segundos. */
+const INTEGRATION_STEP = 0.25;
+
+/** Uma grandeza que vai de `from` a `to` em linha reta, a partir de `at`. */
+interface Ramp {
+  readonly from: number;
+  readonly to: number;
+  readonly at: number;
+}
+
+const speedRamp = ({ fromSpeed, speed, startedAt, speedAt = startedAt }: ShipCourse): Ramp => ({ from: fromSpeed, to: speed, at: speedAt });
+const turnRamp = ({ fromTurn = 0, turn = 0, startedAt, turnAt = startedAt }: ShipCourse): Ramp => ({ from: fromTurn, to: turn, at: turnAt });
+const rampAt = ({ from, to, at }: Ramp, t: number): number => lerp(from, to, clamp((t - at) / SPEED_CHANGE, 0, 1));
+
+/** Integral da rampa do seu início até `t`, com sinal. */
+function rampSum({ from, to, at }: Ramp, t: number): number {
+  const elapsed = t - at;
+  const inside = clamp(elapsed, 0, SPEED_CHANGE);
+  return from * (Math.min(elapsed, 0) + inside) + ((to - from) * inside * inside) / (2 * SPEED_CHANGE) + to * Math.max(elapsed - SPEED_CHANGE, 0);
+}
+
+/** Anda `dt` segundos com velocidade e giro constantes: reta ou arco de círculo. */
+function glide({ x, z, heading }: ShipPlace, speed: number, turn: number, dt: number): ShipPlace {
+  const half = (turn * dt) / 2;
+  // Corda do arco, na direção do meio do giro.
+  const chord = speed * dt * (Math.abs(half) < 1e-6 ? 1 : Math.sin(half) / half);
+  return { x: x + Math.sin(heading + half) * chord, z: z - Math.cos(heading + half) * chord, heading: heading + turn * dt };
+}
+
+/** Onde o navio está no instante `t`. O custo não cresce com o tempo: depois das rampas, é um arco só. */
+export function courseAt(course: ShipCourse, t: number): ShipPlace {
+  const { startedAt } = course;
+  const start: ShipPlace = { x: course.x, z: course.z, heading: course.heading };
+  const [speed, turn] = [speedRamp(course), turnRamp(course)];
+  if (t <= startedAt) return glide(start, rampAt(speed, startedAt), rampAt(turn, startedAt), t - startedAt);
+
+  const ends = [speed, turn].filter((r) => r.from !== r.to).map((r) => r.at + SPEED_CHANGE);
+  const settled = Math.max(startedAt, ...ends);
+  const turned = rampSum(turn, startedAt);
+  const headingAt = (time: number): number => start.heading + rampSum(turn, time) - turned;
+
+  let place = start;
+  let from = startedAt;
+  // Cada trecho entre quinas das rampas é suave, e a regra de Simpson o integra com folga.
+  const corners = [speed.at, turn.at, ...ends, settled].filter((c) => c > startedAt && c <= settled).sort((a, b) => a - b);
+  for (const corner of corners) {
+    const to = Math.min(corner, t);
+    if (to <= from) continue;
+    const steps = Math.ceil((to - from) / INTEGRATION_STEP);
+    const h = (to - from) / steps;
+    let { x, z } = place;
+    for (let i = 0; i < steps; i++) {
+      for (const [offset, weight] of [[0, 1], [0.5, 4], [1, 1]]) {
+        const time = from + (i + offset) * h;
+        const distance = (rampAt(speed, time) * weight * h) / 6;
+        x += Math.sin(headingAt(time)) * distance;
+        z -= Math.cos(headingAt(time)) * distance;
+      }
+    }
+    place = { x, z, heading: headingAt(to) };
+    from = to;
+  }
+  return t > settled ? glide(place, speed.to, turn.to, t - settled) : place;
 }
 
 /** Muda a velocidade a partir de `t`, sem salto de posição nem de velocidade. */
 export const changeSpeed = (course: ShipCourse, speed: number, t: number): ShipCourse => ({
-  ...courseAt(course, t),
-  fromSpeed: lerp(course.fromSpeed, course.speed, clamp((t - course.startedAt) / SPEED_CHANGE, 0, 1)),
+  ...rebase(course, t),
+  fromSpeed: rampAt(speedRamp(course), t),
   speed,
-  startedAt: t,
+  speedAt: t,
 });
+
+/** Muda o giro a partir de `t`, sem salto de rumo nem de giro. */
+export const changeTurn = (course: ShipCourse, turn: number, t: number): ShipCourse => ({
+  ...rebase(course, t),
+  fromTurn: rampAt(turnRamp(course), t),
+  turn,
+  turnAt: t,
+});
+
+/** A mesma rota, contada a partir de `t`. As rampas em curso continuam de onde estavam. */
+function rebase(course: ShipCourse, t: number): ShipCourse {
+  const [speed, turn] = [speedRamp(course), turnRamp(course)];
+  return { ...courseAt(course, t), fromSpeed: speed.from, speed: speed.to, speedAt: speed.at, fromTurn: turn.from, turn: turn.to, turnAt: turn.at, startedAt: t };
+}
 
 /**
  * Altura e inclinações do navio: o plano que melhor se ajusta à água sob o casco (as ondas

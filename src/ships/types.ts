@@ -23,6 +23,7 @@ export interface ShipConfig {
   quarterGalleries?: boolean;
   interior: InteriorConfig;
   motion: MotionConfig;
+  handling: HandlingConfig;
   colors: ShipColors;
 }
 
@@ -32,6 +33,23 @@ export interface MotionConfig {
   lag: number;
   /** Velocidade de cruzeiro, em m/s. */
   speed: number;
+}
+
+/** Trabalho em equipe: o ritmo é proporcional às pessoas, até o número de vagas. */
+export interface EffortConfig {
+  /** Segundos para uma pessoa sozinha, de ponta a ponta. */
+  time: number;
+  slots: number;
+}
+
+/** Quanto o navio custa a manobrar: cresce com o porte. */
+export interface HandlingConfig {
+  /** Giro com o timão todo virado, em rad/s. */
+  turn: number;
+  /** Recolher as velas de um mastro; abrir leva metade. */
+  sail: EffortConfig;
+  /** Subir a âncora no cabrestante. */
+  anchor: EffortConfig;
 }
 
 /** Janelas de um cômodo, em metros (mínimo de 0,75 × 0,75 m). */
