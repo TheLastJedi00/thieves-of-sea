@@ -1,5 +1,5 @@
 import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
-import type { InputActions } from '../input/actions';
+import type { Look, Move } from '../input/actions';
 import { STEP_HEIGHT, type Vec3 } from '../player/nav';
 import { PlayerSim, createPlayer, type PlayerState } from '../player/player';
 import type { ShipUserData } from '../ships/build-ship';
@@ -65,7 +65,7 @@ export class FirstPersonCamera {
     this.lag = 0;
   }
 
-  update(dt: number, { move, look }: InputActions): void {
+  update(dt: number, { move, look }: { readonly move: Move; readonly look: Look }): void {
     const { ship, sim } = this;
     if (!ship || !sim) return;
     const before = sim.position().y;

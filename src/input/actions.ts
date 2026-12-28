@@ -16,11 +16,27 @@ export interface Look {
   readonly pitch: number;
 }
 
+/** O que as mãos fazem: a ação principal e a secundária do que está na mira. */
+export type Action = 'interact' | 'interactAlt';
+export const ACTIONS: readonly Action[] = ['interact', 'interactAlt'];
+
+export interface ActionState {
+  /** Apertada agora. */
+  readonly held: boolean;
+  /** Apertada desde a última leitura, mesmo que já solta. */
+  readonly pressed: boolean;
+}
+export type ActionStates = Readonly<Record<Action, ActionState>>;
+
+const IDLE: ActionState = { held: false, pressed: false };
+export const NO_ACTIONS: ActionStates = { interact: IDLE, interactAlt: IDLE };
+
 export interface InputActions {
   /** Direção atual, com comprimento de no máximo 1. */
   readonly move: Move;
   /** Giro acumulado desde a última leitura. */
   readonly look: Look;
+  readonly actions: ActionStates;
 }
 
 /** Um dispositivo. Gamepad e outros entram implementando esta interface. */
@@ -30,6 +46,8 @@ export interface InputSource {
   readonly move: Move;
   /** Devolve o giro acumulado e o zera. */
   takeLook(): Look;
+  /** Ações apertadas desde a última leitura. */
+  takeActions(): ActionStates;
   /** Solta teclas, botões e dedos, e descarta o giro acumulado. */
   release(): void;
   dispose(): void;
@@ -52,6 +70,9 @@ const KEYS: Readonly<Record<string, Move>> = {
   KeyD: { x: 1, y: 0 },
   ArrowRight: { x: 1, y: 0 },
 };
+
+/** Tecla → ação. */
+export const ACTION_KEYS: Readonly<Record<string, Action>> = { KeyE: 'interact', KeyQ: 'interactAlt' };
 
 export const isMoveKey = (code: string): boolean => Object.hasOwn(KEYS, code);
 
@@ -92,6 +113,42 @@ export const combineMoves = (moves: readonly Move[]): Move =>
 
 /** Giro de um arrasto de `dx`, `dy` pixels. */
 export const lookFromDrag = (dx: number, dy: number, speed: number): Look => ({ yaw: -dx * speed, pitch: -dy * speed });
+
+/** Ações apertadas por teclas ou dedos, cada um com um identificador. */
+export class ActionTracker {
+  private readonly holders = new Map<string | number, Action>();
+  private readonly pressed = new Set<Action>();
+
+  /** A repetição automática da tecla não conta como novo toque. */
+  press(holder: string | number, action: Action): void {
+    if (this.holders.has(holder)) return;
+    this.holders.set(holder, action);
+    this.pressed.add(action);
+  }
+
+  lift(holder: string | number): void {
+    this.holders.delete(holder);
+  }
+
+  take(): ActionStates {
+    const held = new Set(this.holders.values());
+    const state = (action: Action): ActionState => ({ held: held.has(action), pressed: this.pressed.has(action) });
+    const states = { interact: state('interact'), interactAlt: state('interactAlt') };
+    this.pressed.clear();
+    return states;
+  }
+
+  release(): void {
+    this.holders.clear();
+    this.pressed.clear();
+  }
+}
+
+/** Junta as ações de várias fontes. */
+export const combineActions = (list: readonly ActionStates[]): ActionStates => {
+  const any = (action: Action): ActionState => ({ held: list.some((a) => a[action].held), pressed: list.some((a) => a[action].pressed) });
+  return { interact: any('interact'), interactAlt: any('interactAlt') };
+};
 
 /** Soma giros até serem lidos. */
 export class LookAccumulator {
