@@ -8,7 +8,7 @@ import { STICK_RADIUS, TouchControls } from './touch-controls';
 class FakeElement extends EventTarget {
   requestPointerLock = vi.fn((): Promise<void> | void => Promise.resolve());
   setPointerCapture = vi.fn();
-  getBoundingClientRect = () => ({ left: 0, width: 800 });
+  getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600 });
 }
 class FakeDocument extends EventTarget {
   pointerLockElement: unknown = null;
@@ -184,4 +184,23 @@ it('dispose para de ouvir a página', () => {
   input.dispose();
   fire(page.window, 'keydown', { code: 'KeyW' });
   expect(input.read().move).toEqual({ x: 0, y: 0 });
+});
+
+it('toques que começam fora da área segura não movem nem giram', () => {
+  const element = new FakeElement();
+  const controls = new TouchControls(element, fakeView(), () => ({ top: 0, right: 30, bottom: 20, left: 40 }));
+  controls.enabled = true;
+  const drag = (id: number, x: number, y: number) => {
+    fire(element, 'pointerdown', touch(id, x, y));
+    fire(element, 'pointermove', touch(id, x + 50, y - 50));
+  };
+  drag(1, 30, 300);
+  drag(2, 780, 300);
+  drag(3, 200, 590);
+  expect(controls.move).toEqual({ x: 0, y: 0 });
+  expect(controls.takeLook()).toEqual({ yaw: 0, pitch: 0 });
+  drag(4, 50, 300);
+  drag(5, 700, 300);
+  expect(controls.move.x).toBeGreaterThan(0);
+  expect(controls.takeLook().yaw).toBeLessThan(0);
 });
