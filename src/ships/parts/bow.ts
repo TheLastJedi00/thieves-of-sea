@@ -8,8 +8,10 @@ import { KEEL_HEIGHT } from './hull';
 
 /** Meia-espessura da roda de proa e do talhamar. */
 const STEM_HALF = 0.1;
-/** Quanto a roda entra no casco, para a costura dos dois bordos ficar escondida. */
-const STEM_INSET = 0.12;
+/** Quanto a roda entra no casco além da superfície dele, para não sobrar fresta. */
+const STEM_INSET = 0.02;
+/** Quanto a emenda com a quilha entra no fundo do casco. */
+const KEEL_INSET = 0.12;
 /** Quanto a roda passa acima do alcatrate. */
 const STEM_HEAD = 0.15;
 /** Segmentos da roda abaixo e acima da linha d'água. */
@@ -32,14 +34,14 @@ export function buildBow(ctx: PartContext): void {
   buildCutwater(ctx);
 }
 
-/** Z do costado (malha, reta entre os níveis) na roda de proa, na altura `y`. */
-function meshStemZ(shape: HullShape, y: number): number {
-  const points = shape.section(1);
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1], points[i]];
-    if (y <= b.y && b.y - a.y > 1e-6) return lerp(a.z, b.z, Math.max((y - a.y) / (b.y - a.y), 0));
-  }
-  return shape.zAt(1, y);
+/**
+ * Z da borda de trás da roda na altura `y`: onde o costado facetado, entre a última caverna e a
+ * ponta, tem a largura da roda. Assim ela fecha a costura dos bordos sem aparecer por dentro.
+ */
+function stemBackZ(shape: HullShape, s: number, y: number): number {
+  const side = shape.sectionPointAt(s, y);
+  const tip = shape.sectionPointAt(1, y);
+  return lerp(tip.z, side.z, Math.min(STEM_HALF / Math.max(side.x, STEM_HALF), 1)) + STEM_INSET;
 }
 
 /**
@@ -50,21 +52,24 @@ function buildStem(ctx: PartContext): void {
   const { shape } = ctx;
   const depth = stemDepth(ctx);
   const keelY = -shape.keelDepth(1);
-  const headY = shape.gunwaleY(1) + STEM_HEAD;
+  const topY = shape.gunwaleY(1);
+  const stations = shape.stations();
+  const last = stations[stations.length - 2];
 
   // Linha do casco (z, y), começando na quilha das últimas cavernas.
   const line: { y: number; z: number; inner: Vector3; depth: number }[] = [];
-  for (const s of shape.stations().slice(-4, -1)) {
+  for (const s of stations.slice(-4, -1)) {
     const keel = shape.section(s)[0];
-    line.push({ y: keel.y, z: keel.z, inner: v3(0, keel.y + STEM_INSET, keel.z), depth: KEEL_HEIGHT });
+    line.push({ y: keel.y, z: keel.z, inner: v3(0, keel.y + KEEL_INSET, keel.z), depth: KEEL_HEIGHT });
   }
   const heights = [
     ...Array.from({ length: FOREFOOT_SEGMENTS }, (_, k) => lerp(keelY, 0, k / FOREFOOT_SEGMENTS)),
-    ...Array.from({ length: STEM_SEGMENTS + 1 }, (_, k) => lerp(0, headY, k / STEM_SEGMENTS)),
+    ...Array.from({ length: STEM_SEGMENTS + 1 }, (_, k) => lerp(0, topY, k / STEM_SEGMENTS)),
+    topY + STEM_HEAD,
   ];
   for (const y of heights) {
     const t = Math.min((y - keelY) / -keelY, 1);
-    line.push({ y, z: shape.zAt(1, y), inner: v3(0, y, meshStemZ(shape, y) + STEM_INSET), depth: lerp(KEEL_HEIGHT, depth, t) });
+    line.push({ y, z: shape.zAt(1, y), inner: v3(0, y, stemBackZ(shape, last, y)), depth: lerp(KEEL_HEIGHT, depth, t) });
   }
 
   // A frente se afasta da linha do casco pela normal: para baixo na quilha, para vante na roda.
@@ -77,7 +82,11 @@ function buildStem(ctx: PartContext): void {
   // O veio da madeira acompanha a curva: u pelo comprimento da roda, v pela espessura.
   const arcs = [0];
   for (let k = 1; k < line.length; k++) arcs.push(arcs[k - 1] + Math.hypot(line[k].y - line[k - 1].y, line[k].z - line[k - 1].z));
-  strip(ctx, line.map((p) => p.inner), outer, STEM_HALF, arcs);
+  const inner = line.map((p) => p.inner);
+  strip(ctx, inner, outer, STEM_HALF, arcs);
+  // Atrás da cabeça da roda, acima do alcatrate, não há casco: fecha essa face.
+  const [a, b] = inner.slice(-2);
+  ctx.solid.quad(v3(-STEM_HALF, a.y, a.z), v3(STEM_HALF, a.y, a.z), v3(STEM_HALF, b.y, b.z), v3(-STEM_HALF, b.y, b.z), PAINTS.darkWood);
 }
 
 /**
@@ -140,8 +149,7 @@ function buildCutwater(ctx: PartContext): void {
       const hullY = topY + 0.1 + 0.55 * r * scale;
       const from = v3(side * half, nose.y + 0.2 * r * scale, nose.z);
       const radius = 0.035 + 0.035 * scale;
-      // A ponta entra no costado, para não sobrar fresta.
-      const to = v3(side * (shape.halfWidthAt(HEAD_RAIL_S, hullY) - 1.5 * radius), hullY, shape.zAt(HEAD_RAIL_S, hullY));
+      const to = v3(side * shape.halfWidthAt(HEAD_RAIL_S, hullY), hullY, shape.zAt(HEAD_RAIL_S, hullY));
       const points = Array.from({ length: RAIL_SEGMENTS + 1 }, (_, k) => {
         const t = k / RAIL_SEGMENTS;
         const p = from.clone().lerp(to, t);
@@ -150,7 +158,10 @@ function buildCutwater(ctx: PartContext): void {
         p.y -= 0.12 * scale * Math.sin(Math.PI * t);
         return p;
       });
-      for (let k = 0; k < RAIL_SEGMENTS; k++) solid.cylinder(points[k], points[k + 1], radius, radius, 4, trim);
+      // O último trecho afina até morrer no costado, sem aparecer por dentro da amurada.
+      for (let k = 0; k < RAIL_SEGMENTS; k++) {
+        solid.cylinder(points[k], points[k + 1], radius, k === RAIL_SEGMENTS - 1 ? 0.01 : radius, 4, trim);
+      }
       floor ??= points;
     }
     if (headRails < 2 || !floor) continue;

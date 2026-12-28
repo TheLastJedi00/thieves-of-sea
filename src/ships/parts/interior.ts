@@ -60,10 +60,11 @@ function floorStrips(ctx: PartContext, from: number, to: number, floor: (s: numb
  */
 function bulkhead(ctx: PartContext, s: number, bottom: number, top: number, facing: 1 | -1, paint: Paint): void {
   const { shape } = ctx;
-  const z = shape.z(s);
   const mid = Math.min(Math.max(0, bottom + 0.3), top - 0.3);
   const w = (y: number) => shape.innerHalfWidth(s, y);
-  const points = [v3(-w(bottom), bottom, z), v3(w(bottom), bottom, z), v3(w(mid), mid, z), v3(w(top), top, z), v3(-w(top), top, z), v3(-w(mid), mid, z)];
+  // Acompanha a inclinação do costado, para encontrar o forro sem fresta perto da proa.
+  const edge = (side: number, y: number) => v3(side * w(y), y, shape.zAt(s, y));
+  const points = [edge(-1, bottom), edge(1, bottom), edge(1, mid), edge(1, top), edge(-1, top), edge(-1, mid)];
   ctx.solid.polygon(facing > 0 ? points : points.reverse(), paint);
 }
 

@@ -2,8 +2,11 @@ import { BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, typ
 
 /** Número de amostras da linha d'água do casco (mais uma), igual a `WATERLINE_SAMPLES` dos navios. */
 const HULL_SAMPLES = 24;
-/** Folga para dentro do costado ao recortar a água. */
-const HULL_INSET = 0.08;
+/**
+ * Folga para dentro do costado ao recortar a água: menor que a do forro interno (6 cm), para a
+ * borda da água ficar escondida entre os dois.
+ */
+const HULL_INSET = 0.03;
 
 interface Wave {
   amplitude: number;

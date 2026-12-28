@@ -280,16 +280,24 @@ export class HullShape {
     return points;
   }
 
-  /** Meia-largura do costado na altura `y` da seção `s`. */
-  halfWidthAt(s: number, y: number): number {
+  /** Ponto do costado facetado (reto entre os níveis) na altura `y` da seção `s`, preso às pontas. */
+  sectionPointAt(s: number, y: number): { x: number; z: number } {
     const points = this.section(s);
-    if (y <= points[0].y) return points[0].x;
+    if (y <= points[0].y) return points[0];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1];
       const b = points[i];
-      if (y <= b.y) return b.y - a.y < 1e-9 ? b.x : lerp(a.x, b.x, (y - a.y) / (b.y - a.y));
+      if (y > b.y) continue;
+      if (b.y - a.y < 1e-9) return b;
+      const t = (y - a.y) / (b.y - a.y);
+      return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
     }
-    return points[points.length - 1].x;
+    return points[points.length - 1];
+  }
+
+  /** Meia-largura do costado na altura `y` da seção `s`. */
+  halfWidthAt(s: number, y: number): number {
+    return this.sectionPointAt(s, y).x;
   }
 
   /**
@@ -316,10 +324,25 @@ export class HullShape {
 
   /**
    * Meia-largura na linha d'água em `count + 1` pontos igualmente espaçados de popa a proa,
-   * usada para tirar a água de dentro do casco (o interior abaixo da linha d'água).
+   * usada para tirar a água de dentro do casco. Segue o costado facetado, com o Z real de cada
+   * caverna, para o recorte nunca passar dele. Só vale onde há interior abaixo da linha d'água: fora dali
+   * é zero, porque na ponta da proa o pé da roda recua e o recorte abriria um buraco na água.
    */
   waterline(count = WATERLINE_SAMPLES): number[] {
-    return Array.from({ length: count + 1 }, (_, i) => this.halfWidthAt(i / count, 0));
+    const { cabin, hold } = this.config.interior;
+    // A primeira amostra além de cada ponta fica, para a interpolação cobrir o interior inteiro.
+    const from = (cabin.floor < 0 ? 0 : hold.from) - 1 / count;
+    const to = hold.to + 1 / count;
+    const outline = this.stations().map((s) => this.sectionPointAt(s, 0));
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const s = i / count;
+      const z = this.z(s);
+      const next = outline.findIndex((p) => p.z <= z);
+      // `next = 0`: à ré do codaste, o casco já não toca a linha d'água.
+      if (s <= from || s >= to || next < 1) return 0;
+      const [a, b] = [outline[next - 1], outline[next]];
+      return lerp(a.x, b.x, (a.z - z) / (a.z - b.z));
+    });
   }
 
   /** Meia-largura útil por dentro do forro interno (interiores), na altura `y` da seção `s`. */
