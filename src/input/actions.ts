@@ -1,0 +1,112 @@
+/**
+ * Ações comuns a todos os dispositivos e a matemática que as produz. Puro: o DOM fica nas
+ * fontes (`KeyboardMouse`, `TouchControls`), e o jogador só conhece `InputActions`.
+ */
+
+export interface Move {
+  /** Para a direita, de -1 a 1. */
+  readonly x: number;
+  /** Para a frente, de -1 a 1. */
+  readonly y: number;
+}
+
+/** Giro do olhar em radianos, na convenção do Three.js: yaw positivo à esquerda, pitch para cima. */
+export interface Look {
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
+export interface InputActions {
+  /** Direção atual, com comprimento de no máximo 1. */
+  readonly move: Move;
+  /** Giro acumulado desde a última leitura. */
+  readonly look: Look;
+}
+
+/** Um dispositivo. Gamepad e outros entram implementando esta interface. */
+export interface InputSource {
+  /** Desligada, a fonte ignora os eventos novos. */
+  enabled: boolean;
+  readonly move: Move;
+  /** Devolve o giro acumulado e o zera. */
+  takeLook(): Look;
+  /** Solta teclas, botões e dedos, e descarta o giro acumulado. */
+  release(): void;
+  dispose(): void;
+}
+
+/** Radianos por pixel no arrasto (mouse ou dedo) e com o mouse capturado (pointer lock). */
+export const DRAG_LOOK_SPEED = 0.0045;
+export const LOCKED_LOOK_SPEED = 0.0022;
+
+export const NO_MOVE: Move = { x: 0, y: 0 };
+
+/** Posição física da tecla (`event.code`) → direção. */
+const KEYS: Readonly<Record<string, Move>> = {
+  KeyW: { x: 0, y: 1 },
+  ArrowUp: { x: 0, y: 1 },
+  KeyS: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: -1 },
+  KeyA: { x: -1, y: 0 },
+  ArrowLeft: { x: -1, y: 0 },
+  KeyD: { x: 1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+};
+
+export const isMoveKey = (code: string): boolean => Object.hasOwn(KEYS, code);
+
+/** Encurta para comprimento 1 o que passar disso. */
+function limit(x: number, y: number): Move {
+  const scale = 1 / Math.max(1, Math.hypot(x, y));
+  return { x: x * scale, y: y * scale };
+}
+
+/** Direção das teclas apertadas. Opostas se anulam, e a diagonal não passa de 1. */
+export function keysToMove(pressed: ReadonlySet<string>): Move {
+  let x = 0;
+  let y = 0;
+  for (const code of pressed) {
+    x += KEYS[code]?.x ?? 0;
+    y += KEYS[code]?.y ?? 0;
+  }
+  // W e seta para cima juntas valem uma só.
+  return limit(Math.sign(x), Math.sign(y));
+}
+
+/**
+ * Direção do joystick arrastado `dx`, `dy` pixels (Y da tela, para baixo) do centro. Dentro de
+ * `deadZone` (fração do raio) é zero; dali até `radius`, cresce de 0 a 1.
+ */
+export function stickToMove(dx: number, dy: number, radius: number, deadZone: number): Move {
+  const distance = Math.hypot(dx, dy);
+  const amount = Math.min(1, (distance / radius - deadZone) / (1 - deadZone));
+  if (amount <= 0) return NO_MOVE;
+  return { x: (dx / distance) * amount, y: (-dy / distance) * amount };
+}
+
+export const combineMoves = (moves: readonly Move[]): Move =>
+  limit(
+    moves.reduce((sum, m) => sum + m.x, 0),
+    moves.reduce((sum, m) => sum + m.y, 0),
+  );
+
+/** Giro de um arrasto de `dx`, `dy` pixels. */
+export const lookFromDrag = (dx: number, dy: number, speed: number): Look => ({ yaw: -dx * speed, pitch: -dy * speed });
+
+/** Soma giros até serem lidos. */
+export class LookAccumulator {
+  private yaw = 0;
+  private pitch = 0;
+
+  add({ yaw, pitch }: Look): void {
+    this.yaw += yaw;
+    this.pitch += pitch;
+  }
+
+  take(): Look {
+    const look = { yaw: this.yaw, pitch: this.pitch };
+    this.yaw = 0;
+    this.pitch = 0;
+    return look;
+  }
+}
