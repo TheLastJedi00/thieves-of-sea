@@ -3,6 +3,7 @@ import { WAVES, seaMoment, type SeaMix } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid } from './ocean-grid';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
+import { WaterPasses } from './water-passes';
 
 /**
  * Superfície do mar: uma malha em anéis, deslocada no vertex shader pelas mesmas ondas que a
@@ -10,9 +11,12 @@ import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from '.
  * dos cascos.
  */
 export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
+  /** Renders extras da transparência: chamar `passes.render` antes de cada quadro. */
+  readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
   private readonly uniforms = {
     ...this.cutouts.uniforms,
+    ...this.passes.uniforms,
     ...createWaterUniforms(),
     waveAmplitudes: { value: new Array<number>(WAVES.length).fill(0) },
     wavePhases: { value: new Array<number>(WAVES.length).fill(0) },
@@ -31,6 +35,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   /** Navios na água (até `MAX_HULLS`), que ficam secos por dentro. */
   setShips(ships: readonly OceanShip[]): void {
     this.cutouts.set(ships);
+    this.passes.setShips(ships.map(({ object }) => object));
   }
 
   /** Leva a malha ao navio em foco e as ondas ao instante `t`. Chamar depois de mover os navios. */

@@ -47,6 +47,8 @@ stage.onUpdate(() => {
   else firstPerson.update();
 });
 
+stage.onBeforeRender(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera));
+
 type CameraMode = 'orbit' | FirstPersonView;
 let cameraMode: CameraMode = 'orbit';
 
