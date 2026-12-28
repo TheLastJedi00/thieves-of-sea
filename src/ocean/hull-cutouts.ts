@@ -1,0 +1,96 @@
+import {
+  DataArrayTexture,
+  DataUtils,
+  HalfFloatType,
+  LinearFilter,
+  Matrix4,
+  RGBAFormat,
+  Vector4,
+  type Object3D,
+} from 'three';
+import { CUTOUT_COLUMNS, CUTOUT_ROWS, type HullCutout } from '../ships/hull-cutout';
+
+/** Navios que a água reconhece ao mesmo tempo. */
+export const MAX_HULLS = 4;
+/**
+ * Folga para dentro do costado ao recortar a água: menor que a do forro interno (6 cm), para a
+ * borda da água ficar escondida entre os dois.
+ */
+const HULL_INSET = 0.03;
+
+/** Navio na água. */
+export interface OceanShip {
+  object: Object3D;
+  length: number;
+  beam: number;
+  cutout: HullCutout;
+}
+
+/**
+ * Recorte da água dentro dos cascos, para o fragment shader. Ponto em
+ * coordenadas do mundo, então vale com o navio em qualquer posição, rumo e inclinação.
+ */
+export const HULL_CUTOUTS_GLSL = /* glsl */ `
+uniform int hullCount;
+uniform mat4 hullInverses[${MAX_HULLS}];
+uniform vec4 hullBounds[${MAX_HULLS}]; // meia-boca, meio comprimento, yMin, yMax
+uniform highp sampler2DArray hullProfiles;
+
+bool insideHull(vec3 world) {
+  for (int i = 0; i < ${MAX_HULLS}; i++) {
+    if (i >= hullCount) break;
+    vec3 p = (hullInverses[i] * vec4(world, 1.0)).xyz;
+    vec4 bounds = hullBounds[i];
+    if (abs(p.x) > bounds.x * 1.2 || abs(p.z) > bounds.y * 1.5) continue;
+    float v = (clamp((p.y - bounds.z) / (bounds.w - bounds.z), 0.0, 1.0) * ${CUTOUT_ROWS - 1}.0 + 0.5) / ${CUTOUT_ROWS}.0;
+    vec2 ends = textureLod(hullProfiles, vec3(0.5, v, float(i)), 0.0).yz;
+    float u = (p.z - ends.x) / (ends.y - ends.x);
+    if (u < 0.0 || u > 1.0) continue;
+    float halfWidth = textureLod(hullProfiles, vec3((u * ${CUTOUT_COLUMNS - 1}.0 + 0.5) / ${CUTOUT_COLUMNS}.0, v, float(i)), 0.0).x;
+    if (abs(p.x) < halfWidth - ${HULL_INSET}) return true;
+  }
+  return false;
+}
+`;
+
+/** Navios na água e os uniforms de `HULL_CUTOUTS_GLSL`. */
+export class HullCutouts {
+  private ships: readonly OceanShip[] = [];
+  private readonly texels = new Uint16Array(CUTOUT_COLUMNS * CUTOUT_ROWS * MAX_HULLS * 4);
+  readonly uniforms = {
+    hullCount: { value: 0 },
+    hullInverses: { value: Array.from({ length: MAX_HULLS }, () => new Matrix4()) },
+    hullBounds: { value: Array.from({ length: MAX_HULLS }, () => new Vector4()) },
+    hullProfiles: { value: this.createTexture() },
+  };
+
+  set(ships: readonly OceanShip[]): void {
+    if (ships.length > MAX_HULLS) throw new Error(`A água aceita até ${MAX_HULLS} navios`);
+    this.ships = ships;
+    this.uniforms.hullCount.value = ships.length;
+    ships.forEach(({ length, beam, cutout }, i) => {
+      this.uniforms.hullBounds.value[i].set(beam / 2, length / 2, cutout.yMin, cutout.yMax);
+      const offset = i * cutout.data.length;
+      cutout.data.forEach((value, k) => (this.texels[offset + k] = DataUtils.toHalfFloat(value)));
+    });
+    this.uniforms.hullProfiles.value.needsUpdate = true;
+  }
+
+  /** Acompanha a posição e o balanço dos navios. */
+  update(): void {
+    this.ships.forEach(({ object }, i) => {
+      object.updateMatrixWorld();
+      this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert();
+    });
+  }
+
+  private createTexture(): DataArrayTexture {
+    const texture = new DataArrayTexture(this.texels, CUTOUT_COLUMNS, CUTOUT_ROWS, MAX_HULLS);
+    texture.format = RGBAFormat;
+    texture.type = HalfFloatType;
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }
+}

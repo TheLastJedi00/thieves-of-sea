@@ -54,8 +54,6 @@ const OVERHANG = 0.05;
 const RUN = 0.22;
 /** Meia-largura do codaste. */
 const POST_HALF = 0.08;
-/** Amostras da linha d'água ao longo do casco (para recortar a água dentro dele). */
-export const WATERLINE_SAMPLES = 24;
 /** Distância do forro interno ao costado. */
 export const LINING_INSET = 0.06;
 /** Passo (em s) para medir a direção do costado em planta. */
@@ -322,29 +320,6 @@ export class HullShape {
     }
     const sorted = list.map((s) => clamp(s, 0, 1)).sort((a, b) => a - b);
     return sorted.filter((s, i) => i === 0 || s - sorted[i - 1] > 1e-3);
-  }
-
-  /**
-   * Meia-largura na linha d'água em `count + 1` pontos igualmente espaçados de popa a proa,
-   * usada para tirar a água de dentro do casco. Segue o costado facetado, com o Z real de cada
-   * caverna, para o recorte nunca passar dele. Só vale onde há interior abaixo da linha d'água: fora dali
-   * é zero, porque na ponta da proa o pé da roda recua e o recorte abriria um buraco na água.
-   */
-  waterline(count = WATERLINE_SAMPLES): number[] {
-    const { cabin, hold } = this.config.interior;
-    // A primeira amostra além de cada ponta fica, para a interpolação cobrir o interior inteiro.
-    const from = (cabin.floor < 0 ? 0 : hold.from) - 1 / count;
-    const to = hold.to + 1 / count;
-    const outline = this.stations().map((s) => this.sectionPointAt(s, 0));
-    return Array.from({ length: count + 1 }, (_, i) => {
-      const s = i / count;
-      const z = this.z(s);
-      const next = outline.findIndex((p) => p.z <= z);
-      // `next = 0`: à ré do codaste, o casco já não toca a linha d'água.
-      if (s <= from || s >= to || next < 1) return 0;
-      const [a, b] = [outline[next - 1], outline[next]];
-      return lerp(a.x, b.x, (a.z - z) / (a.z - b.z));
-    });
   }
 
   /** Meia-largura útil por dentro do forro interno (interiores), na altura `y` da seção `s`. */
