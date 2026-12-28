@@ -19,6 +19,37 @@ describe('MeshBuilder', () => {
     expect(b.triangleCount).toBe(44 + 12);
   });
 
+  it('fecha só a ponta pedida de um cilindro', () => {
+    const b = new MeshBuilder();
+    b.cylinder(v3(0, 0, 0), v3(0, 0, 3), 1, 1, 8, red, 'to');
+    expect(b.triangleCount).toBe(16 + 6);
+    const [position, normal] = [attr(b, 'position'), attr(b, 'normal')];
+    for (let i = 16 * 3; i < position.count; i++) {
+      expect(position.getZ(i)).toBe(3);
+      expect(normal.getZ(i)).toBeCloseTo(1);
+    }
+  });
+
+  it('anel tem 8 triângulos por segmento, com normais para fora da seção', () => {
+    for (const grainV of [false, true]) {
+      const b = new MeshBuilder();
+      b.ring(v3(0, 5, 0), 1, 0.2, 0.1, 12, red, grainV);
+      expect(b.triangleCount).toBe(12 * 8);
+      const [position, normal, uv] = [attr(b, 'position'), attr(b, 'normal'), attr(b, SURFACE_UV_ATTRIBUTE)];
+      const at = (i: number) => new Vector3().fromBufferAttribute(position, i);
+      for (let t = 0; t < position.count; t += 3) {
+        const face = at(t + 1).sub(at(t)).cross(at(t + 2).sub(at(t))).normalize();
+        const vertex = new Vector3().fromBufferAttribute(normal, t);
+        expect(face.dot(vertex)).toBeGreaterThan(0.9);
+        const middle = at(t).add(at(t + 1)).add(at(t + 2)).divideScalar(3).sub(v3(0, 5, 0));
+        const section = middle.clone().setY(0).setLength(1);
+        expect(middle.sub(section).dot(face)).toBeGreaterThan(0);
+        // Com o veio em v, o anel não chega à cinta de ferro da madeira do mastro.
+        if (grainV) for (const k of [t, t + 1, t + 2]) expect(uv.getY(k)).toBeLessThanOrEqual(1.5);
+      }
+    }
+  });
+
   it('pula triângulos degenerados em superfícies triangulares', () => {
     const b = new MeshBuilder();
     const apex = v3(0.5, 1, 0);

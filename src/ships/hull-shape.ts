@@ -1,5 +1,5 @@
-import { Vector3 } from 'three';
-import { clamp, lerp, smoothstep } from '../core/math';
+import { MathUtils, Vector3 } from 'three';
+import { clamp, invLerp, lerp, smoothstep } from '../core/math';
 import type { CastleConfig, ShipConfig } from './types';
 
 /** Ponto de uma seção transversal do costado (lado de estibordo, x ≥ 0). */
@@ -15,12 +15,28 @@ export interface SectionPoint {
   deformed: boolean;
 }
 
-/** Largura de uma tábua do costado (8 px a 32 px/m): as linhas do casco caem em múltiplos dela. */
+/** Largura de uma tábua do costado (16 px a 64 px/m): as linhas do casco caem em múltiplos dela. */
 export const PLANK = 0.25;
 /** Comprimento, em metros, da rampa do costado na borda de um castelo. */
 const CASTLE_STEP = 0.5;
 /** Até onde (s) o casco mantém a boca máxima antes de afinar para a proa. */
-const BOW_START = 0.55;
+export const BOW_START = 0.6;
+/** Onde (s) o casco começa a se inclinar para a roda de proa (recuo do pé e avanço do topo). */
+const BOW_RAKE_START = 0.72;
+/** Recuo do pé da roda de proa, na quilha (fração do comprimento). */
+const FOREFOOT = 0.06;
+/** Quanto a quilha sobe até a roda de proa (fração do calado) e a curva dessa subida. */
+const KEEL_RISE = 0.5;
+const KEEL_RISE_CURVE = 1.5;
+/** Curva do avanço da roda acima d'água: > 1 parte quase vertical da linha d'água e se inclina ao subir. */
+const BOW_RAKE_CURVE = 1.35;
+/** Transição (em s) do recolhimento do costado para a abertura (flare) da proa. */
+const FLARE_START = 0.68;
+const FLARE_END = 0.96;
+/** Cavernas extras na ponta da proa, onde a curva em planta fecha. */
+const BOW_TIP_STATIONS = [0.975, 0.993];
+/** Distância mínima (em s) de uma caverna extra da ponta às demais: mais perto que isso, é dispensada. */
+const MIN_TIP_GAP = 0.0065;
 /** Até onde (s) o casco abre a partir do espelho de popa. */
 const STERN_END = 0.3;
 /** Controle do bojo (Bézier da quilha à linha d'água): 1 = bojo quadrado, 0 = casco em V. */
@@ -42,6 +58,8 @@ const POST_HALF = 0.08;
 export const WATERLINE_SAMPLES = 24;
 /** Distância do forro interno ao costado. */
 export const LINING_INSET = 0.06;
+/** Passo (em s) para medir a direção do costado em planta. */
+const NORMAL_STEP = 0.002;
 
 interface DensePoint {
   x: number;
@@ -63,6 +81,7 @@ interface Profile {
  * **níveis** fixos de arco a partir do cintado, em múltiplos de uma tábua. Os níveis são os
  * mesmos em todas as cavernas, então as linhas de polígono do costado acompanham o tosado e
  * caem nas frestas da textura. Na popa, abaixo do painel, o casco recua e afina até o codaste.
+ * Na proa, as seções se inclinam (`bowOffset`): o pé da roda recua e o topo avança.
  */
 export class HullShape {
   readonly length: number;
@@ -79,6 +98,12 @@ export class HullShape {
   readonly transomBulge: number;
   /** Quanto o centro do coroamento sobe acima do alcatrate. */
   readonly archHeight: number;
+  /** Onde (s) começa o avanço da proa acima d'água: a antepara do castelo de proa, se houver. */
+  readonly bowRakeStart: number;
+  /** Altura do alcatrate na roda de proa, onde o caimento é medido. */
+  private readonly stemHeight: number;
+  /** Avanço da roda no alcatrate, em metros. */
+  private readonly bowAdvance: number;
   private readonly step: number;
   private readonly profiles = new Map<number, Profile>();
   private readonly sections = new Map<number, SectionPoint[]>();
@@ -90,6 +115,9 @@ export class HullShape {
     this.quarterRadius = 0.1 * this.beam;
     this.transomBulge = 0.06 * this.beam;
     this.archHeight = 0.12 + 0.03 * this.beam;
+    this.bowRakeStart = config.castles.find((c) => c.to >= 1)?.from ?? BOW_RAKE_START;
+    this.stemHeight = this.gunwaleY(1);
+    this.bowAdvance = Math.tan(MathUtils.degToRad(config.hull.bow.rake)) * this.stemHeight;
     const counter = this.findCounterLevel(0.45 * config.hull.freeboard);
     this.levels = this.computeLevels(counter);
     this.counterLevel = this.levels.indexOf(counter);
@@ -112,9 +140,37 @@ export class HullShape {
     return (y - this.counterY) * TRANSOM_RAKE * decay;
   }
 
-  /** Z do costado acima do painel em `s` e altura `y`, contando o caimento da popa. */
+  /**
+   * Deslocamento da proa em Z: abaixo d'água, o casco recua para ré até o pé da roda (total na
+   * quilha de cada seção); acima, avança para vante até o alcatrate. É zero na linha d'água, e
+   * na antepara do castelo de proa o avanço ainda é zero, então ela continua um plano reto.
+   */
+  bowOffset(s: number, y: number): number {
+    if (y < 0) {
+      const q = clamp(-y / this.keelDepth(s), 0, 1);
+      return FOREFOOT * this.length * q * q * smoothstep(BOW_RAKE_START, 1, s);
+    }
+    return -this.bowAdvance * Math.pow(y / this.stemHeight, BOW_RAKE_CURVE) * smoothstep(this.bowRakeStart, 1, s);
+  }
+
+  /** Z do costado em `s` e altura `y`, contando a inclinação da proa e o caimento da popa (acima do painel). */
   zAt(s: number, y: number): number {
-    return this.z(s) + this.rakeOffset(s, y);
+    return this.z(s) + this.rakeOffset(s, y) + this.bowOffset(s, y);
+  }
+
+  /**
+   * Posição `s` do costado que passa por `z` na altura `y` (inversa de `zAt`, presa a [0, 1]).
+   * Na linha d'água equivale à conversão linear; na proa e na popa, a altura importa.
+   */
+  sAtZ(z: number, y = 0): number {
+    let aft = 0;
+    let fore = 1;
+    for (let i = 0; i < 40; i++) {
+      const mid = (aft + fore) / 2;
+      if (this.zAt(mid, y) > z) aft = mid;
+      else fore = mid;
+    }
+    return (aft + fore) / 2;
   }
 
   /** Meia-largura do espelho na altura `y` (borda onde ele encontra o costado). */
@@ -134,14 +190,14 @@ export class HullShape {
     return new Vector3(-slope, -TRANSOM_RAKE, 1).normalize();
   }
 
-  /** Meia-boca na linha d'água, com alhetas arredondadas na popa. */
+  /** Meia-boca na linha d'água, com alhetas arredondadas na popa e bochechas cheias na proa. */
   halfBeam(s: number): number {
     const half = this.beam / 2;
     const corner = this.config.hull.transom * half;
     const r = this.quarterRadius;
     const sr = r / this.length;
     if (s >= 1) return 0;
-    if (s > BOW_START) return half * Math.pow(Math.cos(((s - BOW_START) / (1 - BOW_START)) * (Math.PI / 2)), 0.75);
+    if (s > BOW_START) return half * Math.pow(Math.cos(((s - BOW_START) / (1 - BOW_START)) * (Math.PI / 2)), this.config.hull.bow.fullness);
     if (s < sr) {
       const d = r - s * this.length;
       return corner - r + Math.sqrt(Math.max(r * r - d * d, 0));
@@ -150,8 +206,21 @@ export class HullShape {
     return half;
   }
 
+  /**
+   * Profundidade da quilha. Na proa ela sobe cada vez mais inclinada, emendando na curva da roda.
+   * A subida é suave o bastante para o recuo de `bowOffset` não dobrar o casco sobre si mesmo.
+   */
   keelDepth(s: number): number {
-    return this.config.hull.draft * (1 - 0.7 * smoothstep(0.8, 1, s));
+    return this.config.hull.draft * (1 - KEEL_RISE * Math.pow(invLerp(BOW_RAKE_START, 1, s), KEEL_RISE_CURVE));
+  }
+
+  /**
+   * Fração da meia-boca no topo da amurada: recolhida a meia-nau e na popa, abrindo para fora
+   * nas obras mortas da proa. Como multiplica a meia-boca, a abertura some na roda.
+   */
+  private topsideFactor(s: number): number {
+    const { tumblehome, bow } = this.config.hull;
+    return lerp(tumblehome, 1 + bow.flare, smoothstep(FLARE_START, FLARE_END, s));
   }
 
   /** Altura do convés principal, com tosado na proa e na popa. */
@@ -201,32 +270,41 @@ export class HullShape {
     for (let j = wale - 1; j >= 0; j--) {
       const p = points[j];
       const q = points[j + 1];
-      if (p.clamped || p.deformed) p.v = q.v - Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+      // Na proa, o deslocamento em Z já está no u da UV: o v mede só o arco da seção.
+      if (p.clamped || p.deformed) p.v = q.v - Math.hypot(q.x - p.x, q.y - p.y, p.deformed ? q.z - p.z : 0);
     }
     for (let j = wale + 1; j < points.length; j++) {
       const p = points[j];
       const q = points[j - 1];
-      if (p.clamped) p.v = q.v + Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+      if (p.clamped) p.v = q.v + Math.hypot(q.x - p.x, q.y - p.y);
     }
     this.sections.set(s, points);
     return points;
   }
 
-  /** Meia-largura do costado na altura `y` da seção `s`. */
-  halfWidthAt(s: number, y: number): number {
+  /** Ponto do costado facetado (reto entre os níveis) na altura `y` da seção `s`, preso às pontas. */
+  sectionPointAt(s: number, y: number): { x: number; z: number } {
     const points = this.section(s);
-    if (y <= points[0].y) return points[0].x;
+    if (y <= points[0].y) return points[0];
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1];
       const b = points[i];
-      if (y <= b.y) return b.y - a.y < 1e-9 ? b.x : lerp(a.x, b.x, (y - a.y) / (b.y - a.y));
+      if (y > b.y) continue;
+      if (b.y - a.y < 1e-9) return b;
+      const t = (y - a.y) / (b.y - a.y);
+      return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
     }
-    return points[points.length - 1].x;
+    return points[points.length - 1];
+  }
+
+  /** Meia-largura do costado na altura `y` da seção `s`. */
+  halfWidthAt(s: number, y: number): number {
+    return this.sectionPointAt(s, y).x;
   }
 
   /**
-   * Posições das cavernas: distribuição concentrada nas pontas, as cavernas da alheta e as
-   * bordas dos castelos com suas rampas.
+   * Posições das cavernas: distribuição concentrada nas pontas, as cavernas da alheta e da
+   * ponta da proa e as bordas dos castelos com suas rampas.
    */
   stations(): number[] {
     const n = this.config.hull.stations;
@@ -237,6 +315,7 @@ export class HullShape {
     for (const angle of [30, 60, 90]) {
       list.push((this.quarterRadius * (1 - Math.cos((angle * Math.PI) / 180))) / this.length);
     }
+    list.push(...BOW_TIP_STATIONS.filter((tip) => list.every((s) => Math.abs(s - tip) > MIN_TIP_GAP)));
     for (const castle of this.config.castles) {
       if (castle.from > 0) list.push(castle.from, castle.from - this.step);
       if (castle.to < 1) list.push(castle.to, castle.to + this.step);
@@ -247,15 +326,51 @@ export class HullShape {
 
   /**
    * Meia-largura na linha d'água em `count + 1` pontos igualmente espaçados de popa a proa,
-   * usada para tirar a água de dentro do casco (o interior abaixo da linha d'água).
+   * usada para tirar a água de dentro do casco. Segue o costado facetado, com o Z real de cada
+   * caverna, para o recorte nunca passar dele. Só vale onde há interior abaixo da linha d'água: fora dali
+   * é zero, porque na ponta da proa o pé da roda recua e o recorte abriria um buraco na água.
    */
   waterline(count = WATERLINE_SAMPLES): number[] {
-    return Array.from({ length: count + 1 }, (_, i) => this.halfWidthAt(i / count, 0));
+    const { cabin, hold } = this.config.interior;
+    // A primeira amostra além de cada ponta fica, para a interpolação cobrir o interior inteiro.
+    const from = (cabin.floor < 0 ? 0 : hold.from) - 1 / count;
+    const to = hold.to + 1 / count;
+    const outline = this.stations().map((s) => this.sectionPointAt(s, 0));
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const s = i / count;
+      const z = this.z(s);
+      const next = outline.findIndex((p) => p.z <= z);
+      // `next = 0`: à ré do codaste, o casco já não toca a linha d'água.
+      if (s <= from || s >= to || next < 1) return 0;
+      const [a, b] = [outline[next - 1], outline[next]];
+      return lerp(a.x, b.x, (a.z - z) / (a.z - b.z));
+    });
   }
 
   /** Meia-largura útil por dentro do forro interno (interiores), na altura `y` da seção `s`. */
   innerHalfWidth(s: number, y: number): number {
     return Math.max(this.halfWidthAt(s, y) - LINING_INSET, 0);
+  }
+
+  /**
+   * Ponto do forro interno (estibordo) na altura `y` da seção `s`: o costado recuado
+   * `LINING_INSET` pela normal em planta. Nas alhetas o costado vira para o espelho, e um recuo só
+   * em x deixaria o forro rente ao casco.
+   */
+  liningPoint(s: number, y: number): { x: number; z: number } {
+    const p = this.sectionPointAt(s, y);
+    const n = this.sideNormal(s, y);
+    return { x: Math.max(p.x - n.x * LINING_INSET, 0), z: p.z - n.z * LINING_INSET };
+  }
+
+  /** Normal do costado de estibordo em planta (horizontal, para fora) na altura `y` da seção `s`. */
+  sideNormal(s: number, y: number): { x: number; z: number } {
+    // Na popa, o costado já virou para o espelho.
+    if (s <= 0) return { x: 0, z: 1 };
+    const a = this.sectionPointAt(Math.max(s - NORMAL_STEP, 0), y);
+    const b = this.sectionPointAt(Math.min(s + NORMAL_STEP, 1), y);
+    const run = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: (a.z - b.z) / run, z: (b.x - a.x) / run };
   }
 
   /** Se `s` está sob algum castelo (inclusive nas bordas). */
@@ -274,8 +389,8 @@ export class HullShape {
     const w = this.halfBeam(s);
     const d = this.keelDepth(s);
     const g = this.gunwaleY(s);
-    const { tumblehome, bulwark } = this.config.hull;
-    const reference = this.mainDeckY(s) + bulwark;
+    const top = this.topsideFactor(s);
+    const reference = this.mainDeckY(s) + this.config.hull.bulwark;
     const raw: { x: number; y: number }[] = [];
     // Bojo: Bézier quadrática da quilha (0, -d) à linha d'água (w, 0), tangente vertical em cima.
     for (let k = 0; k <= DENSE_BELOW; k++) {
@@ -284,12 +399,13 @@ export class HullShape {
       const b = 2 * (1 - t) * t;
       raw.push({ x: b * w + t * t * w, y: a * -d + b * -d * BILGE });
     }
-    // Obras mortas: recolhimento suave até o alcatrate (quadrático até a borda do convés principal).
+    // Obras mortas: recolhimento (ou abertura, na proa) suave até o alcatrate, quadrático até a
+    // amurada do convés principal.
     for (let k = 1; k <= DENSE_ABOVE; k++) {
       const y = (k / DENSE_ABOVE) * g;
       const r = y / reference;
       const f = r <= 1 ? r * r : 2 * r - 1;
-      raw.push({ x: Math.max(w * (1 - (1 - tumblehome) * f), 0.5 * w), y });
+      raw.push({ x: Math.max(w * (1 - (1 - top) * f), 0.5 * w), y });
     }
     let arc = 0;
     const points = raw.map((p, i) => {
@@ -355,7 +471,7 @@ export class HullShape {
       clamped = p.clamped;
       deformed = true;
     }
-    return { x, y, z: this.z(sAt) + this.rakeOffset(sAt, y), v: level, clamped, deformed };
+    return { x, y, z: this.zAt(sAt, y), v: level, clamped, deformed };
   }
 
   /** Nível (múltiplo de uma tábua) cuja altura na popa fica mais perto de `target`. */

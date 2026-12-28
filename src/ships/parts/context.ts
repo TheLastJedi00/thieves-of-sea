@@ -2,7 +2,7 @@ import { Color, Vector3, type ColorRepresentation } from 'three';
 import { MeshBuilder } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
-import { ShipLayout } from '../layout';
+import { ShipLayout, detailScale } from '../layout';
 import type { ShipConfig } from '../types';
 
 const UP = new Vector3(0, 1, 0);
@@ -33,7 +33,7 @@ export class PartContext {
     readonly config: ShipConfig,
     readonly shape: HullShape,
   ) {
-    this.detailScale = Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    this.detailScale = detailScale(config);
     this.layout = new ShipLayout(config, shape);
   }
 
@@ -43,7 +43,7 @@ export class PartContext {
 
   /**
    * Peça única recortada de uma camada (janela, porta, portinhola), em um quad vertical
-   * voltado para `normal`, com o tamanho exato do recorte a 32 px/m. Fica 3 cm à frente
+   * voltado para `normal`, com o tamanho exato do recorte a 64 px/m. Fica 3 cm à frente
    * de `center` para não disputar profundidade com a parede. `tint` tinge o recorte.
    */
   decal(name: DecalName, center: Vector3, normal: Vector3, tint: ColorRepresentation = WHITE): void {

@@ -1,0 +1,41 @@
+import { hex, type Material } from './pixel-art';
+
+const material = (shadow: string, base: string, light: string): Material => ({ shadow: hex(shadow), base: hex(base), light: hex(light) });
+
+/**
+ * Paleta medieval / Grandes Navegações: cada material tem a sombra profunda (fresta, AO), a
+ * base e o realce (chanfro ao sol). `shiftRGB` percorre a rampa: ±0,5 dá a sombra e a luz.
+ */
+export const PALETTE = {
+  oak: material('#231712', '#744729', '#b88052'),
+  deck: material('#2b1e16', '#a47949', '#dec088'),
+  darkWood: material('#191210', '#4d3424', '#846146'),
+  lining: material('#1c1412', '#593b27', '#8c6648'),
+  mast: material('#251914', '#7c5130', '#bd8d5e'),
+  tar: material('#0f0e10', '#2f2620', '#4e4538'),
+  iron: material('#15171e', '#393e4a', '#7b8496'),
+  rust: material('#331810', '#854222', '#a85c32'),
+  gold: material('#3a2612', '#a87d38', '#f0d588'),
+  brick: material('#2e221e', '#8a4732', '#c98060'),
+  paper: material('#5c462e', '#cfba8c', '#f5ebd0'),
+  /** Vidro com o reflexo frio do céu; `amber` é a luz da cabine que vaza por ele. */
+  glass: material('#111c29', '#2f4b66', '#7fa3b8'),
+  amber: material('#5c2c18', '#d99a48', '#f7dc9a'),
+  /** Chumbo das vidraças. */
+  lead: material('#14161b', '#30343c', '#6d7480'),
+  ember: material('#5a1a10', '#d9622a', '#f7d070'),
+  canvas: material('#7a6b55', '#d8ccb0', '#f7f2e4'),
+  /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
+  paint: material('#4b4644', '#ded8cf', '#fbf8f3'),
+  trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
+} satisfies Record<string, Material>;
+
+/** Fundo de vãos e buracos: quase preto, puxado para o vermelho. */
+export const VOID = hex('#130d0b');
+/** Vão das portinholas, pintado de vermelho fosco. */
+export const PORT_RED = hex('#5a211a');
+/** Encadernações da estante: carmim, índigo, oliva, couro e ocre. */
+export const BOOKS = ['#6e2a22', '#2c3a55', '#4a5230', '#5e3f27', '#8a6a34'].map(hex);
+
+/** Limo e sal nas obras vivas. */
+export const ALGAE = hex('#39402f');

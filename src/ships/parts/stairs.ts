@@ -1,12 +1,15 @@
 import { Vector3 } from 'three';
 import { MeshBuilder, v3, type Paint } from '../../core/mesh-builder';
-import type { Flight } from '../layout';
-import { PAINTS } from '../paints';
+import { STRINGER_OFFSET, type Flight } from '../layout';
+import { PAINTS, paint } from '../paints';
 import type { PartContext } from './context';
 
 const UP = new Vector3(0, 1, 0);
 /** Altura da braçola em volta da abertura da escada do porão. */
 const COAMING = 0.12;
+/** Corrimão: altura acima dos degraus e raio da barra. */
+const RAIL_HEIGHT = 0.85;
+const RAIL_RADIUS = 0.04;
 
 /**
  * Lance de escada barato: cada degrau tem só o piso e o espelho (as faces laterais ficam
@@ -30,7 +33,7 @@ export function buildFlight(b: MeshBuilder, f: Flight, tread: Paint = PAINTS.dec
   const run = (f.steps - 1) * f.tread;
   const top = f.steps * f.rise;
   for (const side of [1, -1]) {
-    const s = side * 1.02;
+    const s = side * STRINGER_OFFSET;
     const corners = [at(0, 0, s), at(run, 0, s), at(run, top, s), at(0, f.rise, s)];
     // Face para fora do lance (sentido de `right` × lado).
     if (side > 0) b.quad(corners[0], corners[1], corners[2], corners[3], riser);
@@ -38,10 +41,34 @@ export function buildFlight(b: MeshBuilder, f: Flight, tread: Paint = PAINTS.dec
   }
 }
 
+/**
+ * Corrimão no lado aberto de um lance, por dentro da zanca: balaústres no primeiro e no último
+ * degrau (e no meio, nos lances longos) e a barra inclinada até a borda do convés de cima.
+ */
+function buildHandrail(b: MeshBuilder, f: Flight, rail: Paint): void {
+  if (f.openSide === 0) return;
+  const right = new Vector3().crossVectors(f.dir, UP).normalize();
+  const offset = f.openSide * ((STRINGER_OFFSET * f.width) / 2 - RAIL_RADIUS);
+  const run = (f.steps - 1) * f.tread;
+  const at = (d: number, y: number) => f.foot.clone().addScaledVector(f.dir, d).addScaledVector(right, offset).setY(f.foot.y + y);
+  // Altura do piso no degrau `k` (1 a `steps - 1`) e da barra a `d` metros do pé.
+  const railY = (d: number) => f.rise * (d / f.tread + 0.5) + RAIL_HEIGHT;
+  const posts = [1, ...(f.steps > 7 ? [Math.round(f.steps / 2)] : []), f.steps - 1];
+  for (const k of posts) {
+    const d = (k - 0.5) * f.tread;
+    b.cylinder(at(d, k * f.rise), at(d, railY(d)), 0.03, 0.03, 4, PAINTS.mastWood);
+  }
+  b.cylinder(at(0, railY(0)), at(run, railY(run)), RAIL_RADIUS, RAIL_RADIUS, 4, rail, true);
+}
+
 /** Escadas dos castelos, poço da porta da sala do capitão e escada do porão. */
 export function buildStairs(ctx: PartContext): void {
   const { layout, solid } = ctx;
-  for (const flight of layout.flights) buildFlight(solid, flight);
+  const rail = paint('trim', ctx.config.colors.trim);
+  for (const flight of layout.flights) {
+    buildFlight(solid, flight);
+    buildHandrail(solid, flight, rail);
+  }
   buildWell(ctx);
   buildCompanionway(ctx);
 }

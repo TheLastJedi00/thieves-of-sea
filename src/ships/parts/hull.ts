@@ -1,15 +1,16 @@
 import { Vector3 } from 'three';
 import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
-import { PLANK, type HullShape, type SectionPoint } from '../hull-shape';
+import { BOW_START, PLANK, type HullShape, type SectionPoint } from '../hull-shape';
 import type { Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
-const RAIL_WIDTH = 0.16;
-/** Uma linha do costado cujo topo fica abaixo desta altura é pintada de piche. */
+/** Largura do alcatrate. */
+export const RAIL_WIDTH = 0.16;
+/** Até esta altura o casco é pintado de piche: a borda fica na fresta mais alta abaixo dela. */
 const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */
-const KEEL_HEIGHT = 0.18;
+export const KEEL_HEIGHT = 0.18;
 
 interface GridVertex {
   p: Vector3;
@@ -32,17 +33,20 @@ function rowPainter(shape: HullShape, colors: ShipColors): (row: number, topY: n
   };
 }
 
-/** Quad de uma grade, pulando triângulos degenerados (pontos presos à quilha ou ao alcatrate). */
-function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint): void {
+/**
+ * Quad de uma grade, pulando triângulos degenerados (pontos presos à quilha ou ao alcatrate).
+ * A diagonal liga o primeiro vértice ao terceiro; cada metade pode ter a sua pintura.
+ */
+function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint, secondPaint = paint): void {
   const [a, c0, c, d] = q;
   if (!isDegenerate(a.p, c0.p, c.p)) b.tri(a.p, c0.p, c.p, paint, { uvs: [a.uv, c0.uv, c.uv], normals: [n[0], n[1], n[2]] });
-  if (!isDegenerate(a.p, c.p, d.p)) b.tri(a.p, c.p, d.p, paint, { uvs: [a.uv, c.uv, d.uv], normals: [n[0], n[2], n[3]] });
+  if (!isDegenerate(a.p, c.p, d.p)) b.tri(a.p, c.p, d.p, secondPaint, { uvs: [a.uv, c.uv, d.uv], normals: [n[0], n[2], n[3]] });
 }
 
 /**
  * Costado (incluindo a face interna da amurada, vista com dupla face), espelho de popa,
- * alcatrate, quilha e roda de proa. A UV do costado é contínua: u ao longo do comprimento e
- * v pelo arco a partir do cintado, então as tábuas acompanham o tosado. As normais são
+ * alcatrate e quilha. A UV do costado é contínua: u ao longo do comprimento e v pelo arco a
+ * partir do cintado, então as tábuas acompanham o tosado. As normais são
  * suavizadas entre cavernas vizinhas para o casco parecer arredondado.
  */
 export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors): void {
@@ -51,36 +55,51 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   const stations = shape.stations();
   const sections = stations.map((s) => shape.section(s));
   const rows = shape.levels.length;
-  const u = (p: SectionPoint) => shape.length / 2 - p.z;
+  const us = lengthwiseUv(shape, stations, sections);
+  const inner = railInnerEdge(stations, sections.map((section) => section[rows - 1]));
+  // Borda do piche em cada caverna: o nível mais alto abaixo da linha do piche.
+  const tarEdge = sections.map((section) => section.filter((p) => p.y <= TAR_LINE).length - 1);
 
   for (const side of [1, -1]) {
     const grid = sections.map((section) => section.map((p) => v3(side * p.x, p.y, p.z)));
-    const uv = (i: number, j: number): UV => [u(sections[i][j]), sections[i][j].v];
+    const uv = (i: number, j: number): UV => [us[i][j], sections[i][j].v];
     const normals = smoothNormals(grid, (n) => n.multiplyScalar(side));
 
     for (let i = 0; i < stations.length - 1; i++) {
       for (let j = 0; j < rows - 1; j++) {
-        const cells: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        // Do lado de bombordo a ordem inverte para a face continuar voltada para fora.
-        if (side < 0) cells.reverse();
-        const topY = (grid[i][j + 1].y + grid[i + 1][j + 1].y) / 2;
+        // Os níveis acompanham o tosado e a linha do piche é reta: onde a borda dele passa de um
+        // nível a outro, a célula é cortada pela diagonal, e a borda desce inclinada, sem degrau.
+        const [aft, fore] = [tarEdge[i], tarEdge[i + 1]];
+        const crossing = j >= Math.min(aft, fore) && j < Math.max(aft, fore);
+        const falling = crossing && aft > fore;
+        const below = j < Math.max(aft, fore) ? PAINTS.hullTar : painter(j, Infinity);
+        const above = crossing ? painter(j, Infinity) : below;
+        // Triângulo de baixo e, a partir da mesma diagonal, o de cima.
+        let cells: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        if (falling) cells = [cells[3], cells[0], cells[1], cells[2]];
+        // Do lado de bombordo a ordem inverte para a face continuar voltada para fora, com a
+        // mesma diagonal: os dois bordos são espelhados.
+        if (side < 0) cells = [cells[0], cells[3], cells[2], cells[1]];
+        const paints = side > 0 ? [below, above] : [above, below];
         gridQuad(
           b,
           cells.map(([ci, cj]) => ({ p: grid[ci][cj], uv: uv(ci, cj) })),
           cells.map(([ci, cj]) => normals[ci][cj]),
-          painter(j, topY),
+          paints[0],
+          paints[1],
         );
       }
       // Alcatrate: faixa horizontal no topo da amurada, com o veio ao longo do casco.
       const ga = sections[i][rows - 1];
       const gc = sections[i + 1][rows - 1];
-      const u0 = u(ga);
-      const u1 = u(gc);
+      const [ia, ic] = [inner[i], inner[i + 1]];
+      const u0 = us[i][rows - 1];
+      const u1 = us[i + 1][rows - 1];
       const rail = [
-        { p: v3(side * ga.x, ga.y + 0.02, ga.z), uv: [u0, 0] as UV },
-        { p: v3(side * gc.x, gc.y + 0.02, gc.z), uv: [u1, 0] as UV },
-        { p: v3(side * Math.max(gc.x - RAIL_WIDTH, 0), gc.y + 0.02, gc.z), uv: [u1, RAIL_WIDTH] as UV },
-        { p: v3(side * Math.max(ga.x - RAIL_WIDTH, 0), ga.y + 0.02, ga.z), uv: [u0, RAIL_WIDTH] as UV },
+        { p: v3(side * ga.x, ga.y, ga.z), uv: [u0, 0] as UV },
+        { p: v3(side * gc.x, gc.y, gc.z), uv: [u1, 0] as UV },
+        { p: v3(side * ic.x, gc.y, ic.z), uv: [u1, RAIL_WIDTH] as UV },
+        { p: v3(side * ia.x, ga.y, ia.z), uv: [u0, RAIL_WIDTH] as UV },
       ];
       if (side < 0) rail.reverse();
       b.quad(rail[0].p, rail[1].p, rail[2].p, rail[3].p, trim, { uvs: rail.map((r) => r.uv) });
@@ -88,7 +107,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   }
 
   buildTransom(b, shape, painter, trim);
-  buildKeelAndStem(b, shape, stations, sections);
+  buildKeel(b, sections);
 }
 
 /** Número de facetas verticais do espelho curvo. */
@@ -149,33 +168,62 @@ function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, t
     const a = arch[k];
     const c = arch[k + 1];
     b.quad(
-      v3(c.x, c.y + 0.02, c.z),
-      v3(c.x, c.y + 0.02, c.z - RAIL_WIDTH),
-      v3(a.x, a.y + 0.02, a.z - RAIL_WIDTH),
-      v3(a.x, a.y + 0.02, a.z),
+      v3(c.x, c.y, c.z),
+      v3(c.x, c.y, c.z - RAIL_WIDTH),
+      v3(a.x, a.y, a.z - RAIL_WIDTH),
+      v3(a.x, a.y, a.z),
       trim,
     );
   }
 }
 
-/** Quilha aparente (lâmina sob o casco) e roda de proa (peça vertical na proa). */
-function buildKeelAndStem(b: MeshBuilder, shape: HullShape, stations: number[], sections: SectionPoint[][]): void {
-  for (let i = 0; i < stations.length - 1; i++) {
+/** Quilha aparente: lâmina sob o casco, que a roda de proa (`parts/bow.ts`) continua. */
+function buildKeel(b: MeshBuilder, sections: SectionPoint[][]): void {
+  for (let i = 0; i < sections.length - 1; i++) {
     const a = sections[i][0];
     const c = sections[i + 1][0];
     b.quad(v3(0, a.y, a.z), v3(0, c.y, c.z), v3(0, c.y - KEEL_HEIGHT, c.z), v3(0, a.y - KEEL_HEIGHT, a.z), PAINTS.darkWood);
   }
-  const bow = sections[sections.length - 1];
-  const y0 = bow[0].y - KEEL_HEIGHT;
-  const y1 = shape.gunwaleY(1) + 0.3;
-  const zBack = shape.z(1) + 0.05;
-  const zFront = shape.z(1) - 0.22;
-  const h = 0.1;
-  // Frente, dois lados e topo: a face de trás fica dentro do casco.
-  b.quad(v3(-h, y1, zFront), v3(h, y1, zFront), v3(h, y0, zFront), v3(-h, y0, zFront), PAINTS.darkWood);
-  b.quad(v3(h, y1, zFront), v3(h, y1, zBack), v3(h, y0, zBack), v3(h, y0, zFront), PAINTS.darkWood);
-  b.quad(v3(-h, y1, zBack), v3(-h, y1, zFront), v3(-h, y0, zFront), v3(-h, y0, zBack), PAINTS.darkWood);
-  b.quad(v3(-h, y1, zBack), v3(h, y1, zBack), v3(h, y1, zFront), v3(-h, y1, zFront), PAINTS.darkWood);
+}
+
+/**
+ * Coordenada `u` da UV do costado, em metros ao longo do casco, por caverna e nível. No corpo do
+ * navio é a distância à popa. Na proa, onde o costado vira para dentro, segue o comprimento real
+ * da fiada, para a textura não esticar nas bochechas. Os pontos presos à quilha, que não seguem
+ * uma fiada, partem do nível de cima.
+ */
+function lengthwiseUv(shape: HullShape, stations: number[], sections: SectionPoint[][]): number[][] {
+  const us: number[][] = [];
+  const wale = shape.levels.indexOf(0);
+  sections.forEach((section, i) => {
+    const row = section.map((p, j) => {
+      if (stations[i] <= BOW_START) return shape.length / 2 - p.z;
+      const q = sections[i - 1][j];
+      const run = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+      // Pontos presos ao alcatrate também andam em v: u fica com o resto.
+      return us[i - 1][j] + Math.sqrt(Math.max(run * run - (p.v - q.v) ** 2, 0));
+    });
+    if (stations[i] > BOW_START) {
+      for (let j = wale - 1; j >= 0; j--) if (section[j].clamped) row[j] = row[j + 1] + section[j + 1].z - section[j].z;
+    }
+    us.push(row);
+  });
+  return us;
+}
+
+/**
+ * Borda de dentro do alcatrate em cada caverna: a largura do alcatrate para dentro do casco,
+ * medida em planta. Na proa segue a normal da borda, porque ali ela corre de través.
+ */
+function railInnerEdge(stations: number[], edge: SectionPoint[]): { x: number; z: number }[] {
+  return edge.map((p, i) => {
+    if (stations[i] <= BOW_START) return { x: Math.max(p.x - RAIL_WIDTH, 0), z: p.z };
+    const a = edge[i - 1];
+    // Na roda, a borda do outro bordo é o espelho desta.
+    const b = edge[i + 1] ?? { x: -a.x, z: a.z };
+    const run = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: Math.max(p.x + ((b.z - a.z) / run) * RAIL_WIDTH, 0), z: p.z - ((b.x - a.x) / run) * RAIL_WIDTH };
+  });
 }
 
 /**

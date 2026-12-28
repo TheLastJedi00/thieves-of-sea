@@ -6,14 +6,15 @@ description: Modelagem 3D procedural low-poly em Three.js neste projeto (navios,
 # Modelagem 3D em Three.js (Thieves of Sea)
 
 Toda a geometria do jogo é gerada por código, sem `.glb`. A estética pixel art vem das texturas
-(32 texels por metro), não da câmera. O jogo precisa rodar em celulares médios, então cada
+(64 texels por metro), não da câmera. O jogo precisa rodar em celulares médios, então cada
 triângulo e cada draw call contam. Esta skill descreve como modelar respeitando isso.
 
 ## 1. Convenções
 
 - **Unidades e eixos**: 1 unidade = 1 m. Proa em -Z, popa em +Z, estibordo em +X, Y para cima.
 - **Posição ao longo do casco**: `s` ∈ [0, 1], com 0 = popa (espelho) e 1 = proa (roda). Use
-  `shape.z(s)` para converter. Alturas de mastros, velas e canhões são relativas ao convés principal.
+  `shape.z(s)` para converter. A popa e a proa se inclinam: para um ponto fora da linha d'água, use
+  `shape.zAt(s, y)` e a inversa `shape.sAtZ(z, y)`, sempre na altura `y` real do ponto. Alturas de mastros, velas e canhões são relativas ao convés principal.
 - **Geometria só pelo `MeshBuilder`** (`src/core/mesh-builder.ts`): cada builder vira um buffer
   e um draw call. Os navios usam três: `ctx.solid` (opaco), `ctx.sails` (velas) e `ctx.rigging` (linhas).
   Nunca crie `Mesh`/`Material` novos para uma peça: ela entra num builder existente.
@@ -33,9 +34,11 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - Meça antes e depois de mexer: `measure(objeto)` (`src/core/measure.ts`) dá triângulos e draw
   calls sem WebGL. O teste `npm test` imprime "Triângulos por navio".
 - Orçamentos (testados em `src/ships/ships.test.ts` e `src/textures/textures.test.ts`):
-  Chalupa ≤ 1.500, Bergantim ≤ 3.000, Galeão ≤ 5.000 triângulos; ≤ 3 draw calls por navio;
-  texturas ≤ 1 MiB de GPU contando mipmaps (cada camada 64 × 64 custa ~44 KiB, cor + normal).
-- Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com tampas),
+  Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000 triângulos; ≤ 3 draw calls por navio;
+  texturas ≤ 4 MiB de GPU contando mipmaps (cada camada 128 × 128 custa ~171 KiB, cor + normal).
+  A Chalupa está quase no limite (3.419): peça nova nela exige economizar em outra.
+- Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com as
+  duas tampas; 12 lados = 24 tri),
   `polygon(n)` = n tri (leque a partir do centróide), decalque = 2 tri.
 - Gaste polígonos na **silhueta** (o que se vê contra o céu ou a água) e no que fica perto da câmera
   em primeira pessoa. Detalhe de superfície vai para a textura.
@@ -46,7 +49,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   pixels; o normal map sai da altura (`heightToNormals`). Frestas, molduras, rebites, aros e costuras
   são pixels de altura, nunca geometria.
 - **Decalques** (`DECALS`): recortes de uma camada usados como peça única num quad (`ctx.decal`).
-  O tamanho no mundo vem dos pixels (w/32 × h/32 m). Use para janelas, portas, portinholas, entalhes,
+  O tamanho no mundo vem dos pixels (w/64 × h/64 m). Use para janelas, portas, portinholas, entalhes,
   tampos e frentes de objetos. Uma camada pode guardar vários recortes (atlas): prefira adicionar um
   recorte a uma camada existente a criar uma camada nova para um objeto pequeno.
 - **Tinta por vértice**: variações de cor (faixa do navio, friso, sombra de interior) são tinta sobre
@@ -58,7 +61,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 
 ## 4. Alinhar a geometria à textura
 
-- **UV em metros**: a UV é dada em metros e o shader converte a 32 px/m. Densidade ≈ 1 m de UV por
+- **UV em metros**: a UV é dada em metros e o shader converte a 64 px/m. Densidade ≈ 1 m de UV por
   1 m de mundo em toda face (testado: mediana 0,97–1,03, p5 > 0,85, p95 < 1,15).
 - **UV automática**: sem `uvs`, a face recebe UV projetada no próprio plano (`planarBasis`), contínua
   entre faces coplanares. Bom para caixas, pisos e paredes.
@@ -66,7 +69,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   de arco ao longo da curva), para não aparecer costura de pixel entre faces vizinhas.
 - **Arestas sobre emendas**: coloque as arestas dos polígonos onde a textura já tem uma linha (fresta
   entre tábuas, borda de moldura, emenda de painel). A faceta some na fresta. No costado, as linhas
-  da grade ficam em múltiplos de 0,25 m de arco a partir do cintado (a tábua tem 8 px) e as trocas de
+  da grade ficam em múltiplos de 0,25 m de arco a partir do cintado (a tábua tem 16 px) e as trocas de
   superfície (piche, tábua, faixa) também caem em frestas.
 - **Direção do veio**: tábuas do casco correm ao longo do navio (u = comprimento), convés idem
   (`deck` usa tábuas ao longo de v, então u atravessa o navio). Ao criar um piso ou parede, confira
@@ -79,8 +82,10 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   é quase reta. Um arco visível raramente precisa de mais de 3 a 6 segmentos.
 - **Normais suaves escondem facetas**: passe `normals` por vértice (média das faces vizinhas) em
   superfícies curvas. A silhueta fica levemente poligonal, mas a luz a mostra redonda.
-- **Peças redondas**: `cylinder` com 8 lados e normais suaves (mastros, vergas, canhões). Peças
-  pequenas e distantes podem usar 4 a 6 lados (aro do timão, barris pequenos).
+- **Peças redondas**: `cylinder` com normais suaves: 12 lados nos mastros, vergas principais,
+  retrancas e gurupés; 8 nas vergas altas, canhões e cabrestante; 4 a 6 em peças pequenas (raios do
+  timão, balaústres, âncora). O aro do timão tem 12 segmentos.
+- **Velas**: grade 5 × 4 nas de carangueja e nas redondas largas (`LARGE_SAIL`) e 4 × 4 nas demais.
 - Caimentos, arcos e afinamentos dão forma natural com poucos vértices: prefira inclinar ou arquear
   uma face a adicionar detalhe.
 
@@ -110,7 +115,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   nova que ocupa piso registra a pegada lá antes de ser desenhada.
 - **Objetos de atlas**: cada face de um objeto (barril, caixote, fogão, baú) é um decalque esticado
   exatamente na face (`propBox` em `parts/props.ts`), com o tamanho do objeto igual ao do recorte em
-  pixels / 32 para manter a densidade. Caixas sem a face de baixo.
+  pixels / 64 para manter a densidade. Caixas sem a face de baixo.
 - **Água dentro do casco**: o oceano é recortado no shader dentro da linha d'água do navio
   (`Ocean.setHull`); interiores abaixo da linha d'água dependem disso.
 - **Pontos de vista**: anchors de câmera (`helm`, `captain_cabin`, `hold`) ficam num corredor livre
@@ -147,3 +152,8 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   ambos a identidade. Quem precisa distinguir lê `anchor.userData.direction`.
 - **Peças que encostam no casco**: com tumblehome, uma largura reta tirada do topo atravessa o forro
   embaixo. Faça a borda de dentro seguir `halfWidthAt(s, y)` em cada canto (veja as galerias da popa).
+- **Peças inclinadas dentro do casco** (escadas): meça a folga na base, no meio e no topo, nas alturas
+  reais (`ShipLayout.hullClearance`), incluindo zancas e corrimãos.
+- **Cinta de ferro na madeira**: a camada `mastWood` tem cintas desenhadas. Peças pequenas com UV
+  automática podem cair em cima delas: use `darkWood` ou UVs próprias.
+- **Cabos soltos**: todo cabo do `rigging` começa e termina numa peça ou vela (testado).

@@ -11,12 +11,17 @@ import { buildChimney, buildProp, INTERIOR_TINT } from './props';
 const BEAM_SPACING = 1.25;
 const BEAM_DEPTH = 0.12;
 const BEAM_WIDTH = 0.18;
+/** Folga extra das janelas da popa à frente do forro, por dentro. */
+const WINDOW_LIFT = 0.04;
 /** Navios menores que isso não têm vaus aparentes (orçamento de triângulos). */
 const BEAMS_MIN_LENGTH = 15;
 
 const liningPaint = () => paint('hullLining', INTERIOR_TINT);
 const floorPaint = () => paint('deck', INTERIOR_TINT);
 const wallPaint = () => paint('darkWood', INTERIOR_TINT);
+
+/** Distância horizontal entre dois pontos. */
+const planDistance = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Cavernas entre `from` e `to`, incluindo as pontas. */
 function stationsBetween(ctx: PartContext, from: number, to: number): number[] {
@@ -25,23 +30,30 @@ function stationsBetween(ctx: PartContext, from: number, to: number): number[] {
 
 /**
  * Forro interno dos dois bordos entre o piso e o teto: uma faixa por caverna, 6 cm para
- * dentro do costado, voltada para dentro. Como o casco é convexo, a faixa reta entre o piso
- * e o teto fica sempre por dentro dele.
+ * dentro do costado, voltada para dentro. A diagonal de cada faixa é a mesma do costado
+ * (`parts/hull.ts`), para as duas superfícies não se cruzarem onde o casco torce, nas alhetas.
  */
 function liningWalls(ctx: PartContext, from: number, to: number, floor: (s: number) => number, ceiling: (s: number) => number): void {
   const { shape, solid } = ctx;
   const list = stationsBetween(ctx, from, to);
   const lining = liningPaint();
+  const corner = (side: number, s: number, y: number) => {
+    const { x, z } = shape.liningPoint(s, y);
+    return v3(side * x, y, z);
+  };
   for (const side of [1, -1]) {
+    // u segue o comprimento da parede em planta: nas alhetas ela corre de través.
+    let u: [number, number] = [0, 0];
     for (let i = 0; i < list.length - 1; i++) {
-      const corner = (s: number, y: number) => v3(side * shape.innerHalfWidth(s, y), y, shape.zAt(s, y));
       const s0 = list[i];
       const s1 = list[i + 1];
-      const quad = [corner(s0, floor(s0)), corner(s1, floor(s1)), corner(s1, ceiling(s1)), corner(s0, ceiling(s0))];
-      const uvs = quad.map((p): UV => [shape.length / 2 - p.z, p.y]);
+      const quad = [corner(side, s0, floor(s0)), corner(side, s1, floor(s1)), corner(side, s1, ceiling(s1)), corner(side, s0, ceiling(s0))];
+      const next: [number, number] = [u[0] + planDistance(quad[0], quad[1]), u[1] + planDistance(quad[3], quad[2])];
+      const uvs: UV[] = [[u[0], quad[0].y], [next[0], quad[1].y], [next[1], quad[2].y], [u[1], quad[3].y]];
+      u = next;
       if (side > 0) {
-        quad.reverse();
-        uvs.reverse();
+        // Inverte o sentido sem trocar a diagonal: o primeiro e o terceiro cantos ficam no lugar.
+        for (const list of [quad, uvs] as unknown[][]) [list[1], list[3]] = [list[3], list[1]];
       }
       solid.quad(quad[0], quad[1], quad[2], quad[3], lining, { uvs });
     }
@@ -60,10 +72,11 @@ function floorStrips(ctx: PartContext, from: number, to: number, floor: (s: numb
  */
 function bulkhead(ctx: PartContext, s: number, bottom: number, top: number, facing: 1 | -1, paint: Paint): void {
   const { shape } = ctx;
-  const z = shape.z(s);
   const mid = Math.min(Math.max(0, bottom + 0.3), top - 0.3);
   const w = (y: number) => shape.innerHalfWidth(s, y);
-  const points = [v3(-w(bottom), bottom, z), v3(w(bottom), bottom, z), v3(w(mid), mid, z), v3(w(top), top, z), v3(-w(top), top, z), v3(-w(mid), mid, z)];
+  // Acompanha a inclinação do costado, para encontrar o forro sem fresta perto da proa.
+  const edge = (side: number, y: number) => v3(side * w(y), y, shape.zAt(s, y));
+  const points = [edge(-1, bottom), edge(1, bottom), edge(1, mid), edge(1, top), edge(-1, top), edge(-1, mid)];
   ctx.solid.polygon(facing > 0 ? points : points.reverse(), paint);
 }
 
@@ -128,14 +141,21 @@ export function buildCabin(ctx: PartContext): void {
   const facets = transomFacets(shape);
   const columns = Array.from({ length: facets + 1 }, (_, k) => -1 + (2 * k) / facets);
   const rows = [floor(0), ceiling(0)];
-  const point = (c: number, y: number) => v3(c * shape.innerHalfWidth(0, y), y, shape.transomZ(c, y) - LINING_INSET);
+  const point = (c: number, y: number) => v3(c * shape.halfWidthAt(0, y), y, shape.transomZ(c, y) - LINING_INSET);
+  const u = [0, 0];
   for (let k = 0; k < facets; k++) {
     const [a, b] = [columns[k], columns[k + 1]];
-    solid.quad(point(b, rows[0]), point(a, rows[0]), point(a, rows[1]), point(b, rows[1]), liningPaint());
+    const quad = [point(b, rows[0]), point(a, rows[0]), point(a, rows[1]), point(b, rows[1])];
+    const next = [u[0] - planDistance(quad[0], quad[1]), u[1] - planDistance(quad[2], quad[3])];
+    solid.quad(quad[0], quad[1], quad[2], quad[3], liningPaint(), {
+      uvs: [[next[0], rows[0]], [u[0], rows[0]], [u[1], rows[1]], [next[1], rows[1]]],
+    });
+    [u[0], u[1]] = next;
   }
+  // As janelas são planas e o forro é uma quina vista por dentro: ficam um pouco à frente dele.
   for (const spot of ctx.sternWindows()) {
-    const x = spot.c * shape.innerHalfWidth(0, spot.y);
-    ctx.decal(spot.name, v3(x, spot.y, shape.transomZ(spot.c, spot.y) - LINING_INSET), shape.transomNormal(spot.c, spot.y).negate());
+    const x = spot.c * shape.halfWidthAt(0, spot.y);
+    ctx.decal(spot.name, v3(x, spot.y, shape.transomZ(spot.c, spot.y) - LINING_INSET - WINDOW_LIFT), shape.transomNormal(spot.c, spot.y).negate());
   }
 
   if (config.interior.cabin.floor < 0) bulkhead(ctx, to, floor(to), shape.mainDeckY(to), 1, wallPaint());

@@ -1,4 +1,7 @@
+import { Ray, Vector3, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
+import { SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
+import { surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape } from './hull-shape';
 import { boxesOverlap, PROP_SIZE, ShipLayout, type PropSpot } from './layout';
@@ -43,6 +46,66 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
       expect(s, name).toBeLessThan(1);
       expect(Math.abs(x), name).toBeLessThan(shape.innerHalfWidth(s, y + 0.01));
     }
+  });
+
+  it('forro, objetos e escada do porão ficam dentro do casco na altura real de cada ponto', () => {
+    const inside = (x: number, y: number, z: number, label: string) =>
+      expect(Math.abs(x), `${label} em (${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`).toBeLessThan(shape.halfWidthAt(shape.sAtZ(z, y), y) - 0.02);
+    const geometry = (ship.getObjectByName('hull') as Mesh).geometry;
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const holdFrom = shape.z(config.interior.hold.from);
+    let checked = 0;
+    for (let i = 0; i < position.count; i++) {
+      // O forro da popa segue o casco deformado abaixo do painel: aqui, só o porão.
+      if (layer.getX(i) !== surfaceLayer('hullLining') || position.getZ(i) > holdFrom) continue;
+      inside(position.getX(i), position.getY(i), position.getZ(i), 'forro');
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(20);
+    for (const p of layout.holdProps) {
+      const box = boxOf(p);
+      for (const x of [box.x0, box.x1]) for (const z of [box.z0, box.z1]) for (const y of [p.position.y + 0.02, p.position.y + PROP_SIZE[p.kind].y]) inside(x, y, z, p.kind);
+    }
+    const { flight } = layout.companionway;
+    for (let k = 0; k <= flight.steps; k++) {
+      const p = flight.foot.clone().addScaledVector(flight.dir, Math.min(k, flight.steps - 1) * flight.tread);
+      inside(Math.abs(p.x) + (1.02 * flight.width) / 2, p.y + k * flight.rise, p.z, 'escada do porão');
+    }
+  });
+
+  it('o forro fica por dentro do costado e do espelho em toda a sua área', () => {
+    const geometry = (ship.getObjectByName('hull') as Mesh).geometry;
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const triangles = (...surfaces: ('hullLining' | 'hullPaint' | 'hullPlanks' | 'hullTar' | 'trim')[]) => {
+      const layers = new Set(surfaces.map(surfaceLayer));
+      const list: Vector3[][] = [];
+      for (let t = 0; t < position.count; t += 3) {
+        const [a, b, c] = [t, t + 1, t + 2].map((i) => new Vector3().fromBufferAttribute(position, i));
+        // As anteparas dos castelos são planos em z: não fazem parte do costado.
+        if (layers.has(layer.getX(t)) && Math.max(a.z, b.z, c.z) - Math.min(a.z, b.z, c.z) > 1e-6) list.push([a, b, c]);
+      }
+      return list;
+    };
+    const skin = triangles('hullPaint', 'hullPlanks', 'hullTar', 'trim');
+    const ray = new Ray();
+    const hit = new Vector3();
+    const steps = 6;
+    let clearance = Infinity;
+    for (const [a, b, c] of triangles('hullLining')) {
+      // Para fora do casco, a partir de um ponto recuado para dentro do cômodo.
+      ray.direction.crossVectors(c.clone().sub(a), b.clone().sub(a)).normalize();
+      for (let i = 1; i < steps; i++) {
+        for (let j = 1; j < steps - i; j++) {
+          const p = a.clone().multiplyScalar(i).addScaledVector(b, j).addScaledVector(c, steps - i - j).divideScalar(steps);
+          ray.origin.copy(p).addScaledVector(ray.direction, -0.3);
+          for (const [d, e, f] of skin) if (ray.intersectTriangle(d, e, f, false, hit)) clearance = Math.min(clearance, hit.distanceTo(ray.origin) - 0.3);
+        }
+      }
+    }
+    expect(clearance).toBeGreaterThan(0.02);
+    expect(clearance).toBeLessThan(0.1);
   });
 
   it('põe fogão, munição, comida e suprimentos no porão, e mesa de mapas e baú na sala', () => {

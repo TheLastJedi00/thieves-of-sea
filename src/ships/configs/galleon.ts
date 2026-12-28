@@ -17,7 +17,8 @@ export const galleon: ShipConfig = {
     sheerStern: 0.8,
     transom: 0.7,
     tumblehome: 0.85,
-    stations: 18,
+    bow: { fullness: 0.5, rake: 18, flare: 0.055, beak: 2.6, headRails: 2 },
+    stations: 32,
   },
   castles: [
     { from: 0, to: 0.3, height: 2.4 },
@@ -58,11 +59,12 @@ export const galleon: ShipConfig = {
   jib: { head: 15 },
   cannons: { perSide: 6, from: 0.3, to: 0.76, style: 'port' },
   helm: { s: 0.26 },
+  anchors: 2,
   sternWindows: { count: 4, size: 'gallery' },
   quarterGalleries: true,
   interior: {
     cabin: { castle: 0, floor: 0 },
     hold: { from: 0.3, to: 0.84, depth: 2.0 },
   },
-  colors: { paint: '#1f3a5f', trim: '#d4a72c' },
+  colors: { paint: '#1c365c', trim: '#d9aa34' },
 };
