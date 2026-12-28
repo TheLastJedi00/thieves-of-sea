@@ -90,8 +90,8 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
   - draw calls: ≤ 6 por navio (5 fora dos cômodos);
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
   - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
-    completo por nível, conferido no painel: Baixo ≤ 77.000 triângulos e ≤ 12 draw calls, Médio ≤ 92.000
-    e ≤ 16, Alto ≤ 107.000 e ≤ 20.
+    completo por nível, conferido no painel: Baixo ≤ 79.000 triângulos e ≤ 16 draw calls, Médio ≤ 94.000
+    e ≤ 20, Alto ≤ 109.000 e ≤ 24, com itens, projéteis e efeitos.
 
 ### F. Vãos e Circulação
 - **Vãos reais** (`openings.test.ts`): um raio pelo centro e pelos cantos de cada porta, passagem e
@@ -101,6 +101,8 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
   Teste cada ligação **com as outras rotas retiradas do mapa**: uma escada alternativa esconde uma
   passagem bloqueada. Suba e desça cada escada **em linha reta**: a busca em grade contorna na
   diagonal o que trava o jogador de frente.
+- **Canhões** (`openings.test.ts`): em toda a mira e no recuo, tubo e carreta não tocam moldura, tampa,
+  piso nem canhão vizinho.
 - **Mapa = desenho**: a altura do mapa difere ≤ 5 cm do piso desenhado (nas escadas, um degrau).
 - `supportAt` não limita a queda: compare a altura do piso com a do pé antes de dizer que há apoio.
 

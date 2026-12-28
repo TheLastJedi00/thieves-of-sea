@@ -113,7 +113,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   `layout.wallOpenings` (`src/ships/openings.ts`), nunca um decalque. Construa a parede dentro de
   `ctx.withOpenings([...])` e ela é recortada; moldura, folha, vidro, colisão e testes saem da mesma
   lista. Porta: vão ≥ 0,80 × 1,90 m, patamar de 0,90 m dos dois lados e um cômodo atrás dela. Janela:
-  ≥ 0,75 × 0,75 m. Canhão: 5 a 15 cm de folga na portinhola e ≥ 0,30 m das anteparas.
+  ≥ 0,75 × 0,75 m. Canhão: o vão sai do que o tubo varre (`cannon-geometry.ts`), com 5 cm de folga, e fica a ≥ 0,30 m das anteparas.
 - **Mapa de navegação** (`src/ships/nav.ts`): o jogador anda pelo `ShipNav`, e não pela malha. Piso,
   escada, parede ou móvel novo precisa aparecer lá. Deixe ≥ 0,60 m entre obstáculos (corpo de
   0,50 m), ≥ 1,85 m sob vergas e nada a menos de 0,25 m do topo de uma escada.
@@ -145,6 +145,10 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   `y = 0`, e disparam os jatos de água. Navio novo também precisa de `motion` (atraso e velocidade).
 - **Pontos de vista**: anchors de câmera (`helm`, `captain_cabin`, `hold`) ficam num corredor livre
   e a lanterna/vau fica acima de 1,75 m do piso, fora da linha dos olhos (1,7 m).
+
+- **Itens**: até 120 triângulos, centrados na origem e ao longo de X, em `item-models.ts`; a silhueta os
+  distingue, e a cor do cozimento corre pela textura. Peça que some usa `NOWHERE` (escala zero).
+- **Efeitos** não são geometria: partículas de `src/effects/recipes.ts`, com sprite em `effects-art.ts`.
 
 ## 8. Checklist de nova peça
 
