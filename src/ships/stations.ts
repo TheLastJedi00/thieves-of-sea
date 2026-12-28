@@ -7,7 +7,7 @@ import { CAPSTAN_PART } from './parts/anchor';
 import { barrelPart } from './parts/cannons';
 import { HELM_PART, WHEEL } from './parts/fittings';
 import { chestsOf, lidPart, PAN_PART, panSpot } from './parts/galley';
-import { halyardPart } from './parts/tackle';
+import { bracePart, halyardPart } from './parts/tackle';
 import type { ShipConfig } from './types';
 
 /** Tudo o que se opera com as mãos num navio, com o ponto em que se mira. */
@@ -31,6 +31,7 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
   ),
   ...layout.holdProps.filter(({ kind }) => kind === 'stove').map((spot, index): Station => ({ kind: 'stove', index, position: panSpot(spot), room: 'hold' })),
   ...layout.halyards.map(({ mast, position }): Station => ({ kind: 'sail', index: mast, position, room: null })),
+  ...layout.braces.map(({ position }, index): Station => ({ kind: 'brace', index, position, room: null })),
   ...layout.lamps.map(({ position, room }, index): Station => ({ kind: 'lamp', index, position, room })),
 ];
 
@@ -43,6 +44,8 @@ export function stationPart({ kind, index }: Station): string {
       return CAPSTAN_PART;
     case 'sail':
       return halyardPart(index);
+    case 'brace':
+      return bracePart(index);
     case 'lamp':
       return lampPart(index);
     case 'cannon':

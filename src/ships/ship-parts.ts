@@ -2,7 +2,7 @@ import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
 import { Matrix4 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
-import { anchorAt, helmAt, sailAt, type ShipControls } from '../controls/ship-controls';
+import { anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
@@ -20,7 +20,7 @@ import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
-import { runHalyard } from './parts/tackle';
+import { runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
 import type { ShipConfig } from './types';
@@ -118,6 +118,7 @@ export class ShipParts {
       poses.blow(yardsPart(i), billowOf(mast.sails[0].type === 'square', trims[i], angle, wind, t));
       poses.set(yardsPart(i), 'open', open);
       runHalyard(poses, i, open);
+      runBraces(poses, i, yardAt(controls, i, t));
     });
     if (jib) {
       poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));

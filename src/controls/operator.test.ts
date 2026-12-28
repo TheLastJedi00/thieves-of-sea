@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActionStates } from '../input/actions';
 import { galleon } from '../ships/configs/galleon';
 import { IDLE_OPERATOR, operate, promptFor, sailName, type Hands, type Operator } from './operator';
-import { anchorAt, createControls, helmAt, sailAt, type ShipControls } from './ship-controls';
+import { anchorAt, createControls, helmAt, sailAt, yardAt, type ShipControls } from './ship-controls';
 
 const { handling, masts } = galleon;
 const NOTHING: ActionStates = { interact: { held: false, pressed: false }, interactAlt: { held: false, pressed: false } };
@@ -91,7 +91,7 @@ describe('operar o navio', () => {
 });
 
 describe('avisos', () => {
-  const prompt = (controls: ShipControls, target: Hands['target'], t = 0) => promptFor(IDLE_OPERATOR, target, controls, masts, t);
+  const prompt = (controls: ShipControls, target: Hands['target'], t = 0) => promptFor(IDLE_OPERATOR, target, controls, masts, ['cheia', 'inflada', 'murcha'], t);
 
   it('oferecem só o que se pode fazer agora', () => {
     const start = createControls(galleon, 1);
@@ -106,5 +106,44 @@ describe('avisos', () => {
   it('os mastros têm nome conforme a ordem a partir da proa', () => {
     expect(masts.map((_, i) => sailName(masts, i))).toEqual(['Velas do traquete', 'Velas do mastro grande', 'Velas do mastro de mezena']);
     expect(sailName([{ s: 0.6 }], 0)).toBe('Vela');
+  });
+});
+
+describe('girar as velas', () => {
+  const brace = (mast: number, side: 1 | -1) => ({ kind: 'brace', index: 2 * mast + (side > 0 ? 0 : 1) }) as const;
+
+  it('cada corda leva só as velas do seu mastro, e para o seu bordo', () => {
+    for (const side of [1, -1] as const) {
+      const s = session();
+      s.at(0, { target: brace(1, side), actions: press('interact'), ideals: [0, 0, 0] });
+      s.at(3, { target: brace(1, side) });
+      // A pausa no ângulo ideal, de onde ela parte, não conta.
+      expect(yardAt(s.controls, 1, 60) * side).toBeCloseTo((2 * 3) / 15, 1);
+      expect([0, 2].map((m) => yardAt(s.controls, m, 60))).toEqual([0, 0]);
+    }
+  });
+
+  it('com ajuda a vela gira mais rápido, e a Q não faz nada', () => {
+    const [alone, helped] = [1, 3].map((people) => {
+      const s = session();
+      s.at(0, { target: brace(0, 1), actions: press('interact'), people, ideals: [1, 0, 0] });
+      return yardAt(s.controls, 0, 2);
+    });
+    expect(helped).toBeCloseTo(3 * alone);
+    const s = session();
+    const before = s.controls;
+    s.at(0, { target: brace(0, 1), actions: press('interactAlt') });
+    expect(s.controls).toBe(before);
+  });
+
+  it('o aviso diz o bordo e o estado da vela, e some no fim do curso', () => {
+    const s = session();
+    const prompt = (side: 1 | -1, t: number) => promptFor(s.operator, brace(0, side), s.controls, masts, ['murcha', '', ''], t)!;
+    expect(prompt(1, 0).title).toContain('recolhida');
+    s.at(0, { target: { kind: 'sail', index: 0 }, actions: press('interact') });
+    s.at(20, { target: brace(0, 1), actions: press('interact') });
+    expect(prompt(1, 21)).toEqual({ title: `${sailName(masts, 0)} · murcha`, interact: { label: 'Girar para estibordo', hold: true } });
+    expect(prompt(1, 60).interact).toBeUndefined();
+    expect(prompt(-1, 60).interact?.label).toBe('Girar para bombordo');
   });
 });

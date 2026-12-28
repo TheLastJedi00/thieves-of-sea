@@ -13,7 +13,7 @@ export interface TargetState {
 /** O que cada botão faz. `operate` é o trabalho de `src/controls`, que pede as mãos livres (menos as luminárias). */
 export type Deed = 'operate' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | null;
 
-const HANDS_FREE: readonly StationKind[] = ['sail', 'capstan', 'helm'];
+const HANDS_FREE: readonly StationKind[] = ['sail', 'brace', 'capstan', 'helm'];
 
 /** Se o alvo pede as mãos livres, e elas não estão. */
 export const handsNeeded = (hand: Item | null, target: TargetState | null): boolean => hand !== null && target !== null && HANDS_FREE.includes(target.kind);

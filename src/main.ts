@@ -22,6 +22,8 @@ import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
+import { trimsAt } from './controls/sailing';
+import { fullnessLabel } from './sea/sail-trim';
 import { IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, startVoyage, type Voyage } from './controls/voyage';
@@ -311,7 +313,8 @@ stage.onUpdate((dt) => {
     for (const event of settled.events) react(other, event, null, now);
   }
   battle.update(now, stage.camera, atmosphere, fighting(own), [own, ...(other ? [other] : [])].map(fighting), worldOf, items!.fuseTip);
-  handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0) }, now);
+  const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
+  handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now);
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
   data.parts.poseStove(own.gear.stove, now);
@@ -320,7 +323,7 @@ stage.onUpdate((dt) => {
   items!.hold(grip.item, sight && ship.worldToLocal(stage.camera.position.clone()), firstPerson.state?.yaw ?? 0, firstPerson.state?.pitch ?? 0, room);
   items!.fly(ship, battle.flying(fighting(own), now));
   data.parts.doors.update(feet ? [feet] : [], dt);
-  interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, now));
+  interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   interaction.update(now);
