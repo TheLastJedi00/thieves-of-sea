@@ -114,7 +114,7 @@ A distância é medida na horizontal, a partir do contorno do navio mais próxim
 ### Transparência
 
 - O casco (só a malha `hull`) é renderizado com profundidade em um alvo de baixa resolução, com a cor do fundo como fundo.
-- A água lê esse alvo com um desvio dado pelas normais e o mistura com a cor do fundo conforme a distância percorrida na água: as obras vivas aparecem perto da superfície e somem com a profundidade. O alcance é ≈ 4 m no Litoral, 2,5 m no Alto mar e 1,5 m na Tempestade.
+- A água lê esse alvo com um desvio dado pelas normais e o mistura com a cor do fundo conforme a profundidade: até **1,5 m** abaixo da superfície a água é transparente em todos os estados, e dali em diante escurece até ficar opaca, a 5 m no Litoral, 4 m no Alto mar e 3 m na Tempestade.
 - Se o desvio alcançar um ponto à frente da água (casco acima da superfície), vale a leitura sem desvio, para o casco não vazar na água ao redor.
 
 ### Reflexo do navio
