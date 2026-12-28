@@ -1,11 +1,11 @@
 import type { ActionStates } from '../input/actions';
 import type { Station } from '../player/targeting';
 import type { HandlingConfig } from '../ships/types';
-import { anchorAt, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, type ShipControls } from './ship-controls';
+import { anchorAt, braceYards, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
 
 /** Trabalho contínuo em curso, dividido por `people`. */
 interface Task {
-  readonly kind: 'sail' | 'capstan' | 'helm';
+  readonly kind: 'sail' | 'brace' | 'capstan' | 'helm';
   readonly index: number;
   readonly dir: 1 | -1;
   readonly people: number;
@@ -27,7 +27,12 @@ export interface Hands {
   readonly moveX: number;
   /** Pessoas no posto, contando o jogador. */
   readonly people: number;
+  /** Posição de cada mastro, de -1 a 1, em que o vento de agora pega melhor as velas. */
+  readonly ideals?: readonly number[];
 }
+
+/** Mastro e bordo de um braço, pelo índice do posto. */
+const braceOf = (index: number): { mast: number; side: 1 | -1 } => ({ mast: index >> 1, side: index % 2 === 0 ? 1 : -1 });
 
 /** Inclinação do joystick a partir da qual a roda gira. */
 const STEER_THRESHOLD = 0.35;
@@ -41,13 +46,18 @@ function taskOf(steering: boolean, { target, actions, moveX, people }: Hands): T
   if (target?.kind === 'sail' && actions.interact.held !== actions.interactAlt.held) {
     return { kind: 'sail', index: target.index, dir: actions.interact.held ? 1 : -1, people };
   }
+  if (target?.kind === 'brace' && actions.interact.held) return { kind: 'brace', index: target.index, dir: braceOf(target.index).side, people };
   if (target?.kind === 'capstan' && actions.interact.held) return { kind: 'capstan', index: 0, dir: 1, people };
   return null;
 }
 
 /** Começa um trabalho ou, com `on` falso, o larga onde está. */
-function apply(controls: ShipControls, handling: HandlingConfig, { kind, index, dir, people }: Task, on: boolean, t: number): ShipControls {
+function apply(controls: ShipControls, handling: HandlingConfig, { kind, index, dir, people }: Task, on: boolean, ideals: readonly number[], t: number): ShipControls {
   if (kind === 'sail') return haulSail(controls, handling, index, on ? dir : 0, people, t);
+  if (kind === 'brace') {
+    const { mast } = braceOf(index);
+    return braceYards(controls, handling, mast, on ? dir * people : 0, ideals[mast] ?? 0, t);
+  }
   if (kind === 'capstan') return raiseAnchor(controls, handling, on ? people : 0, t);
   return steer(controls, on ? dir : 0, t);
 }
@@ -57,7 +67,7 @@ function apply(controls: ShipControls, handling: HandlingConfig, { kind, index, 
  * é o que haverá para transmitir. Largar o posto, ou perdê-lo da mira, para o trabalho.
  */
 export function operate(operator: Operator, controls: ShipControls, handling: HandlingConfig, hands: Hands, t: number): { operator: Operator; controls: ShipControls } {
-  const { target, actions } = hands;
+  const { target, actions, ideals = [] } = hands;
   let { steering } = operator;
   let next = controls;
   if (actions.interact.pressed) {
@@ -67,8 +77,8 @@ export function operate(operator: Operator, controls: ShipControls, handling: Ha
   }
   const task = taskOf(steering, hands);
   if (!sameTask(task, operator.task)) {
-    if (operator.task) next = apply(next, handling, operator.task, false, t);
-    if (task) next = apply(next, handling, task, true, t);
+    if (operator.task) next = apply(next, handling, operator.task, false, ideals, t);
+    if (task) next = apply(next, handling, task, true, ideals, t);
   }
   if (!steering && target?.kind === 'capstan' && actions.interactAlt.pressed && !task) next = dropAnchor(next, t);
   if (steering === operator.steering && sameTask(task, operator.task)) return { operator, controls: next };
@@ -108,8 +118,8 @@ export function sailName(masts: readonly { readonly s: number }[], index: number
   return `Velas do ${['traquete', 'mastro grande', 'mastro de mezena'][order]}`;
 }
 
-/** O que mostrar para o que está na mira, ou para quem segura o timão. */
-export function promptFor(operator: Operator, target: Hands['target'], controls: ShipControls, masts: readonly { readonly s: number }[], t: number): Prompt | null {
+/** O que mostrar para o que está na mira, ou para quem segura o timão. `fullness` diz como o vento enche as velas de cada mastro. */
+export function promptFor(operator: Operator, target: Hands['target'], controls: ShipControls, masts: readonly { readonly s: number }[], fullness: readonly string[], t: number): Prompt | null {
   if (operator.steering) return { title: 'Timão', interact: { label: 'Largar', hold: false } };
   if (!target) return null;
   switch (target.kind) {
@@ -125,6 +135,15 @@ export function promptFor(operator: Operator, target: Hands['target'], controls:
         title: `${sailName(masts, target.index)} · ${sailLabel(open)}`,
         ...(open < 1 ? { interact: { label: 'Abrir', hold: true } } : {}),
         ...(open > 0 ? { interactAlt: { label: 'Recolher', hold: true } } : {}),
+      };
+    }
+    case 'brace': {
+      const { mast, side } = braceOf(target.index);
+      const furled = sailAt(controls, mast, t) < 0.02;
+      const label = `Girar para ${side > 0 ? 'estibordo' : 'bombordo'}`;
+      return {
+        title: `${sailName(masts, mast)} · ${furled ? 'recolhida' : fullness[mast]}`,
+        ...(yardAt(controls, mast, t) * side < 1 ? { interact: { label, hold: true } } : {}),
       };
     }
     case 'capstan': {

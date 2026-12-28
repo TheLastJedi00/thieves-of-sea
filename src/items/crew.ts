@@ -225,6 +225,7 @@ function titleOf(gear: Gear, target: Target, item: Item | null, t: number): stri
     case 'cannon':
       return `Canhão · ${cannonLabel(gear.cannons[target.index], t)}`;
     case 'sail':
+    case 'brace':
     case 'capstan':
     case 'helm':
       return held && `Mãos ocupadas · ${held}`;
