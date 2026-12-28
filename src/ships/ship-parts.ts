@@ -19,6 +19,7 @@ import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
+import { poseVanes, windVanes, type Vane } from './parts/vanes';
 import { runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
@@ -35,6 +36,7 @@ export class ShipParts {
   readonly lamps: ShipLamps;
   private readonly anchorY: number;
   private readonly foremast: number;
+  private readonly vanes: readonly Vane[];
   private highlighted: string | null = null;
   private readonly lids: Record<ChestKind, number> = { food: 0, ammo: 0 };
 
@@ -46,6 +48,7 @@ export class ShipParts {
   ) {
     this.lamps = new ShipLamps(layout.lamps);
     this.doors = new Doors(layout.wallOpenings, poses);
+    this.vanes = windVanes(config, shape, layout);
     this.anchorY = shape.gunwaleY(1);
     this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
   }
@@ -120,6 +123,7 @@ export class ShipParts {
       poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));
       poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
     }
+    poseVanes(poses, this.vanes, wind, t);
     this.lamps.update(controls.lamps, poses);
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);
