@@ -147,6 +147,26 @@ body {
   }
 }
 
+.hud .hud-menu {
+  display: none;
+  align-self: flex-start;
+  opacity: 0.85;
+}
+
+@media (max-width: 600px), (max-height: 480px) {
+  .hud .hud-menu {
+    display: block;
+  }
+
+  .hud:not(.hud-open) > .hud-row {
+    display: none;
+  }
+
+  .hud-open ~ .interaction {
+    visibility: hidden;
+  }
+}
+
 @media (max-height: 420px) {
   .hud {
     flex-direction: row;
