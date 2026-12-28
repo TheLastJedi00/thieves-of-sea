@@ -44,8 +44,6 @@ export const SEA_RAMPS: Record<SeaStateId, Material> = { coast: PALETTE.seaCoast
 
 /** Fundo de vãos e buracos: quase preto, puxado para o vermelho. */
 export const VOID = hex('#130d0b');
-/** Vão das portinholas, pintado de vermelho fosco. */
-export const PORT_RED = hex('#5a211a');
 /** Encadernações da estante: carmim, índigo, oliva, couro e ocre. */
 export const BOOKS = ['#6e2a22', '#2c3a55', '#4a5230', '#5e3f27', '#8a6a34'].map(hex);
 

@@ -6,8 +6,9 @@ import {
   drawBricks,
   drawChest,
   drawCrate,
-  drawDoor,
-  drawGunport,
+  drawBunkTop,
+  drawDeskTop,
+  drawDoorLeaf,
   drawMapTop,
   drawShelf,
   drawStoveFront,
@@ -44,7 +45,7 @@ export interface SurfaceDef {
   draw(art: PixelArt, rng: Rng): void;
 }
 
-/** Recorte de uma camada usado como peça única (janela, porta, portinhola), em pixels. */
+/** Recorte de uma camada usado como peça única (porta, tampo, entalhe), em pixels. */
 export interface DecalDef {
   readonly surface: SurfaceName;
   readonly x: number;
@@ -54,22 +55,18 @@ export interface DecalDef {
 }
 
 // ---------------------------------------------------------------------------
-// Decalques: posições dentro das camadas de atlas (`window`, `door`, `gunport`, `cargo`...).
+// Decalques: posições dentro das camadas de atlas (`window`, `door`, `quarters`, `cargo`...).
 // ---------------------------------------------------------------------------
 
 export const DECALS = {
-  /** Janela da galeria de popa: 0,75 m × 1 m, duas folhas em arco com vidraças em losango. */
-  galleryWindow: { surface: 'window', x: 0, y: 0, w: 48, h: 64 },
-  /** Janela pequena: 0,5 m × 0,5 m, vidraças em losango. */
+  /** Vidraça acesa da lanterna de popa: 0,5 m × 0,5 m, em losangos. */
   smallWindow: { surface: 'window', x: 64, y: 0, w: 32, h: 32 },
-  /** Porta de castelo: ~0,9 m × 1,8 m. */
-  tallDoor: { surface: 'door', x: 0, y: 0, w: 56, h: 116 },
-  /** Porta baixa (tolda): ~0,9 m × 1,25 m. */
-  shortDoor: { surface: 'door', x: 64, y: 0, w: 56, h: 80 },
-  /** Portinhola da bateria (costado): ~0,7 m × 0,6 m. */
-  largeGunport: { surface: 'gunport', x: 0, y: 0, w: 44, h: 40 },
-  /** Portinhola da amurada: 0,5 m × ~0,45 m. */
-  smallGunport: { surface: 'gunport', x: 64, y: 0, w: 32, h: 28 },
+  /** Folha de porta: ~0,78 m × ~1,88 m, com a dobradiça à esquerda. */
+  doorLeaf: { surface: 'door', x: 0, y: 0, w: 50, h: 120 },
+  /** Cama vista de cima, com o travesseiro no alto: 0,75 m × 1,875 m. */
+  bunkTop: { surface: 'quarters', x: 0, y: 0, w: 48, h: 120 },
+  /** Tampo da escrivaninha, com diário e tinteiro: 0,625 m × 1 m. */
+  deskTop: { surface: 'quarters', x: 56, y: 0, w: 40, h: 64 },
   /** Friso entalhado do espelho de popa (volutas): 1 m × ~0,3 m, tingido com a cor de friso. */
   sternCarving: { surface: 'ornament', x: 0, y: 0, w: 64, h: 20 },
   /** Friso entalhado curto, para facetas estreitas: 0,5 m × ~0,3 m. */
@@ -127,18 +124,17 @@ export const SURFACES = [
   surface('cloth', 71, 0.6, drawCloth),
   surface('window', 83, 1.4, (art, rng) => {
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
-    drawWindow(art, rng, DECALS.galleryWindow, { lights: 2, diamonds: [2, 4], arch: 9, frame: 4 });
     drawWindow(art, rng, DECALS.smallWindow, { lights: 1, diamonds: [3, 2], arch: 0, frame: 3 });
   }),
   surface('door', 97, 1.2, (art, rng) => {
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
-    drawDoor(art, rng, DECALS.tallDoor, 14);
-    drawDoor(art, rng, DECALS.shortDoor, 7);
+    drawDoorLeaf(art, rng, DECALS.doorLeaf);
   }),
-  surface('gunport', 101, 1.4, (art, rng) => {
+  /** Atlas dos aposentos: cama e escrivaninha. */
+  surface('quarters', 101, 1.2, (art, rng) => {
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
-    drawGunport(art, rng, DECALS.largeGunport, 6);
-    drawGunport(art, rng, DECALS.smallGunport, 5);
+    drawBunkTop(art, rng, DECALS.bunkTop);
+    drawDeskTop(art, rng, DECALS.deskTop);
   }),
   surface('grating', 103, 1.4, drawGrating),
   /** Madeira clara de friso e alcatrate: o vértice aplica a cor do friso de cada navio. */
