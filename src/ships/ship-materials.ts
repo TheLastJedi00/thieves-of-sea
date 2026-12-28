@@ -13,6 +13,7 @@ export interface ShipMaterials {
   readonly sailsDepth: Material;
   readonly movingDepth: Material;
   readonly sailsMask: Material;
+  readonly movingMask: Material;
 }
 
 /**
@@ -25,8 +26,9 @@ export const createShipMaterials = (poses: Texture, lamps: LampUniforms): ShipMa
   sails: createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7, poses, sail: true, lamps }),
   glass: createSurfaceMaterial({ transparent: true, lamps }),
   moving: createSurfaceMaterial({ poses, lamps }),
-  rigging: applyAtmosphere(poseMaterial(new LineBasicMaterial({ color: ROPE_COLOR }), poses, true), { unlit: true }),
-  sailsDepth: createPosedDepthMaterial(poses, true),
+  rigging: applyAtmosphere(poseMaterial(new LineBasicMaterial({ color: ROPE_COLOR }), poses, 'rope'), { unlit: true }),
+  sailsDepth: createPosedDepthMaterial(poses, 'sail'),
   movingDepth: createPosedDepthMaterial(poses),
-  sailsMask: createPosedMaskMaterial(poses, true),
+  sailsMask: createPosedMaskMaterial(poses, 'sail'),
+  movingMask: createPosedMaskMaterial(poses),
 });

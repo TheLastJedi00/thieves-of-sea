@@ -284,7 +284,7 @@ stage.onUpdate((dt) => {
   stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
-    other.data.parts.pose(other.controls, now);
+    other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
   rain.update(mix, now, atmosphere.rain);
@@ -313,7 +313,7 @@ stage.onUpdate((dt) => {
   battle.update(now, stage.camera, atmosphere, fighting(own), [own, ...(other ? [other] : [])].map(fighting), worldOf, items!.fuseTip);
   handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0) }, now);
   data.parts.highlight(target);
-  data.parts.pose(own.controls, now);
+  data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
   data.parts.poseStove(own.gear.stove, now);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   data.parts.poseGuns(own.gear.cannons, now);
@@ -362,7 +362,7 @@ hud.createSelector(
     operator = IDLE_OPERATOR;
     grip = EMPTY_GRIP;
     input.release();
-    data.parts.pose(vessel.controls, now);
+    data.parts.pose(vessel.controls, place, now);
     floatShip(vessel, now);
     showcase.show(ship, config.name);
     items?.dispose();

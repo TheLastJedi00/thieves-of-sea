@@ -157,8 +157,9 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   const moving = new Mesh(ctx.movingGeometry(), materials.moving);
   moving.name = 'moving';
   moving.customDepthMaterial = materials.movingDepth;
-  // As peças saem do volume em que foram construídas, e estão sempre junto do navio.
-  moving.frustumCulled = false;
+  moving.userData.mask = materials.movingMask;
+  // Peças, velas e cabos saem do volume em que foram construídos, e estão sempre junto do navio.
+  moving.frustumCulled = sails.frustumCulled = rigging.frustumCulled = false;
 
   const shafts = buildShafts(
     ctx.layout.wallOpenings.filter((o) => o.kind === 'window').flatMap((opening) => {
