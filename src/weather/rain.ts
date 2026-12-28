@@ -20,6 +20,7 @@ import {
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { WAVES_GLSL } from '../ocean/wave-glsl';
 import { WAVES, seaMoment, type SeaMix } from '../sea/waves';
+import { windAt } from '../sea/wind';
 import { MAX_COVER_SPANS, sheltered, type CoverSpan } from '../ships/rain-cover';
 import { PALETTE } from '../textures/palette';
 import { Rng, type RGB } from '../textures/pixel-art';
@@ -40,7 +41,7 @@ const TUFT_LEAD = 13;
 const TUFT_LIFE = 3.2;
 
 /** O vento sopra para onde vão as ondas mais longas do mar. */
-const { dirX, dirZ } = WAVES[WAVES.length - 1];
+const { dirX, dirZ } = windAt(0, 0);
 const windward = (speed: number, fall: number): Vector3 => new Vector3(dirX * speed, -fall, dirZ * speed);
 /** Três camadas de gotas, cada uma com a sua velocidade em m/s: a chuva não cai em bloco. */
 export const RAIN_VELOCITIES: readonly Vector3[] = [windward(5, 10), windward(6.2, 11.2), windward(4.4, 8.8)];
