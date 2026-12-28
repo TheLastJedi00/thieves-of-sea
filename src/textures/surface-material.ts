@@ -1,4 +1,5 @@
 import { DoubleSide, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
@@ -11,6 +12,8 @@ export interface SurfaceMaterialOptions {
   transparent?: boolean;
   /** Gira cada vértice em torno do seu eixo vertical (`doorPivot`), pelo seu `doorAngle`. */
   swinging?: boolean;
+  /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
+  translucency?: number;
 }
 
 const VERTEX_PARS = /* glsl */ `
@@ -57,6 +60,7 @@ const FRAGMENT_PARS = /* glsl */ `
 uniform highp sampler2DArray surfaceColorMap;
 uniform highp sampler2DArray surfaceNormalMap;
 uniform float surfaceNormalScale;
+uniform float surfaceTranslucency;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
 
@@ -93,6 +97,14 @@ const FRAGMENT_NORMAL = /* glsl */ `
 }
 `;
 
+/** Luz que entra pelo lado de trás. Sem sombra: a própria superfície faria a sua no lado visto. */
+const FRAGMENT_TRANSLUCENCY = /* glsl */ `
+{
+  float through = max(-dot(normal, (viewMatrix * vec4(atmosphereSun, 0.0)).xyz), 0.0);
+  reflectedLight.directDiffuse += surfaceTranslucency * through * atmosphereSunLight * BRDF_Lambert(diffuseColor.rgb);
+}
+`;
+
 function inject(source: string, chunk: string, code: string, mode: 'after' | 'replace'): string {
   const include = `#include <${chunk}>`;
   if (!source.includes(include)) throw new Error(`Shader sem ${include}`);
@@ -106,7 +118,7 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, swinging = false } = options;
+  const { transparent = false, swinging = false, translucency = 0 } = options;
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
   material.forceSinglePass = true;
@@ -115,6 +127,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceNormalMap: { value: textures.normal },
     surfaceNormalScale: { value: options.normalScale ?? 1 },
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
+    surfaceTranslucency: { value: translucency },
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -130,7 +143,8 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
     shader.fragmentShader = inject(shader.fragmentShader, 'normal_fragment_maps', FRAGMENT_NORMAL, 'replace');
+    if (translucency > 0) shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_TRANSLUCENCY, 'after');
   };
-  material.customProgramCacheKey = () => (swinging ? 'surface-material-swinging' : 'surface-material');
-  return material;
+  material.customProgramCacheKey = () => `surface-material${swinging ? '-swinging' : ''}${translucency > 0 ? '-translucent' : ''}`;
+  return applyAtmosphere(material);
 }
