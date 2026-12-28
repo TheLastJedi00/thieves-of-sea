@@ -27,6 +27,7 @@ export class Stage {
   readonly canvas: HTMLCanvasElement;
 
   private readonly updaters: UpdateFn[] = [];
+  private readonly beforeRender: UpdateFn[] = [];
   private readonly afterRender: UpdateFn[] = [];
   private lastTime = 0;
   private elapsed = 0;
@@ -37,6 +38,8 @@ export class Stage {
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'scene-canvas';
     container.appendChild(this.canvas);
+    // Um quadro tem vários renders (a água tem os seus): as contagens só zeram no começo dele.
+    this.renderer.info.autoReset = false;
 
     this.scene.background = SKY_COLOR;
     this.scene.fog = new Fog(SKY_COLOR, 140, 420);
@@ -44,6 +47,9 @@ export class Stage {
     const hemi = new HemisphereLight('#dff1ff', '#3a5466', 1.6);
     const sun = new DirectionalLight('#fff2d6', 2.2);
     sun.position.set(40, 80, 30);
+    // A água renderiza partes da cena em outras camadas de visibilidade, com a mesma luz.
+    hemi.layers.enableAll();
+    sun.layers.enableAll();
     this.scene.add(hemi, sun);
 
     this.camera.position.set(30, 18, 30);
@@ -56,6 +62,11 @@ export class Stage {
   /** Registra uma função chamada a cada frame, antes do render. */
   onUpdate(fn: UpdateFn): void {
     this.updaters.push(fn);
+  }
+
+  /** Registra uma função chamada depois das atualizações, com a câmera já no lugar (renders extras). */
+  onBeforeRender(fn: UpdateFn): void {
+    this.beforeRender.push(fn);
   }
 
   /** Registra uma função chamada a cada frame, logo após o render da cena. */
@@ -95,7 +106,9 @@ export class Stage {
     const dt = this.lastTime === 0 ? 0 : Math.min(now - this.lastTime, 0.1);
     this.lastTime = now;
     this.elapsed += dt;
+    this.renderer.info.reset();
     for (const fn of this.updaters) fn(dt, this.elapsed);
+    for (const fn of this.beforeRender) fn(dt, this.elapsed);
     this.renderer.render(this.scene, this.camera);
     for (const fn of this.afterRender) fn(dt, this.elapsed);
   }
