@@ -92,6 +92,12 @@ As 12 combinações de hora e clima precisam ser válidas, inclusive durante as 
 - Velas e vidros ficam sem AO.
 - **Limites**: não cria triângulos e soma no máximo 300 ms à geração do Galeão no desktop (hoje ≈ 340 ms no Node, em uma medição). Faces grandes interpolam mal o AO: se aparecerem manchas, o fator vem dos volumes do `ShipLayout`, e não de raios.
 
+### Ajustes da execução
+
+- Raios estouravam a meta de tempo. O cálculo usa **32 mapas de profundidade** feitos por software, com dois valores por vértice (frente e verso), porque o convés é também o teto do porão.
+- Ao entrar num cômodo, a **exposição se adapta** (1,6× de dia, 2,4× à noite), como o olho. Sem isso, os cômodos à noite ficavam ilegíveis.
+- Cada mastro é um cilindro só, do porão ao tope, então o pé dele não escurece dentro dos cômodos.
+
 ## Translucidez e raios de luz
 
 - **Velas**: acendem quando vistas contra o sol ou a lua, com a cor da lona. O termo ignora a sombra que a própria vela faz no lado de trás.

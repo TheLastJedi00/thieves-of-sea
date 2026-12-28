@@ -35,9 +35,10 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - Meça antes e depois de mexer: `measure(objeto)` (`src/core/measure.ts`) dá triângulos e draw
   calls sem WebGL. O teste `npm test` imprime "Triângulos por navio".
 - Orçamentos (testados em `src/ships/ships.test.ts` e `src/textures/textures.test.ts`):
-  Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000 triângulos; ≤ 5 draw calls por navio;
+  Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000 triângulos; ≤ 6 draw calls por navio (5 fora dos cômodos, sem os feixes);
   texturas do catálogo ≤ 4 MiB de GPU contando mipmaps (cada camada 128 × 128 custa ~171 KiB, cor + normal).
-  São tetos, não metas: o navio entra até três vezes no quadro (cena, transparência e reflexo da água).
+  São tetos, não metas: o navio entra até cinco vezes no quadro (cena, transparência, reflexo, sombras
+  e máscara dos raios).
 - Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com as
   duas tampas; 12 lados = 24 tri),
   `polygon(n)` = n tri (leque a partir do centróide), decalque = 2 tri.
@@ -53,8 +54,8 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   O tamanho no mundo vem dos pixels (w/64 × h/64 m). Use para folhas de porta, entalhes,
   tampos e frentes de objetos. Uma camada pode guardar vários recortes (atlas): prefira adicionar um
   recorte a uma camada existente a criar uma camada nova para um objeto pequeno.
-- **Tinta por vértice**: variações de cor (faixa do navio, friso, sombra de interior) são tinta sobre
-  uma camada clara, sem camada nova. Interiores usam tinta mais escura para sugerir sombra.
+- **Tinta por vértice**: variações de cor (faixa do navio, friso) são tinta sobre uma camada
+  clara, sem camada nova. Nunca use tinta para sugerir sombra: a oclusão e o mapa de sombras já fazem isso.
 - **Pintar em vez de modelar**: pilhas de balas, montes de tábuas, livros numa estante, mapas numa
   mesa ficam desenhados na textura do topo ou da frente de uma caixa.
 - Nova superfície = nova entrada no catálogo `SURFACES` (nome, semente, força do normal, `draw`).
@@ -116,7 +117,14 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Mapa de navegação** (`src/ships/nav.ts`): o jogador anda pelo `ShipNav`, e não pela malha. Piso,
   escada, parede ou móvel novo precisa aparecer lá. Deixe ≥ 0,60 m entre obstáculos (corpo de
   0,50 m), ≥ 1,85 m sob vergas e nada a menos de 0,25 m do topo de uma escada.
-- **Escuridão por tinta**: sem luzes extras; superfícies internas usam tinta escura.
+- **Escuridão pela oclusão**: `bakeAmbientOcclusion` grava em cada vértice do casco e das portas a fração
+  de céu visível, um valor por lado da face (`surfaceAo` e `surfaceAoBack`). Peça nova no builder `solid`
+  entra sozinha; paredes e tetos precisam fechar o cômodo, ou a luz vaza. Sem luzes locais: a exposição
+  se adapta quando o jogador entra (`src/lighting/exposure.ts`).
+- **Sombras**: `hull`, `sails` e `doors` projetam. Uma peça mais fina que ~6 cm some no mapa ou cintila.
+- **Peça que brilha à noite**: `glowing(paint)` (vidraças da lanterna de popa); brilha, mas não ilumina.
+- **Convés ou telhado novo**: precisa entrar em `rainCover` (`src/ships/rain-cover.ts`), ou chove embaixo dele.
+- **Material novo**: passe por `applyAtmosphere()`, ou ele fica sem névoa e fora do céu da hora.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
   orçamento: objetos repetidos (barris, caixotes) são as maiores fontes de triângulos.
 - **Objetos posicionados pelo layout**: `ShipLayout` acha lugar para escadas, objetos do porão e
