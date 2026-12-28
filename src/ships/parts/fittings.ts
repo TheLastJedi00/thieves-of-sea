@@ -2,9 +2,12 @@ import { Color, Matrix4, Vector3 } from 'three';
 import { lerp } from '../../core/math';
 import { v3, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
+import { BARREL_RADIUS } from '../layout';
+import { FRAME_WIDTH, type WallOpening } from '../openings';
 import { PAINTS, paint } from '../paints';
 import type { PartContext } from './context';
 import { RAIL_WIDTH } from './hull';
+import { PORT_RED } from './openings';
 
 /** Tinta das vidraças da lanterna: luz quente sobre o vidro. */
 const LANTERN_LIGHT = '#ffd98a';
@@ -32,7 +35,23 @@ const CHEEK_STEPS: readonly (readonly [number, number])[] = [
 const CARRIAGE_BACK = -1.18;
 const MUZZLE_DARK = '#1a1a1e';
 
-/** Canhões com portinholas emolduradas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
+/** Tampa da portinhola, presa acima do vão e aberta para fora, um pouco erguida. */
+function buildPortLid(ctx: PartContext, { center, normal, width, height, depth }: WallOpening): void {
+  const { solid } = ctx;
+  const side = Math.sign(normal.x);
+  const lid = new Matrix4().makeRotationZ(side * 0.3).setPosition(center.x + side * depth[1], center.y + height / 2 + FRAME_WIDTH, center.z);
+  solid.with(lid, () => {
+    const reach = side * height;
+    const half = width / 2;
+    const corner = (x: number, y: number, z: number) => v3(x, y, side * z);
+    solid.quad(corner(0, 0.04, half), corner(reach, 0.04, half), corner(reach, 0.04, -half), corner(0, 0.04, -half), PAINTS.hullPlanks);
+    solid.quad(corner(0, 0, -half), corner(reach, 0, -half), corner(reach, 0, half), corner(0, 0, half), paint('trim', PORT_RED));
+    solid.quad(corner(reach, 0, half), corner(reach, 0, -half), corner(reach, 0.04, -half), corner(reach, 0.04, half), PAINTS.hullPlanks);
+    for (const z of [half, -half]) solid.quad(corner(0, 0, z), corner(reach, 0, z), corner(reach, 0.04, z), corner(0, 0.04, z), PAINTS.hullPlanks);
+  });
+}
+
+/** Canhões encaixados nas portinholas. Estibordo = +X (à direita de quem olha para a proa, em -Z). */
 export function buildCannons(ctx: PartContext): void {
   const { shape, config, solid, layout } = ctx;
   const { style } = config.cannons;
@@ -46,7 +65,7 @@ export function buildCannons(ctx: PartContext): void {
         buildBarrel(ctx, y, scale);
         buildCarriage(ctx, y, scale, (dz) => floorAt(s - (side * dz) / shape.length));
       });
-      ctx.decal(style === 'deck' ? 'smallGunport' : 'largeGunport', v3(side * hullX, y, z), v3(side, 0, 0));
+      if (style === 'port') buildPortLid(ctx, layout.wallOpenings.find((o) => o.name === `gunport_${side > 0 ? 'starboard' : 'port'}_${i}`)!);
       ctx.anchor(`cannon_${side > 0 ? 'starboard' : 'port'}_${i}`, v3(side * (hullX + 0.45 * scale), y, z), v3(side, 0, 0));
     }
   }
@@ -56,7 +75,7 @@ export function buildCannons(ctx: PartContext): void {
 function buildBarrel(ctx: PartContext, y: number, scale: number): void {
   const { solid } = ctx;
   const { iron } = PAINTS;
-  const radius = 0.15 * scale;
+  const radius = BARREL_RADIUS * scale;
   const at = (x: number) => v3(x * scale, y, 0);
   for (let k = 0; k < BARREL.length - 1; k++) {
     const [[x0, r0], [x1, r1]] = [BARREL[k], BARREL[k + 1]];
@@ -200,12 +219,9 @@ function buildRudder(ctx: PartContext): void {
   solid.quad(p(bottom, -h, 0), p(bottom, h, 0), p(bottom, h, depth), p(bottom, -h, depth), PAINTS.darkWood);
 }
 
-/** Janelas, friso entalhado e lanterna no espelho de popa curvo, e varandas de alheta. */
+/** Friso entalhado e lanterna no espelho de popa curvo, e varandas de alheta. */
 export function buildStern(ctx: PartContext): void {
   const { shape, config } = ctx;
-  // Janelas na altura dos olhos da sala do capitão (o forro da sala repete-as por dentro).
-  for (const { name, c, y } of ctx.sternWindows()) transomDecal(ctx, name, c, y);
-
   // Friso entalhado logo abaixo do alcatrate de popa, repetido pela largura do espelho.
   const top = shape.section(0)[shape.levels.length - 1];
   const carvingY = top.y - 0.3;
@@ -267,13 +283,8 @@ function transomDecal(ctx: PartContext, name: DecalName, c: number, y: number, t
  * com janelas e cunhais, cornija e telhado de quatro águas. Sem as faces encostadas no casco.
  */
 function buildQuarterGalleries(ctx: PartContext): void {
-  const { shape, solid, config } = ctx;
-  const sAft = shape.quarterRadius / shape.length;
-  const zAft = shape.z(sAft);
-  const zFore = zAft - 2.4;
-  const y0 = shape.mainDeckY(0) + 0.3;
-  const y1 = y0 + 2.0;
-  const outer = Math.max(shape.halfWidthAt(sAft, y0), shape.halfWidthAt(shape.sAtZ(zFore), y0)) + 0.5;
+  const { shape, solid, config, layout } = ctx;
+  const { zAft, zFore, y0, y1, outer } = layout.gallery!;
   // A borda de dentro acompanha o costado, 3 cm para dentro: fica entre o casco e o forro da sala.
   const inner = (z: number, y: number) => shape.halfWidthAt(shape.sAtZ(z, y), y) - 0.03;
   const wall = paint('hullPaint', config.colors.paint);
@@ -295,7 +306,7 @@ function buildQuarterGalleries(ctx: PartContext): void {
     };
     tier(y0 - 0.6, y0, -0.4, 0, PAINTS.darkWood, true, false);
     tier(y0, y0 + 0.12, 0.06, 0.06, trim, true, true);
-    tier(y0 + 0.12, y1 - 0.12, 0, 0, wall, false, false);
+    ctx.withOpenings(['gallery'], () => tier(y0 + 0.12, y1 - 0.12, 0, 0, wall, false, false));
     tier(y1 - 0.12, y1, 0.06, 0.06, trim, true, true);
     tier(y1, y1 + 0.4, 0.14, -0.35, PAINTS.darkWood, true, true);
 
@@ -305,12 +316,8 @@ function buildQuarterGalleries(ctx: PartContext): void {
     for (const z of [zAft - 0.06, (zAft + zFore) / 2, zFore + 0.06]) {
       quad(v3(x, low, z + 0.06), v3(x, low, z - 0.06), v3(x, high, z - 0.06), v3(x, high, z + 0.06), trim);
     }
-    const windowY = (y0 + y1) / 2 - 0.12;
-    for (const t of [0.26, 0.74]) {
-      const z = lerp(zAft, zFore, t);
-      ctx.decal('galleryWindow', v3(side * outer, windowY, z), v3(side, 0, 0));
-      ctx.decal('shortCarving', v3(side * outer, windowY + 0.72, z), v3(side, 0, 0), config.colors.trim);
+    for (const t of [0.27, 0.73]) {
+      ctx.decal('shortCarving', v3(side * outer, y1 - 0.31, lerp(zAft, zFore, t)), v3(side, 0, 0), config.colors.trim);
     }
-    ctx.decal('smallWindow', v3(side * (outer - 0.36), windowY + 0.1, zAft), v3(0, 0, 1));
   }
 }

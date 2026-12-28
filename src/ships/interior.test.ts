@@ -1,9 +1,10 @@
-import { Ray, Vector3, type Mesh } from 'three';
+import { Ray, Vector3, type BufferGeometry, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
+import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
 import { surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape } from './hull-shape';
+import { buildHull } from './parts/hull';
 import { boxesOverlap, PROP_SIZE, ShipLayout, type PropSpot } from './layout';
 
 /** Pé-direito mínimo dos cômodos onde a tripulação anda em pé. */
@@ -75,10 +76,12 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
   });
 
   it('o forro fica por dentro do costado e do espelho em toda a sua área', () => {
-    const geometry = (ship.getObjectByName('hull') as Mesh).geometry;
-    const position = geometry.getAttribute('position');
-    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
-    const triangles = (...surfaces: ('hullLining' | 'hullPaint' | 'hullPlanks' | 'hullTar' | 'trim')[]) => {
+    // O costado inteiro, sem os vãos: as molduras, que o atravessam, têm teste próprio.
+    const side = new MeshBuilder();
+    buildHull(side, shape, config.colors);
+    const triangles = (geometry: BufferGeometry, ...surfaces: ('hullLining' | 'hullPaint' | 'hullPlanks' | 'hullTar' | 'trim')[]) => {
+      const position = geometry.getAttribute('position');
+      const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
       const layers = new Set(surfaces.map(surfaceLayer));
       const list: Vector3[][] = [];
       for (let t = 0; t < position.count; t += 3) {
@@ -88,12 +91,12 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
       }
       return list;
     };
-    const skin = triangles('hullPaint', 'hullPlanks', 'hullTar', 'trim');
+    const skin = triangles(side.toGeometry(), 'hullPaint', 'hullPlanks', 'hullTar', 'trim');
     const ray = new Ray();
     const hit = new Vector3();
     const steps = 6;
     let clearance = Infinity;
-    for (const [a, b, c] of triangles('hullLining')) {
+    for (const [a, b, c] of triangles((ship.getObjectByName('hull') as Mesh).geometry, 'hullLining')) {
       // Para fora do casco, a partir de um ponto recuado para dentro do cômodo.
       ray.direction.crossVectors(c.clone().sub(a), b.clone().sub(a)).normalize();
       for (let i = 1; i < steps; i++) {

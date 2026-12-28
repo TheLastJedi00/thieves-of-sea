@@ -18,7 +18,8 @@ import { PartContext } from './parts/context';
 import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
-import { buildCabin, buildHold } from './parts/interior';
+import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
+import { buildFrames } from './parts/openings';
 import { buildSlamPoints } from './parts/slam-points';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
@@ -55,7 +56,7 @@ export function buildShip(config: ShipConfig): Group {
   const shape = new HullShape(config);
   const ctx = new PartContext(config, shape);
 
-  buildHull(ctx.solid, shape, config.colors);
+  ctx.withOpenings(['side', 'transom'], () => buildHull(ctx.solid, shape, config.colors));
   buildBow(ctx);
   buildMainDeck(ctx.solid, shape, ctx.layout.openings);
   buildCastles(ctx);
@@ -67,6 +68,8 @@ export function buildShip(config: ShipConfig): Group {
   buildStairs(ctx);
   buildCabin(ctx);
   buildHold(ctx);
+  buildCastleRooms(ctx);
+  buildFrames(ctx);
   buildRig(ctx);
   buildSlamPoints(ctx);
 

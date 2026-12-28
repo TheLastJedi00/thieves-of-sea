@@ -1,6 +1,5 @@
 import type { Vector3 } from 'three';
 import { v3, type Paint } from '../../core/mesh-builder';
-import { decalSize, DECALS } from '../../textures/surfaces';
 import { PAINTS, paint } from '../paints';
 import type { CastleConfig } from '../types';
 import type { PartContext } from './context';
@@ -29,8 +28,7 @@ function buildCastleDeck(ctx: PartContext, castle: CastleConfig): void {
 /**
  * Antepara na borda `s` do castelo, do nível de baixo até um parapeito acima do convés elevado.
  * `openDir` é o sentido em Z do lado aberto (onde ficam a porta e as escadas). O parapeito tem
- * vãos onde as escadas chegam ao convés de cima. Diante da sala do capitão de piso rebaixado,
- * a porta desce até o fundo do poço.
+ * vãos onde as escadas chegam ao convés de cima.
  */
 function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s: number, openDir: 1 | -1): void {
   const { shape, config, layout } = ctx;
@@ -46,11 +44,7 @@ function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s:
   const w = (y: number) => Math.max(shape.halfWidthAt(s, y) - 0.02, 0);
   const face = (points: Vector3[], p: Paint) => ctx.solid.polygon(openDir > 0 ? points : [...points].reverse(), p);
 
-  face([v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(-w(y1), y1, z)], PAINTS.hullPlanks);
-
-  // Abaixo do convés principal, a parede da frente da sala (forro) fecha o fundo do poço.
-  const well = layout.well && Math.abs(layout.well.s - s) < 1e-9 && index === config.interior.cabin.castle ? layout.well : null;
-  const bottom = well ? well.floorY : y0;
+  ctx.withOpenings(['bulkhead'], () => face([v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(-w(y1), y1, z)], PAINTS.hullPlanks));
 
   // Parapeito com vãos nas chegadas das escadas, e friso no topo de cada trecho.
   const gaps = layout.gaps.filter((g) => g.castle === index && Math.abs(g.s - s) < 1e-9).sort((a, b) => a.x0 - b.x0);
@@ -64,22 +58,5 @@ function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s:
     const tb = Math.min(xb, w(y2));
     face([v3(xa, y1, z), v3(xb, y1, z), v3(tb, y2, z), v3(ta, y2, z)], PAINTS.hullPlanks);
     ctx.solid.box(v3((ta + tb) / 2, y2, z), v3(tb - ta, 0.08, 0.2), trim);
-  }
-
-  // Porta alta onde cabe uma pessoa em pé; porta baixa na tolda. Janelas pequenas ao lado
-  // da porta alta, se a antepara for larga e alta o bastante.
-  const height = y1 - bottom;
-  const normal = v3(0, 0, openDir);
-  const door = height >= decalSize(DECALS.tallDoor).height + 0.1 ? 'tallDoor' : height >= decalSize(DECALS.shortDoor).height + 0.1 ? 'shortDoor' : null;
-  if (!door) return;
-  ctx.decal(door, v3(0, bottom + decalSize(DECALS[door]).height / 2, z), normal);
-  const windowY = y0 + 1.3;
-  if (door === 'tallDoor' && w(windowY) > 1.8 && windowY + 0.3 < y1) {
-    for (const side of [1, -1]) {
-      const x = side * 1.1;
-      // Sem janela atrás de uma escada.
-      if (layout.flights.some((f) => Math.abs(f.foot.x - x) < f.width && Math.abs(f.dir.x) < 0.5)) continue;
-      ctx.decal('smallWindow', v3(x, windowY, z), normal);
-    }
   }
 }
