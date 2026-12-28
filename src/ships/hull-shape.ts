@@ -58,6 +58,8 @@ const POST_HALF = 0.08;
 export const WATERLINE_SAMPLES = 24;
 /** Distância do forro interno ao costado. */
 export const LINING_INSET = 0.06;
+/** Passo (em s) para medir a direção do costado em planta. */
+const NORMAL_STEP = 0.002;
 
 interface DensePoint {
   x: number;
@@ -348,6 +350,20 @@ export class HullShape {
   /** Meia-largura útil por dentro do forro interno (interiores), na altura `y` da seção `s`. */
   innerHalfWidth(s: number, y: number): number {
     return Math.max(this.halfWidthAt(s, y) - LINING_INSET, 0);
+  }
+
+  /**
+   * Ponto do forro interno (estibordo) na altura `y` da seção `s`: o costado recuado
+   * `LINING_INSET` pela normal em planta. Nas alhetas o costado vira para o espelho, e um recuo só
+   * em x deixaria o forro rente ao casco.
+   */
+  liningPoint(s: number, y: number): { x: number; z: number } {
+    const p = this.sectionPointAt(s, y);
+    if (s <= 0) return { x: p.x, z: p.z - LINING_INSET };
+    const a = this.sectionPointAt(Math.max(s - NORMAL_STEP, 0), y);
+    const b = this.sectionPointAt(Math.min(s + NORMAL_STEP, 1), y);
+    const run = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: Math.max(p.x + ((b.z - a.z) / run) * LINING_INSET, 0), z: p.z - ((b.x - a.x) / run) * LINING_INSET };
   }
 
   /** Se `s` está sob algum castelo (inclusive nas bordas). */

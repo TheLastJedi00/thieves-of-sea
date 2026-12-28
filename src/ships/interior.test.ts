@@ -1,4 +1,4 @@
-import type { Mesh } from 'three';
+import { Ray, Vector3, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
 import { surfaceLayer } from '../textures/surfaces';
@@ -72,6 +72,40 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
       const p = flight.foot.clone().addScaledVector(flight.dir, Math.min(k, flight.steps - 1) * flight.tread);
       inside(Math.abs(p.x) + (1.02 * flight.width) / 2, p.y + k * flight.rise, p.z, 'escada do porão');
     }
+  });
+
+  it('o forro fica por dentro do costado e do espelho em toda a sua área', () => {
+    const geometry = (ship.getObjectByName('hull') as Mesh).geometry;
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const triangles = (...surfaces: ('hullLining' | 'hullPaint' | 'hullPlanks' | 'hullTar' | 'trim')[]) => {
+      const layers = new Set(surfaces.map(surfaceLayer));
+      const list: Vector3[][] = [];
+      for (let t = 0; t < position.count; t += 3) {
+        const [a, b, c] = [t, t + 1, t + 2].map((i) => new Vector3().fromBufferAttribute(position, i));
+        // As anteparas dos castelos são planos em z: não fazem parte do costado.
+        if (layers.has(layer.getX(t)) && Math.max(a.z, b.z, c.z) - Math.min(a.z, b.z, c.z) > 1e-6) list.push([a, b, c]);
+      }
+      return list;
+    };
+    const skin = triangles('hullPaint', 'hullPlanks', 'hullTar', 'trim');
+    const ray = new Ray();
+    const hit = new Vector3();
+    const steps = 6;
+    let clearance = Infinity;
+    for (const [a, b, c] of triangles('hullLining')) {
+      // Para fora do casco, a partir de um ponto recuado para dentro do cômodo.
+      ray.direction.crossVectors(c.clone().sub(a), b.clone().sub(a)).normalize();
+      for (let i = 1; i < steps; i++) {
+        for (let j = 1; j < steps - i; j++) {
+          const p = a.clone().multiplyScalar(i).addScaledVector(b, j).addScaledVector(c, steps - i - j).divideScalar(steps);
+          ray.origin.copy(p).addScaledVector(ray.direction, -0.3);
+          for (const [d, e, f] of skin) if (ray.intersectTriangle(d, e, f, false, hit)) clearance = Math.min(clearance, hit.distanceTo(ray.origin) - 0.3);
+        }
+      }
+    }
+    expect(clearance).toBeGreaterThan(0.02);
+    expect(clearance).toBeLessThan(0.1);
   });
 
   it('põe fogão, munição, comida e suprimentos no porão, e mesa de mapas e baú na sala', () => {

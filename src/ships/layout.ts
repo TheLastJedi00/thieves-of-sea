@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
-import type { HullShape } from './hull-shape';
+import { LINING_INSET, type HullShape } from './hull-shape';
 import type { ShipConfig } from './types';
 
 /** Altura máxima do espelho de um degrau. */
@@ -487,7 +487,9 @@ export class ShipLayout {
         const z = shape.z(s);
         const y = floor(s);
         // A parede se fecha para o alto (tumblehome) ou para o fundo (bojo): vale a menor largura.
-        const widths = [s - half, s + half].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
+        // O recuo do forro também conta em z, porque nas alhetas a parede vira de través.
+        const reach = half + LINING_INSET / shape.length;
+        const widths = [s - reach, s + reach].flatMap((end) => [y + 0.02, y + size.y].map((h) => shape.innerHalfWidth(end, h)));
         const room = Math.min(...widths) - 0.03;
         const x = side * (room - size.x / 2);
         if (Math.abs(x) < size.x / 2 + 0.3) continue;
