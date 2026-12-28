@@ -1,17 +1,5 @@
+import type { Prompt } from '../controls/operator';
 import type { Action } from '../input/actions';
-
-/** Ação oferecida: o verbo e se é preciso segurar. */
-export interface Offer {
-  readonly label: string;
-  readonly hold: boolean;
-}
-
-/** Aviso do que está na mira. */
-export interface Prompt {
-  readonly title: string;
-  readonly interact?: Offer;
-  readonly interactAlt?: Offer;
-}
 
 const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
 const WINDS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];

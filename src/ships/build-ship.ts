@@ -1,5 +1,6 @@
 import { Group, LineSegments, Mesh, Object3D, Vector3 } from 'three';
 import type { ShipNav, Vec3 } from '../player/nav';
+import type { Station } from '../player/targeting';
 import { bakeAmbientOcclusion } from './ambient-occlusion';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
@@ -10,6 +11,7 @@ import { bakeLampZones } from './lamp-zones';
 import { PartPoses } from './part-poses';
 import { createShipMaterials } from './ship-materials';
 import { ShipParts } from './ship-parts';
+import { shipStations } from './stations';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
 import { PartContext } from './parts/context';
@@ -26,7 +28,7 @@ import { buildSlamPoints } from './parts/slam-points';
 import { buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
-import type { MotionConfig, ShipConfig } from './types';
+import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig } from './types';
 
 const FORWARD = new Vector3(0, 0, 1);
 
@@ -36,6 +38,8 @@ export interface ShipUserData {
   length: number;
   beam: number;
   motion: MotionConfig;
+  handling: HandlingConfig;
+  masts: readonly MastConfig[];
   /** Por onde o jogador anda. */
   nav: ShipNav;
   /** Cômodo coberto em que está um ponto do navio, ou `null` a céu aberto. */
@@ -44,6 +48,8 @@ export interface ShipUserData {
   cutout: HullCutout;
   /** Onde a chuva não cai: sob os conveses. */
   cover: readonly CoverSpan[];
+  /** O que se opera com as mãos. */
+  stations: readonly Station[];
   /** Portas, velas, timão, cabrestante e âncora. */
   parts: ShipParts;
 }
@@ -95,10 +101,13 @@ export function buildShip(config: ShipConfig): Group {
     length: config.hull.length,
     beam: config.hull.beam,
     motion: config.motion,
+    handling: config.handling,
+    masts: config.masts,
     nav: shipNav(config, shape, ctx.layout),
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
     cover: rainCover(config, shape, ctx.layout),
+    stations: shipStations(config, shape, ctx.layout),
     parts,
   } satisfies ShipUserData;
 

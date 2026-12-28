@@ -18,13 +18,16 @@ export class Hud {
   readonly root = document.createElement('div');
   readonly top = document.createElement('div');
   readonly bottom = document.createElement('div');
+  /** Linha do painel de desenvolvimento, vazia fora dele. */
+  readonly dev = document.createElement('div');
   readonly stats: StatsPanel;
 
   constructor(container: HTMLElement, stage: Stage) {
     this.root.className = 'hud';
     this.top.className = 'hud-row hud-top';
     this.bottom.className = 'hud-row hud-bottom';
-    this.root.append(this.top, this.bottom);
+    this.dev.className = 'hud-row hud-dev';
+    this.root.append(this.top, this.dev, this.bottom);
     container.appendChild(this.root);
 
     this.stats = new StatsPanel(stage.renderer);
