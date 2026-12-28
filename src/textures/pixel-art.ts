@@ -6,13 +6,6 @@ export const hex = (value: string): RGB => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-/** Multiplica o brilho de uma cor, limitando a 0–255. */
-export const shadeRGB = (color: RGB, factor: number): RGB => [
-  Math.min(255, Math.max(0, Math.round(color[0] * factor))),
-  Math.min(255, Math.max(0, Math.round(color[1] * factor))),
-  Math.min(255, Math.max(0, Math.round(color[2] * factor))),
-];
-
 /** Extremos da rampa de um material: a sombra profunda (fresta, AO) e o realce (chanfro ao sol). */
 export interface Ramp {
   readonly shadow: RGB;
@@ -33,8 +26,8 @@ export const mixRGB = (a: RGB, b: RGB, t: number): RGB => [
 
 /**
  * Clareia (`delta` > 0) ou escurece (`delta` < 0) uma cor rumo aos extremos da rampa do
- * material, com peso |delta| ∈ [0, 1]. Ao contrário de `shadeRGB`, o matiz e a saturação
- * mudam junto com o brilho, então cada material tem a sua própria luz e a sua própria sombra.
+ * material, com peso |delta| ∈ [0, 1]. Ao contrário de multiplicar o brilho, o matiz e a
+ * saturação mudam junto com o brilho, então cada material tem a sua própria luz e a sua própria sombra.
  */
 export const shiftRGB = (color: RGB, delta: number, ramp: Ramp): RGB =>
   mixRGB(color, delta < 0 ? ramp.shadow : ramp.light, Math.min(1, Math.abs(delta)));
@@ -180,23 +173,6 @@ export class PixelArt {
 
   fill(paint: PixelPaint): void {
     this.rect(0, 0, this.size, this.size, paint);
-  }
-
-  /** Multiplica o brilho dos pixels do retângulo. */
-  shade(x: number, y: number, w: number, h: number, factor: number): void {
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) this.pixel(x + i, y + j, { color: shadeRGB(this.getColor(x + i, y + j), factor) });
-    }
-  }
-
-  /** Variação aleatória de brilho por pixel (±`amount`) no retângulo. */
-  noise(rng: Rng, amount: number, x = 0, y = 0, w = this.size, h = this.size): void {
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
-        const factor = 1 + (rng.next() * 2 - 1) * amount;
-        this.pixel(x + i, y + j, { color: shadeRGB(this.getColor(x + i, y + j), factor) });
-      }
-    }
   }
 
   /** Clareia ou escurece os pixels do retângulo rumo aos extremos da rampa (veja `shiftRGB`). */

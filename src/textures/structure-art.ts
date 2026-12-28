@@ -3,10 +3,10 @@ import { PixelArt, Rng, mixRGB, organicField, shiftRGB, type Field, type Materia
 
 /** Tons por material: poucos degraus largos, para o veio ler como pincelada e não como degradê. */
 const TONE_STEP = 0.12;
-const quantize = (level: number) => Math.round(level / TONE_STEP) * TONE_STEP;
+export const quantize = (level: number) => Math.round(level / TONE_STEP) * TONE_STEP;
 
 /** Desvio pequeno de temperatura (positivo = mais quente), para tábuas vizinhas não serem iguais. */
-const warm = (color: RGB, t: number): RGB => [color[0] * (1 + t), color[1], color[2] * (1 - t)].map((c) => Math.min(255, Math.round(c))) as unknown as RGB;
+export const warm = (color: RGB, t: number): RGB => [color[0] * (1 + t), color[1], color[2] * (1 - t)].map((c) => Math.min(255, Math.round(c))) as unknown as RGB;
 
 export interface BoardStyle {
   material: Material;
@@ -260,8 +260,8 @@ export function drawHullLining(art: PixelArt, rng: Rng): void {
       grain: 0.4,
       tone: 0.14,
       warmth: 0.04,
-      levels: (k) => (k === h - 1 ? -0.95 : k === h - 2 ? 0.2 : k === 0 ? -0.25 : 0),
-      heights: (k) => (k === h - 1 ? 0 : k === h - 2 || k === 0 ? 0.35 : 0.45),
+      levels: (k) => (k === h - 1 ? -0.9 : k === h - 2 ? 0.34 : k === 0 ? -0.1 : 0.12),
+      heights: (k) => (k === h - 1 ? 0.15 : k === h - 2 || k === 0 ? 0.37 : 0.45),
     });
     y += h;
   }
@@ -275,7 +275,7 @@ export function drawHullLining(art: PixelArt, rng: Rng): void {
       grain: 0.36,
       tone: 0.06,
       warmth: 0.03,
-      levels: (k) => [0.42, 0.24, 0.1, 0.06, 0.06, 0, -0.2, -0.42][k],
+      levels: (k) => [0.6, 0.4, 0.26, 0.2, 0.2, 0.14, -0.1, -0.35][k],
       heights: (k) => [0.6, 0.85, 1, 1, 1, 1, 0.85, 0.6][k],
     });
     for (let ny = 6; ny < art.size; ny += FRAME_STEP) drawNail(art, rng, x + 3, ny + rng.int(4), lining, 0);
