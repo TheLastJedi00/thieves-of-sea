@@ -1,5 +1,9 @@
 import { Vector3, type Object3D } from 'three';
 import './style.css';
+import { safeInsets } from './input/dom';
+import { Input } from './input/input';
+import { KeyboardMouse } from './input/keyboard-mouse';
+import { TouchControls } from './input/touch-controls';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
@@ -12,8 +16,9 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
+import type { Doors } from './ships/parts/doors';
 import { SLAM_ANCHORS } from './ships/parts/slam-points';
-import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, type FirstPersonView } from './viewer/first-person';
+import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, viewsOf, type FirstPersonView } from './viewer/first-person';
 import { Hud } from './viewer/hud';
 import { OrbitCamera } from './viewer/orbit';
 import { placeShip } from './viewer/ship-placement';
@@ -25,7 +30,10 @@ const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const orbit = new OrbitCamera(stage.camera, stage.canvas);
 const showcase = new Showcase(stage, orbit, hud);
-const firstPerson = new FirstPersonCamera(stage.camera, stage.canvas);
+const firstPerson = new FirstPersonCamera(stage.camera);
+const touch = new TouchControls(stage.canvas, undefined, safeInsets);
+const input = new Input([new KeyboardMouse(stage.canvas), touch]);
+app.append(touch.element);
 const ORBIT_FOV = stage.camera.fov;
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
@@ -70,7 +78,7 @@ function updateSpeed(ship: Object3D): void {
   course = changeSpeed(course, sailing ? (ship.userData as ShipUserData).motion.speed : 0, clock.now());
 }
 
-stage.onUpdate(() => {
+stage.onUpdate((dt) => {
   const now = clock.now();
   const ship = showcase.object;
   if (ship) floatShip(ship, now);
@@ -80,7 +88,12 @@ stage.onUpdate(() => {
   if (cameraMode === 'orbit') {
     const water = seaMoment(mix, now);
     orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
-  } else firstPerson.update();
+  } else firstPerson.update(dt, input.read());
+  if (!ship) return;
+  const feet = cameraMode === 'orbit' ? null : firstPerson.feet;
+  (ship.getObjectByName('doors') as Doors).update(feet ? [feet] : [], dt);
+  // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
+  ocean.passes.enabled = !feet || (ship.userData as ShipUserData).roomAt(feet) === null;
 });
 
 stage.onBeforeRender(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera));
@@ -88,24 +101,21 @@ stage.onBeforeRender(() => ocean.passes.render(stage.renderer, stage.scene, stag
 type CameraMode = 'orbit' | FirstPersonView;
 let cameraMode: CameraMode = 'orbit';
 
-/** Anchor do modo em primeira pessoa (timão, sala do capitão ou porão). */
-const anchorOf = (mode: FirstPersonView) => FIRST_PERSON_VIEWS.find((view) => view.id === mode)!.anchor;
-
 function setCameraMode(mode: CameraMode): void {
   cameraMode = mode;
-  // A sala e o porão não veem o mar: sem reflexo nem transparência para calcular.
-  ocean.passes.enabled = mode === 'orbit' || mode === 'captain';
   orbit.controls.enabled = mode === 'orbit';
-  firstPerson.enabled = mode !== 'orbit';
+  input.enabled = mode !== 'orbit';
+  // Teclas e dedos de antes da troca não valem para o novo ponto de partida.
+  input.release();
   stage.camera.fov = mode === 'orbit' ? ORBIT_FOV : FIRST_PERSON_FOV;
   stage.camera.updateProjectionMatrix();
   const ship = showcase.object;
   if (!ship) return;
   if (mode === 'orbit') orbit.frame(ship);
-  else firstPerson.attach(ship, anchorOf(mode));
+  else firstPerson.start(ship, mode);
 }
 
-hud.createSelector(
+const cameraSelector = hud.createSelector(
   'Câmera',
   [{ id: 'orbit', label: 'Órbita' }, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
   (id) => setCameraMode(id as CameraMode),
@@ -123,8 +133,10 @@ hud.createSelector(
     showcase.show(ship, config.name);
     const { length, beam, cutout } = ship.userData as ShipUserData;
     ocean.setShips([{ object: ship, length, beam, cutout }]);
-    // Mantém o modo de câmera: em primeira pessoa, vai para o mesmo anchor do novo navio.
-    if (cameraMode !== 'orbit') firstPerson.attach(ship, anchorOf(cameraMode));
+    // Em primeira pessoa, vai para o mesmo ponto de partida do novo navio, ou para o timão se não houver.
+    const views = viewsOf(ship);
+    cameraSelector.offer(['orbit', ...views]);
+    if (cameraMode !== 'orbit') cameraSelector.select(views.includes(cameraMode) ? cameraMode : 'captain');
   },
 );
 
@@ -149,6 +161,6 @@ hud.createSelector(
 );
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, orbit, showcase, ocean, clock, spray, firstPerson, input } });
 
 stage.start();

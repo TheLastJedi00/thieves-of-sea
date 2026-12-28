@@ -1,6 +1,7 @@
 import { Mesh, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { supportAt } from '../player/nav';
+import { overlaps, STEP_HEIGHT, supportAt, type Vec3 } from '../player/nav';
+import { createPlayer, stepPlayer, STEP_TIME } from '../player/player';
 import { reachable } from '../player/reach';
 import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
@@ -31,6 +32,45 @@ export function describeNav(id: string): void {
       for (const [name, p] of places) expect(reach.has(p.x, p.y, p.z, 0.4), name).toBe(true);
     }, 60000);
 
+    it('sala e porão se ligam por dentro, e o canto da escada dá na porta da sala', () => {
+      // Sem a outra rota, que esconderia uma ligação bloqueada.
+      const without = (...ids: string[]) => ({ ...nav, ramps: nav.ramps.filter((r) => !ids.includes(r.id)) });
+      const { hole } = (layout.passage ?? layout.cabinStair)!;
+      const z = hole.z1 + 0.3;
+      const inside = without('companionway');
+      const top = layout.passage
+        ? { x: (hole.x0 + hole.x1) / 2, y: layout.cabinFloorY(0.5 - z / shape.length), z }
+        : at('captain_cabin');
+      const hold = at('hold');
+      expect(reachable(inside, top, 0.2).has(hold.x, hold.y, hold.z, 0.4), 'da sala ao porão').toBe(true);
+      expect(reachable(inside, hold, 0.2).has(top.x, top.y, top.z, 0.4), 'do porão à sala').toBe(true);
+      expect(reachable(without('passage', 'cabin_stair'), top, 0.2).has(start.x, start.y, start.z, 0.4), 'da escada interna à porta').toBe(true);
+    }, 60000);
+
+    it('toda escada se sobe e se desce em linha reta, sem nada no caminho', () => {
+      for (const ramp of nav.ramps) {
+        const alongX = ramp.axis === 'x';
+        const [low, high] = [Math.min(ramp.from, ramp.to), Math.max(ramp.from, ramp.to)];
+        const up = Math.sign(ramp.to - ramp.from);
+        const [min, max] = alongX ? [ramp.x0, ramp.x1] : [ramp.z0, ramp.z1];
+        // Um corpo adiante das pontas, no meio da largura.
+        const end = (positive: boolean, y: number) => {
+          const d = positive ? max + 0.3 : min - 0.3;
+          return alongX ? { x: d, y, z: (ramp.z0 + ramp.z1) / 2 } : { x: (ramp.x0 + ramp.x1) / 2, y, z: d };
+        };
+        const [foot, top] = [end(up < 0, low), end(up > 0, high)];
+        for (const [from, to, way] of [[foot, top, 'subindo'], [top, foot, 'descendo']] as const) {
+          let player = createPlayer(from.x, from.y, from.z, Math.atan2(from.x - to.x, from.z - to.z));
+          let nearest = Infinity;
+          for (let i = 0; i < 240; i++) {
+            player = stepPlayer(player, { moveX: 0, moveY: 1 }, nav);
+            if (Math.abs(player.y - to.y) < 0.35) nearest = Math.min(nearest, Math.hypot(player.x - to.x, player.z - to.z));
+          }
+          expect(nearest, `${ramp.id} ${way}`).toBeLessThan(0.15);
+        }
+      }
+    });
+
     it('de cada cômodo e convés se volta ao convés principal', () => {
       for (const [name, p] of places) expect(reachable(nav, p, 0.25).has(start.x, start.y, start.z, 0.4), name).toBe(true);
     }, 120000);
@@ -38,6 +78,44 @@ export function describeNav(id: string): void {
     it('nem caindo das bordas se sai do navio', () => {
       expect(reachable(nav, start, 0.2, { allowFall: true }).leaks).toEqual([]);
     }, 60000);
+
+    it('em caminhadas aleatórias longas, não atravessa parede, não sai do casco nem fica preso', () => {
+      const random = (seed: number) => () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 2 ** 32;
+      };
+      const minutes = 2;
+      const standing = (p: Vec3) => Math.abs((supportAt(nav, p.x, p.z, p.y, 0.05)?.y ?? -Infinity) - p.y) < 0.05;
+      places.forEach(([name, p], seed) => {
+        const next = random(seed + 1);
+        let player = createPlayer(p.x, p.y, p.z);
+        let input = { moveX: 0, moveY: 1 };
+        const cells = new Set<string>();
+        for (let i = 0; i < (minutes * 60) / STEP_TIME; i++) {
+          if (i % 45 === 0) {
+            player = { ...player, yaw: player.yaw + (next() - 0.5) * 2.5 };
+            input = { moveX: next() * 1.2 - 0.6, moveY: next() < 0.9 ? 1 : -1 };
+          }
+          const before = player;
+          player = stepPlayer(player, input, nav);
+          cells.add(`${Math.floor(player.x)},${Math.floor(player.y)},${Math.floor(player.z)}`);
+          const where = `${name}, passo ${i}: (${player.x.toFixed(2)}, ${player.y.toFixed(2)}, ${player.z.toFixed(2)})`;
+          // `expect` a cada passo seria o mais lento do teste.
+          if (player.grounded && overlaps(nav, player.x, player.z, player.y)) throw new Error(`dentro de uma parede em ${where}`);
+          if (player.y - before.y > STEP_HEIGHT + 1e-3) throw new Error(`resgatado de uma queda para fora em ${where}`);
+          const s = shape.sAtZ(player.z, player.y);
+          if (s < -0.001 || s > 1.001 || Math.abs(player.x) > shape.halfWidthAt(Math.min(Math.max(s, 0), 1), player.y)) throw new Error(`fora do casco em ${where}`);
+        }
+        expect(cells.size, `${name}: metros quadrados visitados`).toBeGreaterThan(10);
+        // Apoiado em quinas ou no meio de uma queda não há piso sob o pé: precisa sair dali andando.
+        for (let a = 0; a < 16 && !standing(player); a++) {
+          let walker = { ...player, yaw: (a * Math.PI) / 8 };
+          for (let i = 0; i < 120; i++) walker = stepPlayer(walker, { moveX: 0, moveY: 1 }, nav);
+          if (standing(walker)) player = walker;
+        }
+        expect(reachable(nav, player, 0.25).has(start.x, start.y, start.z, 0.4), `${name}: volta ao convés`).toBe(true);
+      });
+    }, 120000);
 
     it('a altura do mapa é a do piso desenhado', () => {
       const position = (ship.getObjectByName('hull') as Mesh).geometry.getAttribute('position');

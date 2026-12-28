@@ -1,7 +1,7 @@
 /** O mínimo do DOM usado pelas fontes de entrada, para testá-las no Node com `EventTarget`. */
 
 export interface InputElement extends EventTarget {
-  getBoundingClientRect(): { readonly left: number; readonly width: number };
+  getBoundingClientRect(): { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
   setPointerCapture?(pointerId: number): void;
   /** Ausente em celulares; em navegadores antigos não devolve promessa. */
   requestPointerLock?(): Promise<void> | void;
@@ -30,4 +30,21 @@ export function capturePointer(element: InputElement, pointerId: number): void {
   } catch {
     // Sem captura, o arrasto só para na borda do elemento.
   }
+}
+
+/** Bordas da tela reservadas ao aparelho, em pixels de CSS. */
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** Áreas seguras do aparelho, das variáveis `--safe-*` do CSS. */
+export function safeInsets(): Insets {
+  const style = getComputedStyle(document.documentElement);
+  const read = (side: string) => parseFloat(style.getPropertyValue(`--safe-${side}`)) || 0;
+  return { top: read('top'), right: read('right'), bottom: read('bottom'), left: read('left') };
 }

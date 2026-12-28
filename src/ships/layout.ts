@@ -34,6 +34,9 @@ const RAMP_SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 /** Folga mínima entre peças que não podem se sobrepor. */
 const CLEARANCE = 0.05;
 
+/** Do topo dos degraus do poço à escotilha: quem sobe reto precisa já estar no convés ao pisar nela. */
+const HATCH_WELL_GAP = 0.25;
+
 /** Escala de detalhes (peças que crescem com o navio), em relação a um navio de 22 m. */
 export const detailScale = (config: ShipConfig): number => Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
 
@@ -534,7 +537,7 @@ export class ShipLayout {
     const free = (s: number) =>
       config.masts.every((m) => Math.abs(m.s - s) > 0.07) &&
       !shape.underCastle(s) &&
-      box(s).z1 < shape.z(this.cabinRange.to) - well - CLEARANCE &&
+      box(s).z1 < shape.z(this.cabinRange.to) - well - HATCH_WELL_GAP &&
       !this.collides(box(s), MAIN);
     // Perto de cada lugar preferido, o primeiro livre do poço, das portas e dos canhões.
     const nearby = [0, 0.01, 0.02, 0.03, 0.04];
@@ -614,7 +617,8 @@ export class ShipLayout {
     const hole = { x0, x1, z0: zWall, z1: zTop };
     this.add('passage', 'passage', CABIN, hole);
     this.add('landing', 'passage_top', CABIN, { x0, x1, z0: zTop, z1: zTop + STAIR_ACCESS });
-    const height = hold.depth - 0.1;
+    // A moldura encosta no convés: cada centímetro conta para a cabeça de quem desce.
+    const height = hold.depth - FRAME_WIDTH;
     this.wallOpenings.push({ kind: 'passage', name: 'passage', ...bulkheadOpening(x, footY, zWall, -1, { width: PASSAGE.width, height }) });
     return { flight, hole, innerX: DOOR_HALF + 0.04, corridor: { from: s, to: hold.from } };
   }
@@ -804,9 +808,9 @@ export class ShipLayout {
     const { from, to } = this.cabinRange;
     const level = this.cabinLevel;
     const floor = (s: number) => this.cabinFloorY(s);
-    // Mesa: no eixo, perto do meio da sala, livre de mastros.
+    // Mesa: no eixo, logo a vante do meio da sala, livre de mastros e com passagem até o baú.
     const size = PROP_SIZE.mapTable;
-    for (let s = (from + to) / 2; s > from + 0.03; s -= 0.005) {
+    for (let s = (from + to) / 2 + 0.25 / shape.length; s > from + 0.03; s -= 0.005) {
       const z = shape.z(s);
       const box = { x0: -size.x / 2, x1: size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
       if (this.collides(box, level)) continue;

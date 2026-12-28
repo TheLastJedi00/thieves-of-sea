@@ -9,8 +9,11 @@ import {
   Vector3,
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
+import type { ShipNav, Vec3 } from '../player/nav';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
+import type { RoomId } from './layout';
+import { roomAt, shipNav } from './nav';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
@@ -43,6 +46,10 @@ export interface ShipUserData {
   length: number;
   beam: number;
   motion: MotionConfig;
+  /** Por onde o jogador anda. */
+  nav: ShipNav;
+  /** Cômodo coberto em que está um ponto do navio, ou `null` a céu aberto. */
+  roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
 }
@@ -87,6 +94,8 @@ export function buildShip(config: ShipConfig): Group {
     length: config.hull.length,
     beam: config.hull.beam,
     motion: config.motion,
+    nav: shipNav(config, shape, ctx.layout),
+    roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 

@@ -228,7 +228,7 @@ function buildPassage(ctx: PartContext): void {
   liningWalls(ctx, { from, to, floor, ceiling: (s) => shape.mainDeckY(s) }, [1]);
 
   // Corrimãos nos dois lados da abertura do piso; a chegada fica livre.
-  for (const x of [hole.x0, hole.x1]) buildRailing(ctx, [v3(x, yFore, hole.z0 + 0.1), v3(x, yAft, hole.z1)], RAILING_HEIGHT);
+  for (const x of [hole.x0, hole.x1]) buildRailing(ctx, [v3(x, yFore, hole.z0 + 0.15), v3(x, yAft, hole.z1)], RAILING_HEIGHT);
 }
 
 /** Escada do porão à sala do Galeão, com corrimão nos três lados da abertura sem chegada. */

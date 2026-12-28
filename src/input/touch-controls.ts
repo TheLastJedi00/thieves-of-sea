@@ -1,5 +1,5 @@
 import { DRAG_LOOK_SPEED, LookAccumulator, NO_MOVE, lookFromDrag, stickToMove, type InputSource, type Look, type Move } from './actions';
-import { capturePointer, listen, type InputElement } from './dom';
+import { NO_INSETS, capturePointer, listen, type InputElement, type Insets } from './dom';
 
 /** Raio do joystick, em pixels de CSS, e a fração dele que não move o jogador. */
 export const STICK_RADIUS = 56;
@@ -24,7 +24,8 @@ interface Finger {
 
 /**
  * Toque: joystick flutuante na metade esquerda do elemento, com centro onde o dedo encosta, e
- * olhar por arrasto na direita. Cada dedo mantém o papel até ser solto. O elemento precisa de
+ * olhar por arrasto na direita. Cada dedo mantém o papel até ser solto. Toques que
+ * começam fora da área segura (`insets`) são do aparelho, e não do jogo. O elemento precisa de
  * `touch-action: none`.
  */
 export class TouchControls implements InputSource {
@@ -37,12 +38,15 @@ export class TouchControls implements InputSource {
   constructor(
     element: InputElement,
     private readonly view: JoystickView = createJoystickView(),
+    insets: () => Insets = () => NO_INSETS,
   ) {
     const { signal } = this.listeners;
     listen<PointerEvent>(element, 'pointerdown', signal, (event) => {
       if (!this.active || event.pointerType !== 'touch') return;
-      const { left, width } = element.getBoundingClientRect();
+      const { left, top, width, height } = element.getBoundingClientRect();
       const { pointerId: id, clientX: x, clientY: y } = event;
+      const safe = insets();
+      if (x < left + safe.left || x > left + width - safe.right || y < top + safe.top || y > top + height - safe.bottom) return;
       const finger: Finger = { id, startX: x, startY: y, x, y };
       if (x - left < width / 2) {
         if (this.stick) return;
