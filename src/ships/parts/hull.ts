@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
-import { PLANK, type HullShape, type SectionPoint } from '../hull-shape';
+import { BOW_START, PLANK, type HullShape, type SectionPoint } from '../hull-shape';
 import type { Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
@@ -9,7 +9,7 @@ const RAIL_WIDTH = 0.16;
 /** Uma linha do costado cujo topo fica abaixo desta altura é pintada de piche. */
 const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */
-const KEEL_HEIGHT = 0.18;
+export const KEEL_HEIGHT = 0.18;
 
 interface GridVertex {
   p: Vector3;
@@ -41,8 +41,8 @@ function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint): 
 
 /**
  * Costado (incluindo a face interna da amurada, vista com dupla face), espelho de popa,
- * alcatrate, quilha e roda de proa. A UV do costado é contínua: u ao longo do comprimento e
- * v pelo arco a partir do cintado, então as tábuas acompanham o tosado. As normais são
+ * alcatrate e quilha. A UV do costado é contínua: u ao longo do comprimento e v pelo arco a
+ * partir do cintado, então as tábuas acompanham o tosado. As normais são
  * suavizadas entre cavernas vizinhas para o casco parecer arredondado.
  */
 export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors): void {
@@ -51,11 +51,12 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   const stations = shape.stations();
   const sections = stations.map((s) => shape.section(s));
   const rows = shape.levels.length;
-  const u = (p: SectionPoint) => shape.length / 2 - p.z;
+  const us = lengthwiseUv(shape, stations, sections);
+  const inner = railInnerEdge(stations, sections.map((section) => section[rows - 1]));
 
   for (const side of [1, -1]) {
     const grid = sections.map((section) => section.map((p) => v3(side * p.x, p.y, p.z)));
-    const uv = (i: number, j: number): UV => [u(sections[i][j]), sections[i][j].v];
+    const uv = (i: number, j: number): UV => [us[i][j], sections[i][j].v];
     const normals = smoothNormals(grid, (n) => n.multiplyScalar(side));
 
     for (let i = 0; i < stations.length - 1; i++) {
@@ -74,13 +75,14 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
       // Alcatrate: faixa horizontal no topo da amurada, com o veio ao longo do casco.
       const ga = sections[i][rows - 1];
       const gc = sections[i + 1][rows - 1];
-      const u0 = u(ga);
-      const u1 = u(gc);
+      const [ia, ic] = [inner[i], inner[i + 1]];
+      const u0 = us[i][rows - 1];
+      const u1 = us[i + 1][rows - 1];
       const rail = [
         { p: v3(side * ga.x, ga.y + 0.02, ga.z), uv: [u0, 0] as UV },
         { p: v3(side * gc.x, gc.y + 0.02, gc.z), uv: [u1, 0] as UV },
-        { p: v3(side * Math.max(gc.x - RAIL_WIDTH, 0), gc.y + 0.02, gc.z), uv: [u1, RAIL_WIDTH] as UV },
-        { p: v3(side * Math.max(ga.x - RAIL_WIDTH, 0), ga.y + 0.02, ga.z), uv: [u0, RAIL_WIDTH] as UV },
+        { p: v3(side * ic.x, gc.y + 0.02, ic.z), uv: [u1, RAIL_WIDTH] as UV },
+        { p: v3(side * ia.x, ga.y + 0.02, ia.z), uv: [u0, RAIL_WIDTH] as UV },
       ];
       if (side < 0) rail.reverse();
       b.quad(rail[0].p, rail[1].p, rail[2].p, rail[3].p, trim, { uvs: rail.map((r) => r.uv) });
@@ -88,7 +90,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
   }
 
   buildTransom(b, shape, painter, trim);
-  buildKeelAndStem(b, shape, stations, sections);
+  buildKeel(b, sections);
 }
 
 /** Número de facetas verticais do espelho curvo. */
@@ -158,24 +160,49 @@ function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, t
   }
 }
 
-/** Quilha aparente (lâmina sob o casco) e roda de proa (peça vertical na proa). */
-function buildKeelAndStem(b: MeshBuilder, shape: HullShape, stations: number[], sections: SectionPoint[][]): void {
-  for (let i = 0; i < stations.length - 1; i++) {
+/** Quilha aparente: lâmina sob o casco, que a roda de proa (`parts/bow.ts`) continua. */
+function buildKeel(b: MeshBuilder, sections: SectionPoint[][]): void {
+  for (let i = 0; i < sections.length - 1; i++) {
     const a = sections[i][0];
     const c = sections[i + 1][0];
     b.quad(v3(0, a.y, a.z), v3(0, c.y, c.z), v3(0, c.y - KEEL_HEIGHT, c.z), v3(0, a.y - KEEL_HEIGHT, a.z), PAINTS.darkWood);
   }
-  const bow = sections[sections.length - 1];
-  const y0 = bow[0].y - KEEL_HEIGHT;
-  const y1 = shape.gunwaleY(1) + 0.3;
-  const zBack = shape.z(1) + 0.05;
-  const zFront = shape.z(1) - 0.22;
-  const h = 0.1;
-  // Frente, dois lados e topo: a face de trás fica dentro do casco.
-  b.quad(v3(-h, y1, zFront), v3(h, y1, zFront), v3(h, y0, zFront), v3(-h, y0, zFront), PAINTS.darkWood);
-  b.quad(v3(h, y1, zFront), v3(h, y1, zBack), v3(h, y0, zBack), v3(h, y0, zFront), PAINTS.darkWood);
-  b.quad(v3(-h, y1, zBack), v3(-h, y1, zFront), v3(-h, y0, zFront), v3(-h, y0, zBack), PAINTS.darkWood);
-  b.quad(v3(-h, y1, zBack), v3(h, y1, zBack), v3(h, y1, zFront), v3(-h, y1, zFront), PAINTS.darkWood);
+}
+
+/**
+ * Coordenada `u` da UV do costado, em metros ao longo do casco, por caverna e nível. No corpo do
+ * navio é a distância à popa. Na proa, onde o costado vira para dentro, segue o comprimento real
+ * da fiada, para a textura não esticar nas bochechas.
+ */
+function lengthwiseUv(shape: HullShape, stations: number[], sections: SectionPoint[][]): number[][] {
+  const us: number[][] = [];
+  sections.forEach((section, i) => {
+    us.push(
+      section.map((p, j) => {
+        if (stations[i] <= BOW_START) return shape.length / 2 - p.z;
+        const q = sections[i - 1][j];
+        const run = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+        // Pontos presos à quilha ou ao alcatrate também andam em v: u fica com o resto.
+        return us[i - 1][j] + Math.sqrt(Math.max(run * run - (p.v - q.v) ** 2, 0));
+      }),
+    );
+  });
+  return us;
+}
+
+/**
+ * Borda de dentro do alcatrate em cada caverna: a largura do alcatrate para dentro do casco,
+ * medida em planta. Na proa segue a normal da borda, porque ali ela corre de través.
+ */
+function railInnerEdge(stations: number[], edge: SectionPoint[]): { x: number; z: number }[] {
+  return edge.map((p, i) => {
+    if (stations[i] <= BOW_START) return { x: Math.max(p.x - RAIL_WIDTH, 0), z: p.z };
+    const a = edge[i - 1];
+    // Na roda, a borda do outro bordo é o espelho desta.
+    const b = edge[i + 1] ?? { x: -a.x, z: a.z };
+    const run = Math.hypot(b.x - a.x, b.z - a.z);
+    return { x: Math.max(p.x + ((b.z - a.z) / run) * RAIL_WIDTH, 0), z: p.z - ((b.x - a.x) / run) * RAIL_WIDTH };
+  });
 }
 
 /**

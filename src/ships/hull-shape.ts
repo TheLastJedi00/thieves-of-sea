@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three';
-import { clamp, lerp, smoothstep } from '../core/math';
+import { clamp, invLerp, lerp, smoothstep } from '../core/math';
 import type { CastleConfig, ShipConfig } from './types';
 
 /** Ponto de uma seção transversal do costado (lado de estibordo, x ≥ 0). */
@@ -20,11 +20,14 @@ export const PLANK = 0.25;
 /** Comprimento, em metros, da rampa do costado na borda de um castelo. */
 const CASTLE_STEP = 0.5;
 /** Até onde (s) o casco mantém a boca máxima antes de afinar para a proa. */
-const BOW_START = 0.55;
+export const BOW_START = 0.6;
 /** Onde (s) o casco começa a se inclinar para a roda de proa (recuo do pé e avanço do topo). */
 const BOW_RAKE_START = 0.72;
 /** Recuo do pé da roda de proa, na quilha (fração do comprimento). */
 const FOREFOOT = 0.06;
+/** Quanto a quilha sobe até a roda de proa (fração do calado) e a curva dessa subida. */
+const KEEL_RISE = 0.5;
+const KEEL_RISE_CURVE = 1.5;
 /** Curva do avanço da roda acima d'água: > 1 parte quase vertical da linha d'água e se inclina ao subir. */
 const BOW_RAKE_CURVE = 1.35;
 /** Transição (em s) do recolhimento do costado para a abertura (flare) da proa. */
@@ -201,8 +204,12 @@ export class HullShape {
     return half;
   }
 
+  /**
+   * Profundidade da quilha. Na proa ela sobe cada vez mais inclinada, emendando na curva da roda.
+   * A subida é suave o bastante para o recuo de `bowOffset` não dobrar o casco sobre si mesmo.
+   */
   keelDepth(s: number): number {
-    return this.config.hull.draft * (1 - 0.7 * smoothstep(BOW_RAKE_START, 1, s));
+    return this.config.hull.draft * (1 - KEEL_RISE * Math.pow(invLerp(BOW_RAKE_START, 1, s), KEEL_RISE_CURVE));
   }
 
   /**

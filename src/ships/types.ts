@@ -78,6 +78,10 @@ export interface BowConfig {
    * (acima dela, num castelo de proa, segue abrindo). No topo do costado fica entre 0,05 e 0,12.
    */
   flare: number;
+  /** Quanto o talhamar avança à frente da roda, sob o gurupés, em metros. */
+  beak: number;
+  /** Balaustradas do beque por bordo, do bico do talhamar às bochechas (2 = com piso de grade). */
+  headRails: number;
 }
 
 export interface CastleConfig {
