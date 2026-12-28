@@ -1,4 +1,4 @@
-import { aim, BOMB_FUSE, IDLE_CANNON, isBusy, lightFuse, load, settle, type Cannon, type Outcome } from '../combat/cannon';
+import { aim, aimOf, BOMB_FUSE, IDLE_CANNON, isBusy, lightFuse, load, settle, type Cannon, type Outcome } from '../combat/cannon';
 import type { Offer, Prompt } from '../controls/operator';
 import type { ActionStates, Move } from '../input/actions';
 import type { Station } from '../player/targeting';
@@ -242,3 +242,11 @@ export function cannonLabel(cannon: Cannon, t: number): string {
 /** Repõe o estoque (painel de desenvolvimento). */
 export const restock = (gear: Gear, stock: StockConfig): Gear => ({ ...gear, stock: fullStock(stock) });
 export const fillHands = (grip: Grip, kind: ItemKind | null): Grip => ({ ...grip, menu: null, item: kind && freshItem(kind) });
+
+/** Mira e munição do canhão assumido. */
+export function aimLabel(cannon: Cannon, traverse: number, t: number): string {
+  const { yaw, pitch } = aimOf(cannon, traverse, t);
+  const degrees = (value: number) => Math.round((value * 180) / Math.PI);
+  const [side, up] = [degrees(yaw), degrees(pitch)];
+  return `${side === 0 ? 'Em frente' : `${Math.abs(side)}° à ${side > 0 ? 'direita' : 'esquerda'}`} · ${up >= 0 ? '+' : '−'}${Math.abs(up)}° de altura · ${cannonLabel(cannon, t)}`;
+}

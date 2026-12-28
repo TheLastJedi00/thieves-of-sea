@@ -1,9 +1,9 @@
 import { Euler, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Vector3, type BufferAttribute, type Object3D } from 'three';
 import { MeshBuilder, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { browning } from '../items/galley';
-import { isMeat, ITEM_KINDS, MEATS, type Item, type MeatKind } from '../items/items';
+import { isLit, isMeat, ITEM_KINDS, MEATS, type Item, type MeatKind } from '../items/items';
 import type { Vec3 } from '../player/nav';
-import { browningSlide, buildItem } from '../ships/item-models';
+import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
 import { LAMP_ZONES, zoneOf } from '../ships/lamp-zones';
 import type { RoomId } from '../ships/layout';
 import { FIXED_PART, PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
@@ -48,6 +48,8 @@ export class ItemView extends Mesh {
   private readonly handVertices: number;
   private held = false;
   private flying = 0;
+  /** Ponta do pavio da bomba acesa na mão, no espaço do navio. */
+  fuseTip: Vector3 | null = null;
 
   constructor(lamps: LampUniforms) {
     const { geometry, names } = itemGeometry();
@@ -67,13 +69,16 @@ export class ItemView extends Mesh {
   /** Põe o item na mão de quem olha de `eye` com esse giro, no espaço do navio. */
   hold(item: Item | null, eye: Vec3 | null, yaw: number, pitch: number, room: RoomId | null): void {
     const here = item !== null && eye !== null;
+    this.fuseTip = null;
     for (const kind of ITEM_KINDS) if (!here || item.kind !== kind) this.poses.move(handPart(kind), NOWHERE);
     this.held = here;
     this.visible = this.held || this.flying > 0;
     if (!here) return;
     const look = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
     const at = HAND.clone().applyQuaternion(look).add(new Vector3(eye.x, eye.y, eye.z));
-    this.poses.move(handPart(item.kind), new Matrix4().compose(at, look.multiply(HAND_TURN), new Vector3().setScalar(HAND_SCALE[item.kind] ?? 0.62)));
+    const pose = new Matrix4().compose(at, look.multiply(HAND_TURN), new Vector3().setScalar(HAND_SCALE[item.kind] ?? 0.62));
+    this.poses.move(handPart(item.kind), pose);
+    if (isLit(item)) this.fuseTip = BOMB_FUSE_TIP.clone().applyMatrix4(pose);
     if (isMeat(item)) this.poses.set(handPart(item.kind), 'slide', browningSlide(browning(item)));
     if (room === this.room) return;
     this.room = room;
