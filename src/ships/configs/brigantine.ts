@@ -18,7 +18,7 @@ export const brigantine: ShipConfig = {
     transom: 0.6,
     tumblehome: 0.92,
     bow: { fullness: 0.55, rake: 20, flare: 0.08, beak: 1.2, headRails: 1 },
-    stations: 14,
+    stations: 24,
   },
   castles: [{ from: 0, to: 0.22, height: 1.4 }],
   masts: [

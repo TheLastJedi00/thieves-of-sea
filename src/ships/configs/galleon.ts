@@ -18,7 +18,7 @@ export const galleon: ShipConfig = {
     transom: 0.7,
     tumblehome: 0.85,
     bow: { fullness: 0.5, rake: 18, flare: 0.055, beak: 2.6, headRails: 2 },
-    stations: 18,
+    stations: 32,
   },
   castles: [
     { from: 0, to: 0.3, height: 2.4 },
