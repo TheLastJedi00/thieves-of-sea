@@ -19,7 +19,7 @@ export interface LampUniforms {
 }
 
 /** Luz da chama, já com a intensidade. */
-const LAMP_LIGHT = new Color(1, 0.56, 0.24).multiplyScalar(5);
+const LAMP_LIGHT = new Color(1, 0.56, 0.24).multiplyScalar(7);
 
 /** Luz ambiente que resta onde não se vê céu nenhum: os cômodos ficam escuros, mas legíveis. */
 const AMBIENT_FLOOR = 0.7;
@@ -233,7 +233,7 @@ flat varying vec2 vSurfaceZones;
     // Meia-luz nas faces de lado, no lugar da luz que rebate nas paredes.
     float facing = dot(normal, normalize((modelViewMatrix * vec4(toLamp, 0.0)).xyz));
     facing = max(mix(facing, 1.0, surfaceTranslucency > 0.0 ? 0.5 : 0.25), 0.0);
-    lamplight += facing * fade * fade / (1.0 + d2);
+    lamplight += facing * fade * fade / (1.0 + 0.3 * d2);
   }
   reflectedLight.indirectDiffuse += surfaceLampLight * lamplight * BRDF_Lambert(diffuseColor.rgb);
 }
