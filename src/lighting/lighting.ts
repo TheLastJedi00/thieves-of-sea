@@ -1,8 +1,10 @@
 import { Box3, Color, DirectionalLight, Group, HemisphereLight, Sphere, Vector3, type Camera, type Object3D } from 'three';
 import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
+import { SURFACE_LIGHTING } from '../textures/surface-material';
 import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
 import { snapShadowCenter } from './shadow-frame';
 import { Sky } from './sky';
+import { SunRays } from './sun-rays';
 
 /** Alcance das sombras além do navio, em metros: com o astro baixo, a do mastro cai longe na água. */
 const SHADOW_REACH = 160;
@@ -35,6 +37,7 @@ export class Lighting extends Group {
   readonly sun = new DirectionalLight();
   readonly ambient = new HemisphereLight();
   readonly sky = new Sky();
+  readonly rays = new SunRays();
   private readonly toSun = new Vector3(0, 1, 0);
   private ship: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
@@ -48,7 +51,7 @@ export class Lighting extends Group {
     // Sem isto, o mapa feito durante o primeiro render da água só teria o casco.
     this.sun.shadow.camera.layers.enableAll();
     this.sun.shadow.radius = 1.5;
-    this.add(this.sun, this.sun.target, this.ambient, this.sky);
+    this.add(this.sun, this.sun.target, this.ambient, this.sky, this.rays);
   }
 
   update(a: Atmosphere): void {
@@ -69,6 +72,7 @@ export class Lighting extends Group {
     copy(u.atmosphereSunLight.value, a.lightColor, a.lightIntensity);
     u.atmosphereSunClear.value = a.sunDisc + a.moonDisc;
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
+    u.atmosphereLantern.value = a.lantern;
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
     this.sky.update(a);
   }
@@ -79,6 +83,7 @@ export class Lighting extends Group {
     this.bounds = boundsOf(ship);
     for (const name of CASTERS) ship.getObjectByName(name)!.castShadow = true;
     for (const name of RECEIVERS) ship.getObjectByName(name)!.receiveShadow = true;
+    this.rays.setShip(ship);
     this.fitShadow();
   }
 
@@ -86,6 +91,8 @@ export class Lighting extends Group {
   set shadowMap(size: number) {
     const { shadow } = this.sun;
     this.sun.castShadow = size > 0;
+    // Sem mapa de sombras, a oclusão segura o sol fora dos cômodos.
+    SURFACE_LIGHTING.surfaceSunOcclusion.value = size > 0 ? 0 : 1;
     if (size === 0 || shadow.mapSize.x !== size) {
       shadow.map?.dispose();
       shadow.map = null;

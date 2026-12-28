@@ -11,6 +11,7 @@ const PLACEHOLDER = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
  */
 const CURVE = /* glsl */ `
 vec3 CustomToneMapping( vec3 color ) {
+  color *= toneMappingExposure;
   float peak = max( color.r, max( color.g, color.b ) );
   if ( peak < ${KNEE} ) return color;
   const float room = 1.0 - ${KNEE};

@@ -3,12 +3,12 @@ import { cutBox } from '../../core/cut';
 import { v3, type Paint, type UV } from '../../core/mesh-builder';
 import { LINING_INSET } from '../hull-shape';
 import { type Box2, type Room } from '../layout';
-import { paint } from '../paints';
+import { PAINTS, paint } from '../paints';
 import type { PartContext } from './context';
 import { deckStrip, transomFacets } from './hull';
 import { RAILING_HEIGHT } from '../openings';
 import { buildRailing } from './openings';
-import { buildChimney, buildProp, INTERIOR_TINT } from './props';
+import { buildChimney, buildProp } from './props';
 import { buildFlight } from './stairs';
 
 /** Distância entre vaus (vigas sob o convés de cima). */
@@ -17,10 +17,6 @@ const BEAM_DEPTH = 0.12;
 const BEAM_WIDTH = 0.18;
 /** Navios menores que isso não têm vaus aparentes (orçamento de triângulos). */
 const BEAMS_MIN_LENGTH = 15;
-
-const liningPaint = () => paint('hullLining', INTERIOR_TINT);
-const floorPaint = () => paint('deck', INTERIOR_TINT);
-const wallPaint = () => paint('darkWood', INTERIOR_TINT);
 
 /** Distância horizontal entre dois pontos. */
 const planDistance = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -42,7 +38,7 @@ function liningWalls(
 ): void {
   const { shape, solid } = ctx;
   const list = stationsBetween(ctx, from, to);
-  const lining = liningPaint();
+  const lining = PAINTS.hullLining;
   const corner = (side: number, s: number, y: number) => {
     const { x, z } = shape.liningPoint(s, y);
     return v3(side * x, y, z);
@@ -69,7 +65,7 @@ function liningWalls(
 /** Piso do cômodo (acompanha o tosado), montado em volta da abertura de uma escada, se houver. */
 function floorStrips(ctx: PartContext, { from, to, floor }: Pick<Room, 'from' | 'to' | 'floor'>, hole?: Box2): void {
   const list = stationsBetween(ctx, from, to);
-  const paint = floorPaint();
+  const paint = PAINTS.deck;
   const holes = hole ? [cutBox(v3(hole.x0, -100, hole.z0), v3(hole.x1, 100, hole.z1))] : [];
   ctx.solid.cutting(holes, () => {
     for (let i = 0; i < list.length - 1; i++) deckStrip(ctx.solid, ctx.shape, list[i], list[i + 1], floor(list[i]), floor(list[i + 1]), paint);
@@ -100,7 +96,7 @@ function bulkhead(ctx: PartContext, s: number, bottom: number, top: number, faci
 function beams(ctx: PartContext, { id, from, to, ceiling }: Room): void {
   const { shape, solid, config, layout } = ctx;
   if (config.hull.length < BEAMS_MIN_LENGTH) return;
-  const wood = wallPaint();
+  const wood = PAINTS.darkWood;
   const blocked = (s: number) => {
     const z = shape.z(s);
     const hole = layout.cabinStair?.hole;
@@ -151,7 +147,7 @@ function transomLining(ctx: PartContext, { floor, ceiling }: Room): void {
     const [a, b] = [columns[k], columns[k + 1]];
     const quad = [point(b, rows[0]), point(a, rows[0]), point(a, rows[1]), point(b, rows[1])];
     const next = [u[0] - planDistance(quad[0], quad[1]), u[1] - planDistance(quad[2], quad[3])];
-    solid.quad(quad[0], quad[1], quad[2], quad[3], liningPaint(), {
+    solid.quad(quad[0], quad[1], quad[2], quad[3], PAINTS.hullLining, {
       uvs: [[next[0], rows[0]], [u[0], rows[0]], [u[1], rows[1]], [next[1], rows[1]]],
     });
     [u[0], u[1]] = next;
@@ -187,7 +183,7 @@ export function buildCabin(ctx: PartContext): void {
     transomLining(ctx, room);
   });
   beams(ctx, room);
-  if (config.interior.cabin.floor < 0) bulkhead(ctx, to, floor(to), shape.mainDeckY(to), 1, wallPaint());
+  if (config.interior.cabin.floor < 0) bulkhead(ctx, to, floor(to), shape.mainDeckY(to), 1, PAINTS.darkWood);
   if (layout.passage) buildPassage(ctx);
   if (layout.cabinStair) buildCabinStair(ctx);
 
@@ -205,12 +201,12 @@ export function buildCabin(ctx: PartContext): void {
 function buildPassage(ctx: PartContext): void {
   const { shape, solid, layout } = ctx;
   const { flight, hole, innerX, corridor } = layout.passage!;
-  const wall = wallPaint();
+  const wall = PAINTS.darkWood;
   const cabin = layout.room('cabin')!;
   const sOf = (z: number) => 0.5 - z / shape.length;
   const footY = flight.foot.y;
-  buildFlight(solid, flight, floorPaint(), wall);
-  solid.quad(v3(hole.x0, footY, flight.foot.z), v3(hole.x1, footY, flight.foot.z), v3(hole.x1, footY, hole.z0), v3(hole.x0, footY, hole.z0), floorPaint());
+  buildFlight(solid, flight, PAINTS.deck, wall);
+  solid.quad(v3(hole.x0, footY, flight.foot.z), v3(hole.x1, footY, flight.foot.z), v3(hole.x1, footY, hole.z0), v3(hole.x0, footY, hole.z0), PAINTS.deck);
   const [yFore, yAft] = [cabin.floor(sOf(hole.z0)), cabin.floor(sOf(hole.z1))];
   // Paredes laterais da descida, do piso do porão ao da sala, voltadas para ela.
   solid.quad(v3(hole.x0, footY, hole.z1), v3(hole.x0, footY, hole.z0), v3(hole.x0, yFore, hole.z0), v3(hole.x0, yAft, hole.z1), wall);
@@ -225,7 +221,7 @@ function buildPassage(ctx: PartContext): void {
   const list = stationsBetween(ctx, from, to);
   for (let i = 0; i < list.length - 1; i++) {
     const [a, b] = [list[i], list[i + 1]];
-    solid.quad(v3(innerX, floor(a), shape.z(a)), v3(width(a, floor(a)), floor(a), shape.z(a)), v3(width(b, floor(b)), floor(b), shape.z(b)), v3(innerX, floor(b), shape.z(b)), floorPaint());
+    solid.quad(v3(innerX, floor(a), shape.z(a)), v3(width(a, floor(a)), floor(a), shape.z(a)), v3(width(b, floor(b)), floor(b), shape.z(b)), v3(innerX, floor(b), shape.z(b)), PAINTS.deck);
   }
   solid.quad(v3(innerX, floor(from) - WALL_SKIRT, z0), v3(innerX, floor(to) - WALL_SKIRT, z1), v3(innerX, shape.mainDeckY(to), z1), v3(innerX, shape.mainDeckY(from), z0), wall);
   const top = cabin.floor(from);
@@ -242,7 +238,7 @@ function buildPassage(ctx: PartContext): void {
 function buildCabinStair(ctx: PartContext): void {
   const { shape, solid, layout } = ctx;
   const { flight, hole } = layout.cabinStair!;
-  buildFlight(solid, flight, floorPaint(), wallPaint());
+  buildFlight(solid, flight, PAINTS.deck, PAINTS.darkWood);
   const at = (x: number, z: number) => v3(x, layout.cabinFloorY(0.5 - z / shape.length), z);
   buildRailing(ctx, [at(hole.x0, hole.z0), at(hole.x0, hole.z1), at(hole.x1, hole.z1), at(hole.x1, hole.z0)], RAILING_HEIGHT);
 }
@@ -255,7 +251,7 @@ export function buildCastleRooms(ctx: PartContext): void {
     const { from, to, floor, ceiling } = forecastle;
     floorStrips(ctx, forecastle);
     ctx.withOpenings(['side'], () => liningWalls(ctx, forecastle));
-    bulkhead(ctx, to, floor(to), ceiling(to), 1, wallPaint());
+    bulkhead(ctx, to, floor(to), ceiling(to), 1, PAINTS.darkWood);
     beams(ctx, forecastle);
     buildLantern(ctx, 0.5, shape.z((from + to) / 2), ceiling);
     viewAnchor(ctx, 'forecastle', forecastle, from, -1, 0.5);
@@ -284,8 +280,8 @@ export function buildHold(ctx: PartContext): void {
   floorStrips(ctx, room);
   ctx.withOpenings(['side'], () => liningWalls(ctx, room));
   beams(ctx, room);
-  bulkhead(ctx, from, floor(from), ceiling(from), -1, wallPaint());
-  bulkhead(ctx, to, floor(to), ceiling(to), 1, wallPaint());
+  bulkhead(ctx, from, floor(from), ceiling(from), -1, PAINTS.darkWood);
+  bulkhead(ctx, to, floor(to), ceiling(to), 1, PAINTS.darkWood);
 
   for (const spot of layout.holdProps) {
     buildProp(solid, spot, config.colors.trim);

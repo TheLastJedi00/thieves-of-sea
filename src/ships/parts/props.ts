@@ -4,15 +4,12 @@ import { DECALS, TEXELS_PER_METER, surfaceLayer, type DecalName } from '../../te
 import { PROP_SIZE, type PropSpot } from '../layout';
 import { PAINTS, paint } from '../paints';
 
-/** Tinta dos interiores: mais escura, para sugerir a sombra sem luzes novas. */
-export const INTERIOR_TINT = '#a8a8a8';
-/** Tinta dos objetos dos interiores (um pouco mais claros que as paredes, para se destacarem). */
-const PROP_TINT = new Color('#c8c8c8');
+const WHITE = new Color('#ffffff');
 
 /** Uma face de objeto: pintura com UV pelo plano, ou um decalque esticado exatamente na face. */
 type Face = Paint | DecalName;
 
-const decalPaint = (name: DecalName): Paint => ({ layer: surfaceLayer(DECALS[name].surface), tint: PROP_TINT });
+const decalPaint = (name: DecalName): Paint => ({ layer: surfaceLayer(DECALS[name].surface), tint: WHITE });
 
 /** Cantos da UV (em metros) de um decalque: inferior esquerdo, inferior direito, superior direito, superior esquerdo. */
 export function decalUvs(name: DecalName): UV[] {
@@ -80,7 +77,7 @@ function barrel(b: MeshBuilder, base: Vector3): void {
 /** Beliche: dois estrados com a cama no topo, presos a quatro pés. */
 function buildBunk(b: MeshBuilder, base: Vector3): void {
   const { x, y, z } = PROP_SIZE.bunk;
-  const wood = paint('darkWood', PROP_TINT);
+  const wood = PAINTS.darkWood;
   const slab = 0.2;
   for (const top of [0.45, y - 0.1]) {
     propBox(b, base.clone().setY(base.y + top - slab), { x, y: slab, z }, { top: 'bunkTop', front: wood, sides: wood }, v3(1, 0, 0));
@@ -99,7 +96,7 @@ export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): vo
   const { kind, position, side } = spot;
   const size = PROP_SIZE[kind];
   const facing = side === 0 ? v3(0, 0, 1) : v3(-side, 0, 0);
-  const wood = paint('darkWood', PROP_TINT);
+  const wood = PAINTS.darkWood;
   // Objetos encostados na parede têm a largura em x; a face da frente olha para o meio.
   switch (kind) {
     case 'barrel':
@@ -117,7 +114,7 @@ export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): vo
       return;
     case 'planks':
       // Tábuas soltas: o próprio piso de tábuas, correndo ao longo da pilha.
-      propBox(b, position, size, { top: paint('deck', PROP_TINT), front: wood, sides: wood }, facing);
+      propBox(b, position, size, { top: PAINTS.deck, front: wood, sides: wood }, facing);
       return;
     case 'mapTable':
       propBox(b, position, size, { top: 'mapTop', front: wood, sides: wood }, facing);
@@ -137,7 +134,7 @@ export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): vo
     case 'stove': {
       // Base de tijolos e fogão de ferro por cima, recuado para a parede; chaminé à parte.
       const baseSize = { x: size.x, y: 0.31, z: size.z };
-      propBox(b, position, baseSize, { top: paint('iron', PROP_TINT), front: 'stoveBase', sides: paint('darkWood', PROP_TINT) }, facing);
+      propBox(b, position, baseSize, { top: PAINTS.iron, front: 'stoveBase', sides: PAINTS.darkWood }, facing);
       const body = { x: 0.6, y: 0.625, z: 0.75 };
       const top = position.clone().setY(position.y + baseSize.y).addScaledVector(facing, -(size.x - body.x) / 2);
       propBox(b, top, body, { top: PAINTS.iron, front: 'stoveFront', sides: paint('iron', trimColor) }, facing);

@@ -1,8 +1,17 @@
 import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
+import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
+
+/**
+ * Uniforms de luz comuns a todos os materiais de superfície. `surfaceSunOcclusion`: quanto a oclusão
+ * também atenua a luz direta; 1 sem sombras (o sol atravessaria as paredes dos cômodos), 0 com elas.
+ */
+export const SURFACE_LIGHTING = { surfaceSunOcclusion: { value: 1 } };
+
+/** Luz ambiente que resta onde não se vê céu nenhum: os cômodos ficam escuros, mas legíveis. */
+const AMBIENT_FLOOR = 0.7;
 
 export interface SurfaceMaterialOptions {
   /** Intensidade do normal map (1 = como gerado). */
@@ -19,14 +28,18 @@ export interface SurfaceMaterialOptions {
 const VERTEX_PARS = /* glsl */ `
 attribute vec2 ${SURFACE_UV_ATTRIBUTE};
 attribute float ${SURFACE_LAYER_ATTRIBUTE};
+attribute float ${SURFACE_AO_ATTRIBUTE};
+attribute float ${SURFACE_AO_BACK_ATTRIBUTE};
 uniform float surfaceUvScale;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
+varying vec2 vSurfaceAo;
 `;
 
 const VERTEX_MAIN = /* glsl */ `
 vSurfaceUv = ${SURFACE_UV_ATTRIBUTE} * surfaceUvScale;
 vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
+vSurfaceAo = vec2(${SURFACE_AO_ATTRIBUTE}, ${SURFACE_AO_BACK_ATTRIBUTE});
 `;
 
 /** Eixo do giro (x, z) e ângulo de cada vértice das portas. */
@@ -49,6 +62,12 @@ const SWING_NORMAL = /* glsl */ `
 objectNormal = swing(objectNormal);
 `;
 
+/** Só no material de cor: o de profundidade não tem oclusão. */
+const SWING_AO = /* glsl */ `
+// Aberta, a folha fica dentro do cômodo, e a face de fora escurece como ele.
+vSurfaceAo *= 1.0 - abs(sin(${DOOR_ANGLE_ATTRIBUTE}));
+`;
+
 const SWING_POSITION = /* glsl */ `
 {
   vec3 pivot = vec3(${DOOR_PIVOT_ATTRIBUTE}.x, 0.0, ${DOOR_PIVOT_ATTRIBUTE}.y);
@@ -61,8 +80,10 @@ uniform highp sampler2DArray surfaceColorMap;
 uniform highp sampler2DArray surfaceNormalMap;
 uniform float surfaceNormalScale;
 uniform float surfaceTranslucency;
+uniform float surfaceSunOcclusion;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
+varying vec2 vSurfaceAo;
 
 // Base tangente pelas derivadas de tela (sem atributo de tangente na geometria).
 mat3 surfaceTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 uv) {
@@ -97,6 +118,14 @@ const FRAGMENT_NORMAL = /* glsl */ `
 }
 `;
 
+/**
+ * A luz direta só vale no lado da face voltado para ela. O relevo inclina as frestas, e o teto dos
+ * cômodos (o verso do convés, que não faz sombra em si mesmo) acenderia por baixo.
+ */
+const FRAGMENT_FACING = /* glsl */ `
+reflectedLight.directDiffuse *= smoothstep(0.0, 0.1, dot(nonPerturbedNormal, (viewMatrix * vec4(atmosphereSun, 0.0)).xyz));
+`;
+
 /** Luz que entra pelo lado de trás. Sem sombra: a própria superfície faria a sua no lado visto. */
 const FRAGMENT_TRANSLUCENCY = /* glsl */ `
 {
@@ -115,6 +144,23 @@ export function createSwingingDepthMaterial(): MeshDepthMaterial {
   material.customProgramCacheKey = () => 'surface-depth-swinging';
   return material;
 }
+
+/** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a lanterna. */
+const FRAGMENT_GLOW = /* glsl */ `
+if (min(vColor.r, min(vColor.g, vColor.b)) > 1.02) {
+  diffuseColor.rgb *= (vColor.rgb - 1.0) / vColor.rgb;
+  totalEmissiveRadiance += diffuseColor.rgb * atmosphereLantern * 1.6;
+}
+`;
+
+const FRAGMENT_AO = /* glsl */ `
+{
+  // A oclusão do lado visto: o convés é também o teto do porão.
+  float sky = gl_FrontFacing ? vSurfaceAo.x : vSurfaceAo.y;
+  reflectedLight.indirectDiffuse *= mix(${AMBIENT_FLOOR}, 1.0, sky);
+  reflectedLight.directDiffuse *= mix(1.0, smoothstep(0.05, 0.3, sky), surfaceSunOcclusion);
+}
+`;
 
 function inject(source: string, chunk: string, code: string, mode: 'after' | 'replace'): string {
   const include = `#include <${chunk}>`;
@@ -139,6 +185,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceNormalScale: { value: options.normalScale ?? 1 },
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
     surfaceTranslucency: { value: translucency },
+    ...SURFACE_LIGHTING,
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -150,11 +197,16 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', SWING_NORMAL, 'after');
       shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_AO, 'after');
     }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
     shader.fragmentShader = inject(shader.fragmentShader, 'normal_fragment_maps', FRAGMENT_NORMAL, 'replace');
     if (translucency > 0) shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_TRANSLUCENCY, 'after');
+    // Depois do anterior no código, e antes dele no shader: a luz que atravessa a vela fica.
+    shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_FACING, 'after');
+    shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
+    shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW, 'after');
   };
   material.customProgramCacheKey = () => `surface-material${swinging ? '-swinging' : ''}${translucency > 0 ? '-translucent' : ''}`;
   return applyAtmosphere(material);
