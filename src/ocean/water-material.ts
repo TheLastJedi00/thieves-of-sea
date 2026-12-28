@@ -2,6 +2,7 @@ import { Color, MeshLambertMaterial, SRGBColorSpace, Vector2, Vector4, type IUni
 import { SEA_STATES, type SeaMix, type SeaStateId } from '../sea/waves';
 import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
 import { FOAM_TRAIL, foamLevels } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
@@ -228,9 +229,16 @@ if (waterPasses > 0.0) {
 // Reflexo: o céu clareia a água vista de raspão, e o navio cobre o céu. As duas forças crescem com o ângulo.
 vec3 toEye = normalize(cameraPosition - waterWorld);
 float grazing = pow(1.0 - clamp(dot(toEye, normalize(mix(waveNormal, waterNormal, 0.6))), 0.0, 1.0), 3.0);
-#ifdef USE_FOG
-  outgoingLight = mix(outgoingLight, fogColor, (0.02 + 0.24 * grazing) * (1.0 - foamCover));
-#endif
+vec3 mirroredSky = reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.6)));
+mirroredSky.y = abs(mirroredSky.y);
+outgoingLight = mix(outgoingLight, atmosphereSky(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
+// Caminho de luz sob o astro, em degraus como a cor da água.
+float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
+glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);
+outgoingLight += atmosphereSunLight * atmosphereSunClear * 0.35 * glint * (1.0 - foamCover);
+// Contraluz: a luz atravessa a crista e a deixa esverdeada, mais com o astro baixo.
+float backlit = pow(max(dot(-toEye, atmosphereSun), 0.0), 3.0) * (1.0 - atmosphereSun.y) * clamp(waterWorld.y / waterCrestHeight, 0.0, 1.0);
+outgoingLight += waterCrest * vec3(0.5, 1.15, 0.85) * atmosphereSunLight * atmosphereSunClear * 0.3 * backlit * waterDetailLeft * (1.0 - foamCover);
 if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
   vec4 mirrored = mirrorMatrix * vec4(waterWorld + vec3(waterNormal.x, 0.0, waterNormal.z) * 1.4, 1.0);
   vec2 mirrorUv = mirrored.xy / mirrored.w;
@@ -266,5 +274,5 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     fragment = inject(fragment, 'opaque_fragment', FRAGMENT_SURFACE);
     shader.fragmentShader = fragment;
   };
-  return material;
+  return applyAtmosphere(material);
 }

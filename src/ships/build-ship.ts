@@ -8,6 +8,7 @@ import {
   Object3D,
   Vector3,
 } from 'three';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { createSurfaceMaterial } from '../textures/surface-material';
 import type { ShipNav, Vec3 } from '../player/nav';
 import { hullCutout, type HullCutout } from './hull-cutout';
@@ -33,10 +34,10 @@ import type { MotionConfig, ShipConfig } from './types';
 // Materiais compartilhados entre todos os navios, lendo a mesma texture array do catálogo.
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
 const solidMaterial = createSurfaceMaterial();
-const sailMaterial = createSurfaceMaterial({ normalScale: 0.8 });
+const sailMaterial = createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7 });
 const glassMaterial = createSurfaceMaterial({ transparent: true });
 const doorMaterial = createSurfaceMaterial({ swinging: true });
-const riggingMaterial = new LineBasicMaterial({ color: ROPE_COLOR });
+const riggingMaterial = applyAtmosphere(new LineBasicMaterial({ color: ROPE_COLOR }), { unlit: true });
 
 const FORWARD = new Vector3(0, 0, 1);
 

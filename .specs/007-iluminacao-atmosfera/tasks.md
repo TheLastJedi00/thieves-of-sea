@@ -22,7 +22,7 @@ Só adiciona arquivos, sem Three.js.
 
 ## Fase 3: Céu, névoa e cor (`feat/007-sky-fog`)
 
-1. Módulo de iluminação no `Stage`: uma `DirectionalLight` e uma `HemisphereLight` guiadas pela atmosfera, com `NeutralToneMapping`, e seletor **Hora**.
+1. Módulo de iluminação no `Stage`: uma `DirectionalLight` e uma `HemisphereLight` guiadas pela atmosfera, com tone mapping que preserva a paleta, e seletor **Hora**.
 2. Névoa única em espaço linear para superfícies, água, jatos e cordame, zerada por uniform nos `WaterPasses`.
 3. Céu procedural com gradiente, disco do sol e da lua, halo e estrelas, com a mesma função de cor da névoa.
 4. Água e jatos sob a nova luz: reflexo do céu por hora e clima, jatos escuros à noite.

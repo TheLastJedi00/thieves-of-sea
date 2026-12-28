@@ -26,7 +26,7 @@ A fase de estudo de viabilidade terminou. As técnicas foram escolhidas pela an�
 | Clima | Deriva do estado do mar, na mesma transição de 8 s | Reaproveita o `SeaMix`, sem estado novo |
 | Névoa | Exponencial com altura e brilho na direção do astro, no próprio material | Sem passe extra |
 | Céu | Procedural, em 1 draw call, com a mesma função de cor da névoa | O mar some no horizonte sem linha de corte |
-| Tone mapping | `NeutralToneMapping` | Preserva as cores da paleta melhor que ACES (muda matizes) e AgX (dessatura) |
+| Tone mapping | Curva própria (`src/lighting/tone-mapping.ts`), que só comprime os brilhos | Mantém a paleta como foi pintada. ACES muda matizes, AgX dessatura e o `NeutralToneMapping`, testado na execução, escurece e satura os tons escuros |
 | Sombras | **Suaves** (`PCFShadowMap`), um só mapa preso ao navio em foco | `CSM` só fará sentido com ilhas |
 | AO | Calculado na geração do navio e gravado por vértice | Custo quase nulo por quadro |
 | Raios no céu | Blur radial de uma máscara em 1/4 da resolução, só no nível Alto | Não precisa do depth buffer |
