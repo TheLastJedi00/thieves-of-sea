@@ -3,6 +3,7 @@ import { MeshBuilder } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
 import { ShipLayout, detailScale } from '../layout';
+import { openingVolume, type WallOpening } from '../openings';
 import type { ShipConfig } from '../types';
 
 const UP = new Vector3(0, 1, 0);
@@ -63,16 +64,10 @@ export class PartContext {
     });
   }
 
-  /**
-   * Janelas do espelho de popa, centradas na altura dos olhos da sala do capitão: coluna
-   * `c` ∈ [-1, 1] através do espelho e altura `y` do centro.
-   */
-  sternWindows(): { name: DecalName; c: number; y: number }[] {
-    const windows = this.config.sternWindows;
-    if (!windows || windows.count === 0) return [];
-    const name: DecalName = windows.size === 'gallery' ? 'galleryWindow' : 'smallWindow';
-    const y = this.layout.cabinFloorY(0) + (windows.size === 'gallery' ? 1.35 : 1.3);
-    return Array.from({ length: windows.count }, (_, i) => ({ name, c: windows.count === 1 ? 0 : -0.6 + (1.2 * i) / (windows.count - 1), y }));
+  /** Executa `build` abrindo, na geometria, os vãos das paredes indicadas. */
+  withOpenings(walls: readonly WallOpening['wall'][], build: () => void): void {
+    const openings = this.layout.wallOpenings.filter((o) => walls.includes(o.wall));
+    this.solid.cutting(openings.map(openingVolume), build);
   }
 
   anchor(name: string, position: Vector3, direction?: Vector3): void {

@@ -19,8 +19,6 @@ export interface ShipConfig {
   helm: { s: number };
   /** Âncoras nas bochechas da proa: 1 (só a estibordo) ou 2. */
   anchors: 1 | 2;
-  /** Janelas no espelho de popa, logo abaixo do convés mais alto da popa. */
-  sternWindows?: SternWindowsConfig;
   /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */
   quarterGalleries?: boolean;
   interior: InteriorConfig;
@@ -36,7 +34,24 @@ export interface MotionConfig {
   speed: number;
 }
 
-/** Interiores: sala do capitão (sob um castelo de popa) e porão (sob o convés principal). */
+/** Janelas de um cômodo, em metros (mínimo de 0,75 × 0,75 m). */
+export interface RoomWindows {
+  /** Lado a lado no espelho de popa. */
+  stern?: { count: number; width: number; height: number };
+  /** Uma por bordo no costado, em cada posição `s`. */
+  sides?: readonly number[];
+  /** Uma de cada lado da porta, na antepara da frente. */
+  front?: boolean;
+}
+
+/** Cômodo no nível do piso de baixo de um castelo (alojamento e camarote do Galeão). */
+export interface CastleRoomConfig {
+  /** Índice, em `castles`, do castelo que serve de teto. */
+  castle: number;
+  windows: RoomWindows;
+}
+
+/** Interiores: sala do capitão (sob um castelo de popa), porão (sob o convés principal) e cômodos dos castelos. */
 export interface InteriorConfig {
   cabin: {
     /** Índice, em `castles`, do castelo sob o qual fica a sala (começa em s = 0). */
@@ -46,7 +61,12 @@ export interface InteriorConfig {
      * poço de degraus diante da porta.
      */
     floor: number;
+    windows: RoomWindows;
   };
+  /** Alojamento, no castelo de proa. */
+  forecastle?: CastleRoomConfig;
+  /** Camarote, no nível mais alto da popa. */
+  upperCabin?: CastleRoomConfig;
   hold: {
     /** Faixa do porão ao longo do casco. */
     from: number;
@@ -160,12 +180,6 @@ export interface CannonConfig {
    * `port`: bateria abaixo do convés, por portinholas no costado.
    */
   style: 'deck' | 'port';
-}
-
-export interface SternWindowsConfig {
-  count: number;
-  /** `gallery`: janelas de 0,75 m × 1 m; `small`: 0,5 m × 0,5 m. */
-  size: 'gallery' | 'small';
 }
 
 export interface ShipColors {

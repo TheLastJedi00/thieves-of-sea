@@ -1,20 +1,23 @@
 import { Vector3 } from 'three';
+import { cutBox } from '../../core/cut';
 import { v3, type Paint, type UV } from '../../core/mesh-builder';
 import { LINING_INSET } from '../hull-shape';
-import { HOLD } from '../layout';
+import { type Box2, type Room } from '../layout';
 import { paint } from '../paints';
 import type { PartContext } from './context';
 import { deckStrip, transomFacets } from './hull';
+import { buildRailing } from './openings';
 import { buildChimney, buildProp, INTERIOR_TINT } from './props';
+import { buildFlight } from './stairs';
 
 /** Distância entre vaus (vigas sob o convés de cima). */
 const BEAM_SPACING = 1.25;
 const BEAM_DEPTH = 0.12;
 const BEAM_WIDTH = 0.18;
-/** Folga extra das janelas da popa à frente do forro, por dentro. */
-const WINDOW_LIFT = 0.04;
 /** Navios menores que isso não têm vaus aparentes (orçamento de triângulos). */
 const BEAMS_MIN_LENGTH = 15;
+/** Altura dos corrimãos em volta das aberturas do piso. */
+export const RAILING_HEIGHT = 0.9;
 
 const liningPaint = () => paint('hullLining', INTERIOR_TINT);
 const floorPaint = () => paint('deck', INTERIOR_TINT);
@@ -33,7 +36,11 @@ function stationsBetween(ctx: PartContext, from: number, to: number): number[] {
  * dentro do costado, voltada para dentro. A diagonal de cada faixa é a mesma do costado
  * (`parts/hull.ts`), para as duas superfícies não se cruzarem onde o casco torce, nas alhetas.
  */
-function liningWalls(ctx: PartContext, from: number, to: number, floor: (s: number) => number, ceiling: (s: number) => number): void {
+function liningWalls(
+  ctx: PartContext,
+  { from, to, floor, ceiling }: Pick<Room, 'from' | 'to' | 'floor' | 'ceiling'>,
+  sides: readonly (1 | -1)[] = [1, -1],
+): void {
   const { shape, solid } = ctx;
   const list = stationsBetween(ctx, from, to);
   const lining = liningPaint();
@@ -41,7 +48,7 @@ function liningWalls(ctx: PartContext, from: number, to: number, floor: (s: numb
     const { x, z } = shape.liningPoint(s, y);
     return v3(side * x, y, z);
   };
-  for (const side of [1, -1]) {
+  for (const side of sides) {
     // u segue o comprimento da parede em planta: nas alhetas ela corre de través.
     let u: [number, number] = [0, 0];
     for (let i = 0; i < list.length - 1; i++) {
@@ -60,10 +67,14 @@ function liningWalls(ctx: PartContext, from: number, to: number, floor: (s: numb
   }
 }
 
-/** Piso entre `from` e `to`, na altura dada por `floor` (acompanha o tosado). */
-function floorStrips(ctx: PartContext, from: number, to: number, floor: (s: number) => number, paint: Paint): void {
+/** Piso do cômodo (acompanha o tosado), montado em volta da abertura de uma escada, se houver. */
+function floorStrips(ctx: PartContext, { from, to, floor }: Pick<Room, 'from' | 'to' | 'floor'>, hole?: Box2): void {
   const list = stationsBetween(ctx, from, to);
-  for (let i = 0; i < list.length - 1; i++) deckStrip(ctx.solid, ctx.shape, list[i], list[i + 1], floor(list[i]), floor(list[i + 1]), paint);
+  const paint = floorPaint();
+  const holes = hole ? [cutBox(v3(hole.x0, -100, hole.z0), v3(hole.x1, 100, hole.z1))] : [];
+  ctx.solid.cutting(holes, () => {
+    for (let i = 0; i < list.length - 1; i++) deckStrip(ctx.solid, ctx.shape, list[i], list[i + 1], floor(list[i]), floor(list[i + 1]), paint);
+  });
 }
 
 /**
@@ -77,16 +88,18 @@ function bulkhead(ctx: PartContext, s: number, bottom: number, top: number, faci
   // Acompanha a inclinação do costado, para encontrar o forro sem fresta perto da proa.
   const edge = (side: number, y: number) => v3(side * w(y), y, shape.zAt(s, y));
   const points = [edge(-1, bottom), edge(1, bottom), edge(1, mid), edge(1, top), edge(-1, top), edge(-1, mid)];
-  ctx.solid.polygon(facing > 0 ? points : points.reverse(), paint);
+  ctx.withOpenings(['bulkhead'], () => ctx.solid.polygon(facing > 0 ? points : points.reverse(), paint));
 }
 
 /** Vaus sob o teto, a cada 1,25 m, fora das aberturas do convés. */
-function beams(ctx: PartContext, from: number, to: number, ceiling: (s: number) => number): void {
+function beams(ctx: PartContext, { id, from, to, ceiling }: Room): void {
   const { shape, solid, config, layout } = ctx;
   if (config.hull.length < BEAMS_MIN_LENGTH) return;
   const wood = wallPaint();
   const blocked = (s: number) => {
     const z = shape.z(s);
+    const hole = layout.cabinStair?.hole;
+    if (id === 'hold' && hole && z + BEAM_WIDTH > hole.z0 && z - BEAM_WIDTH < hole.z1) return true;
     const openings = [...layout.openings, { s0: layout.hatch.s - layout.hatch.size / 2 / shape.length, s1: layout.hatch.s + layout.hatch.size / 2 / shape.length }];
     return openings.some((o) => z - BEAM_WIDTH < shape.z(o.s0) && z + BEAM_WIDTH > shape.z(o.s1));
   };
@@ -117,27 +130,13 @@ function clearViewX(ctx: PartContext, level: number, s: number, floorY: number, 
   const room = shape.innerHalfWidth(s, floorY + 0.01) - 0.4;
   const candidates = [0, -0.8, 0.8, -1.2, 1.2].filter((x) => Math.abs(x) <= room);
   const free = (x: number) =>
-    !layout.footprints.some((f) => f.level === level && f.x0 < x + 0.25 && f.x1 > x - 0.25 && f.z0 < z1 && f.z1 > z0);
+    !layout.footprints.some((f) => f.kind !== 'landing' && f.level === level && f.x0 < x + 0.25 && f.x1 > x - 0.25 && f.z0 < z1 && f.z1 > z0);
   return candidates.find(free) ?? 0;
 }
 
-/**
- * Sala do capitão sob o castelo da popa: piso (rebaixado na Chalupa e no Bergantim), forro
- * nos bordos, forro do espelho com as janelas por dentro, parede da frente abaixo do convés
- * principal (quando o piso é rebaixado), vaus, móveis e lanterna.
- */
-export function buildCabin(ctx: PartContext): void {
-  const { shape, solid, config, layout } = ctx;
-  const { from, to } = layout.cabinRange;
-  const castle = config.castles[config.interior.cabin.castle];
-  const floor = (s: number) => layout.cabinFloorY(s);
-  const ceiling = (s: number) => shape.mainDeckY(s) + castle.height;
-
-  floorStrips(ctx, from, to, floor, floorPaint());
-  liningWalls(ctx, from, to, floor, ceiling);
-  beams(ctx, from, to, ceiling);
-
-  // Forro do espelho: uma grade com as mesmas facetas do espelho, voltada para dentro.
+/** Forro do espelho por dentro de um cômodo da popa: uma grade com as mesmas facetas, voltada para dentro. */
+function transomLining(ctx: PartContext, { floor, ceiling }: Room): void {
+  const { shape, solid } = ctx;
   const facets = transomFacets(shape);
   const columns = Array.from({ length: facets + 1 }, (_, k) => -1 + (2 * k) / facets);
   const rows = [floor(0), ceiling(0)];
@@ -152,13 +151,34 @@ export function buildCabin(ctx: PartContext): void {
     });
     [u[0], u[1]] = next;
   }
-  // As janelas são planas e o forro é uma quina vista por dentro: ficam um pouco à frente dele.
-  for (const spot of ctx.sternWindows()) {
-    const x = spot.c * shape.halfWidthAt(0, spot.y);
-    ctx.decal(spot.name, v3(x, spot.y, shape.transomZ(spot.c, spot.y) - LINING_INSET - WINDOW_LIFT), shape.transomNormal(spot.c, spot.y).negate());
-  }
+}
 
+/** Ponto de vista de um cômodo, `inset` metros à frente da parede em `s`, num corredor livre. */
+function viewAnchor(ctx: PartContext, name: string, room: Room, s: number, dirZ: 1 | -1, inset: number): void {
+  const sView = s - (dirZ * inset) / ctx.shape.length;
+  const x = clearViewX(ctx, room.level, sView, room.floor(sView), dirZ);
+  ctx.anchor(name, v3(x, room.floor(sView), ctx.shape.z(sView)), v3(0, 0, dirZ));
+}
+
+/**
+ * Sala do capitão sob o castelo da popa: piso (rebaixado na Chalupa e no Bergantim), forro
+ * nos bordos e no espelho, parede da frente abaixo do convés principal (quando o piso é
+ * rebaixado), vaus, móveis e lanterna.
+ */
+export function buildCabin(ctx: PartContext): void {
+  const { shape, solid, config, layout } = ctx;
+  const room = layout.room('cabin')!;
+  const { to, floor, ceiling } = room;
+
+  floorStrips(ctx, room, layout.passage?.hole ?? layout.cabinStair?.hole);
+  ctx.withOpenings(['side', 'transom'], () => {
+    liningWalls(ctx, room);
+    transomLining(ctx, room);
+  });
+  beams(ctx, room);
   if (config.interior.cabin.floor < 0) bulkhead(ctx, to, floor(to), shape.mainDeckY(to), 1, wallPaint());
+  if (layout.passage) buildPassage(ctx);
+  if (layout.cabinStair) buildCabinStair(ctx);
 
   for (const spot of layout.cabinProps) buildProp(solid, spot, config.colors.trim);
   const table = layout.cabinProps.find((p) => p.kind === 'mapTable');
@@ -169,36 +189,91 @@ export function buildCabin(ctx: PartContext): void {
     solid.box(v3(0.45, ceiling(s) - 0.25, table.position.z), v3(0.2, 0.28, 0.2), lantern);
     ctx.anchor('map_table', table.position.clone().setY(table.position.y + 0.8));
   }
-  // Ponto de vista junto à porta, olhando para a popa, num corredor livre de mastros e móveis.
-  const sView = to - 0.5 / shape.length;
-  const xView = clearViewX(ctx, layout.cabinLevel, sView, floor(sView), 1);
-  ctx.anchor('captain_cabin', v3(xView, floor(sView), shape.z(sView)), v3(0, 0, 1));
+  viewAnchor(ctx, 'captain_cabin', room, to, 1, 0.5);
+}
+
+/** Descida da sala ao porão ao lado do poço, com as paredes dela e o corredor até a porta do porão. */
+function buildPassage(ctx: PartContext): void {
+  const { shape, solid, layout } = ctx;
+  const { flight, hole, innerX, corridor } = layout.passage!;
+  const wall = wallPaint();
+  const cabin = layout.room('cabin')!;
+  const sOf = (z: number) => 0.5 - z / shape.length;
+  const footY = flight.foot.y;
+  buildFlight(solid, flight, floorPaint(), wall);
+  solid.quad(v3(hole.x0, footY, flight.foot.z), v3(hole.x1, footY, flight.foot.z), v3(hole.x1, footY, hole.z0), v3(hole.x0, footY, hole.z0), floorPaint());
+  const [yFore, yAft] = [cabin.floor(sOf(hole.z0)), cabin.floor(sOf(hole.z1))];
+  // Paredes laterais da descida, do piso do porão ao da sala, voltadas para ela.
+  solid.quad(v3(hole.x0, footY, hole.z1), v3(hole.x0, footY, hole.z0), v3(hole.x0, yFore, hole.z0), v3(hole.x0, yAft, hole.z1), wall);
+  solid.quad(v3(hole.x1, footY, hole.z0), v3(hole.x1, footY, hole.z1), v3(hole.x1, yAft, hole.z1), v3(hole.x1, yFore, hole.z0), wall);
+
+  // Corredor: a antepara desce até o piso do porão, e a parede de dentro isola o poço.
+  const { from, to } = corridor;
+  const [z0, z1] = [shape.z(from), shape.z(to)];
+  const floor = (s: number) => layout.holdFloorY(s);
+  const width = (s: number, y: number) => shape.innerHalfWidth(s, y);
+  const list = stationsBetween(ctx, from, to);
+  for (let i = 0; i < list.length - 1; i++) {
+    const [a, b] = [list[i], list[i + 1]];
+    solid.quad(v3(innerX, floor(a), shape.z(a)), v3(width(a, floor(a)), floor(a), shape.z(a)), v3(width(b, floor(b)), floor(b), shape.z(b)), v3(innerX, floor(b), shape.z(b)), floorPaint());
+  }
+  solid.quad(v3(innerX, floor(from), z0), v3(innerX, floor(to), z1), v3(innerX, shape.mainDeckY(to), z1), v3(innerX, shape.mainDeckY(from), z0), wall);
+  const top = cabin.floor(from);
+  ctx.withOpenings(['bulkhead'], () =>
+    solid.quad(v3(width(from, floor(from)), floor(from), z0), v3(innerX, floor(from), z0), v3(innerX, top, z0), v3(width(from, top), top, z0), wall),
+  );
+  liningWalls(ctx, { from, to, floor, ceiling: (s) => shape.mainDeckY(s) }, [1]);
+
+  // Corrimãos nos dois lados da abertura do piso; a chegada fica livre.
+  for (const x of [hole.x0, hole.x1]) buildRailing(ctx, [v3(x, yFore, hole.z0 + 0.1), v3(x, yAft, hole.z1)], RAILING_HEIGHT);
+}
+
+/** Escada do porão à sala do Galeão, com corrimão nos três lados da abertura sem chegada. */
+function buildCabinStair(ctx: PartContext): void {
+  const { shape, solid, layout } = ctx;
+  const { flight, hole } = layout.cabinStair!;
+  buildFlight(solid, flight, floorPaint(), wallPaint());
+  const at = (x: number, z: number) => v3(x, layout.cabinFloorY(0.5 - z / shape.length), z);
+  buildRailing(ctx, [at(hole.x0, hole.z0), at(hole.x0, hole.z1), at(hole.x1, hole.z1), at(hole.x1, hole.z0)], RAILING_HEIGHT);
+}
+
+/** Alojamento da proa e camarote da popa (Galeão), no nível de baixo dos castelos. */
+export function buildCastleRooms(ctx: PartContext): void {
+  const { layout, solid, config } = ctx;
+  const forecastle = layout.room('forecastle');
+  if (forecastle) {
+    const { from, to, floor, ceiling } = forecastle;
+    floorStrips(ctx, forecastle);
+    ctx.withOpenings(['side'], () => liningWalls(ctx, forecastle));
+    bulkhead(ctx, to, floor(to), ceiling(to), 1, wallPaint());
+    beams(ctx, forecastle);
+    viewAnchor(ctx, 'forecastle', forecastle, from, -1, 0.5);
+  }
+  const upper = layout.room('upper_cabin');
+  if (upper) {
+    ctx.withOpenings(['side', 'transom'], () => {
+      liningWalls(ctx, upper);
+      transomLining(ctx, upper);
+    });
+    beams(ctx, upper);
+    viewAnchor(ctx, 'upper_cabin', upper, upper.to, 1, 0.5);
+  }
+  for (const spot of layout.castleProps) buildProp(solid, spot, config.colors.trim);
 }
 
 /**
- * Porão sob o convés principal: piso, forro, anteparas nas pontas, vaus, portinholas por
- * dentro (bateria do Galeão) e os objetos de cozinha, comida, munição e suprimentos.
+ * Porão sob o convés principal: piso, forro, anteparas nas pontas, vaus e os objetos de cozinha, comida, munição e suprimentos.
  */
 export function buildHold(ctx: PartContext): void {
   const { shape, solid, config, layout } = ctx;
-  const { from, to } = config.interior.hold;
-  const floor = (s: number) => layout.holdFloorY(s);
-  const ceiling = (s: number) => shape.mainDeckY(s);
+  const room = layout.room('hold')!;
+  const { from, to, floor, ceiling } = room;
 
-  floorStrips(ctx, from, to, floor, floorPaint());
-  liningWalls(ctx, from, to, floor, ceiling);
-  beams(ctx, from, to, ceiling);
+  floorStrips(ctx, room);
+  ctx.withOpenings(['side'], () => liningWalls(ctx, room));
+  beams(ctx, room);
   bulkhead(ctx, from, floor(from), ceiling(from), -1, wallPaint());
   bulkhead(ctx, to, floor(to), ceiling(to), 1, wallPaint());
-
-  if (config.cannons.style === 'port') {
-    for (const cannon of layout.cannons) {
-      for (const side of [1, -1]) {
-        const x = side * shape.innerHalfWidth(cannon.s, cannon.y);
-        ctx.decal('largeGunport', v3(x, cannon.y, cannon.z), v3(-side, 0, 0));
-      }
-    }
-  }
 
   for (const spot of layout.holdProps) {
     buildProp(solid, spot, config.colors.trim);
@@ -207,9 +282,7 @@ export function buildHold(ctx: PartContext): void {
       buildChimney(solid, spot, ceiling(s));
     }
   }
-  const sView = from + 0.8 / shape.length;
-  const xView = clearViewX(ctx, HOLD, sView, floor(sView), -1);
-  ctx.anchor('hold', v3(xView, floor(sView), shape.z(sView)), v3(0, 0, -1));
+  viewAnchor(ctx, 'hold', room, from, -1, 0.8);
   const named: [string, string][] = [['stove', 'stove'], ['ammo', 'ammo'], ['chest', 'supplies']];
   for (const [kind, name] of named) {
     const spot = layout.holdProps.find((p) => p.kind === kind);
