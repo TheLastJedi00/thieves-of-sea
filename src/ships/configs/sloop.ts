@@ -26,6 +26,7 @@ export const sloop: ShipConfig = {
       s: 0.62,
       height: 13,
       radius: 0.2,
+      swing: (60 * Math.PI) / 180,
       sails: [{ type: 'gaff', bottom: 3.65, top: 9.8, length: 7, peakRise: 2.8 }],
     },
   ],
@@ -39,7 +40,7 @@ export const sloop: ShipConfig = {
     hold: { from: 0.42, to: 0.82, depth: 2.0 },
   },
   motion: { lag: 0.25, speed: 7 },
-  handling: { turn: (12 * Math.PI) / 180, sail: { time: 4, slots: 2 }, anchor: { time: 6, slots: 2 } },
+  handling: { turn: (12 * Math.PI) / 180, sail: { time: 4, slots: 2 }, brace: { time: 4, slots: 2 }, anchor: { time: 6, slots: 2 } },
   stores: { meat: 2, ball: 12, bomb: 4 },
   colors: { paint: '#29565c', trim: '#cfa968' },
 };

@@ -30,6 +30,7 @@ export const galleon: ShipConfig = {
       s: 0.72,
       height: 24,
       radius: 0.42,
+      swing: (45 * Math.PI) / 180,
       top: 10,
       sails: [
         { type: 'square', bottom: 3.2, top: 9.8, width: 12 },
@@ -41,6 +42,7 @@ export const galleon: ShipConfig = {
       s: 0.5,
       height: 28,
       radius: 0.48,
+      swing: (45 * Math.PI) / 180,
       top: 11,
       sails: [
         { type: 'square', bottom: 3.4, top: 10.8, width: 14 },
@@ -52,6 +54,7 @@ export const galleon: ShipConfig = {
       s: 0.18,
       height: 18,
       radius: 0.32,
+      swing: (50 * Math.PI) / 180,
       sails: [{ type: 'lateen', bottom: 6, top: 15, length: 10 }],
     },
   ],
@@ -68,7 +71,7 @@ export const galleon: ShipConfig = {
     upperCabin: { castle: 1, windows: { stern: { count: 3, width: 0.75, height: 1 } } },
   },
   motion: { lag: 0.6, speed: 5 },
-  handling: { turn: (6 * Math.PI) / 180, sail: { time: 18, slots: 3 }, anchor: { time: 32, slots: 4 } },
+  handling: { turn: (6 * Math.PI) / 180, sail: { time: 18, slots: 3 }, brace: { time: 15, slots: 3 }, anchor: { time: 32, slots: 4 } },
   stores: { meat: 5, ball: 48, bomb: 12 },
   colors: { paint: '#1c365c', trim: '#d9aa34' },
 };
