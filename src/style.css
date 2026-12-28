@@ -107,8 +107,17 @@ body {
   border: 2px solid var(--ink);
 }
 
-.hud-top {
+.hud-top,
+.hud-dev {
   justify-content: center;
+}
+
+.hud-dev {
+  margin-bottom: auto;
+}
+
+.hud-dev:empty {
+  display: none;
 }
 
 /* Rótulos em uma linha: os três seletores do topo cabem em três linhas no celular em retrato. */
