@@ -159,6 +159,11 @@ export class PixelArt {
     if (paint.height !== undefined) this.height[i] = paint.height;
   }
 
+  /** Opacidade de um pixel (0–1); tudo começa opaco. */
+  setAlpha(x: number, y: number, alpha: number): void {
+    this.color[this.index(x, y) * 4 + 3] = Math.round(alpha * 255);
+  }
+
   rect(x: number, y: number, w: number, h: number, paint: PixelPaint): void {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.pixel(x + i, y + j, paint);
   }

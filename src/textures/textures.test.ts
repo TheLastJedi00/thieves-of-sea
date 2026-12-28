@@ -165,6 +165,21 @@ describe('catálogo de superfícies', () => {
     }
   });
 
+  it('só o vidro é translúcido: até 35% de opacidade, em grade de chumbo opaca', () => {
+    for (const def of SURFACES) {
+      const { color } = drawSurface(def);
+      const alphas = Array.from({ length: color.length / 4 }, (_, i) => color[i * 4 + 3]);
+      const clear = alphas.filter((a) => a < 255);
+      if (def.name !== 'glass') {
+        expect(clear.length, def.name).toBe(0);
+        continue;
+      }
+      expect(Math.max(...clear)).toBeLessThanOrEqual(0.35 * 255);
+      expect(clear.length / alphas.length).toBeGreaterThan(0.6);
+      expect(clear.length / alphas.length).toBeLessThan(0.9);
+    }
+  });
+
   it('todo decalque tem desenho e relevo próprios', () => {
     for (const [name, decal] of Object.entries(DECALS)) {
       const art = drawSurface(SURFACES[surfaceLayer(decal.surface)]);
