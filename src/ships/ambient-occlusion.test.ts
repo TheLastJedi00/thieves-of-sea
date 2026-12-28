@@ -53,7 +53,7 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Oclusão de ambiente: %s'
   const { roomAt } = ship.userData as ShipUserData;
 
   it('tem valores entre 0 e 1 em todas as malhas; velas e vidros ficam a céu aberto', () => {
-    for (const name of ['hull', 'doors', 'sails', 'glass']) {
+    for (const name of ['hull', 'moving', 'sails', 'glass']) {
       const geometry = geometryOf(ship, name);
       for (const side of SIDES) {
         const list = values(geometry, side);
@@ -89,6 +89,6 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Oclusão de ambiente: %s'
 
   it('o mesmo navio dá sempre o mesmo resultado', () => {
     const other = buildShip(config);
-    for (const name of ['hull', 'doors']) for (const side of SIDES) expect(values(geometryOf(other, name), side)).toEqual(values(geometryOf(ship, name), side));
+    for (const name of ['hull', 'moving']) for (const side of SIDES) expect(values(geometryOf(other, name), side)).toEqual(values(geometryOf(ship, name), side));
   });
 });

@@ -1,0 +1,32 @@
+import { LineBasicMaterial, type Material, type Texture } from 'three';
+import { applyAtmosphere } from '../lighting/atmosphere-material';
+import { createPosedDepthMaterial, createPosedMaskMaterial, createSurfaceMaterial, poseMaterial } from '../textures/surface-material';
+import { ROPE_COLOR } from './paints';
+
+export interface ShipMaterials {
+  readonly hull: Material;
+  readonly sails: Material;
+  readonly glass: Material;
+  readonly moving: Material;
+  readonly rigging: Material;
+  /** Sombra e silhueta das malhas que se deformam. */
+  readonly sailsDepth: Material;
+  readonly movingDepth: Material;
+  readonly sailsMask: Material;
+}
+
+/**
+ * Materiais de um navio. Cada navio tem os seus, porque velas e peças móveis são dele; o Three.js
+ * compila cada programa uma vez só, e as texturas do catálogo são as mesmas.
+ * Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
+ */
+export const createShipMaterials = (poses: Texture): ShipMaterials => ({
+  hull: createSurfaceMaterial(),
+  sails: createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7, poses, sail: true }),
+  glass: createSurfaceMaterial({ transparent: true }),
+  moving: createSurfaceMaterial({ poses }),
+  rigging: applyAtmosphere(poseMaterial(new LineBasicMaterial({ color: ROPE_COLOR }), poses, true), { unlit: true }),
+  sailsDepth: createPosedDepthMaterial(poses, true),
+  movingDepth: createPosedDepthMaterial(poses),
+  sailsMask: createPosedMaskMaterial(poses, true),
+});

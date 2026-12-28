@@ -712,3 +712,55 @@ export function drawDeskTop(art: PixelArt, rng: Rng, d: Rect): void {
   art.rect(d.x + 10, d.y + 50, 2, 2, { color: paper.light, height: 1.2 });
   woodFrame(art, rng, field, d, 3, 3, 3, darkWood);
 }
+
+// ---------------------------------------------------------------------------
+// Aparelho: cordas e lampiões
+// ---------------------------------------------------------------------------
+
+/** Corda de três cordões torcidos: listras diagonais, claras no meio de cada cordão. */
+export function drawRope(art: PixelArt, d: Rect): void {
+  const { rope } = PALETTE;
+  for (let y = 0; y < d.h; y++) {
+    for (let x = 0; x < d.w; x++) {
+      const k = (x + y) % 8;
+      // Fibras gastas, para a torção não parecer impressa.
+      const level = [-0.75, -0.25, 0.1, 0.4, 0.55, 0.3, 0, -0.35][k] - ((x * 5 + y * 3) % 16 === 0 ? 0.15 : 0);
+      art.pixel(d.x + x, d.y + y, { color: shiftRGB(rope.base, level, rope), height: 0.4 + level * 0.4 });
+    }
+  }
+}
+
+/** Voltas de corda penduradas, com a amarra no alto. */
+export function drawRopeCoil(art: PixelArt, d: Rect): void {
+  const { rope } = PALETTE;
+  for (let y = 0; y < d.h; y++) {
+    for (let x = 0; x < d.w; x++) {
+      const band = x % 4;
+      const level = [-0.7, 0.1, 0.45, -0.1][band] + ((y + x * 3) % 6 < 2 ? -0.2 : 0) - (y < 3 || x === 0 || x === d.w - 1 ? 0.25 : 0);
+      art.pixel(d.x + x, d.y + y, { color: shiftRGB(rope.base, level, rope), height: 0.5 + level * 0.3 });
+    }
+  }
+  for (let x = 0; x < d.w; x++) {
+    for (let y = 20; y < 25; y++) {
+      const level = [-0.6, 0.2, 0.5, 0.1, -0.5][y - 20];
+      art.pixel(d.x + x, d.y + y, { color: shiftRGB(rope.base, level, rope), height: 0.8 });
+    }
+  }
+}
+
+/** Vidraça de lampião: caixilho de ferro e, atrás do vidro, a chama sobre o pavio. */
+export function drawLampPane(art: PixelArt, d: Rect): void {
+  const { amber, ember, iron } = PALETTE;
+  const [cx, cy] = [d.x + (d.w - 1) / 2, d.y + 6.5];
+  for (let y = d.y; y < d.y + d.h; y++) {
+    for (let x = d.x; x < d.x + d.w; x++) {
+      const near = Math.hypot((x - cx) / 4, (y - cy) / 7);
+      const smoke = y > d.y + d.h - 5 ? 0.15 * (y - d.y - d.h + 5) : 0;
+      art.pixel(x, y, { color: shiftRGB(amber.base, (near < 0.4 ? 0.9 : near < 0.8 ? 0.45 : near < 1.2 ? 0 : -0.35) - smoke, amber), height: 0.4 });
+      const flame = Math.hypot((x - cx) / 1.6, (y - cy + 1) / 3.6);
+      if (flame < 1) art.pixel(x, y, { color: flame < 0.5 ? ember.light : ember.base, height: 0.45 });
+    }
+  }
+  art.frame(d.x, d.y, d.w, d.h, 1, { color: iron.base, height: 0.9 });
+  art.shift(d.x, d.y + d.h - 1, d.w, 1, 0.4, iron);
+}

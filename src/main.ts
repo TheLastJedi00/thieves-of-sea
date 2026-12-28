@@ -20,7 +20,6 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
-import type { Doors } from './ships/parts/doors';
 import { SLAM_ANCHORS } from './ships/parts/slam-points';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, FirstPersonCamera, viewsOf, type FirstPersonView } from './viewer/first-person';
 import { Hud } from './viewer/hud';
@@ -119,7 +118,7 @@ stage.onUpdate((dt) => {
   } else firstPerson.update(dt, input.read());
   if (!ship) return;
   const feet = cameraMode === 'orbit' ? null : firstPerson.feet;
-  (ship.getObjectByName('doors') as Doors).update(feet ? [feet] : [], dt);
+  (ship.userData as ShipUserData).parts.doors.update(feet ? [feet] : [], dt);
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = feet !== null && (ship.userData as ShipUserData).roomAt(feet) !== null;
   ocean.passes.enabled = !indoors;

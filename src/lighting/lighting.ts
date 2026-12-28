@@ -18,7 +18,7 @@ const FLAT_SHARE = 0.6;
 const copy = (color: Color, [r, g, b]: LinearRGB, scale = 1): Color => color.setRGB(r * scale, g * scale, b * scale);
 
 /** Peças que projetam sombra. O vidro deixa passar a luz, e os cabos são mais finos que um texel. */
-const CASTERS = ['hull', 'sails', 'doors'];
+const CASTERS = ['hull', 'sails', 'moving'];
 const RECEIVERS = [...CASTERS, 'glass'];
 
 /** Esfera, no espaço do navio, com tudo o que projeta sombra. */

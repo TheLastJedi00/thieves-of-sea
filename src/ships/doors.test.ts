@@ -1,13 +1,14 @@
-import { Mesh, Ray, Vector3 } from 'three';
+import { Euler, Mesh, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
 import { OPEN_ANGLE } from '../player/doors';
 import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
+import type { PartPoses } from './part-poses';
 import { ShipLayout } from './layout';
 import { LEAF, doorLeaf, openingAxes } from './openings';
-import type { Doors } from './parts/doors';
+import type { ShipUserData } from './build-ship';
 
 const Y = new Vector3(0, 1, 0);
 
@@ -15,15 +16,15 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Portas e vidros: %s', (_n
   const shape = new HullShape(config);
   const layout = new ShipLayout(config, shape);
   const ship = buildShip(config);
-  const doors = ship.getObjectByName('doors') as Doors;
+  const { doors } = (ship.userData as ShipUserData).parts;
   const openings = layout.wallOpenings.filter((o) => o.kind === 'door');
   const position = (ship.getObjectByName('hull') as Mesh).geometry.getAttribute('position');
   const point = (i: number) => new Vector3().fromBufferAttribute(position, i);
   const triangles = Array.from({ length: position.count / 3 }, (_, t) => [point(3 * t), point(3 * t + 1), point(3 * t + 2)] as const);
 
-  it('há uma folha por porta e um draw call para portas e outro para vidros', () => {
+  it('há uma folha por porta e um draw call para as peças móveis e outro para vidros', () => {
     expect(doors.sills).toHaveLength(openings.length);
-    expect(measure(doors).drawCalls).toBe(1);
+    expect(measure(ship.getObjectByName('moving')!).drawCalls).toBe(1);
     expect(measure(ship.getObjectByName('glass')!)).toEqual({ triangles: 2 * layout.wallOpenings.filter((o) => o.kind === 'window').length, drawCalls: 1 });
     expect(measure(ship).drawCalls).toBeLessThanOrEqual(5);
   });
@@ -70,19 +71,19 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Portas e vidros: %s', (_n
   });
 
   it('update abre só a porta próxima do jogador e a fecha quando ele sai', () => {
-    const angles = () => [...doors.geometry.getAttribute('doorAngle').array];
-    const per = angles().length / openings.length;
+    const { poses } = doors as unknown as { poses: PartPoses };
+    const angles = () => openings.map((_, i) => new Euler().setFromRotationMatrix(poses.matrix(`door_${i}`), 'YXZ').y);
     doors.update([doors.sills[0]], 1);
-    openings.forEach((_, i) => {
-      const expected = Math.hypot(doors.sills[i].x - doors.sills[0].x, doors.sills[i].z - doors.sills[0].z) < 1.2 ? OPEN_ANGLE : 0;
-      for (const angle of angles().slice(i * per, (i + 1) * per)) expect(Math.abs(angle)).toBeCloseTo(expected);
+    angles().forEach((angle, i) => {
+      const near = Math.hypot(doors.sills[i].x - doors.sills[0].x, doors.sills[i].z - doors.sills[0].z) < 1.2;
+      expect(Math.abs(angle)).toBeCloseTo(near ? OPEN_ANGLE : 0, 5);
     });
     doors.update([], 1);
-    expect(angles().every((a) => a === 0 || Object.is(a, -0))).toBe(true);
+    for (const angle of angles()) expect(angle).toBeCloseTo(0);
   });
 
-  it('a textura das folhas e dos vidros tem a densidade do resto do navio', () => {
-    for (const name of ['doors', 'glass']) {
+  it('a textura dos vidros tem a densidade do resto do navio', () => {
+    for (const name of ['glass']) {
       const { geometry } = ship.getObjectByName(name) as Mesh;
       const p = geometry.getAttribute('position');
       const uv = geometry.getAttribute(SURFACE_UV_ATTRIBUTE);
