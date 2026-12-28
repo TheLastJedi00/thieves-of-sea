@@ -1,7 +1,8 @@
 import { MathUtils, Vector3 } from 'three';
 import { v3 } from '../../core/mesh-builder';
-import { BOWSPRIT_HEEL_S } from '../layout';
-import { FLAG_COLOR, PAINTS, paint } from '../paints';
+import type { HullShape } from '../hull-shape';
+import { BOWSPRIT_HEEL_S, type ShipLayout } from '../layout';
+import { PAINTS, paint } from '../paints';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
 import { JIB_PART, yardsPart, type PartContext } from './context';
 
@@ -62,7 +63,7 @@ const mastFrame = (ctx: PartContext, mast: MastConfig, index: number): MastFrame
   z: ctx.shape.z(mast.s),
 });
 
-/** Mastros, cestos, vergas, velas, gurupés, bujarrona, bandeira e cordame. */
+/** Mastros, cestos, vergas, velas, gurupés, bujarrona e cordame. */
 export function buildRig(ctx: PartContext): void {
   const frames = ctx.config.masts.map((mast, i) => mastFrame(ctx, mast, i));
   frames.forEach((frame, index) => buildMast(ctx, frame, index));
@@ -81,18 +82,26 @@ export function buildRig(ctx: PartContext): void {
     const next = sorted[i + 1];
     ctx.line(stayPoint(aft, 0.95, -1), stayPoint(next, 0.55, 1));
   }
-
-  const tallest = frames.reduce<MastFrame | undefined>(
-    (best, f) => (!best || f.base + f.mast.height > best.base + best.mast.height ? f : best),
-    undefined,
-  );
-  if (tallest) buildFlag(ctx, tallest);
 }
 
 /** Ponto de amarração de um estai na face de vante (`dirZ` = -1) ou de ré (1) do mastro, a uma fração da altura. */
 function stayPoint({ mast, base, z }: MastFrame, fraction: number, dirZ: 1 | -1): Vector3 {
   const height = mast.height * fraction;
   return v3(0, base + height, z + dirZ * mastRadius(mast, height));
+}
+
+/** Enxárcias de um bordo, da de vante à de ré, cada uma do mastro ao alcatrate. */
+export function shroudLines(mast: MastConfig, shape: HullShape, layout: ShipLayout, detailScale: number, side: number): [Vector3, Vector3][] {
+  // Amarradas logo abaixo do cesto, na superfície do mastro.
+  const height = mast.top !== undefined ? mast.top - 0.1 : mast.height * 0.8;
+  const z = shape.z(mast.s);
+  let foot = z + mast.shrouds;
+  return [0, 1, 2].map((k) => {
+    foot = layout.railSpot(side, foot + (k > 0 ? SHROUD_STEP * detailScale : 0));
+    const s = shape.sAtZ(foot);
+    const y = shape.gunwaleY(s);
+    return [v3(side * mastRadius(mast, height), shape.mainDeckY(mast.s) + height, z), v3(side * shape.halfWidthAt(s, y), y, shape.z(s))];
+  });
 }
 
 function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
@@ -110,20 +119,10 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
     ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to');
   }
 
-  // As enxárcias se amarram logo abaixo do cesto, na superfície do mastro.
-  const shroudHeight = mast.top !== undefined ? mast.top - 0.1 : mast.height * 0.8;
   buildTop(ctx, frame);
 
   // Enxárcias: do mastro ao alcatrate, três por bordo, abrindo para ré.
-  for (const side of [1, -1]) {
-    let foot = z + mast.shrouds;
-    for (let k = 0; k < 3; k++, foot += SHROUD_STEP * ctx.detailScale) {
-      foot = ctx.layout.railSpot(side, foot);
-      const s = shape.sAtZ(foot);
-      const y = shape.gunwaleY(s);
-      ctx.line(v3(side * mastRadius(mast, shroudHeight), base + shroudHeight, z), v3(side * shape.halfWidthAt(s, y), y, shape.z(s)));
-    }
-  }
+  for (const side of [1, -1]) for (const [top, foot] of shroudLines(mast, shape, ctx.layout, ctx.detailScale, side)) ctx.line(top, foot);
 
   let below: SquareSailConfig | null = null;
   for (const sail of mast.sails) {
@@ -283,10 +282,4 @@ function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void
   // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
   const clew = v3(0, ctx.shape.deckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
   ctx.sail({ part: JIB_PART, corners: [tack, clew, head, head], grid: [4, 4], bulge: v3(head.distanceTo(tack) * 0.065, 0, 0), paint: PAINTS.canvas, furl: 'luff', roll: rollRadius(ctx) * 0.7, edges: 'loose' });
-}
-
-function buildFlag(ctx: PartContext, { mast, base, z }: MastFrame): void {
-  const top = base + mast.height + 0.1;
-  const size = ctx.detailScale;
-  ctx.cloth('flag', (b) => b.tri(v3(0, top, z), v3(0, top - 1.2 * size, z), v3(0.05, top - 0.6 * size, z + 2.6 * size), paint('cloth', FLAG_COLOR)), (p) => ({ flutter: (p.z - z) * 0.08, phase: (p.z - z) * (2.2 / size) }));
 }

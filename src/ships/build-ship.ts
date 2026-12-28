@@ -24,6 +24,7 @@ import { buildGlass } from './parts/glass';
 import { buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
+import { buildVanes } from './parts/vanes';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
@@ -107,6 +108,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   buildFrames(ctx);
   buildDoors(ctx);
   buildRig(ctx);
+  buildVanes(ctx);
   buildHalyards(ctx);
   buildLamps(ctx);
   buildSlamPoints(ctx);
