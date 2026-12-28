@@ -6,7 +6,7 @@ import type { ShipConfig } from './types';
 const config: ShipConfig = {
   id: 'test',
   name: 'Teste',
-  hull: { length: 20, beam: 6, draft: 2, freeboard: 1.5, bulwark: 1, sheerBow: 1, sheerStern: 0.5, transom: 0.6, tumblehome: 0.9, stations: 10 },
+  hull: { length: 20, beam: 6, draft: 2, freeboard: 1.5, bulwark: 1, sheerBow: 1, sheerStern: 0.5, transom: 0.6, tumblehome: 0.9, bow: { fullness: 0.55, rake: 20, flare: 0.08 }, stations: 10 },
   castles: [
     { from: 0, to: 0.3, height: 2 },
     { from: 0, to: 0.1, height: 4 },

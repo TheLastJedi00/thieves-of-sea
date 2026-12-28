@@ -231,8 +231,9 @@ export class ShipLayout {
     return this.footprints.some((f) => f.level === level && boxesOverlap(f, box));
   }
 
-  private sAtZ(z: number): number {
-    return (this.shape.length / 2 - z) / this.shape.length;
+  /** Posição `s` do casco em `z`, na altura `y` (que só importa perto das pontas). */
+  private sAtZ(z: number, y = 0): number {
+    return this.shape.sAtZ(z, y);
   }
 
   private add(kind: FootprintKind, name: string, level: number, box: Box2): void {

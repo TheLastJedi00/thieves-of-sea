@@ -6,11 +6,11 @@ import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
 
-/** Orçamento de triângulos por navio (specs 001 e 002). */
+/** Orçamento de triângulos por navio (spec 004). */
 const TRIANGLE_BUDGET: Record<string, number> = {
-  sloop: 1500,
-  brigantine: 3000,
-  galleon: 5000,
+  sloop: 3500,
+  brigantine: 6500,
+  galleon: 11000,
 };
 const MAX_DRAW_CALLS = 3;
 
