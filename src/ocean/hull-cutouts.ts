@@ -27,13 +27,14 @@ export interface OceanShip {
 }
 
 /**
- * Recorte da água dentro dos cascos, para o fragment shader. Ponto em
+ * Recorte da água dentro dos cascos e distância até eles, para o fragment shader. Ponto em
  * coordenadas do mundo, então vale com o navio em qualquer posição, rumo e inclinação.
  */
 export const HULL_CUTOUTS_GLSL = /* glsl */ `
 uniform int hullCount;
 uniform mat4 hullInverses[${MAX_HULLS}];
 uniform vec4 hullBounds[${MAX_HULLS}]; // meia-boca, meio comprimento, yMin, yMax
+uniform float hullLevels[${MAX_HULLS}]; // altura do navio no mundo
 uniform highp sampler2DArray hullProfiles;
 
 bool insideHull(vec3 world) {
@@ -51,6 +52,18 @@ bool insideHull(vec3 world) {
   }
   return false;
 }
+
+/** Distância horizontal até o contorno (retangular) do casco mais próximo; 0 junto dele ou dentro. */
+float hullDistance(vec2 world) {
+  float nearest = 1e4;
+  for (int i = 0; i < ${MAX_HULLS}; i++) {
+    if (i >= hullCount) break;
+    vec4 bounds = hullBounds[i];
+    vec2 p = (hullInverses[i] * vec4(world.x, hullLevels[i], world.y, 1.0)).xz;
+    nearest = min(nearest, length(max(abs(p) - bounds.xy, 0.0)));
+  }
+  return nearest;
+}
 `;
 
 /** Navios na água e os uniforms de `HULL_CUTOUTS_GLSL`. */
@@ -61,6 +74,7 @@ export class HullCutouts {
     hullCount: { value: 0 },
     hullInverses: { value: Array.from({ length: MAX_HULLS }, () => new Matrix4()) },
     hullBounds: { value: Array.from({ length: MAX_HULLS }, () => new Vector4()) },
+    hullLevels: { value: new Array<number>(MAX_HULLS).fill(0) },
     hullProfiles: { value: this.createTexture() },
   };
 
@@ -81,6 +95,7 @@ export class HullCutouts {
     this.ships.forEach(({ object }, i) => {
       object.updateMatrixWorld();
       this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert();
+      this.uniforms.hullLevels.value[i] = object.matrixWorld.elements[13];
     });
   }
 

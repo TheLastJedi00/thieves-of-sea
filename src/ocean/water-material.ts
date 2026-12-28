@@ -4,10 +4,9 @@ import { SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
+import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 
-/** Densidade da textura junto ao navio, em texels por metro. */
-const DENSITY = 64;
 /** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
 export const WATER_PERIOD = 64;
 /** Velocidade, em m/s, de cada uma das duas leituras das marolas. */
@@ -29,6 +28,8 @@ export function createWaterUniforms() {
     waterTexture: { value: createWaterTexture() },
     /** Centro da malha, módulo `WATER_PERIOD`. */
     waterOrigin: { value: new Vector2() },
+    /** Leva as posições da textura às do mundo. */
+    waterToWorld: { value: new Vector2() },
     /** Quanto cada leitura das marolas já andou, em metros, módulo `WATER_PERIOD`. */
     waterDrift: { value: new Vector4() },
     waterTrough: { value: new Color() },
@@ -42,6 +43,7 @@ export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
 
 export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: number, originX: number, originZ: number, amplitudes: readonly number[]): void {
   uniforms.waterOrigin.value.set(mod(originX, WATER_PERIOD), mod(originZ, WATER_PERIOD));
+  uniforms.waterToWorld.value.set(originX, originZ).sub(uniforms.waterOrigin.value);
   const [a, b] = RIPPLE_DRIFT;
   uniforms.waterDrift.value.set(mod(a[0] * t, WATER_PERIOD), mod(a[1] * t, WATER_PERIOD), mod(b[0] * t, WATER_PERIOD), mod(b[1] * t, WATER_PERIOD));
   for (const [uniform, key] of [
@@ -77,12 +79,15 @@ varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 uniform highp sampler2DArray waterTexture;
 uniform vec2 waterOrigin;
+uniform vec2 waterToWorld;
 uniform vec4 waterDrift;
 uniform vec3 waterTrough;
 uniform vec3 waterBase;
 uniform vec3 waterCrest;
 uniform float waterCrestHeight;
 ${HULL_CUTOUTS_GLSL}
+${WATER_BANDS_GLSL}
+const float WATER_DENSITIES[${FAR_BAND + 1}] = float[${FAR_BAND + 1}](${[...WATER_BANDS.map((b) => b.density), FAR_DENSITY].map((d) => `${d}.0`).join(', ')});
 
 /** Tom da água em [0, 1]: vale, meio e crista. */
 vec3 waterRamp(float tone) {
@@ -95,6 +100,14 @@ vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec
   vec2 uv = meters * scale + floor(drift * density) / ${WATER_SIZE}.0;
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
+
+/** Marolas na densidade pedida: inclinação (xy) e altura (z). A segunda leitura é espelhada, para não repetir o desenho da primeira. */
+vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
+  const vec2 MIRROR = vec2(-1.0, 1.0);
+  vec4 a = readWater(0.0, meters, waterDrift.xy, density, dx, dy);
+  vec4 b = readWater(0.0, meters * MIRROR + 1.5, waterDrift.zw * MIRROR, density, dx * MIRROR, dy * MIRROR);
+  return vec3((a.xy * 2.0 - 1.0) + (b.xy * 2.0 - 1.0) * MIRROR, (a.z + b.z) * 0.5);
+}
 `;
 
 /** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
@@ -104,10 +117,15 @@ vec2 waterDx = dFdx(waterMeters);
 vec2 waterDy = dFdy(waterMeters);
 if (insideHull(vOceanWorld)) discard;
 
-float waterDensity = ${DENSITY}.0;
+float waterPixel = sqrt(max(dot(waterDx, waterDx), dot(waterDy, waterDy)));
+float bandShare;
+int waterBandIndex = waterBand(waterMeters, waterToWorld, bandShare);
+bool waterFar = waterBandIndex == ${FAR_BAND};
+float waterDensity = WATER_DENSITIES[waterBandIndex];
+float waterDetailLeft = waterDetail(hullDistance(waterMeters + waterToWorld));
 // Texels por pixel de tela: acima de 1, não há mais pixel nítido a preservar, e o desenho suaviza.
-float waterFootprint = waterDensity * sqrt(max(dot(waterDx, waterDx), dot(waterDy, waterDy)));
-float waterSoft = smoothstep(0.7, 1.6, waterFootprint);
+float waterFootprint = waterDensity * waterPixel;
+float waterSoft = waterFar ? 1.0 : smoothstep(0.7, 1.6, waterFootprint);
 vec2 texelDelta = (floor(waterMeters * waterDensity) + 0.5) / waterDensity - waterMeters;
 float texelDet = waterDx.x * waterDy.y - waterDy.x * waterDx.y;
 vec2 toTexel = abs(texelDet) < 1e-14 ? vec2(0.0) : vec2(waterDy.y * texelDelta.x - waterDy.x * texelDelta.y, waterDx.x * texelDelta.y - waterDx.y * texelDelta.x) / texelDet;
@@ -117,16 +135,15 @@ toTexel *= 1.0 - waterSoft;
 vec3 waterWorld = AT_TEXEL(vOceanWorld);
 vec3 waveNormal = normalize(AT_TEXEL(vOceanNormal));
 
-vec4 rippleA = readWater(0.0, waterMeters, waterDrift.xy, waterDensity, waterDx, waterDy);
-// A segunda leitura é espelhada, para as duas não formarem o mesmo desenho.
-vec4 rippleB = readWater(0.0, waterMeters * vec2(-1.0, 1.0) + 1.5, waterDrift.zw * vec2(-1.0, 1.0), waterDensity, waterDx * vec2(-1.0, 1.0), waterDy * vec2(-1.0, 1.0));
-vec2 rippleNormal = (rippleA.xy * 2.0 - 1.0) + (rippleB.xy * 2.0 - 1.0) * vec2(-1.0, 1.0);
-float ripple = (rippleA.z + rippleB.z) * 0.5;
+vec3 ripples = readRipples(waterMeters, waterDensity, waterDx, waterDy);
+if (bandShare > 0.0) ripples = mix(ripples, readRipples(waterMeters, WATER_DENSITIES[waterBandIndex + 1], waterDx, waterDy), bandShare);
+float ripple = ripples.z;
 
-vec3 waterNormal = normalize(waveNormal + vec3(rippleNormal.x, 0.0, rippleNormal.y) * 0.45);
-float waterTone = 0.5 + 0.34 * clamp(waterWorld.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN);
+vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45);
+// Ao longe sobra o azul médio da rampa; as marolas e as ondas só aparecem pela luz.
+float waterTone = 0.5 + waterDetailLeft * (0.34 * clamp(waterWorld.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN));
 float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
-diffuseColor.rgb = waterRamp(clamp(mix(steppedTone, waterTone, waterSoft), 0.0, 1.0));
+diffuseColor.rgb = waterRamp(clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0));
 `;
 
 const inject = (source: string, chunk: string, code: string): string => {
