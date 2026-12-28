@@ -50,7 +50,9 @@ export function buildRig(ctx: PartContext): void {
 function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const { mast, base, z } = frame;
   const { shape } = ctx;
-  const foot = base - 0.3;
+  // O mastro atravessa o porão até o piso; fora dele, entra 30 cm no convés.
+  const { hold } = ctx.config.interior;
+  const foot = mast.s >= hold.from && mast.s <= hold.to ? ctx.layout.holdFloorY(mast.s) : base - 0.3;
   const head = base + mast.height;
   ctx.solid.cylinder(v3(0, foot, z), v3(0, head, z), mast.radius, mast.radius * 0.55, SPAR_SEGMENTS, PAINTS.mastWood);
 

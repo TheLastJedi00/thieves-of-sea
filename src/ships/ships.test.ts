@@ -4,6 +4,7 @@ import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-buil
 import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
+import { HullShape, PLANK } from './hull-shape';
 
 /** Orçamento de triângulos por navio (specs 001 e 002). */
 const TRIANGLE_BUDGET: Record<string, number> = {
@@ -98,6 +99,34 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
       if (!hullLayers.has(layer.getX(i)) || Math.abs(normal.getX(i)) < 0.3 || Math.abs(position.getX(i)) < 0.3) continue;
       expect(Math.sign(normal.getX(i))).toBe(Math.sign(position.getX(i)));
       checked++;
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('põe as arestas e as trocas de superfície do costado nas frestas das tábuas', () => {
+    const shape = new HullShape(config);
+    const geometry = geometryOf(ship, 'hull');
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const uv = geometry.getAttribute(SURFACE_UV_ATTRIBUTE);
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const sideLayers = new Set(['hullTar', 'hullPlanks', 'hullPaint', 'trim'].map((n) => surfaceLayer(n as never)));
+    let checked = 0;
+    for (let t = 0; t < position.count; t += 3) {
+      const vertices = [t, t + 1, t + 2];
+      const onSide = vertices.every((i) => {
+        const s = (shape.length / 2 - position.getZ(i)) / shape.length;
+        return sideLayers.has(layer.getX(i)) && s > 0.32 && s < 0.74 && Math.abs(position.getX(i)) > 0.3 && Math.abs(normal.getX(i)) > 0.3;
+      });
+      if (!onSide) continue;
+      for (const i of vertices) {
+        const s = (shape.length / 2 - position.getZ(i)) / shape.length;
+        // O alcatrate é a borda presa do costado: não cai numa fresta.
+        if (position.getY(i) > shape.gunwaleY(s) - 0.05) continue;
+        const planks = uv.getY(i) / PLANK;
+        expect(Math.abs(planks - Math.round(planks)), `v = ${uv.getY(i)}`).toBeLessThan(1e-3);
+        checked++;
+      }
     }
     expect(checked).toBeGreaterThan(100);
   });
