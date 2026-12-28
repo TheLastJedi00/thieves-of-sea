@@ -17,6 +17,8 @@ const RIPPLE_DRIFT = [
 ] as const;
 /** Profundidade até onde se vê o casco dentro da água, em metros, por estado. */
 const CLARITY: Record<SeaStateId, number> = { coast: 4, open: 2.5, storm: 1.5 };
+/** Força do reflexo do navio por estado: com ondas altas, um plano só já não representa a água. */
+const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.8, storm: 0.5 };
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 
@@ -41,6 +43,7 @@ export function createWaterUniforms() {
     /** Altura de uma crista comum, que leva o tom até o fim da rampa. */
     waterCrestHeight: { value: 1 },
     waterClarity: { value: 1 },
+    mirrorStrength: { value: 1 },
     /** Compressão em que a espuma começa e em que cobre tudo. */
     foamRange: { value: new Vector2() },
     foamShadow: { value: linear(PALETTE.foam.shadow) },
@@ -64,6 +67,7 @@ export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: num
     for (const ramp of RAMPS) uniform.value.add(ramp[key].clone().multiplyScalar(mix[ramp.id]));
   }
   uniforms.waterClarity.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * CLARITY[id], 0);
+  uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
   const foam = foamLevels(mix);
   uniforms.foamRange.value.set(foam.start, foam.full);
   uniforms.waterCrestHeight.value = Math.max(0.5, 0.75 * amplitudes.reduce((sum, value) => sum + value, 0));
@@ -102,6 +106,9 @@ uniform float waterClarity;
 uniform highp sampler2D submergedMap;
 uniform highp sampler2D submergedDepth;
 uniform float waterPasses;
+uniform highp sampler2D mirrorMap;
+uniform mat4 mirrorMatrix;
+uniform float mirrorStrength;
 uniform mat4 waterViewProjection;
 uniform vec2 waterDepthRange;
 uniform vec2 foamRange;
@@ -209,6 +216,21 @@ if (waterPasses > 0.0) {
   float seen = max(submerged.a, 0.0) * 0.8 * (1.0 - foamCover);
   // A água tinge o que está dentro dela.
   outgoingLight = mix(outgoingLight, submerged.rgb * mix(vec3(1.0), waterCrest * 1.6, 0.5), seen);
+}
+
+// Reflexo: o céu clareia a água vista de raspão, e o navio cobre o céu. As duas forças crescem com o ângulo.
+vec3 toEye = normalize(cameraPosition - waterWorld);
+float grazing = pow(1.0 - clamp(dot(toEye, normalize(mix(waveNormal, waterNormal, 0.6))), 0.0, 1.0), 3.0);
+#ifdef USE_FOG
+  outgoingLight = mix(outgoingLight, fogColor, (0.02 + 0.24 * grazing) * (1.0 - foamCover));
+#endif
+if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
+  vec4 mirrored = mirrorMatrix * vec4(waterWorld + vec3(waterNormal.x, 0.0, waterNormal.z) * 1.4, 1.0);
+  vec2 mirrorUv = mirrored.xy / mirrored.w;
+  if (mirrored.w > 0.0 && all(greaterThan(mirrorUv, vec2(0.0))) && all(lessThan(mirrorUv, vec2(1.0)))) {
+    vec4 ship = texture(mirrorMap, mirrorUv);
+    outgoingLight = mix(outgoingLight, ship.rgb, ship.a * (0.3 + 0.55 * grazing) * mirrorStrength * waterDetailLeft * (1.0 - foamCover));
+  }
 }
 #include <opaque_fragment>
 `;

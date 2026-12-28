@@ -1,5 +1,5 @@
-import { Mesh, Vector2, type BufferGeometry, type MeshLambertMaterial, type Vector3 } from 'three';
-import { WAVES, seaMoment, type SeaMix } from '../sea/waves';
+import { Mesh, Vector2, Vector3, type BufferGeometry, type MeshLambertMaterial } from 'three';
+import { WAVES, seaMoment, surfaceAt, type SeaMix, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid } from './ocean-grid';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
@@ -11,9 +11,10 @@ import { WaterPasses } from './water-passes';
  * dos cascos.
  */
 export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
-  /** Renders extras da transparência: chamar `passes.render` antes de cada quadro. */
+  /** Renders extras da transparência e do reflexo: chamar `passes.render` antes de cada quadro. */
   readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
+  private focusShip: OceanShip | null = null;
   private readonly uniforms = {
     ...this.cutouts.uniforms,
     ...this.passes.uniforms,
@@ -32,8 +33,9 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.material = createWaterMaterial(this.uniforms);
   }
 
-  /** Navios na água (até `MAX_HULLS`), que ficam secos por dentro. */
+  /** Navios na água (até `MAX_HULLS`), que ficam secos por dentro. O primeiro é o do reflexo. */
   setShips(ships: readonly OceanShip[]): void {
+    this.focusShip = ships[0] ?? null;
     this.cutouts.set(ships);
     this.passes.setShips(ships.map(({ object }) => object));
   }
@@ -50,5 +52,14 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.uniforms.waveFocus.value.set(focus.x - x, focus.z - z);
     updateWaterUniforms(this.uniforms, mix, t, x, z, sea.amplitudes);
     this.cutouts.update();
+    this.passes.mirrorHeight = this.waterUnderShip(sea);
+  }
+
+  /** Altura média da água ao longo do navio em foco. */
+  private waterUnderShip(sea: SeaMoment): number {
+    if (!this.focusShip) return 0;
+    const { object, length } = this.focusShip;
+    const points = [-0.4, -0.2, 0, 0.2, 0.4].map((s) => object.localToWorld(new Vector3(0, 0, s * length)).sub(this.position));
+    return points.reduce((sum, p) => sum + surfaceAt(sea, p.x, p.z).height, 0) / points.length;
   }
 }
