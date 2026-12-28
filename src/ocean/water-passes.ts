@@ -74,7 +74,7 @@ export class WaterPasses {
     for (const object of this.mirrored) object.layers.disable(MIRROR_LAYER);
     const parts = (ship: Object3D | undefined, names: string[]) => names.map((name) => ship?.getObjectByName(name)).filter((part) => part !== undefined);
     this.hulls = ships.flatMap((ship) => parts(ship, ['hull']));
-    this.mirrored = parts(ships[0], ['hull', 'sails']);
+    this.mirrored = parts(ships[0], ['hull', 'sails', 'moving']);
     for (const object of this.hulls) object.layers.enable(SUBMERGED_LAYER);
     for (const object of this.mirrored) object.layers.enable(MIRROR_LAYER);
   }

@@ -1,6 +1,6 @@
-import { DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type Vector2, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
+import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
 
@@ -9,6 +9,17 @@ import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
  * também atenua a luz direta; 1 sem sombras (o sol atravessaria as paredes dos cômodos), 0 com elas.
  */
 export const SURFACE_LIGHTING = { surfaceSunOcclusion: { value: 1 } };
+
+/** Luminárias acesas de um navio, no espaço dele, agrupadas por zona (`ships/lamps.ts`). */
+export interface LampUniforms {
+  /** Posição e alcance. */
+  surfaceLamps: { value: Vector4[] };
+  /** Por zona: a primeira luminária e quantas são. */
+  surfaceLampZones: { value: Vector2[] };
+}
+
+/** Luz da chama, já com a intensidade. */
+const LAMP_LIGHT = new Color(1, 0.56, 0.24).multiplyScalar(5);
 
 /** Luz ambiente que resta onde não se vê céu nenhum: os cômodos ficam escuros, mas legíveis. */
 const AMBIENT_FLOOR = 0.7;
@@ -23,6 +34,8 @@ export interface SurfaceMaterialOptions {
   poses?: Texture;
   /** Vela: vai da forma recolhida à aberta conforme a peça. Precisa de `poses`. */
   sail?: boolean;
+  /** Luminárias do navio. */
+  lamps?: LampUniforms;
   /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
   translucency?: number;
 }
@@ -32,7 +45,10 @@ attribute vec2 ${SURFACE_UV_ATTRIBUTE};
 attribute float ${SURFACE_LAYER_ATTRIBUTE};
 attribute float ${SURFACE_AO_ATTRIBUTE};
 attribute float ${SURFACE_AO_BACK_ATTRIBUTE};
+attribute float ${SURFACE_ZONES_ATTRIBUTE};
 uniform float surfaceUvScale;
+varying vec3 vShipPosition;
+flat varying vec2 vSurfaceZones;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
 varying vec2 vSurfaceAo;
@@ -42,6 +58,7 @@ const VERTEX_MAIN = /* glsl */ `
 vSurfaceUv = ${SURFACE_UV_ATTRIBUTE} * surfaceUvScale;
 vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
 vSurfaceAo = vec2(${SURFACE_AO_ATTRIBUTE}, ${SURFACE_AO_BACK_ATTRIBUTE});
+vSurfaceZones = vec2(mod(${SURFACE_ZONES_ATTRIBUTE}, 5.0), floor(${SURFACE_ZONES_ATTRIBUTE} / 5.0));
 `;
 
 /** Lê a pose da peça do vértice: três linhas da matriz e os ajustes (oclusão que some, abertura da vela). */
@@ -71,7 +88,10 @@ const POSE_AO = /* glsl */ `
 vSurfaceAo *= 1.0 - poseTexel(3).x;
 vSurfaceUv.y += poseTexel(3).z * surfaceUvScale;
 vPartGlow = poseTexel(3).w;
+vPartLit = poseTexel(3).y;
 `;
+
+const PART_VARYINGS = 'varying float vPartGlow;\nvarying float vPartLit;';
 
 /** Destaque da peça na mira. */
 const FRAGMENT_PART_GLOW = /* glsl */ `
@@ -186,11 +206,45 @@ export const createPosedDepthMaterial = (poses: Texture, sail = false): MeshDept
 /** Silhueta preta, para a máscara dos raios. */
 export const createPosedMaskMaterial = (poses: Texture, sail = false): MeshBasicMaterial => poseMaterial(new MeshBasicMaterial({ color: 0x000000, fog: false }), poses, sail);
 
-/** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a lanterna. */
+/**
+ * Luz das luminárias do cômodo do lado visto da face. Sem sombra e sem o alcance de outra zona: a
+ * luz não atravessa parede nem convés. Com todas apagadas, o laço não roda.
+ */
+const lampLight = (lamps: number, zones: number) => ({
+  pars: /* glsl */ `
+uniform vec4 surfaceLamps[${lamps}];
+uniform vec2 surfaceLampZones[${zones}];
+uniform vec3 surfaceLampLight;
+uniform mat4 modelViewMatrix;
+varying vec3 vShipPosition;
+flat varying vec2 vSurfaceZones;
+`,
+  main: /* glsl */ `
+{
+  vec2 zone = surfaceLampZones[int((gl_FrontFacing ? vSurfaceZones.x : vSurfaceZones.y) + 0.5)];
+  int first = int(zone.x + 0.5);
+  int last = first + int(zone.y + 0.5);
+  float lamplight = 0.0;
+  for (int i = first; i < last; i++) {
+    vec4 lamp = surfaceLamps[i];
+    vec3 toLamp = lamp.xyz - vShipPosition;
+    float d2 = dot(toLamp, toLamp);
+    float fade = max(1.0 - d2 / (lamp.w * lamp.w), 0.0);
+    // Meia-luz nas faces de lado, no lugar da luz que rebate nas paredes.
+    float facing = dot(normal, normalize((modelViewMatrix * vec4(toLamp, 0.0)).xyz));
+    facing = max(mix(facing, 1.0, surfaceTranslucency > 0.0 ? 0.5 : 0.25), 0.0);
+    lamplight += facing * fade * fade / (1.0 + d2);
+  }
+  reflectedLight.indirectDiffuse += surfaceLampLight * lamplight * BRDF_Lambert(diffuseColor.rgb);
+}
+`,
+});
+
+/** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a chama do lampião. */
 const FRAGMENT_GLOW = /* glsl */ `
 if (min(vColor.r, min(vColor.g, vColor.b)) > 1.02) {
   diffuseColor.rgb *= (vColor.rgb - 1.0) / vColor.rgb;
-  totalEmissiveRadiance += diffuseColor.rgb * atmosphereLantern * 1.6;
+  totalEmissiveRadiance += diffuseColor.rgb * vPartLit * 1.8;
 }
 `;
 
@@ -216,7 +270,7 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, poses, sail = false, translucency = 0 } = options;
+  const { transparent = false, poses, sail = false, translucency = 0, lamps } = options;
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
   material.forceSinglePass = true;
@@ -227,6 +281,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
     surfaceTranslucency: { value: translucency },
     ...SURFACE_LIGHTING,
+    ...(lamps ? { ...lamps, surfaceLampLight: { value: LAMP_LIGHT } } : {}),
     ...(poses ? { partPoses: { value: poses } } : {}),
   };
   material.userData.surfaceUniforms = uniforms;
@@ -235,6 +290,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = inject(shader.vertexShader, 'common', VERTEX_PARS, 'after');
     shader.vertexShader = inject(shader.vertexShader, 'uv_vertex', VERTEX_MAIN, 'after');
+    shader.vertexShader = inject(shader.vertexShader, 'project_vertex', 'vShipPosition = transformed;', 'after');
     if (poses) {
       if (sail) {
         shader.vertexShader = inject(shader.vertexShader, 'common', SAIL_SURFACE_PARS, 'after');
@@ -243,9 +299,9 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
       shader.vertexShader = injectPose(shader.vertexShader, sail);
       shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'common', 'varying float vPartGlow;', 'after');
-      shader.fragmentShader = inject(shader.fragmentShader, 'common', 'varying float vPartGlow;', 'after');
-      shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_PART_GLOW, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'common', PART_VARYINGS, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', PART_VARYINGS, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW + FRAGMENT_PART_GLOW, 'after');
     }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
@@ -253,9 +309,14 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     if (translucency > 0) shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_TRANSLUCENCY, 'after');
     // Depois do anterior no código, e antes dele no shader: a luz que atravessa a vela fica.
     shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_FACING, 'after');
+    if (lamps) {
+      const { pars, main } = lampLight(lamps.surfaceLamps.value.length, lamps.surfaceLampZones.value.length);
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', pars, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', main, 'after');
+    }
+    // Depois no código, e antes no shader: a oclusão não escurece a luz das luminárias.
     shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
-    shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW, 'after');
   };
-  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${translucency > 0 ? '-translucent' : ''}`;
+  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${translucency > 0 ? '-translucent' : ''}`;
   return applyAtmosphere(material);
 }

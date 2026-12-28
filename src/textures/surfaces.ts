@@ -104,6 +104,8 @@ export const DECALS = {
   ropeCoil: { surface: 'tackle', x: 16, y: 0, w: 16, h: 32 },
   /** Vidraça de lampião, com a chama: ~0,19 m × 0,25 m. */
   lampPane: { surface: 'tackle', x: 40, y: 0, w: 12, h: 16 },
+  /** Vidraça dos lampiões de fora: 0,25 m × ~0,31 m. */
+  lampPaneLarge: { surface: 'tackle', x: 56, y: 0, w: 16, h: 20 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -184,6 +186,7 @@ export const SURFACES = [
     drawRope(art, DECALS.rope);
     drawRopeCoil(art, DECALS.ropeCoil);
     drawLampPane(art, DECALS.lampPane);
+    drawLampPane(art, DECALS.lampPaneLarge);
   }),
 ] as const satisfies readonly SurfaceDef[];
 

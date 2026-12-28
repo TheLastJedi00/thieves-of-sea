@@ -1,0 +1,49 @@
+import { Vector2, Vector4 } from 'three';
+import type { LampUniforms } from '../textures/surface-material';
+import { LAMP_ZONES, zoneOf } from './lamp-zones';
+import type { LampSpot } from './layout';
+import type { PartPoses } from './part-poses';
+
+/** Mais luminárias que isto num navio não cabem no shader. */
+export const MAX_LAMPS = 10;
+/** Até onde a luz chega, em metros. */
+const REACH = { inside: 7, outside: 10 };
+
+export const lampPart = (index: number): string => `lamp_${index}`;
+
+/** Luminárias de um navio: as que estão acesas, agrupadas por cômodo para o shader. */
+export class ShipLamps {
+  readonly uniforms: LampUniforms = {
+    surfaceLamps: { value: Array.from({ length: MAX_LAMPS }, () => new Vector4()) },
+    surfaceLampZones: { value: LAMP_ZONES.map(() => new Vector2()) },
+  };
+  private lit: readonly boolean[] = [];
+
+  constructor(readonly spots: readonly LampSpot[]) {
+    if (spots.length > MAX_LAMPS) throw new Error(`Luminárias demais: ${spots.length}`);
+  }
+
+  isLit(index: number): boolean {
+    return this.lit[index] ?? false;
+  }
+
+  /** Se há luz acesa num cômodo, ou no convés com `null`. */
+  litIn(room: string | null): boolean {
+    return this.spots.some((spot, i) => spot.room === room && this.isLit(i));
+  }
+
+  update(lit: readonly boolean[], poses: PartPoses): void {
+    if (lit === this.lit) return;
+    this.lit = lit;
+    let next = 0;
+    const { surfaceLamps, surfaceLampZones } = this.uniforms;
+    surfaceLampZones.value.forEach((zone, k) => {
+      const first = next;
+      this.spots.forEach(({ room, position: { x, y, z } }, i) => {
+        if (lit[i] && zoneOf(room) === k) surfaceLamps.value[next++].set(x, y, z, room === null ? REACH.outside : REACH.inside);
+      });
+      zone.set(first, next - first);
+    });
+    this.spots.forEach((_, i) => poses.set(lampPart(i), 'open', lit[i] ? 1 : 0));
+  }
+}

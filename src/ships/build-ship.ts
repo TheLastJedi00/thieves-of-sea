@@ -6,6 +6,7 @@ import { HullShape } from './hull-shape';
 import type { RoomId } from './layout';
 import { roomAt, shipNav, windowRoom } from './nav';
 import { rainCover, type CoverSpan } from './rain-cover';
+import { bakeLampZones } from './lamp-zones';
 import { PartPoses } from './part-poses';
 import { createShipMaterials } from './ship-materials';
 import { ShipParts } from './ship-parts';
@@ -20,6 +21,7 @@ import { buildRig } from './parts/rig';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
+import { buildLamps } from './parts/lamps';
 import { buildSlamPoints } from './parts/slam-points';
 import { buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
@@ -79,10 +81,12 @@ export function buildShip(config: ShipConfig): Group {
   buildDoors(ctx);
   buildRig(ctx);
   buildHalyards(ctx);
+  buildLamps(ctx);
   buildSlamPoints(ctx);
 
   const poses = new PartPoses(ctx.partNames);
-  const materials = createShipMaterials(poses.texture);
+  const parts = new ShipParts(config, shape, ctx.layout, poses);
+  const materials = createShipMaterials(poses.texture, parts.lamps.uniforms);
   const ship = new Group();
   ship.name = config.id;
   ship.userData = {
@@ -95,7 +99,7 @@ export function buildShip(config: ShipConfig): Group {
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
     cover: rainCover(config, shape, ctx.layout),
-    parts: new ShipParts(config, shape, ctx.layout, poses),
+    parts,
   } satisfies ShipUserData;
 
   const hullGeometry = ctx.solid.toGeometry();
@@ -124,6 +128,7 @@ export function buildShip(config: ShipConfig): Group {
   );
   // Portas medidas fechadas: a face de fora fica clara, e a de dentro, com a sombra do cômodo.
   bakeAmbientOcclusion(hullGeometry.getAttribute('position').array, [hullGeometry, moving.geometry]);
+  bakeLampZones(ctx.layout, shape, [hullGeometry, moving.geometry, glass.geometry]);
 
   const anchors = new Group();
   anchors.name = 'anchors';

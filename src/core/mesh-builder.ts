@@ -8,6 +8,8 @@ export const SURFACE_LAYER_ATTRIBUTE = 'surfaceLayer';
 /** Atributos com a oclusão de ambiente da frente e do verso da face (float): 1 = céu aberto, 0 = fechado. */
 export const SURFACE_AO_ATTRIBUTE = 'surfaceAo';
 export const SURFACE_AO_BACK_ATTRIBUTE = 'surfaceAoBack';
+/** Zonas de luz dos dois lados da face: a da frente + 5 × a do verso (`ships/lamp-zones.ts`). */
+export const SURFACE_ZONES_ATTRIBUTE = 'surfaceZones';
 
 /** Como pintar uma face: camada da texture array e tinta multiplicada pela textura. */
 export interface Paint {
@@ -331,6 +333,7 @@ export class MeshBuilder {
     for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) {
       geometry.setAttribute(name, new Float32BufferAttribute(new Float32Array(this.layers.length).fill(1), 1));
     }
+    geometry.setAttribute(SURFACE_ZONES_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(this.layers.length), 1));
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;
