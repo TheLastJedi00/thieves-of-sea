@@ -233,8 +233,8 @@ function buildGaffSail(ctx: PartContext, { index, part, mast, base, z }: MastFra
     b.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
   });
   ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.1, 0, 0), paint: PAINTS.canvas, furl: 'head', roll: rollRadius(ctx), edges: 'boomed' });
-  // Escotas: do meio da retranca à amurada. A do punho varreria o timão.
-  const strap = v3(0, tack.y - r, z + sail.length * 0.5);
+  // Escotas: da amurada à retranca, junto ao mastro. Mais para ré, cruzariam a visão do timoneiro.
+  const strap = v3(0, tack.y - r, z + sail.length * 0.16);
   leadBraces(ctx, index, () => ({ at: strap, part }));
 }
 
