@@ -255,6 +255,8 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
   for (const { mount, from } of layout.lamps) if (mount === 'post') block(from.x, from.z, 0.08, 0.08, from.y, from.y + 1.7);
   // Cepo das adriças, preso ao mastro.
   for (const { position: p } of layout.halyards) block(p.x, p.z, 0.08, 0.08, p.y - 0.35, p.y);
+  // Cunho e sobra dos braços, rente à amurada.
+  for (const { position: p, foot } of layout.braces) block(p.x, p.z, 0.02, 0.15, foot.y - 0.5, p.y);
   const { capstan, hatch, guns } = layout;
   block(0, capstan.position.z, capstan.reach * 0.9, capstan.reach * 0.9, capstan.position.y, capstan.position.y + 1);
   block(0, shape.z(hatch.s), hatch.size / 2, hatch.size / 2, main(hatch.s), main(hatch.s) + 0.25);

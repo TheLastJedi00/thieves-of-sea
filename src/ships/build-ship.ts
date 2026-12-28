@@ -30,7 +30,7 @@ import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
 import { buildLamps } from './parts/lamps';
 import { buildSlamPoints } from './parts/slam-points';
-import { buildHalyards } from './parts/tackle';
+import { buildBraces, buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig, StoresConfig } from './types';
@@ -109,6 +109,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   buildDoors(ctx);
   buildRig(ctx);
   buildVanes(ctx);
+  buildBraces(ctx);
   buildHalyards(ctx);
   buildLamps(ctx);
   buildSlamPoints(ctx);
