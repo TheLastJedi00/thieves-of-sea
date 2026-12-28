@@ -188,7 +188,7 @@ export interface Capstan {
 }
 
 /** Objetos dos interiores. */
-export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf';
+export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf' | 'bunk' | 'bed' | 'desk';
 
 /** Tamanho de cada objeto: largura (x, através do navio, junto à parede), altura e profundidade (z). */
 export const PROP_SIZE: Record<PropKind, { x: number; y: number; z: number }> = {
@@ -201,6 +201,10 @@ export const PROP_SIZE: Record<PropKind, { x: number; y: number; z: number }> = 
   mapTable: { x: 1.0, y: 0.8, z: 0.75 },
   captainChest: { x: 0.5, y: 0.5, z: 0.75 },
   shelf: { x: 0.35, y: 1.25, z: 0.75 },
+  /** Beliche de duas camas. */
+  bunk: { x: 0.75, y: 1.35, z: 1.875 },
+  bed: { x: 0.75, y: 0.5, z: 1.875 },
+  desk: { x: 0.625, y: 0.8, z: 1.0 },
 };
 
 /** Objeto posicionado num interior: centro da base, no piso. */
@@ -274,6 +278,7 @@ export class ShipLayout {
     this.capstan = this.placeCapstan();
     this.placeHoldProps();
     this.placeCabinProps();
+    this.placeCastleProps();
     this.placeWindows();
   }
 
@@ -705,11 +710,13 @@ export class ShipLayout {
 
     // Ao longo do navio, junto ao costado: o último espelho encosta na antepara.
     {
-      const approx = Math.ceil((topY - shape.mainDeckY(s) - lower.height) / MAX_RISE);
-      const run = (approx - 1) * TREAD;
-      const zFoot = zEdge - climbZ * (run + 0.02);
-      const sFoot = this.sAtZ(zFoot);
-      const footY = shape.mainDeckY(sFoot) + lower.height;
+      // O tosado muda a altura do pé conforme o comprimento do lance, e com ela o número de degraus.
+      let footY = shape.mainDeckY(s) + lower.height;
+      let zFoot = zEdge;
+      for (let i = 0; i < 3; i++) {
+        zFoot = zEdge - climbZ * ((Math.ceil((topY - footY) / MAX_RISE - 1e-6) - 1) * TREAD + 0.02);
+        footY = shape.mainDeckY(this.sAtZ(zFoot)) + lower.height;
+      }
       const flight = makeFlight(new Vector3(0, 0, zFoot), new Vector3(0, 0, climbZ), footY, false);
       // A folga do lance no eixo do navio é o quanto ele pode ir para o bordo.
       const x = this.hullClearance(flight) - SIDE_MARGIN;
@@ -811,6 +818,21 @@ export class ShipLayout {
       const shelf = this.findWallSpot('shelf', from, to, level, floor, [-1]);
       if (shelf) this.cabinProps.push(shelf);
     }
+  }
+
+  /** Beliches e baús no alojamento; cama, escrivaninha e baú no camarote. */
+  private placeCastleProps(): void {
+    const furnish = (id: RoomId, list: readonly [PropKind, number][]) => {
+      const room = this.room(id);
+      if (!room) return;
+      for (const [kind, side] of list) {
+        const spot = this.findWallSpot(kind, room.from, room.to, room.level, room.floor, [side]);
+        if (!spot) throw new Error(`${this.config.name}: sem espaço para ${kind} em ${id}`);
+        this.castleProps.push(spot);
+      }
+    };
+    furnish('forecastle', [['bunk', 1], ['bunk', -1], ['chest', 1], ['chest', -1]]);
+    furnish('upper_cabin', [['bed', -1], ['desk', 1], ['captainChest', 1]]);
   }
 
   /** Primeiro lugar livre junto a uma parede, entre `from` e `to`, no piso dado por `floor`. */

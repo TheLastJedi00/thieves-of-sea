@@ -18,6 +18,8 @@ export const JAMB_DEPTH = 0.08;
 /** Quanto a moldura avança além do costado e, por dentro, do forro (reto do piso ao teto, onde o casco faz curva). */
 const FRAME_LIFT = 0.035;
 const LINING_LIFT = 0.07;
+/** Altura dos corrimãos em volta das aberturas do piso. */
+export const RAILING_HEIGHT = 0.9;
 /** Largura das peças de moldura. */
 export const FRAME_WIDTH = 0.07;
 

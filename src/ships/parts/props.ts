@@ -77,6 +77,23 @@ function barrel(b: MeshBuilder, base: Vector3): void {
   }
 }
 
+/** Beliche: dois estrados com a cama no topo, presos a quatro pés. */
+function buildBunk(b: MeshBuilder, base: Vector3): void {
+  const { x, y, z } = PROP_SIZE.bunk;
+  const wood = paint('darkWood', PROP_TINT);
+  const slab = 0.2;
+  for (const top of [0.45, y - 0.1]) {
+    propBox(b, base.clone().setY(base.y + top - slab), { x, y: slab, z }, { top: 'bunkTop', front: wood, sides: wood }, v3(1, 0, 0));
+    // O estrado visto de baixo.
+    const under = base.y + top - slab;
+    b.quad(v3(base.x - x / 2, under, base.z - z / 2), v3(base.x + x / 2, under, base.z - z / 2), v3(base.x + x / 2, under, base.z + z / 2), v3(base.x - x / 2, under, base.z + z / 2), wood);
+  }
+  for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    const foot = v3(base.x + sx * (x / 2 - 0.04), base.y, base.z + sz * (z / 2 - 0.04));
+    b.cylinder(foot, foot.clone().setY(base.y + y), 0.045, 0.045, 4, wood, 'to');
+  }
+}
+
 /** Constrói um objeto de interior na posição do layout, de frente para o meio do cômodo. */
 export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): void {
   const { kind, position, side } = spot;
@@ -107,6 +124,15 @@ export function buildProp(b: MeshBuilder, spot: PropSpot, trimColor: string): vo
       return;
     case 'shelf':
       propBox(b, position, size, { top: wood, front: 'shelf', sides: wood }, facing);
+      return;
+    case 'desk':
+      propBox(b, position, size, { top: 'deskTop', front: wood, sides: wood }, facing);
+      return;
+    case 'bed':
+      propBox(b, position, size, { top: 'bunkTop', front: wood, sides: wood }, facing);
+      return;
+    case 'bunk':
+      buildBunk(b, position);
       return;
     case 'stove': {
       // Base de tijolos e fogão de ferro por cima, recuado para a parede; chaminé à parte.

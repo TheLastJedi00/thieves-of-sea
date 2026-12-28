@@ -1,4 +1,4 @@
-import { BOOKS, PALETTE, PORT_RED, VOID } from './palette';
+import { BOOKS, PALETTE, VOID } from './palette';
 import { PixelArt, Rng, mixRGB, organicField, shiftRGB, type Field, type Material, type RGB, type Rect } from './pixel-art';
 import { drawBoard, drawHammeredIron, drawIronBand, drawNail, drawRivet, quantize, warm, woodField } from './structure-art';
 
@@ -163,68 +163,21 @@ function drawRingPull(art: PixelArt, cx: number, cy: number): void {
   art.pixel(cx, cy, { color: iron.light, height: 1.3 });
 }
 
-/** Porta de castelo: tábuas verticais sob arco abatido, duas travessas com ferragens e argola. */
-export function drawDoor(art: PixelArt, rng: Rng, d: Rect, arch: number): void {
-  const { oak, darkWood } = PALETTE;
+/** Folha de porta: tábuas verticais, três travessas com ferragens nas dobradiças e argola. */
+export function drawDoorLeaf(art: PixelArt, rng: Rng, d: Rect): void {
+  const { oak } = PALETTE;
   const field = woodField(rng, art.size);
-  const jamb = 5;
-  const lintel = 6;
-  const inner = { x: d.x + jamb, y: d.y, w: d.w - 2 * jamb, h: d.h - lintel };
-  planks(art, rng, field, inner, [8, 7, 8, 8, 7, 8], true, oak);
-
-  const ledges = [d.y + Math.round(d.h * 0.16), d.y + Math.round(d.h * 0.68)];
-  for (const y of ledges) {
-    art.ao(inner.x, y, inner.w, 10, [-0.45, -0.2], oak);
-    beam(art, rng, field, { x: inner.x, y, w: inner.w, h: 10 }, oak, 0.85);
-    drawStrapHinge(art, rng, inner.x, y + 5, 36);
+  planks(art, rng, field, d, [8, 9, 8, 8, 9, 8], true, oak);
+  for (const at of [0.08, 0.47, 0.85]) {
+    const y = d.y + Math.round(d.h * at);
+    art.ao(d.x, y, d.w, 10, [-0.45, -0.2], oak);
+    beam(art, rng, field, { x: d.x, y, w: d.w, h: 10 }, oak, 0.85);
+    if (at !== 0.47) drawStrapHinge(art, rng, d.x, y + 5, 38);
   }
-  for (const x of [inner.x + 11, inner.x + 26, inner.x + 34]) {
-    for (const y of [d.y + 7, d.y + Math.round(d.h * 0.46)]) drawNail(art, rng, x, y, oak, 4);
-  }
+  for (const x of [d.x + 12, d.x + 29, d.x + 37]) for (const at of [0.3, 0.7]) drawNail(art, rng, x, d.y + Math.round(d.h * at), oak, 4);
   // Barra gasta e úmida junto ao piso.
-  [-0.45, -0.32, -0.2, -0.1].forEach((delta, k) => art.shift(inner.x, d.y + k, inner.w, 1, delta, oak));
-
-  // Arco abatido: a madeira do batente fecha os cantos de cima.
-  const spring = inner.y + inner.h - arch;
-  for (let y = spring; y < inner.y + inner.h; y++) {
-    for (let x = inner.x; x < inner.x + inner.w; x++) {
-      const e = Math.hypot((x + 0.5 - inner.x - inner.w / 2) / (inner.w / 2), (y + 0.5 - spring) / arch);
-      if (e > 1) art.pixel(x, y, { color: shiftRGB(darkWood.base, e < 1.05 ? 0.5 : field(x, y) * 0.3, darkWood), height: e < 1.05 ? 0.85 : 1 });
-      else if (e > 0.86) art.shift(x, y, 1, 1, e > 0.93 ? -0.55 : -0.3, oak);
-    }
-  }
-  drawRingPull(art, d.x + d.w - 14, d.y + Math.round(d.h * 0.5));
-  [-0.5, -0.25].forEach((delta, k) => {
-    art.shift(inner.x + k, d.y, 1, inner.h - arch, delta, oak);
-    art.shift(inner.x + inner.w - 1 - k, d.y, 1, inner.h - arch, delta, oak);
-  });
-  beam(art, rng, field, { x: d.x, y: d.y, w: jamb, h: d.h - lintel }, darkWood);
-  beam(art, rng, field, { x: d.x + d.w - jamb, y: d.y, w: jamb, h: d.h - lintel }, darkWood);
-  beam(art, rng, field, { x: d.x, y: d.y + d.h - lintel, w: d.w, h: lintel }, darkWood);
-}
-
-/** Portinhola: vão pintado de vermelho fosco, moldura chanfrada e as duas ferragens da tampa. */
-export function drawGunport(art: PixelArt, rng: Rng, d: Rect, frame: number): void {
-  const { darkWood, iron } = PALETTE;
-  const field = woodField(rng, art.size);
-  const reveal: Material = { shadow: VOID, base: PORT_RED, light: PORT_RED };
-  art.rect(d.x, d.y, d.w, d.h, { color: VOID, height: 0 });
-  // Espessura do costado vista por dentro do vão, mais clara embaixo, onde bate a luz.
-  [-0.25, -0.5, -0.75].forEach((level, k) => {
-    const i = frame + k;
-    art.frame(d.x + i, d.y + i, d.w - 2 * i, d.h - 2 * i, 1, { color: shiftRGB(PORT_RED, level - 0.15, reveal), height: 0.45 - k * 0.15 });
-    art.rect(d.x + i, d.y + i, d.w - 2 * i, 1, { color: shiftRGB(PORT_RED, level + 0.25, reveal) });
-  });
-  woodFrame(art, rng, field, d, frame, frame, frame + 1, darkWood);
-  art.shift(d.x + 1, d.y + frame - 1, d.w - 2, 1, 0.35, darkWood);
-  for (const x of [d.x + Math.round(d.w * 0.2), d.x + d.w - Math.round(d.w * 0.2) - 5]) {
-    const y = d.y + d.h - frame - 2;
-    art.shift(x - 1, y - 1, 7, 1, -0.5, darkWood);
-    art.rect(x, y, 5, frame + 1, { color: iron.base, height: 1.1 });
-    art.bevel(x, y, 5, frame + 1, [1, 1.15], iron, 0.6);
-    art.rect(x + 2, y + 2, 1, 2, { color: iron.light, height: 1.35 });
-  }
-  for (const x of [d.x + 2, d.x + d.w - 4]) drawNail(art, rng, x, d.y + 2, darkWood);
+  [-0.45, -0.32, -0.2, -0.1].forEach((delta, k) => art.shift(d.x, d.y + k, d.w, 1, delta, oak));
+  drawRingPull(art, d.x + d.w - 8, d.y + Math.round(d.h * 0.6));
 }
 
 // ---------------------------------------------------------------------------
@@ -657,4 +610,68 @@ export function drawShelf(art: PixelArt, rng: Rng, d: Rect): void {
     art.shift(x1 - 1 - k, d.y + 4, 1, d.h - 8, delta, back);
   });
   woodFrame(art, rng, field, d, 4, 4, 4, darkWood);
+}
+
+// ---------------------------------------------------------------------------
+// Alojamento
+// ---------------------------------------------------------------------------
+
+/** Manta de lã do beliche: índigo desbotado. */
+const BLANKET: Material = { shadow: BOOKS[1], base: BOOKS[1], light: PALETTE.glass.light };
+
+/** Cama vista de cima: borda de madeira, colchão de lona, travesseiro e manta listrada com a dobra virada. */
+export function drawBunkTop(art: PixelArt, rng: Rng, d: Rect): void {
+  const { canvas, darkWood } = PALETTE;
+  const field = woodField(rng, art.size);
+  const folds = organicField(rng, art.size, 5, 14);
+  const [edge, pillow] = [4, 20];
+  const inner = { x: d.x + edge, y: d.y + edge, w: d.w - 2 * edge, h: d.h - 2 * edge };
+  for (let j = 0; j < inner.h; j++) {
+    for (let i = 0; i < inner.w; i++) {
+      const [x, y] = [inner.x + i, inner.y + j];
+      const wave = folds(x, y);
+      art.pixel(x, y, { color: shiftRGB(canvas.base, quantize(-0.25 + wave * 0.3), canvas), height: 0.4 + wave * 0.08 });
+    }
+  }
+  const cover = inner.h - pillow - 8;
+  for (let j = 0; j < cover; j++) {
+    for (let i = 0; i < inner.w; i++) {
+      const [x, y] = [inner.x + i, inner.y + j];
+      const wave = folds(x * 0.7, y);
+      const turned = j >= cover - 6;
+      const stripe = j % 24 < 3;
+      const ramp = turned || stripe ? canvas : BLANKET;
+      art.pixel(x, y, { color: shiftRGB(ramp.base, quantize(wave * 0.4 - (stripe ? 0.3 : 0)), ramp), height: 0.6 + wave * 0.12 + (turned ? 0.12 : 0) });
+    }
+  }
+  art.shift(inner.x, inner.y + cover, inner.w, 1, -0.5, canvas);
+  const head = { x: inner.x + 5, y: inner.y + inner.h - pillow + 2, w: inner.w - 10, h: pillow - 6 };
+  art.ao(head.x, head.y, head.w, head.h, [-0.4, -0.2], canvas);
+  art.rect(head.x, head.y, head.w, head.h, { color: canvas.base, height: 0.75 });
+  art.bevel(head.x, head.y, head.w, head.h, [0.6, 0.72, 0.8], canvas, 0.35);
+  art.cluster(rng, head.x + head.w / 2, head.y + head.h / 2, 8, 3, -0.2, canvas);
+  art.ao(inner.x, inner.y, inner.w, inner.h, [-0.5, -0.25], canvas, 'inside');
+  woodFrame(art, rng, field, d, edge, edge, edge, darkWood);
+}
+
+/** Tampo da escrivaninha: tábuas, diário aberto, tinteiro e uma vela apagada. */
+export function drawDeskTop(art: PixelArt, rng: Rng, d: Rect): void {
+  const { oak, paper, iron, darkWood } = PALETTE;
+  const field = woodField(rng, art.size);
+  planks(art, rng, field, d, [10, 10, 10, 10], true, oak);
+  const book = { x: d.x + 8, y: d.y + 20, w: 24, h: 18 };
+  art.ao(book.x, book.y, book.w, book.h, [-0.5, -0.25], oak);
+  art.rect(book.x, book.y, book.w, book.h, { color: paper.base, height: 0.8 });
+  art.bevel(book.x, book.y, book.w, book.h, [0.7, 0.8], paper, 0.4);
+  art.shift(book.x + 11, book.y, 2, book.h, -0.45, paper);
+  for (let y = book.y + 3; y < book.y + book.h - 3; y += 3) {
+    art.shift(book.x + 2, y, 8, 1, -0.7, paper);
+    art.shift(book.x + 14, y, 5 + ((y * 7) % 4), 1, -0.7, paper);
+  }
+  art.rect(d.x + 30, d.y + 48, 5, 5, { color: iron.base, height: 1 });
+  art.bevel(d.x + 30, d.y + 48, 5, 5, [0.9, 1], iron, 0.6);
+  art.rect(d.x + 31, d.y + 50, 2, 2, { color: VOID, height: 0.6 });
+  art.rect(d.x + 8, d.y + 48, 6, 6, { color: PALETTE.gold.base, height: 0.9 });
+  art.rect(d.x + 10, d.y + 50, 2, 2, { color: paper.light, height: 1.2 });
+  woodFrame(art, rng, field, d, 3, 3, 3, darkWood);
 }
