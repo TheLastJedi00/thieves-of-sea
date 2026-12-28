@@ -97,7 +97,13 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const { hold } = ctx.config.interior;
   const foot = mast.s >= hold.from && mast.s <= hold.to ? ctx.layout.holdFloorY(mast.s) : base - 0.3;
   const head = base + mast.height;
-  ctx.solid.cylinder(v3(0, foot, z), v3(0, head, z), mast.radius, mast.radius * MAST_TAPER, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
+  // Dividido nos conveses: cada trecho recebe a luz do cômodo em que está.
+  const decks = [base, ...ctx.config.castles.filter((c) => mast.s > c.from && mast.s < c.to).map((c) => base + c.height)].filter((y) => y > foot + 0.5);
+  const levels = [foot, ...decks.sort((a, b) => a - b), head];
+  const radiusAt = (y: number) => mast.radius * MathUtils.lerp(1, MAST_TAPER, (y - foot) / (head - foot));
+  for (let k = 0; k < levels.length - 1; k++) {
+    ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to');
+  }
 
   // As enxárcias se amarram logo abaixo do cesto, na superfície do mastro.
   const shroudHeight = mast.top !== undefined ? mast.top - 0.1 : mast.height * 0.8;

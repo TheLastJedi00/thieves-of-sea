@@ -61,7 +61,7 @@ describe('atmosfera', () => {
     const [night, noon] = [at('night', 'coast'), at('noon', 'coast')];
     expect(luma(night.horizon)).toBeLessThan(luma(noon.horizon) * 0.3);
     expect(night.skyColor[2]).toBeGreaterThan(night.skyColor[0]);
-    expect([night.moonDisc, night.sunDisc, night.stars, night.lantern]).toEqual([1, 0, 1, 1]);
-    expect([noon.moonDisc, noon.stars, noon.lantern]).toEqual([0, 0, 0]);
+    expect([night.moonDisc, night.sunDisc, night.stars, night.night]).toEqual([1, 0, 1, 1]);
+    expect([noon.moonDisc, noon.stars, noon.night]).toEqual([0, 0, 0]);
   });
 });

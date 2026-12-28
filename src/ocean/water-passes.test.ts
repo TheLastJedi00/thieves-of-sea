@@ -23,7 +23,7 @@ class FakeRenderer {
 }
 
 const mesh = (name: string) => Object.assign(new Mesh(), { name });
-const ship = () => new Group().add(mesh('hull'), mesh('sails'), mesh('rigging'));
+const ship = () => new Group().add(mesh('hull'), mesh('sails'), mesh('rigging'), mesh('moving'));
 
 describe('renders extras da água', () => {
   let passes: WaterPasses;
@@ -46,7 +46,7 @@ describe('renders extras da água', () => {
 
   it('desenham só os cascos e o navio em foco, nunca o oceano', () => {
     render();
-    expect(renderer.renders.map((r) => r.visible)).toEqual([['hull', 'hull'], ['hull', 'sails']]);
+    expect(renderer.renders.map((r) => r.visible)).toEqual([['hull', 'hull'], ['hull', 'sails', 'moving']]);
     expect(camera.layers.mask).toBe(1);
   });
 

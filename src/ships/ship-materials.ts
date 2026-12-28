@@ -1,6 +1,6 @@
 import { LineBasicMaterial, type Material, type Texture } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { createPosedDepthMaterial, createPosedMaskMaterial, createSurfaceMaterial, poseMaterial } from '../textures/surface-material';
+import { createPosedDepthMaterial, createPosedMaskMaterial, createSurfaceMaterial, poseMaterial, type LampUniforms } from '../textures/surface-material';
 import { ROPE_COLOR } from './paints';
 
 export interface ShipMaterials {
@@ -20,11 +20,11 @@ export interface ShipMaterials {
  * compila cada programa uma vez só, e as texturas do catálogo são as mesmas.
  * Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
  */
-export const createShipMaterials = (poses: Texture): ShipMaterials => ({
-  hull: createSurfaceMaterial(),
-  sails: createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7, poses, sail: true }),
-  glass: createSurfaceMaterial({ transparent: true }),
-  moving: createSurfaceMaterial({ poses }),
+export const createShipMaterials = (poses: Texture, lamps: LampUniforms): ShipMaterials => ({
+  hull: createSurfaceMaterial({ lamps }),
+  sails: createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7, poses, sail: true, lamps }),
+  glass: createSurfaceMaterial({ transparent: true, lamps }),
+  moving: createSurfaceMaterial({ poses, lamps }),
   rigging: applyAtmosphere(poseMaterial(new LineBasicMaterial({ color: ROPE_COLOR }), poses, true), { unlit: true }),
   sailsDepth: createPosedDepthMaterial(poses, true),
   movingDepth: createPosedDepthMaterial(poses),

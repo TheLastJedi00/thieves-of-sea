@@ -72,7 +72,6 @@ export class Lighting extends Group {
     copy(u.atmosphereSunLight.value, a.lightColor, a.lightIntensity);
     u.atmosphereSunClear.value = a.sunDisc + a.moonDisc;
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
-    u.atmosphereLantern.value = a.lantern;
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
     this.sky.update(a);
   }

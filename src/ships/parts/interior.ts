@@ -3,7 +3,7 @@ import { cutBox } from '../../core/cut';
 import { v3, type Paint, type UV } from '../../core/mesh-builder';
 import { LINING_INSET } from '../hull-shape';
 import { type Box2, type Room } from '../layout';
-import { PAINTS, paint } from '../paints';
+import { PAINTS } from '../paints';
 import type { PartContext } from './context';
 import { deckStrip, transomFacets } from './hull';
 import { RAILING_HEIGHT } from '../openings';
@@ -154,12 +154,6 @@ function transomLining(ctx: PartContext, { floor, ceiling }: Room): void {
   }
 }
 
-/** Lanterna pendurada do teto, acima da linha dos olhos. */
-function buildLantern(ctx: PartContext, x: number, z: number, ceiling: (s: number) => number): void {
-  const y = ceiling(0.5 - z / ctx.shape.length) - 0.25;
-  ctx.solid.box(v3(x, y, z), v3(0.2, 0.28, 0.2), paint('iron', ctx.config.colors.trim));
-}
-
 /** Ponto de vista de um cômodo, `inset` metros à frente da parede em `s`, num corredor livre. */
 function viewAnchor(ctx: PartContext, name: string, room: Room, s: number, dirZ: 1 | -1, inset: number): void {
   const sView = s - (dirZ * inset) / ctx.shape.length;
@@ -175,7 +169,7 @@ function viewAnchor(ctx: PartContext, name: string, room: Room, s: number, dirZ:
 export function buildCabin(ctx: PartContext): void {
   const { shape, solid, config, layout } = ctx;
   const room = layout.room('cabin')!;
-  const { to, floor, ceiling } = room;
+  const { to, floor } = room;
 
   floorStrips(ctx, room, layout.passage?.hole ?? layout.cabinStair?.hole);
   ctx.withOpenings(['side', 'transom'], () => {
@@ -190,8 +184,6 @@ export function buildCabin(ctx: PartContext): void {
   for (const spot of layout.cabinProps) buildProp(solid, spot, config.colors.trim);
   const table = layout.cabinProps.find((p) => p.kind === 'mapTable');
   if (table) {
-    // Sobre a borda de estibordo da mesa, fora da linha de visão da porta.
-    buildLantern(ctx, 0.45, table.position.z, ceiling);
     ctx.anchor('map_table', table.position.clone().setY(table.position.y + 0.8));
   }
   viewAnchor(ctx, 'captain_cabin', room, to, 1, 0.5);
@@ -245,7 +237,7 @@ function buildCabinStair(ctx: PartContext): void {
 
 /** Alojamento da proa e camarote da popa (Galeão), no nível de baixo dos castelos. */
 export function buildCastleRooms(ctx: PartContext): void {
-  const { layout, solid, config, shape } = ctx;
+  const { layout, solid, config } = ctx;
   const forecastle = layout.room('forecastle');
   if (forecastle) {
     const { from, to, floor, ceiling } = forecastle;
@@ -253,7 +245,6 @@ export function buildCastleRooms(ctx: PartContext): void {
     ctx.withOpenings(['side'], () => liningWalls(ctx, forecastle));
     bulkhead(ctx, to, floor(to), ceiling(to), 1, PAINTS.darkWood);
     beams(ctx, forecastle);
-    buildLantern(ctx, 0.5, shape.z((from + to) / 2), ceiling);
     viewAnchor(ctx, 'forecastle', forecastle, from, -1, 0.5);
   }
   const upper = layout.room('upper_cabin');
@@ -263,7 +254,6 @@ export function buildCastleRooms(ctx: PartContext): void {
       transomLining(ctx, upper);
     });
     beams(ctx, upper);
-    buildLantern(ctx, 0.5, shape.z(upper.to / 2), upper.ceiling);
     viewAnchor(ctx, 'upper_cabin', upper, upper.to, 1, 0.5);
   }
   for (const spot of layout.castleProps) buildProp(solid, spot, config.colors.trim);

@@ -11,6 +11,7 @@ import { adaptExposure } from './lighting/exposure';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
+import { createControls, type ShipControls } from './controls/ship-controls';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
 import { changeSpeed, courseAt, shipPose, type ShipCourse } from './sea/ship-motion';
@@ -72,6 +73,7 @@ const ORIGIN = new Vector3();
 /** Rota do navio exibido; trocar de navio mantém o lugar. */
 let course: ShipCourse = { x: 0, z: 0, heading: 0, fromSpeed: 0, speed: 0, startedAt: 0 };
 let sailing = false;
+let controls: ShipControls;
 
 /** Põe o navio na rota, sobre a água do instante `t`. */
 function floatShip(ship: Object3D, t: number): void {
@@ -118,13 +120,16 @@ stage.onUpdate((dt) => {
   } else firstPerson.update(dt, input.read());
   if (!ship) return;
   const feet = cameraMode === 'orbit' ? null : firstPerson.feet;
-  (ship.userData as ShipUserData).parts.doors.update(feet ? [feet] : [], dt);
+  const userData = ship.userData as ShipUserData;
+  userData.parts.pose(controls, now);
+  userData.parts.doors.update(feet ? [feet] : [], dt);
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = feet !== null && (ship.userData as ShipUserData).roomAt(feet) !== null;
   ocean.passes.enabled = !indoors;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && !indoors;
-  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.lantern, dt);
+  const lit = feet !== null && userData.parts.lamps.litIn(userData.roomAt(feet));
+  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, lit, dt);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
@@ -160,6 +165,7 @@ hud.createSelector(
   (id) => {
     const config = SHIPS.find((s) => s.id === id)!;
     const ship = buildShip(config);
+    controls = createControls(config, (ship.userData as ShipUserData).parts.lamps.spots.length);
     updateSpeed(ship);
     floatShip(ship, clock.now());
     showcase.show(ship, config.name);

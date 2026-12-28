@@ -1,12 +1,10 @@
 import { Vector3 } from 'three';
 import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../../core/mesh-builder';
 import { BOW_START, PLANK, type HullShape, type SectionPoint } from '../hull-shape';
-import type { Opening } from '../layout';
+import { RAIL_WIDTH, type Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
-/** Largura do alcatrate. */
-export const RAIL_WIDTH = 0.16;
 /** Até esta altura o casco é pintado de piche: a borda fica na fresta mais alta abaixo dela. */
 const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */

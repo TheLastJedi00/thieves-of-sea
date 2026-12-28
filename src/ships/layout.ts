@@ -42,6 +42,12 @@ export const detailScale = (config: ShipConfig): number => Math.min(Math.max(con
 
 /** Navios menores que isto não têm espaço para o cabrestante com as barras armadas. */
 const CAPSTAN_BARS_MIN_LENGTH = 15;
+/** Meio do lampião: abaixo do teto nos cômodos e acima do convés, no mastro e no poste. */
+const LAMP_DROP = 0.32;
+const MAST_LAMP = 1.95;
+const POST_LAMP = 1.45;
+/** Do piso do coroamento ao meio das vidraças da lanterna de popa, na escala 1. */
+export const STERN_LAMP = 0.34;
 /** Altura da mão nas cordas e afastamento delas do mastro. */
 const HAND_HEIGHT = 1.25;
 const ROPE_GAP = 0.12;
@@ -52,6 +58,9 @@ const CAPSTAN_CLEARANCE = 0.3;
 const CAPSTAN_PASSAGE = 0.6;
 /** Onde (s) fica o cepo do gurupés, no convés principal da proa. */
 export const BOWSPRIT_HEEL_S = 0.92;
+
+/** Largura do alcatrate. */
+export const RAIL_WIDTH = 0.16;
 
 /** Níveis do navio: índice do castelo (≥ 0), convés principal ou porão. */
 export const MAIN = -1;
@@ -195,6 +204,18 @@ export interface Capstan {
   bars: boolean;
 }
 
+/** Luminária: um lampião que se acende e apaga com a mão. */
+export interface LampSpot {
+  /** Cômodo que ela ilumina, ou `null` a céu aberto. */
+  room: RoomId | null;
+  /** Meio das vidraças. */
+  position: Vector3;
+  mount: 'stern' | 'mast' | 'post' | 'hanging';
+  /** Onde o suporte se prende: teto, mastro ou piso. */
+  from: Vector3;
+  large: boolean;
+}
+
 /** Corda que abre e recolhe as velas de um mastro, presa a ele na altura da mão. */
 export interface Halyard {
   mast: number;
@@ -264,6 +285,8 @@ export class ShipLayout {
   readonly companionway: Companionway;
   readonly capstan: Capstan;
   readonly halyards: Halyard[] = [];
+  /** Da popa à proa, primeiro as de fora. */
+  readonly lamps: LampSpot[] = [];
   readonly footprints: Footprint[] = [];
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
@@ -298,6 +321,7 @@ export class ShipLayout {
     this.placeHoldProps();
     this.placeCabinProps();
     this.placeCastleProps();
+    this.placeLamps();
     this.placeWindows();
   }
 
@@ -807,6 +831,50 @@ export class ShipLayout {
       if (!dir) throw new Error(`${config.name}: sem espaço para a adriça do mastro ${i}`);
       this.halyards.push({ mast: i, dir, position: new Vector3(dir.x * out, this.deckAt(mast.s) + HAND_HEIGHT, z + dir.z * out) });
     });
+  }
+
+  /**
+   * Luminárias. As de fora ficam no coroamento da popa, em cada mastro (do lado oposto ao da adriça)
+   * e num poste na proa. As de dentro pendem do teto, sobre móveis, para ninguém bater a cabeça.
+   */
+  private placeLamps(): void {
+    const { shape, config } = this;
+    const scale = detailScale(config);
+    const railY = shape.gunwaleY(0) + shape.archHeight;
+    const stern = new Vector3(0, railY, shape.transomZ(0, railY) - RAIL_WIDTH / 2);
+    this.lamps.push({ room: null, mount: 'stern', large: true, from: stern, position: stern.clone().setY(railY + STERN_LAMP * scale) });
+    [...this.halyards].sort((a, b) => config.masts[a.mast].s - config.masts[b.mast].s).forEach(({ mast, dir }) => {
+      const { s, radius } = config.masts[mast];
+      const y = this.deckAt(s) + MAST_LAMP;
+      const at = (out: number) => new Vector3(-dir.x * out, y, shape.z(s) - dir.z * out);
+      this.lamps.push({ room: null, mount: 'mast', large: true, from: at(radius * 0.8), position: at(radius + 0.28) });
+    });
+    const covered = shape.underCastle(BOWSPRIT_HEEL_S);
+    const foot = new Vector3(covered ? 0.5 : 0.28, this.deckAt(BOWSPRIT_HEEL_S), shape.z(BOWSPRIT_HEEL_S) + 0.1);
+    this.lamps.push({ room: null, mount: 'post', large: true, from: foot, position: foot.clone().setY(foot.y + POST_LAMP) });
+
+    const hang = (room: Room, x: number, z: number) => {
+      const ceiling = room.ceiling(0.5 - z / shape.length);
+      const y = ceiling - LAMP_DROP;
+      // O costado se fecha para cima: o lampião não encosta no forro.
+      const side = shape.innerHalfWidth(this.sAtZ(z, y), y) - 0.2;
+      const px = Math.sign(x) * Math.min(Math.abs(x), side);
+      this.lamps.push({ room: room.id, mount: 'hanging', large: false, from: new Vector3(px, ceiling, z), position: new Vector3(px, y, z) });
+    };
+    for (const room of this.rooms) {
+      const middle = shape.z((room.from + room.to) / 2);
+      if (room.id === 'cabin') hang(room, 0.45, this.cabinProps.find((p) => p.kind === 'mapTable')?.position.z ?? middle);
+      else if (room.id === 'hold') {
+        const low = this.holdProps.filter((p) => p.kind !== 'stove');
+        const targets = config.hull.length < 15 ? [0.5] : [0.25, 0.75];
+        for (const t of targets) {
+          const z = shape.z(lerp(room.from, room.to, t));
+          const free = low.filter((p) => !this.lamps.some((l) => l.room === 'hold' && l.position.z === p.position.z));
+          const near = free.reduce((a, b) => (Math.abs(b.position.z - z) < Math.abs(a.position.z - z) ? b : a));
+          hang(room, near.position.x, near.position.z);
+        }
+      } else hang(room, 0.5, middle);
+    }
   }
 
   /**

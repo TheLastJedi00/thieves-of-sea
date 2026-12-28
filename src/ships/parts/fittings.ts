@@ -2,14 +2,14 @@ import { Color, Matrix4, Vector3 } from 'three';
 import { lerp } from '../../core/math';
 import { glowing, v3, type MeshBuilder, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
-import { BARREL_RADIUS } from '../layout';
+import { lampPart } from '../lamps';
+import { BARREL_RADIUS, type LampSpot } from '../layout';
 import { FRAME_WIDTH, type WallOpening } from '../openings';
 import { PAINTS, paint } from '../paints';
 import { turnAbout } from '../part-poses';
 import type { HullShape } from '../hull-shape';
 import type { ShipConfig } from '../types';
 import type { PartContext } from './context';
-import { RAIL_WIDTH } from './hull';
 import { PORT_RED } from './openings';
 
 /** Tinta das vidraças da lanterna: luz quente sobre o vidro. */
@@ -243,21 +243,20 @@ export function buildStern(ctx: PartContext): void {
     transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim);
   }
 
-  buildSternLantern(ctx, top.y + shape.archHeight);
+  ctx.part(lampPart(0), (b) => buildSternLantern(ctx, b, ctx.layout.lamps[0]));
 
   if (config.quarterGalleries) buildQuarterGalleries(ctx);
 }
 
 /**
- * Lanterna de popa sextavada sobre o meio do coroamento, na altura `y`: haste de ferro, prato,
+ * Lanterna de popa sextavada sobre o meio do coroamento: haste de ferro, prato,
  * vidraças (recortadas da janela pequena) e cobertura em cone com remate.
  */
-function buildSternLantern(ctx: PartContext, y: number): void {
-  const { shape, solid, config } = ctx;
+function buildSternLantern(ctx: PartContext, solid: MeshBuilder, { from: center }: LampSpot): void {
+  const { config } = ctx;
   const k = ctx.detailScale;
   const metal = paint('iron', config.colors.trim);
-  const center = v3(0, y, shape.transomZ(0, y) - RAIL_WIDTH / 2);
-  const at = (height: number) => center.clone().setY(y + height * k);
+  const at = (height: number) => center.clone().setY(center.y + height * k);
   const sides = 6;
   solid.cylinder(at(0), at(0.12), 0.05 * k, 0.04 * k, 4, PAINTS.iron);
   solid.cylinder(at(0.12), at(0.18), 0.07 * k, 0.18 * k, sides, metal, true);
