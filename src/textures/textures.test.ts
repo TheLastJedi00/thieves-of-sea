@@ -148,6 +148,37 @@ describe('catálogo de superfícies', () => {
     }
   });
 
+  it('camadas tingidas pelo vértice são claras e neutro-quentes', () => {
+    for (const name of ['hullPaint', 'trim', 'cloth', 'ornament'] as const) {
+      const { color } = drawSurface(SURFACES[surfaceLayer(name)]);
+      const mean = [0, 1, 2].map((channel) => {
+        let sum = 0;
+        for (let i = channel; i < color.length; i += 4) sum += color[i];
+        return sum / (color.length / 4);
+      });
+      expect(mean[2], name).toBeGreaterThan(150);
+      expect(mean[0], name).toBeGreaterThanOrEqual(mean[1]);
+      expect(mean[1], name).toBeGreaterThanOrEqual(mean[2]);
+      expect(mean[0] - mean[2], name).toBeLessThan(40);
+    }
+  });
+
+  it('todo decalque tem desenho e relevo próprios', () => {
+    for (const [name, decal] of Object.entries(DECALS)) {
+      const art = drawSurface(SURFACES[surfaceLayer(decal.surface)]);
+      const colors = new Set<string>();
+      const heights = new Set<number>();
+      for (let y = decal.y; y < decal.y + decal.h; y++) {
+        for (let x = decal.x; x < decal.x + decal.w; x++) {
+          colors.add(art.getColor(x, y).join());
+          heights.add(art.getHeight(x, y));
+        }
+      }
+      expect(colors.size, name).toBeGreaterThan(8);
+      expect(heights.size, name).toBeGreaterThan(2);
+    }
+  });
+
   it('as frestas do costado caem a cada 0,25 m, com a borda de baixo da tábua sobressaindo', () => {
     const plank = 0.25 * TEXELS_PER_METER;
     for (const name of ['hullPlanks', 'hullPaint', 'hullTar'] as const) {
