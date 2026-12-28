@@ -76,6 +76,9 @@ function floorStrips(ctx: PartContext, { from, to, floor }: Pick<Room, 'from' | 
   });
 }
 
+/** Quanto as paredes descem abaixo do piso: ele é curvo (tosado), e a borda delas, reta. */
+const WALL_SKIRT = 0.05;
+
 /**
  * Parede transversal em `s`, do piso ao teto, na largura útil do casco. `facing` é o sentido
  * em Z para onde ela olha (o lado do cômodo).
@@ -88,7 +91,8 @@ function bulkhead(ctx: PartContext, s: number, bottom: number, top: number, faci
     const { x, z } = shape.liningPoint(s, y);
     return v3(side * x, y, z);
   };
-  const points = [edge(-1, bottom), edge(1, bottom), edge(1, mid), edge(1, top), edge(-1, top), edge(-1, mid)];
+  const foot = bottom - WALL_SKIRT;
+  const points = [edge(-1, foot), edge(1, foot), edge(1, mid), edge(1, top), edge(-1, top), edge(-1, mid)];
   ctx.withOpenings(['bulkhead'], () => ctx.solid.polygon(facing > 0 ? points : points.reverse(), paint));
 }
 
@@ -216,13 +220,14 @@ function buildPassage(ctx: PartContext): void {
   const { from, to } = corridor;
   const [z0, z1] = [shape.z(from), shape.z(to)];
   const floor = (s: number) => layout.holdFloorY(s);
-  const width = (s: number, y: number) => shape.innerHalfWidth(s, y);
+  // Por baixo do forro, até quase o costado, como os outros pisos.
+  const width = (s: number, y: number) => shape.halfWidthAt(s, y) - 0.02;
   const list = stationsBetween(ctx, from, to);
   for (let i = 0; i < list.length - 1; i++) {
     const [a, b] = [list[i], list[i + 1]];
     solid.quad(v3(innerX, floor(a), shape.z(a)), v3(width(a, floor(a)), floor(a), shape.z(a)), v3(width(b, floor(b)), floor(b), shape.z(b)), v3(innerX, floor(b), shape.z(b)), floorPaint());
   }
-  solid.quad(v3(innerX, floor(from), z0), v3(innerX, floor(to), z1), v3(innerX, shape.mainDeckY(to), z1), v3(innerX, shape.mainDeckY(from), z0), wall);
+  solid.quad(v3(innerX, floor(from) - WALL_SKIRT, z0), v3(innerX, floor(to) - WALL_SKIRT, z1), v3(innerX, shape.mainDeckY(to), z1), v3(innerX, shape.mainDeckY(from), z0), wall);
   const top = cabin.floor(from);
   ctx.withOpenings(['bulkhead'], () =>
     solid.quad(v3(width(from, floor(from)), floor(from), z0), v3(innerX, floor(from), z0), v3(innerX, top, z0), v3(width(from, top), top, z0), wall),
