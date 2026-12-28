@@ -1,8 +1,8 @@
 # Paletas Hue-Shifted — Era Medieval e Grandes Navegações
 
 Rampas de 5 valores (Sombra Profunda → Sombra → Base → Luz → Realce) projetadas
-para pixel art 3D estilizado. São a direção de arte para as cores base (`C`) de
-`src/textures/surfaces.ts`, que hoje usa outros valores.
+para pixel art 3D estilizado. No código, `PALETTE` (`src/textures/palette.ts`)
+guarda a sombra profunda, a base e o realce; `shiftRGB` dá os tons do meio.
 
 Como ler as rampas (relação B/R = azul dividido por vermelho):
 
@@ -47,24 +47,22 @@ específica de cada navio (`ShipColors.paint` e `ShipColors.trim`):
 
 - `paintBase`: fresta `#4b4644` → sombra `#9e9892` → base `#ded8cf` → luz `#f0ebe4` → realce `#fbf8f3`.
 - `trimBase`: fundo `#5a5046` → sombra `#968a7c` → base `#d4cabd` → luz `#eae2d6` → realce `#fcf8f0`.
-- **Sugestão de cores heráldicas das Grandes Navegações** (para `ShipColors`; as
-  vigentes estão em `src/ships/configs/`):
+- **Cores heráldicas das Grandes Navegações**, vigentes em `src/ships/configs/`:
   - **Chalupa**: verde-mar profundo `#29565c` + ocre-dourado `#cfa968`.
   - **Bergantim**: carmesim naval `#7d2828` + ouro velho `#d4ae62`.
   - **Galeão**: azul-almirantado `#1c365c` + ouro real `#d9aa34`.
 
-## 4. Utilitário Recomendado de Hue Shifting em Código
+## 4. Utilitário de Hue Shifting em Código
 
-`shiftRGB` **ainda não existe no código**: é um utilitário a criar em
-`src/textures/pixel-art.ts`, ao lado de `shadeRGB`. Forma sugerida:
-`shiftRGB(color, delta, ramp)`, com `delta ∈ [-1, 1]` e `ramp` trazendo os dois
+`shiftRGB(color, delta, ramp)` fica em `src/textures/pixel-art.ts`, e as rampas em
+`PALETTE` (`src/textures/palette.ts`), com `delta ∈ [-1, 1]` e `ramp` trazendo os dois
 extremos da rampa do material (`shadow` = sombra profunda, `light` = realce):
 
-- Para `delta < 0` (sombra): interpole a cor em direção a `ramp.shadow` com peso
+- Para `delta < 0` (sombra): interpola a cor em direção a `ramp.shadow` com peso
   `|delta|`.
-- Para `delta > 0` (luz): interpole em direção a `ramp.light` com peso `delta`.
+- Para `delta > 0` (luz): interpola em direção a `ramp.light` com peso `delta`.
 - Partindo da base, `delta ≈ ±0,5` reproduz de perto as colunas Sombra e Luz das
   tabelas, e `±1` dá os extremos. Um alvo único para todos os materiais não serve:
   um alvo frio esfriaria a sombra de lona, ouro e pergaminho.
-- Use `shiftRGB` no lugar de `shadeRGB` ao construir degradês de tábuas,
+- Use `shiftRGB`, nunca a multiplicação do brilho, ao construir degradês de tábuas,
   chanfros, AO de frestas e clusters de desgaste.

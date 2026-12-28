@@ -27,23 +27,24 @@ longe, densidade fixa de texels/metro e normal maps por mapa de altura) —
 
 | Causa do visual "Minecraft" | Solução Medieval / Grandes Navegações |
 |---|---|
-| Densidade desigual (pixels de tamanhos diferentes lado a lado) | **32 px/m em tudo** (1 px ≈ 3 cm; camada de 64 × 64 px = 2 m × 2 m): o visual "Minecraft" vem do desenho, não dessa densidade. Cada pixel é escolhido: veio, chanfro, fresta ou costura |
-| Rampas feitas só multiplicando brilho (`shadeRGB`) | **Hue Shifting (deslocamento de matiz)**: a luz fica mais clara, menos saturada e mais amarela, rumo ao pergaminho; a sombra gira para o vermelho/laranja. Nas madeiras a sombra profunda também perde saturação (quase neutra); em lona, ouro e pergaminho ela fica mais quente e saturada |
-| Ruído aleatório por pixel ("sal e pimenta") | **Clusters coerentes**: manchas de 2–3 px e veios de 1 px de largura por 4–17 px, na direção do material. `art.noise` só como acabamento de baixa amplitude, nunca como o detalhe principal |
-| Degraus binários no mapa de altura (`0` ou `1`) | **Perfis chanfrados (bevels)** em 3–4 níveis (`0 → 0,3 → 0,7 → 1,0`) onde houver largura, e em 2 níveis (`0,6 → 1,0`) nas molduras de 2 px, para a luz deslizar nas bordas com definição medieval |
-| Cores chapadas sem oclusão nos cantos | **Ambient Occlusion (AO) pintado em pixels**: 1 px mais escuro junto a frestas, molduras, aros e costuras |
+| Densidade desigual (pixels de tamanhos diferentes lado a lado) | **64 px/m em tudo** (1 px ≈ 1,6 cm; camada de 128 × 128 px = 2 m × 2 m): o visual "Minecraft" vem do desenho, não dessa densidade. Cada pixel é escolhido: veio, chanfro, fresta ou costura |
+| Rampas feitas só multiplicando o brilho | **Hue Shifting (deslocamento de matiz)**: a luz fica mais clara, menos saturada e mais amarela, rumo ao pergaminho; a sombra gira para o vermelho/laranja. Nas madeiras a sombra profunda também perde saturação (quase neutra); em lona, ouro e pergaminho ela fica mais quente e saturada |
+| Ruído aleatório por pixel ("sal e pimenta") | **Clusters coerentes**: manchas de 2–5 px (`art.cluster`) e veios ondulados de 1 px de largura (`art.vein`), na direção do material, sobre um campo suave (`organicField`). Nunca sorteie o tom pixel a pixel |
+| Degraus binários no mapa de altura (`0` ou `1`) | **Perfis chanfrados (`art.bevel`)** em 3–4 níveis (`0 → 0,3 → 0,7 → 1,0`), e em 2 níveis (`0,6 → 1,0`) nas peças de até 2 px, para a luz deslizar nas bordas com definição medieval |
+| Cores chapadas sem oclusão nos cantos | **Ambient Occlusion (AO) pintado em pixels** (`art.ao`): 1–2 px mais escuros junto a frestas, molduras, aros e costuras |
 | Materiais limpos e uniformes | **Narrativa de desgaste (*weathering*)**: calafetagem de breu, marcas de água/sal perto da linha d'água, ferrugem escorrendo sob pregos, lona curtida pelo sol |
 
 ## 2. Regras de Cor e Hue Shifting
 
-Consulte as rampas prontas em [paletas-grandes-navegacoes.md](./references/paletas-grandes-navegacoes.md).
+Consulte as rampas em [paletas-grandes-navegacoes.md](./references/paletas-grandes-navegacoes.md). No
+código elas são o `PALETTE` (`src/textures/palette.ts`), percorrido com `shiftRGB`.
 
 Ao criar qualquer variação tonal num gerador procedural:
 
 1. **Nunca faça uma rampa principal apenas multiplicando R, G e B pelo mesmo
    fator**: matiz e saturação ficam iguais em todos os tons e o material parece
-   chapado. `shadeRGB` continua servindo para variações pequenas do mesmo tom
-   (ex.: de uma tábua para outra).
+   chapado. Até a variação de uma tábua para outra usa `shiftRGB`, com `delta`
+   pequeno.
 2. **Desloque o matiz em direção à luz e à sombra**, seguindo a rampa do material:
    - **Luz** (todos os materiais quentes): B sobe mais que R em proporção (a
      relação B/R aumenta), a saturação cai e o matiz fica mais amarelo, rumo ao
@@ -67,18 +68,18 @@ Ao criar qualquer variação tonal num gerador procedural:
 ## 3. Receitas de Materiais — Era das Grandes Navegações
 
 ### Madeira Naval (Casco, Convés, Forro, Mastro)
-- **Tábuas do costado** (`0,25 m` = 8 px). Em trincado, a borda de baixo de cada
-  tábua sobressai e cobre a de baixo. De baixo para cima, os 8 px são:
-  - 1 px de realce quente na borda de baixo, a mais alta do relevo (`height: 1`);
-  - 5 px de miolo, com a altura caindo aos poucos, **veios ondulados** de 1 px
+- **Tábuas do costado** (`0,25 m` = 16 px). Em trincado, a borda de baixo de cada
+  tábua sobressai e cobre a de baixo. De baixo para cima, os 16 px são:
+  - 3 px de realce quente em degradê na borda de baixo, a mais alta do relevo;
+  - 9 px de miolo, com a altura caindo aos poucos, **veios ondulados** de 1 px
     (senoide lenta) e variação sutil de tom entre tábuas vizinhas;
-  - 1 px de sombra (AO pintado) sob a tábua de cima;
+  - 3 px de sombra em degradê (AO pintado) sob a tábua de cima;
   - 1 px de fresta de breu, a mais funda (sombra profunda da rampa);
   - emendas transversais de 1 px, alternadas, com **um cravo de cada lado** e
-    rastro vertical sutil (até 2 px) de oxidação/umidade, dentro do miolo.
-- **Convés**: tábuas de 5–6 px (~16–19 cm, já com 1 px de calafetagem escura) ao
-  longo do comprimento, tom carvalho/teca queimada de sol e nós raros de 3 × 3 px
-  (centro escuro e anel irregular), no lugar do quadrado chapado de 2 × 2 px.
+    rastro vertical sutil de oxidação/umidade, dentro do miolo.
+- **Convés**: tábuas de 10–12 px (~16–19 cm, já com a calafetagem escura) ao
+  longo do comprimento, tom carvalho/teca queimada de sol e nós raros, com centro
+  escuro e anel irregular.
 - **Obras vivas (piche/breu)**: madeira escura impermeabilizada com textura de
   pinceladas de alcatrão, frestas fundas e leve variação esverdeada/salina sutil
   (limo/umidade marinha).
@@ -95,21 +96,21 @@ Ao criar qualquer variação tonal num gerador procedural:
 ### Lona Náutica & Bandeiras
 - **Lona das velas**: linho cru envelhecido (marfim/areia quente), trama
   cruzada de baixa amplitude (nunca xadrez forte), painéis verticais de 0,5 m
-  (16 px) com **costura dupla** em 2 px (linha de sombra elevada + ponto
+  (32 px) com **costura dupla** (linha de sombra elevada + ponto
   tracejado) e manchas sutis de sal/tempo. A camada `canvas` se repete a cada
   2 m: reforço nos punhos da vela não cabe nela.
 - **Bandeiras**: tecido com trama diagonal leve e textura de desgaste sutil
   para tintagem heráldica.
 
 ### Decalques Arquitetônicos (Janelas, Portas, Portinholas, Móveis)
-- **Janelas de popa**: moldura chanfrada de 2 px, grade de chumbo de 1 px em
-  quadrículas (losangos só na `galleryWindow`, de 24 × 32 px; a `smallWindow`, de
-  16 × 16 px, só comporta 2 × 2 vidraças), vidro com gradiente sutil
+- **Janelas de popa**: moldura chanfrada de 3–4 px e grade de chumbo de 1 px em
+  losangos (`galleryWindow`, de 48 × 64 px, com duas folhas em arco; `smallWindow`,
+  de 32 × 32 px), vidro com gradiente sutil
   (reflexo frio do céu no topo + sugestão de calor âmbar vindo da cabine).
 - **Portas**: tábuas verticais com travessas horizontais/diagonais, dobradiças
-  longas em ferro forjado (2 px) com ponta em lança simplificada e puxador.
-- **Móveis e carga**: mapas com ilhas e rota em sépia (rosa-dos-ventos só como
-  sugestão em poucos pixels), barris com aduelas sombreadas em cilindro + aros
+  longas em ferro forjado com ponta em lança simplificada e puxador.
+- **Móveis e carga**: mapas com ilhas e rota em sépia e
+  rosa-dos-ventos, barris com aduelas sombreadas em cilindro + aros
   rebitados, livros com lombadas coloridas e fechos dourados na estante.
 
 ## 4. Pipeline Técnico e Controle de Qualidade
@@ -118,12 +119,12 @@ Ao criar qualquer variação tonal num gerador procedural:
   verifique visualmente bordas esquerda/direita e topo/base.
 - **Alinhamento com a geometria**: só o **costado** exige largura de tábua que
   divida `LAYER_SIZE` exatamente e coincida com o passo `PLANK` do casco
-  (`8 px / 32 px/m = 0,25 m`). No convés as larguras podem variar; o que precisa
-  fechar é a **soma** delas = `LAYER_SIZE` (hoje 5–6 px somando 64). Caso conhecido:
-  as tábuas de 6 px do `hullLining` somam 66 e a última invade a primeira.
+  (`16 px / 64 px/m = 0,25 m`). No convés as larguras podem variar; o que precisa
+  fechar é a **soma** delas = `LAYER_SIZE` (`DECK_WIDTHS` e `LINING_WIDTHS` somam
+  128). Se não fechar, a última tábua invade a primeira.
 - **Normal map equilibrado**: evite `normalStrength` exagerado que cria brilho
   "plástico" em pixel art; fique na faixa do catálogo (`0.6–1.6`), com alturas
   suaves nos chanfros.
-- **Orçamento de VRAM**: ≤ 1 MiB no total, com ~44 KiB por camada (cor + normal +
+- **Orçamento de VRAM**: ≤ 4 MiB no total, com ~171 KiB por camada (cor + normal +
   mipmaps). Agrupe decalques pequenos nos atlas temáticos existentes (`window`,
   `door`, `gunport`, `cargo`, `furniture`, `ornament`) antes de criar camada nova.

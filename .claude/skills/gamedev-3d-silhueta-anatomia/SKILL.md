@@ -53,10 +53,10 @@ Todo modelo 3D legível em jogos obedece a três camadas de leitura:
   - Quinas arquitetônicas (alcatrate, anteparas, batentes, escadas, caixotes)
     usam **normais planas** para manter leitura firme sob luz direcional.
 - **Resolução vigente** (detalhes em `threejs-modelagem`, seções 2 e 5):
-  - Mastros, vergas, canhões e demais peças redondas: **8 lados** com normais
-    suaves; peças pequenas ou distantes: **4 a 6 lados**; aro do timão:
-    **8 segmentos** com seção de **4 lados**.
-  - Velas infladas: grade **3 × 2** nas redondas e **3 × 3** nas de carangueja,
+  - Mastros, vergas principais, retrancas e gurupés: **12 lados** com normais
+    suaves; vergas altas, canhões e cabrestante: **8 lados**; peças pequenas ou
+    distantes: **4 a 6 lados**; aro do timão: **12 segmentos** e 8 raios.
+  - Velas infladas: grade **5 × 4** nas de carangueja e redondas largas e **4 × 4** nas redondas menores,
     latinas e bujarrona, com bojo suave; as normais escondem as dobras.
   - Arcos de popa e roda de proa: **3 a 6 segmentos** ao longo da curva,
     concentrados onde ela fecha.
@@ -76,8 +76,8 @@ Resumo das características que eliminam o aspecto "caixa/lâmina reta":
   casco mantém volume cheio e convexo até perto da roda de proa, fechando em
   curva generosa em vez de uma cunha triangular reta.
 - **Roda de proa curva e lançada (curved stem / bow rake)**: em perfil lateral,
-  a linha de proa NUNCA deve ser uma vertical de 90° (hoje o código ainda a faz
-  reta; a curva proposta está na referência). Ela recua sob a água no pé da
+  a linha de proa NUNCA deve ser uma vertical de 90° (`HullShape.bowOffset`; as
+  fórmulas estão na referência). Ela recua sob a água no pé da
   roda (*forefoot*) e avança para vante (`-Z`) em arco suave até o alcatrate e
   o talhamar (*cutwater*) / beque (*beakhead*), conectando-se visualmente ao
   gurupés.

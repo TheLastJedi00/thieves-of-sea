@@ -28,12 +28,10 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
 - **Regra**: nenhum vértice de escadas (incluindo zancas e corrimãos),
   interiores (pisos, forros, móveis, props) ou aberturas pode ultrapassar a
   meia-largura externa do casco na sua própria coordenada `(s, y)`:
-  `|v.x| ≤ shape.halfWidthAt(s, v.y) - margin`, com `s` tal que
-  `shape.zAt(s, v.y) = v.z`.
+  `|v.x| ≤ shape.halfWidthAt(s, v.y) - margin`, com `s = shape.sAtZ(v.z, v.y)`.
 - **Ache o `s` na altura `y` do vértice**: tirar `s` só de `z` está errado onde
-  há deslocamento longitudinal (hoje `rakeOffset` na popa; com o `bowOffset`
-  proposto, também na proa). Use busca binária, porque `zAt(s, y)` é monotônico
-  em `s`. Esse helper **ainda não existe** em `HullShape`: é a criar.
+  há deslocamento longitudinal (`rakeOffset` na popa e `bowOffset` na proa).
+  `HullShape.sAtZ(z, y)` faz essa conversão; sem o `y`, vale só na linha d'água.
 - **Limite do helper**: `zAt` não cobre a deformação da popa abaixo do painel
   (`y < counterY`). Ali, compare com os pontos de `shape.section(s)`, que trazem
   o `z` já deformado.
@@ -63,7 +61,8 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
   até 1,75 m.
 - **Velas × Castelos / Convés**: nenhuma vela ou retranca, inclusive a bujarrona
   sobre o castelo de proa, pode descer abaixo de `deckY(s) + 0,30 m` ao longo do
-  seu comprimento (caso conhecido: a bujarrona do Galeão passa hoje a 0,22 m).
+  seu comprimento.
+- **Cabos presos**: todo cabo do `rigging` começa e termina numa peça ou vela.
 - **Circulação × Equipamentos**: escadas, poços e aberturas não sobrepõem
   canhões, mastros, timão, escotilhas nem chaminés.
 
@@ -72,14 +71,14 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
 - Normais do costado, espelho e proa apontando para fora.
 - **Curvatura da proa**: verificar que o perfil da proa avança em `-Z` conforme
   `y` sobe (16° a 24° da linha d'água ao alcatrate, não vertical de 90°) e que a
-  meia-boca tem bochechas convexas. Vale a partir da implementação de
-  `bowOffset`; hoje a proa ainda é vertical.
+  meia-boca tem bochechas convexas. `zAt(s, y)` precisa seguir monotônico em `s`
+  em toda altura: se não for, o casco se dobra sobre si mesmo.
 - **Alinhamento às frestas**: vértices intermediários do costado em múltiplos
   da largura da tábua (`PLANK`), com trocas de superfície sobre emendas.
 
 ### D. Textura e UVs
 - Densidade de UV ≈ 1,0 m de UV por 1,0 m de mundo (mediana 0,97–1,03; p5 > 0,85;
-  p95 < 1,15), com `TEXELS_PER_METER` = 32.
+  p95 < 1,15), com `TEXELS_PER_METER` = 64.
 - Todas as faces apontam para camadas válidas; todos os decalques cabem em
   `LAYER_SIZE × LAYER_SIZE`.
 - Normal maps normalizados e voltados para `+Z` no espaço tangente.
@@ -87,9 +86,9 @@ Toda alteração significativa de modelo 3D deve passar por 5 categorias de test
 ### E. Orçamentos de Performance
 - Limites em `threejs-modelagem`, seção 2, já cobertos por
   `src/ships/ships.test.ts` e `src/textures/textures.test.ts`:
-  - triângulos: Chalupa ≤ 1.500, Bergantim ≤ 3.000, Galeão ≤ 5.000;
+  - triângulos: Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000;
   - draw calls: ≤ 3 por navio;
-  - texturas (cor + normal + mipmaps): ≤ 1 MiB no total.
+  - texturas (cor + normal + mipmaps): ≤ 4 MiB no total.
 
 ## 2. Protocolo de Inspeção Visual no Navegador
 
@@ -130,6 +129,7 @@ Ao verificar no Chrome (`localhost:4200`), siga esta sequência nos **três navi
   de 1 cm de outra face paralela.
 - **Costura escura/clara no casco**: normal não suavizada entre cavernas ou UV
   descontínua entre faixas vizinhas.
-- **Aspecto "Minecraft"**: `art.noise` forte no lugar de veios e clusters,
-  sombras sem *hue shifting* ou densidade de UV desigual entre superfícies. Os
-  32 px/m são o padrão do projeto, não a causa.
+- **Aspecto "Minecraft"**: ruído por pixel no lugar de veios e clusters,
+  sombras sem *hue shifting* ou densidade de UV desigual entre superfícies.
+- **Tira de tinta do casco dentro do cômodo (ou de forro por fora)**: forro reto
+  cortando o costado onde ele curva. Recue pela normal (`liningPoint`), não só em `x`.

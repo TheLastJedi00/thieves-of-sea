@@ -4,7 +4,7 @@ Referência prática para traduzir anatomia naval dos séculos XVI–XVIII em
 parâmetros e curvas procedurais (sistema do projeto: proa em `-Z`, popa em
 `+Z`, estibordo em `+X`, `Y` para cima, `s ∈ [0, 1]` de popa a proa). Convenções,
 orçamentos e implementação seguem a skill `threejs-modelagem`; as curvas da proa
-abaixo (seções 1 a 3) são propostas a implementar em `HullShape`, não o código atual.
+abaixo (seções 1 a 3) estão em `HullShape`, com os parâmetros de cada navio em `hull.bow`.
 
 ## 1. Perfil Lateral da Proa (Curved Stem & Forefoot)
 
@@ -23,12 +23,11 @@ trechos contínuos** em perfil lateral:
    ============  quilha (y = -keelDepth(s))
 ```
 
-### Formulação recomendada para `bowOffset(s, y)`
+### Formulação de `bowOffset(s, y)`
 
-`bowOffset` **ainda não existe no código**: é uma proposta a implementar, somada
-ao Z da seção em `HullShape` (inclusive em `zAt`), positiva para ré (`+Z`) e
-negativa para vante (`-Z`). Atua progressivamente em `s ∈ [BOW_RAKE_START, 1]`
-(ex.: `0,72` até `1,0`) com peso suave `w(s) = smoothstep(0.72, 1, s)`:
+`bowOffset` é somado ao Z da seção em `HullShape` (inclusive em `zAt`), positivo para ré (`+Z`) e
+negativo para vante (`-Z`). Atua progressivamente em `s ∈ [BOW_RAKE_START, 1]`
+(`0,72` até `1,0`) com peso suave `w(s) = smoothstep(0.72, 1, s)`:
 
 - **Abaixo da linha d'água (`y < 0`, *forefoot*)**: o perfil recua para ré (`+Z`)
   conforme desce até a quilha, em curva quadrática normalizada pela quilha
@@ -36,16 +35,19 @@ negativa para vante (`-Z`). Atua progressivamente em `s ∈ [BOW_RAKE_START, 1]`
 
   ```text
     q = clamp(-y / keelDepth(s), 0, 1)
-    recuo(s, y) = (0,06 a 0,09) * length * q^2 * w(s)
+    recuo(s, y) = 0,06 * length * q^2 * w(s)
   ```
 
   - O recuo é total na quilha de cada seção. Não normalize por `draft`:
-    `keelDepth(s)` já sobe a quilha até 30% do calado em `s = 1`, e o recuo
-    quase sumiria justamente na roda de proa.
+    `keelDepth(s)` já sobe a quilha em 50% do calado até `s = 1`, e o recuo
+    encolheria justamente na roda de proa.
+  - A quilha sobe só 50% (e não mais) e em curva suave para `zAt(s, y)` continuar
+    monotônico em `s`: com uma subida maior, o recuo dobra o casco sobre si mesmo.
 - **Acima da linha d'água (`y ≥ 0`, *bow rake*)**: a roda avança suavemente para
   vante (`-Z`) conforme sobe até o alcatrate/beque:
   - O **ângulo** manda: **16° a 24°** em relação à vertical, medido da linha
-    d'água ao alcatrate na proa (curva levemente côncava ou em arco circular).
+    d'água ao alcatrate na proa (`hull.bow.rake`), em curva de expoente 1,35: quase vertical
+    na água, mais inclinada ao subir.
   - O avanço no topo é consequência: `tan(ângulo) * gunwaleY(1)`, cerca de
     0,067–0,104 L na Chalupa, 0,046–0,071 L no Bergantim e 0,057–0,089 L no
     Galeão (`L = length`).
@@ -65,9 +67,9 @@ negativa para vante (`-Z`). Atua progressivamente em `s ∈ [BOW_RAKE_START, 1]`
 Em vista superior (`halfBeam(s)` para `s > BOW_START`):
 
 - Evite expoentes perto de 1 ou maiores (que formam uma cunha pontiaguda e
-  reta). Hoje `halfBeam` usa cosseno com expoente `0,75` e `BOW_START = 0,55`.
-- Use uma curva convexa cheia — a **potência de cosseno** que o código já
-  usa, com expoente entre **0,48 e 0,62** (mais cheia no Galeão,
+  reta).
+- Use uma curva convexa cheia — a **potência de cosseno** de `halfBeam`, a partir
+  de `BOW_START = 0,60`, com expoente (`hull.bow.fullness`) entre **0,48 e 0,62** (mais cheia no Galeão,
   ex. `0,50`, intermediária no Bergantim `0,55`, mais esguia na Chalupa `0,60`):
 
 ```text
@@ -90,8 +92,8 @@ ponta. `HullShape.stations()` já as concentra nas pontas (`STATION_BUNCHING`).
   dentro ao subir acima da linha d'água, ex.: 0,85 no Galeão, 0,92 no
   Bergantim, 0,95 na Chalupa).
 - **Proa (`s > 0,68`)**: aplique uma transição suave (`smoothstep(0.68, 0.96, s)`)
-  que reduz o recolhimento e o transforma em um leve **flare** (abertura de
-  +5% a +12% acima da linha d'água, zerando no bico `s = 1`).
+  que reduz o recolhimento e o transforma em um leve **flare** (`hull.bow.flare`,
+  abertura de +5% a +12% acima da linha d'água, zerando no bico `s = 1`).
 - Resultado: o casco ganha "ombros" esculpidos na proa, o castelo de proa ganha
   espaço útil e a luz cria um gradiente natural ao longo do costado.
 
@@ -125,8 +127,8 @@ castelos de popa ou toldas:
    Quando o `clew` fica atrás do timão, prenda a escota no alcatrate/coroamento
    atrás do timoneiro (`z > helmZ + 1,0`) ou com folga vertical acima dele.
 4. **Folga sobre o convés**: toda vela fica ≥ 0,30 m acima de `deckY(s)`,
-   inclusive a bujarrona sobre o castelo de proa (caso conhecido: hoje a do
-   Galeão passa a 0,22 m).
+   inclusive a bujarrona sobre o castelo de proa: meça de `deckY`, não de
+   `mainDeckY`.
 
 ## 5. Contenção 3D de Escadas sob *Tumblehome*
 
@@ -143,8 +145,9 @@ Quando um lance de escada sobe de `y0` até `y1` ao longo de `s0..s1`:
 ```
 
 - Aqui `s0` e `s1` são posições reais na seção. Se você parte de um `z`, ache o
-  `s` na altura `y` do ponto: onde há deslocamento longitudinal (hoje
-  `rakeOffset` na popa; com `bowOffset`, também na proa), `(L/2 − z) / L` erra.
+  `s` na altura `y` do ponto: onde há deslocamento longitudinal
+  (`rakeOffset` na popa e `bowOffset` na proa), `(L/2 − z) / L` erra. Use
+  `shape.sAtZ(z, y)`.
 - Exija `maxOuterX ≤ safeHalf - SIDE_MARGIN`, onde `maxOuterX` já inclui a
   espessura da zanca (`1.02 * width / 2`) e eventual corrimão.
 - Se não couber encostada no bordo (ou colidir com porta/poço/canhão), recue
