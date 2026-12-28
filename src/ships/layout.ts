@@ -59,6 +59,11 @@ export interface Flight {
   tread: number;
   /** Zancas laterais (fechadas até o chão). O poço usa as próprias paredes. */
   stringers: boolean;
+  /**
+   * Lado sem parede, que recebe corrimão: 1 ou -1 no sentido de `dir` × vertical, ou 0 se nenhum
+   * (porão e poço).
+   */
+  openSide: 1 | -1 | 0;
   /** O último espelho não é desenhado quando encosta numa antepara (ela faz o papel dele). */
   lastRiser: boolean;
 }
@@ -333,6 +338,7 @@ export class ShipLayout {
       rise: drop / steps,
       tread: TREAD,
       stringers: false,
+      openSide: 0,
       lastRiser: true,
     };
     if (this.hullClearance(flight) < TIGHT_MARGIN) throw new Error(`${config.name}: o poço da porta da sala não cabe no casco`);
@@ -384,7 +390,10 @@ export class ShipLayout {
     const makeFlight = (foot: Vector3, dir: Vector3, footY: number, lastRiser: boolean): Flight => {
       const rise = topY - footY;
       const steps = Math.ceil(rise / MAX_RISE - 1e-6);
-      return { foot: foot.setY(footY), dir, width, steps, rise: rise / steps, tread: TREAD, stringers: true, lastRiser };
+      // Junto ao costado, o lado aberto é o do meio do navio; de través, o oposto à antepara. Nos
+      // dois casos, o sinal em relação à direita do lance é o mesmo.
+      const openSide = side * climbZ * (dir.x === 0 ? 1 : -1) > 0 ? 1 : -1;
+      return { foot: foot.setY(footY), dir, width, steps, rise: rise / steps, tread: TREAD, stringers: true, openSide, lastRiser };
     };
 
     // Ao longo do navio, junto ao costado: o último espelho encosta na antepara.
@@ -533,6 +542,7 @@ export class ShipLayout {
           rise: (shape.mainDeckY(s) - footY) / steps,
           tread: HOLD_TREAD,
           stringers: true,
+          openSide: 0,
           lastRiser: true,
         };
         if (this.hullClearance(flight) < TIGHT_MARGIN) continue;

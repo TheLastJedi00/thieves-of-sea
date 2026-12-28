@@ -1,10 +1,12 @@
-import { Box3, LineSegments, Mesh, Triangle, Vector3, type Group } from 'three';
+import { Box3, LineSegments, Mesh, Ray, Triangle, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
+import { PartContext } from './parts/context';
+import { WHEEL, buildCannons, buildHelmAndRudder } from './parts/fittings';
 import { mastTop } from './parts/rig';
 import type { ShipConfig } from './types';
 
@@ -305,6 +307,49 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     }
   });
 
+  it('o timão deixa a vista da proa livre: aro até 1,55 m, manetes até 1,75 m e nada no meio acima do aro', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildHelmAndRudder(ctx);
+    const position = ctx.solid.toGeometry().getAttribute('position');
+    const deck = shape.deckY(config.helm.s);
+    const heights = (include: (x: number) => boolean) =>
+      Array.from({ length: position.count }, (_, i) => i).filter((i) => include(Math.abs(position.getX(i)))).map((i) => position.getY(i) - deck);
+    expect(WHEEL.hub + WHEEL.rim).toBeLessThanOrEqual(1.55 + 1e-9);
+    expect(WHEEL.hub + WHEEL.handle).toBeLessThanOrEqual(1.75 + 1e-9);
+    expect(Math.max(...heights(() => true))).toBeLessThanOrEqual(1.75);
+    // Meia espessura do aro acima do eixo dele.
+    expect(Math.max(...heights((x) => x < 0.15))).toBeLessThanOrEqual(1.55 + 0.04);
+  });
+
+  it('os canhões têm a culatra fechada e a carreta apoiada no piso, dentro do casco', () => {
+    const shape = new HullShape(config);
+    const ctx = new PartContext(config, shape);
+    buildCannons(ctx);
+    const geometry = ctx.solid.toGeometry();
+    const position = geometry.getAttribute('position');
+    const layer = geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+    const floorAt = (s: number) => (config.cannons.style === 'deck' ? shape.mainDeckY(s) : ctx.layout.holdFloorY(s));
+    const p = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (layer.getX(i) !== surfaceLayer('darkWood')) continue;
+      p.fromBufferAttribute(position, i);
+      const s = shape.sAtZ(p.z, p.y);
+      expect(Math.abs(p.x)).toBeLessThan(shape.halfWidthAt(s, p.y) - 0.02);
+      expect(p.y - floorAt(s)).toBeGreaterThan(-0.03);
+    }
+    const at = (i: number) => new Vector3().fromBufferAttribute(position, i);
+    const triangles = Array.from({ length: position.count / 3 }, (_, t) => [at(3 * t), at(3 * t + 1), at(3 * t + 2)]);
+    for (const { hullX, y, z, scale } of ctx.layout.cannons) {
+      for (const side of [1, -1]) {
+        // De dentro do navio, um pouco fora do eixo, o olhar para na culatra (e não no fundo do tubo).
+        const ray = new Ray(new Vector3(side * (hullX - 2 * scale), y + 0.06 * scale, z + 0.01), new Vector3(side, 0, 0));
+        const hits = triangles.flatMap(([a, b, c]) => (ray.intersectTriangle(a, b, c, false, p) ? [Math.abs(p.x)] : []));
+        expect(Math.min(...hits)).toBeLessThan(hullX - 1.1 * scale);
+      }
+    }
+  });
+
   it('nenhuma vela atravessa o cesto da gávea nem o parapeito dele', () => {
     const shape = new HullShape(config);
     const sails = trianglesOf(ship, 'sails');
@@ -355,9 +400,9 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
     const hull = ship.getObjectByName('hull') as Mesh;
     const box = new Box3().setFromBufferAttribute(hull.geometry.getAttribute('position') as never);
     const { length, beam } = config.hull;
-    // O gurupés passa da proa e o leme, da popa.
+    // O gurupés passa da proa; o leme e a lanterna sobre o espelho inclinado, da popa.
     expect(box.max.z).toBeGreaterThanOrEqual(length / 2);
-    expect(box.max.z).toBeLessThan(length / 2 + 2);
+    expect(box.max.z).toBeLessThan(length / 2 + 2.25);
     expect(box.min.z).toBeLessThan(-length / 2);
     expect(box.max.x).toBeGreaterThanOrEqual(beam / 2 - 0.01);
     // As vergas das velas redondas passam do costado.

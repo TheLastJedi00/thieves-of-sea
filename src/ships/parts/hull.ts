@@ -5,7 +5,8 @@ import type { Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
 import type { ShipColors } from '../types';
 
-const RAIL_WIDTH = 0.16;
+/** Largura do alcatrate. */
+export const RAIL_WIDTH = 0.16;
 /** Até esta altura o casco é pintado de piche: a borda fica na fresta mais alta abaixo dela. */
 const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */
@@ -95,10 +96,10 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
       const u0 = us[i][rows - 1];
       const u1 = us[i + 1][rows - 1];
       const rail = [
-        { p: v3(side * ga.x, ga.y + 0.02, ga.z), uv: [u0, 0] as UV },
-        { p: v3(side * gc.x, gc.y + 0.02, gc.z), uv: [u1, 0] as UV },
-        { p: v3(side * ic.x, gc.y + 0.02, ic.z), uv: [u1, RAIL_WIDTH] as UV },
-        { p: v3(side * ia.x, ga.y + 0.02, ia.z), uv: [u0, RAIL_WIDTH] as UV },
+        { p: v3(side * ga.x, ga.y, ga.z), uv: [u0, 0] as UV },
+        { p: v3(side * gc.x, gc.y, gc.z), uv: [u1, 0] as UV },
+        { p: v3(side * ic.x, gc.y, ic.z), uv: [u1, RAIL_WIDTH] as UV },
+        { p: v3(side * ia.x, ga.y, ia.z), uv: [u0, RAIL_WIDTH] as UV },
       ];
       if (side < 0) rail.reverse();
       b.quad(rail[0].p, rail[1].p, rail[2].p, rail[3].p, trim, { uvs: rail.map((r) => r.uv) });
@@ -167,10 +168,10 @@ function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, t
     const a = arch[k];
     const c = arch[k + 1];
     b.quad(
-      v3(c.x, c.y + 0.02, c.z),
-      v3(c.x, c.y + 0.02, c.z - RAIL_WIDTH),
-      v3(a.x, a.y + 0.02, a.z - RAIL_WIDTH),
-      v3(a.x, a.y + 0.02, a.z),
+      v3(c.x, c.y, c.z),
+      v3(c.x, c.y, c.z - RAIL_WIDTH),
+      v3(a.x, a.y, a.z - RAIL_WIDTH),
+      v3(a.x, a.y, a.z),
       trim,
     );
   }

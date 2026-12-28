@@ -29,6 +29,8 @@ const _n = new Vector3();
 const _t = new Vector3();
 const _bt = new Vector3();
 const _vn = new Vector3();
+/** Variação do raio por metro a partir da qual um cilindro é tratado como cone aberto na UV. */
+const STEEP_CONE = 0.3;
 const AXIS_X = new Vector3(1, 0, 0);
 const AXIS_Y = new Vector3(0, 1, 0);
 
@@ -160,19 +162,32 @@ export class MeshBuilder {
     for (let i = 0; i < segments; i++) {
       const u0 = (i / segments) * circumference;
       const u1 = ((i + 1) / segments) * circumference;
+      const middle = (u0 + u1) / 2;
+      // Cone aberto: cada face recebe o próprio trapézio, com a largura real em cada ponta, porque
+      // a circunferência média esticaria a textura na ponta larga.
+      const steep = Math.abs(slope) > STEEP_CONE;
+      const [half0, half1] = steep ? [radiusFrom, radiusTo].map((r) => r * Math.sin(Math.PI / segments)) : [middle - u0, middle - u0];
+      const height = steep ? Math.hypot(length, radiusFrom - radiusTo) : length;
       this.quad(bottom[i], bottom[i + 1], top[i + 1], top[i], paint, {
         uvs: [
-          [u0, 0],
-          [u1, 0],
-          [u1, length],
-          [u0, length],
+          [middle - half0, 0],
+          [middle + half0, 0],
+          [middle + half1, height],
+          [middle - half1, height],
         ],
         normals: [normals[i], normals[i + 1], normals[i + 1], normals[i]],
       });
     }
+    // UV das tampas perto do começo da camada, longe das cintas de ferro do mastro e do canhão.
+    const capUv = (i: number, radius: number): UV => {
+      const angle = (i / segments) * Math.PI * 2;
+      return [Math.cos(angle) * radius, 0.25 + Math.sin(angle) * radius];
+    };
+    const cap = (ring: Vector3[], radius: number, order: number[]) =>
+      this.tri(ring[order[0]], ring[order[1]], ring[order[2]], paint, { uvs: order.map((i) => capUv(i, radius)) });
     for (let i = 1; i < segments - 1; i++) {
-      if (caps === true || caps === 'from') this.tri(bottom[0], bottom[i + 1], bottom[i], paint);
-      if (caps === true || caps === 'to') this.tri(top[0], top[i], top[i + 1], paint);
+      if (caps === true || caps === 'from') cap(bottom, radiusFrom, [0, i + 1, i]);
+      if (caps === true || caps === 'to') cap(top, radiusTo, [0, i, i + 1]);
     }
   }
 
