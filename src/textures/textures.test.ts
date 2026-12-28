@@ -6,8 +6,8 @@ import { createSurfaceMaterial } from './surface-material';
 import { arrayTextureBytes, generateSurfaceData, getSurfaceTextures } from './surface-textures';
 import { DECALS, LAYER_SIZE, SURFACES, TEXELS_PER_METER, decalSize, drawSurface, surfaceLayer } from './surfaces';
 
-/** Orçamento de memória das texturas (spec 002): cor + normais, com mipmaps. */
-const TEXTURE_BUDGET = 1024 * 1024;
+/** Orçamento de memória das texturas (spec 004): cor + normais, com mipmaps. */
+const TEXTURE_BUDGET = 4 * 1024 * 1024;
 
 describe('PixelArt', () => {
   it('dá a volta nas bordas', () => {
@@ -106,7 +106,8 @@ describe('heightToNormals', () => {
 describe('catálogo de superfícies', () => {
   const data = generateSurfaceData();
 
-  it('tem uma camada 64 × 64 por superfície, com nomes únicos', () => {
+  it('tem uma camada 128 × 128 por superfície, com nomes únicos', () => {
+    expect(LAYER_SIZE).toBe(128);
     expect(data.size).toBe(LAYER_SIZE);
     expect(data.layers).toBe(SURFACES.length);
     expect(data.color.length).toBe(LAYER_SIZE * LAYER_SIZE * 4 * SURFACES.length);
@@ -115,8 +116,8 @@ describe('catálogo de superfícies', () => {
     SURFACES.forEach((s, i) => expect(surfaceLayer(s.name)).toBe(i));
   });
 
-  it('usa 32 texels por metro (camada de 2 m)', () => {
-    expect(TEXELS_PER_METER).toBe(32);
+  it('usa 64 texels por metro (camada de 2 m)', () => {
+    expect(TEXELS_PER_METER).toBe(64);
     expect(LAYER_SIZE / TEXELS_PER_METER).toBe(2);
   });
 
@@ -154,6 +155,19 @@ describe('catálogo de superfícies', () => {
       expect(surfaceLayer(decal.surface)).toBeGreaterThanOrEqual(0);
     }
     expect(decalSize(DECALS.galleryWindow)).toEqual({ width: 0.75, height: 1 });
+    expect(decalSize(DECALS.tallDoor)).toEqual({ width: 0.875, height: 1.8125 });
+    expect(decalSize(DECALS.barrelTop)).toEqual({ width: 0.5, height: 0.5 });
+  });
+
+  it('decalques da mesma camada não se sobrepõem', () => {
+    const decals = Object.entries(DECALS);
+    for (const [i, [nameA, a]] of decals.entries()) {
+      for (const [nameB, b] of decals.slice(i + 1)) {
+        if (a.surface !== b.surface) continue;
+        const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        expect(apart, `${nameA} × ${nameB}`).toBe(true);
+      }
+    }
   });
 });
 
