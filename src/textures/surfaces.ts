@@ -1,3 +1,4 @@
+import { MEATS } from '../items/items';
 import {
   drawAmmoSide,
   drawAmmoTop,
@@ -18,6 +19,7 @@ import {
   drawStoveFront,
   drawWindow,
 } from './atlas-art';
+import { drawBone, drawFire, drawFoodTop, drawMeat, drawPan, drawShot } from './items-art';
 import { PALETTE } from './palette';
 import { PixelArt, Rng } from './pixel-art';
 import {
@@ -106,6 +108,19 @@ export const DECALS = {
   lampPane: { surface: 'tackle', x: 40, y: 0, w: 12, h: 16 },
   /** Vidraça dos lampiões de fora: 0,25 m × ~0,31 m. */
   lampPaneLarge: { surface: 'tackle', x: 56, y: 0, w: 16, h: 20 },
+  /** Mantimentos vistos de cima, sob a tampa do baú: 0,5 m × 0,75 m. */
+  foodTop: { surface: 'quarters', x: 56, y: 72, w: 32, h: 48 },
+  /** Peles das carnes, em oito passos de cozimento empilhados de baixo para cima. */
+  pork: { surface: 'items', x: 0, y: 0, w: 24, h: 128 },
+  chicken: { surface: 'items', x: 24, y: 0, w: 24, h: 128 },
+  fish: { surface: 'items', x: 48, y: 0, w: 24, h: 128 },
+  snake: { surface: 'items', x: 72, y: 0, w: 24, h: 128 },
+  /** Fogo do fogão: três quadros de 0,5 m × 0,375 m. */
+  fire: { surface: 'items', x: 96, y: 0, w: 32, h: 72 },
+  ball: { surface: 'items', x: 96, y: 72, w: 32, h: 16 },
+  bomb: { surface: 'items', x: 96, y: 88, w: 32, h: 16 },
+  pan: { surface: 'items', x: 96, y: 104, w: 32, h: 16 },
+  bone: { surface: 'items', x: 96, y: 120, w: 32, h: 8 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -149,6 +164,7 @@ export const SURFACES = [
     art.fill({ color: PALETTE.darkWood.base, height: 0.5 });
     drawBunkTop(art, rng, DECALS.bunkTop);
     drawDeskTop(art, rng, DECALS.deskTop);
+    drawFoodTop(art, rng, DECALS.foodTop);
   }),
   surface('grating', 103, 1.4, drawGrating),
   /** Madeira clara de friso e alcatrate: o vértice aplica a cor do friso de cada navio. */
@@ -187,6 +203,15 @@ export const SURFACES = [
     drawRopeCoil(art, DECALS.ropeCoil);
     drawLampPane(art, DECALS.lampPane);
     drawLampPane(art, DECALS.lampPaneLarge);
+  }),
+  /** Atlas dos itens que se carregam e do fogão aceso. */
+  surface('items', 157, 1.0, (art, rng) => {
+    for (const kind of MEATS) drawMeat(art, rng, DECALS[kind], kind);
+    drawFire(art, rng, DECALS.fire);
+    drawShot(art, rng, DECALS.ball, null);
+    drawShot(art, rng, DECALS.bomb, PALETTE.brick);
+    drawPan(art, rng, DECALS.pan);
+    drawBone(art, rng, DECALS.bone);
   }),
 ] as const satisfies readonly SurfaceDef[];
 
