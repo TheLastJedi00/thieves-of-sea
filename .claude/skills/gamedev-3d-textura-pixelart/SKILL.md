@@ -102,6 +102,16 @@ Ao criar qualquer variação tonal num gerador procedural:
 - **Bandeiras**: tecido com trama diagonal leve e textura de desgaste sutil
   para tintagem heráldica.
 
+### Água, Espuma & Jatos
+- **Água**: textura própria (`water-art.ts`), com marolas em normal map e cor em degraus
+  pela rampa do estado do mar (`SEA_RAMPS`). É a exceção à densidade única: 64 px/m junto ao
+  casco, caindo pela metade por distância até sobrar só o azul com normal map
+  (`water-bands.ts`). A animação anda em **texels inteiros**, para não borrar.
+- **Espuma**: rendada, com borda recortada por limiar e sombra azulada, nunca degradê
+  transparente. A quantidade vem da onda, e o desenho, da textura.
+- **Jatos** (`spray-art.ts`): manchas rasgadas por ruído fino, com pingos soltos. O alfa é a
+  ordem em que cada pixel some. Bolotas lisas parecem algodão; pontas retas, cristal.
+
 ### Decalques Arquitetônicos (Janelas, Portas, Portinholas, Móveis)
 - **Janelas de popa**: moldura chanfrada de 3–4 px e grade de chumbo de 1 px em
   losangos (`galleryWindow`, de 48 × 64 px, com duas folhas em arco; `smallWindow`,

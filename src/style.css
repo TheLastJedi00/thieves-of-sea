@@ -99,6 +99,11 @@ body {
   justify-content: center;
 }
 
+/* Rótulos em uma linha: os três seletores do topo cabem em três linhas no celular em retrato. */
+.hud-top button {
+  white-space: nowrap;
+}
+
 .selector {
   display: flex;
   gap: 8px;

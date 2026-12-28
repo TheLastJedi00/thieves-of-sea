@@ -17,6 +17,7 @@ const config: ShipConfig = {
   helm: { s: 0.2 },
   anchors: 2,
   interior: { cabin: { castle: 0, floor: 0 }, hold: { from: 0.3, to: 0.8, depth: 2 } },
+  motion: { lag: 0.4, speed: 6 },
   colors: { paint: '#123456', trim: '#abcdef' },
 };
 
@@ -194,18 +195,5 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Proa: %s', (_name, config
       });
     }
     expect(checked).toBeGreaterThan(20);
-  });
-
-  it('recorta a água só onde há interior, sem passar do costado', () => {
-    const waterline = shape.waterline();
-    const count = waterline.length - 1;
-    const { hold } = config.interior;
-    waterline.forEach((width, i) => {
-      const s = i / count;
-      expect(width).toBeLessThanOrEqual(shape.halfWidthAt(s, 0) + 1e-3);
-      // A amostra seguinte ao fim do porão ainda conta, para cobrir a antepara; depois dela, zero.
-      if (s >= hold.from && s <= hold.to) expect(width).toBeGreaterThan(shape.innerHalfWidth(s, 0) - 0.06);
-      if (s >= hold.to + 1 / count) expect(width).toBe(0);
-    });
   });
 });

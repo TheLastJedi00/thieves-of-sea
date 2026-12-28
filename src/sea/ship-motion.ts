@@ -1,0 +1,125 @@
+import { clamp, lerp } from '../core/math';
+import { seaMoment, surfaceAt, type SeaMix } from './waves';
+
+/**
+ * Movimento do navio como função pura do relógio: nada é acumulado entre quadros, então todos
+ * os clientes chegam à mesma pose só com a rota do navio e o estado do mar.
+ *
+ * Convenções: no espaço do navio, a proa fica em -Z, estibordo em +X e o topo em +Y. O rumo é
+ * de bússola, em radianos: 0 aponta para -Z e cresce para estibordo (90° = +X).
+ */
+
+/** Limite da arfagem e da rolagem, em radianos. */
+export const MAX_TILT = (20 * Math.PI) / 180;
+/** Até aqui a inclinação segue a água sem alteração; dali em diante, acomoda-se até `MAX_TILT`. */
+const FREE_TILT = (14 * Math.PI) / 180;
+/** Tempo que o navio leva para mudar de velocidade, em segundos. */
+const SPEED_CHANGE = 4;
+/** Pontos de amostra da água sob o casco, em frações do comprimento e da boca. */
+const FORE_SAMPLES = [-0.45, -0.225, 0, 0.225, 0.45];
+const SIDE_SAMPLES = [-0.4, 0, 0.4];
+
+/** O que o mar precisa saber do casco. */
+export interface FloatingHull {
+  readonly length: number;
+  readonly beam: number;
+  /** Atraso da resposta à água, em segundos: maior nos navios pesados. */
+  readonly lag: number;
+}
+
+/** Posição e rumo no mapa. */
+export interface ShipPlace {
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
+}
+
+/** Posição completa. Rotação: rumo, depois arfagem (proa para cima), depois rolagem (estibordo para cima). */
+export interface ShipPose extends ShipPlace {
+  readonly y: number;
+  readonly pitch: number;
+  readonly roll: number;
+}
+
+/** Rota em linha reta, compartilhável como JSON. A velocidade vai de `fromSpeed` a `speed` depois de `startedAt`. */
+export interface ShipCourse extends ShipPlace {
+  /** Velocidades em m/s. */
+  readonly fromSpeed: number;
+  readonly speed: number;
+  /** Instante, no relógio do mar, em que o navio estava em (x, z). */
+  readonly startedAt: number;
+}
+
+/** Onde o navio está no instante `t`. */
+export function courseAt({ x, z, heading, fromSpeed, speed, startedAt }: ShipCourse, t: number): ShipPlace {
+  const elapsed = t - startedAt;
+  const ramp = clamp(elapsed, 0, SPEED_CHANGE);
+  // A velocidade muda em linha reta durante a rampa; antes e depois dela é constante.
+  const distance = fromSpeed * (Math.min(elapsed, 0) + ramp) + ((speed - fromSpeed) * ramp * ramp) / (2 * SPEED_CHANGE) + speed * Math.max(elapsed - SPEED_CHANGE, 0);
+  return { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading };
+}
+
+/** Muda a velocidade a partir de `t`, sem salto de posição nem de velocidade. */
+export const changeSpeed = (course: ShipCourse, speed: number, t: number): ShipCourse => ({
+  ...courseAt(course, t),
+  fromSpeed: lerp(course.fromSpeed, course.speed, clamp((t - course.startedAt) / SPEED_CHANGE, 0, 1)),
+  speed,
+  startedAt: t,
+});
+
+/**
+ * Altura e inclinações do navio: o plano que melhor se ajusta à água sob o casco (as ondas
+ * menores que ele se cancelam), mais uma leve rolagem própria.
+ */
+export function shipPose({ length, beam, lag }: FloatingHull, place: ShipPlace, mix: SeaMix, t: number): ShipPose {
+  // Só as ondas andam para trás no tempo: com as amplitudes de agora, trocar o mar no meio de
+  // uma transição não faz o navio saltar.
+  const water = seaMoment(mix, t - lag);
+  const sin = Math.sin(place.heading);
+  const cos = Math.cos(place.heading);
+  let sum = 0;
+  let [foreSum, foreSquares] = [0, 0];
+  let [sideSum, sideSquares] = [0, 0];
+  for (const f of FORE_SAMPLES) {
+    for (const s of SIDE_SAMPLES) {
+      const fore = f * length;
+      const side = s * beam;
+      const { height } = surfaceAt(water, place.x + side * cos + fore * sin, place.z + side * sin - fore * cos);
+      sum += height;
+      foreSum += height * fore;
+      foreSquares += fore * fore;
+      sideSum += height * side;
+      sideSquares += side * side;
+    }
+  }
+  const pitch = Math.atan(foreSum / foreSquares);
+  const roll = Math.atan((sideSum / sideSquares) * Math.cos(pitch));
+  const liveliness = Math.sqrt(12 / Math.max(length, 1));
+  return {
+    ...place,
+    y: sum / (FORE_SAMPLES.length * SIDE_SAMPLES.length),
+    pitch: softLimit(pitch + Math.sin(t * 0.6 + 1.3) * 0.012 * liveliness),
+    roll: softLimit(roll + Math.sin(t * 0.8) * 0.045 * liveliness),
+  };
+}
+
+/** Leva um ponto do espaço do navio ao mundo. */
+export function shipPoint({ x, y, z, heading, pitch, roll }: ShipPose, side: number, up: number, aft: number): { x: number; y: number; z: number } {
+  const x1 = side * Math.cos(roll) - up * Math.sin(roll);
+  const y1 = side * Math.sin(roll) + up * Math.cos(roll);
+  const y2 = y1 * Math.cos(pitch) - aft * Math.sin(pitch);
+  const z2 = y1 * Math.sin(pitch) + aft * Math.cos(pitch);
+  return {
+    x: x + x1 * Math.cos(heading) - z2 * Math.sin(heading),
+    y: y + y2,
+    z: z + x1 * Math.sin(heading) + z2 * Math.cos(heading),
+  };
+}
+
+/** Identidade até `FREE_TILT`; dali, aproxima-se de `MAX_TILT` sem quebra na curva. */
+function softLimit(angle: number): number {
+  const excess = Math.abs(angle) - FREE_TILT;
+  if (excess <= 0) return angle;
+  const room = MAX_TILT - FREE_TILT;
+  return Math.sign(angle) * (FREE_TILT + room * Math.tanh(excess / room));
+}

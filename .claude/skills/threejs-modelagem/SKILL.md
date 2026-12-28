@@ -35,7 +35,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   calls sem WebGL. O teste `npm test` imprime "Triângulos por navio".
 - Orçamentos (testados em `src/ships/ships.test.ts` e `src/textures/textures.test.ts`):
   Chalupa ≤ 3.500, Bergantim ≤ 6.500, Galeão ≤ 11.000 triângulos; ≤ 3 draw calls por navio;
-  texturas ≤ 4 MiB de GPU contando mipmaps (cada camada 128 × 128 custa ~171 KiB, cor + normal).
+  texturas do catálogo ≤ 4 MiB de GPU contando mipmaps (cada camada 128 × 128 custa ~171 KiB, cor + normal).
   A Chalupa está quase no limite (3.419): peça nova nela exige economizar em outra.
 - Custo de referência: `quad` = 2 tri, `box` = 12 tri, `cylinder(8 lados)` = 16 tri (+12 com as
   duas tampas; 12 lados = 24 tri),
@@ -116,8 +116,11 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Objetos de atlas**: cada face de um objeto (barril, caixote, fogão, baú) é um decalque esticado
   exatamente na face (`propBox` em `parts/props.ts`), com o tamanho do objeto igual ao do recorte em
   pixels / 64 para manter a densidade. Caixas sem a face de baixo.
-- **Água dentro do casco**: o oceano é recortado no shader dentro da linha d'água do navio
-  (`Ocean.setHull`); interiores abaixo da linha d'água dependem disso.
+- **Água dentro do casco**: o oceano é recortado no shader pelo perfil do casco em cada altura
+  (`hullCutout`, do piso mais baixo ao alcatrate), porque o navio sobe e desce metros nas ondas.
+  Interior mais fundo ou casco com outra forma: rode `hull-cutout.test.ts`.
+- **Pontos de impacto**: os anchors `slam_bow`, `slam_starboard` e `slam_port` ficam no costado, em
+  `y = 0`, e disparam os jatos de água. Navio novo também precisa de `motion` (atraso e velocidade).
 - **Pontos de vista**: anchors de câmera (`helm`, `captain_cabin`, `hold`) ficam num corredor livre
   e a lanterna/vau fica acima de 1,75 m do piso, fora da linha dos olhos (1,7 m).
 

@@ -9,6 +9,7 @@ import {
   Vector3,
 } from 'three';
 import { createSurfaceMaterial } from '../textures/surface-material';
+import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import { ROPE_COLOR } from './paints';
 import { buildGroundTackle } from './parts/anchor';
@@ -18,9 +19,10 @@ import { buildCannons, buildHatch, buildHelmAndRudder, buildStern } from './part
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildCabin, buildHold } from './parts/interior';
+import { buildSlamPoints } from './parts/slam-points';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
-import type { ShipConfig } from './types';
+import type { MotionConfig, ShipConfig } from './types';
 
 // Materiais compartilhados entre todos os navios, lendo a mesma texture array do catálogo.
 // Dupla face: a amurada e as velas são superfícies sem espessura, vistas dos dois lados.
@@ -35,8 +37,9 @@ export interface ShipUserData {
   name: string;
   length: number;
   beam: number;
-  /** Meias-larguras na linha d'água, de popa a proa (`HullShape.waterline`). */
-  waterline: number[];
+  motion: MotionConfig;
+  /** Perfil do casco para tirar a água de dentro dele. */
+  cutout: HullCutout;
 }
 
 /**
@@ -44,7 +47,8 @@ export interface ShipUserData {
  * - `hull`: mesh com todas as peças opacas;
  * - `sails`: mesh com velas e bandeira;
  * - `rigging`: linhas do cordame;
- * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras),
+ * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
+ *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
  */
 export function buildShip(config: ShipConfig): Group {
@@ -64,6 +68,7 @@ export function buildShip(config: ShipConfig): Group {
   buildCabin(ctx);
   buildHold(ctx);
   buildRig(ctx);
+  buildSlamPoints(ctx);
 
   const ship = new Group();
   ship.name = config.id;
@@ -72,7 +77,8 @@ export function buildShip(config: ShipConfig): Group {
     name: config.name,
     length: config.hull.length,
     beam: config.hull.beam,
-    waterline: shape.waterline(),
+    motion: config.motion,
+    cutout: hullCutout(shape, config),
   } satisfies ShipUserData;
 
   const hull = new Mesh(ctx.solid.toGeometry(), solidMaterial);

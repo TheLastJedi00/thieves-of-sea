@@ -50,5 +50,6 @@ export const brigantine: ShipConfig = {
     cabin: { castle: 0, floor: -0.8 },
     hold: { from: 0.29, to: 0.8, depth: 2.0 },
   },
+  motion: { lag: 0.4, speed: 6 },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };

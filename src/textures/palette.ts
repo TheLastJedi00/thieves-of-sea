@@ -1,3 +1,4 @@
+import type { SeaStateId } from '../sea/waves';
 import { hex, type Material } from './pixel-art';
 
 const material = (shadow: string, base: string, light: string): Material => ({ shadow: hex(shadow), base: hex(base), light: hex(light) });
@@ -28,7 +29,18 @@ export const PALETTE = {
   /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
   paint: material('#4b4644', '#ded8cf', '#fbf8f3'),
   trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
+  /** Água espirrada: branca à luz, azulada na sombra. */
+  spray: material('#7da6b6', '#cfe3e8', '#ffffff'),
+  /** Mar: vale, meio da onda e crista de cada estado. */
+  seaCoast: material('#1d7480', '#2f98a0', '#74cbbf'),
+  seaOpen: material('#153c62', '#23618c', '#5196b8'),
+  seaStorm: material('#14222d', '#2b4351', '#61808a'),
+  /** Espuma: sombra azulada entre as bolhas e branco levemente quente. */
+  foam: material('#8fb5c0', '#d3e6e4', '#f6faf4'),
 } satisfies Record<string, Material>;
+
+/** Rampa da água de cada estado de mar. */
+export const SEA_RAMPS: Record<SeaStateId, Material> = { coast: PALETTE.seaCoast, open: PALETTE.seaOpen, storm: PALETTE.seaStorm };
 
 /** Fundo de vãos e buracos: quase preto, puxado para o vermelho. */
 export const VOID = hex('#130d0b');
