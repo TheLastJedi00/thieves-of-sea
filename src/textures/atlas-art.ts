@@ -755,7 +755,8 @@ export function drawLampPane(art: PixelArt, d: Rect): void {
   for (let y = d.y; y < d.y + d.h; y++) {
     for (let x = d.x; x < d.x + d.w; x++) {
       const near = Math.hypot((x - cx) / 4, (y - cy) / 7);
-      art.pixel(x, y, { color: shiftRGB(amber.base, near < 0.4 ? 0.9 : near < 0.8 ? 0.45 : near < 1.2 ? 0 : -0.35, amber), height: 0.4 });
+      const smoke = y > d.y + d.h - 5 ? 0.15 * (y - d.y - d.h + 5) : 0;
+      art.pixel(x, y, { color: shiftRGB(amber.base, (near < 0.4 ? 0.9 : near < 0.8 ? 0.45 : near < 1.2 ? 0 : -0.35) - smoke, amber), height: 0.4 });
       const flame = Math.hypot((x - cx) / 1.6, (y - cy + 1) / 3.6);
       if (flame < 1) art.pixel(x, y, { color: flame < 0.5 ? ember.light : ember.base, height: 0.45 });
     }
