@@ -1,6 +1,7 @@
 import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
+import type { QualitySettings } from './atmosphere/quality';
 import { HOURS, changeHour, dayAt, steadyHour, type HourId } from './atmosphere/day';
 import { safeInsets } from './input/dom';
 import { Input } from './input/input';
@@ -43,10 +44,12 @@ const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
 hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB`);
 
+let effects: QualitySettings;
 const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
+  effects = settings;
 });
-hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${(stage.lighting.shadowBytes / 2 ** 20).toFixed(1)} MiB`);
+hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
 hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medida' : `GPU ${stage.gpu.milliseconds.toFixed(1)} ms`));
 
 const ocean = new Ocean();
@@ -101,7 +104,8 @@ stage.onUpdate((dt) => {
   hullSpray.update(ship ? [splashing(ship)] : [], sea, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship?.position ?? ORIGIN);
-  stage.lighting.update(atmosphereAt(dayAt(day, now), mix));
+  const atmosphere = atmosphereAt(dayAt(day, now), mix);
+  stage.lighting.update(atmosphere);
   if (cameraMode === 'orbit') {
     const water = seaMoment(mix, now);
     orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
@@ -110,10 +114,14 @@ stage.onUpdate((dt) => {
   const feet = cameraMode === 'orbit' ? null : firstPerson.feet;
   (ship.getObjectByName('doors') as Doors).update(feet ? [feet] : [], dt);
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
-  ocean.passes.enabled = !feet || (ship.userData as ShipUserData).roomAt(feet) === null;
+  const indoors = feet !== null && (ship.userData as ShipUserData).roomAt(feet) !== null;
+  ocean.passes.enabled = !indoors;
+  ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
+  stage.lighting.rays.enabled = effects.sunRays && !indoors;
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
+stage.onBeforeRender(() => stage.lighting.rays.prepare(stage.renderer, stage.scene, stage.camera));
 
 type CameraMode = 'orbit' | FirstPersonView;
 let cameraMode: CameraMode = 'orbit';

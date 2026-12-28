@@ -3,6 +3,7 @@ import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
 import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
 import { snapShadowCenter } from './shadow-frame';
 import { Sky } from './sky';
+import { SunRays } from './sun-rays';
 
 /** Alcance das sombras além do navio, em metros: com o astro baixo, a do mastro cai longe na água. */
 const SHADOW_REACH = 160;
@@ -35,6 +36,7 @@ export class Lighting extends Group {
   readonly sun = new DirectionalLight();
   readonly ambient = new HemisphereLight();
   readonly sky = new Sky();
+  readonly rays = new SunRays();
   private readonly toSun = new Vector3(0, 1, 0);
   private ship: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
@@ -48,7 +50,7 @@ export class Lighting extends Group {
     // Sem isto, o mapa feito durante o primeiro render da água só teria o casco.
     this.sun.shadow.camera.layers.enableAll();
     this.sun.shadow.radius = 1.5;
-    this.add(this.sun, this.sun.target, this.ambient, this.sky);
+    this.add(this.sun, this.sun.target, this.ambient, this.sky, this.rays);
   }
 
   update(a: Atmosphere): void {
@@ -79,6 +81,7 @@ export class Lighting extends Group {
     this.bounds = boundsOf(ship);
     for (const name of CASTERS) ship.getObjectByName(name)!.castShadow = true;
     for (const name of RECEIVERS) ship.getObjectByName(name)!.receiveShadow = true;
+    this.rays.setShip(ship);
     this.fitShadow();
   }
 
