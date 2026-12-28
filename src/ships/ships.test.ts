@@ -1,10 +1,11 @@
-import { Box3, LineSegments, Mesh, Vector3, type Group } from 'three';
+import { Box3, LineSegments, Mesh, Triangle, Vector3, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { measure } from '../core/measure';
 import { SURFACES, surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape, PLANK } from './hull-shape';
+import type { ShipConfig } from './types';
 
 /** Orçamento de triângulos por navio (specs 001 e 002). */
 const TRIANGLE_BUDGET: Record<string, number> = {
@@ -38,6 +39,67 @@ function uvDensityRatios(ship: Group, name: string): number[] {
 }
 
 const quantile = (sorted: number[], q: number) => sorted[Math.floor(q * (sorted.length - 1))];
+
+/** Folga mínima entre qualquer vela e o convés abaixo dela. */
+const SAIL_CLEARANCE = 0.3;
+
+/** Volume do timoneiro: a roda do timão e o corpo de quem a segura. A origem é a roda, não o anchor `helm`. */
+function helmsmanVolume(config: ShipConfig, shape: HullShape): Box3 {
+  const y = shape.deckY(config.helm.s);
+  const z = shape.z(config.helm.s);
+  return new Box3(new Vector3(-0.85, y, z - 0.55), new Vector3(0.85, y + 2.25, z + 0.95));
+}
+
+/** Se o segmento de `a` a `b` atravessa a caixa (recorte do segmento pelos três pares de planos). */
+function segmentHitsBox(a: Vector3, b: Vector3, box: Box3): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  for (const axis of ['x', 'y', 'z'] as const) {
+    const d = b[axis] - a[axis];
+    if (Math.abs(d) < 1e-9) {
+      if (a[axis] < box.min[axis] || a[axis] > box.max[axis]) return false;
+      continue;
+    }
+    const enter = (box.min[axis] - a[axis]) / d;
+    const leave = (box.max[axis] - a[axis]) / d;
+    t0 = Math.max(t0, Math.min(enter, leave));
+    t1 = Math.min(t1, Math.max(enter, leave));
+  }
+  return t0 <= t1;
+}
+
+/**
+ * Eixos das retrancas, caranguejas e vergas, derivados da configuração como em `parts/rig.ts`.
+ * Na malha `hull` elas se misturam ao próprio timão, então não dá para testá-las pelos triângulos.
+ */
+function sparSegments(config: ShipConfig, shape: HullShape): { name: string; a: Vector3; b: Vector3 }[] {
+  return config.masts.flatMap((mast, i) => {
+    const base = shape.mainDeckY(mast.s);
+    const z = shape.z(mast.s);
+    return mast.sails.flatMap((sail) => {
+      const y0 = base + sail.bottom;
+      const y1 = base + sail.top;
+      if (sail.type === 'square') {
+        const half = sail.width / 2 + 0.3;
+        const zYard = z - mast.radius - 0.15;
+        return [{ name: `verga ${i}`, a: new Vector3(-half, y1, zYard), b: new Vector3(half, y1, zYard) }];
+      }
+      if (sail.type === 'lateen') {
+        return [{ name: `verga latina ${i}`, a: new Vector3(0, y0, z - sail.length * 0.3), b: new Vector3(0, y1, z + sail.length * 0.7) }];
+      }
+      return [
+        { name: `retranca ${i}`, a: new Vector3(0, y0, z), b: new Vector3(0, y0, z + sail.length + 0.3) },
+        { name: `carangueja ${i}`, a: new Vector3(0, y1, z), b: new Vector3(0, y1 + sail.peakRise, z + sail.length * 0.85) },
+      ];
+    });
+  });
+}
+
+const trianglesOf = (ship: Group, name: string): Triangle[] => {
+  const position = geometryOf(ship, name).getAttribute('position');
+  const at = (i: number) => new Vector3().fromBufferAttribute(position, i);
+  return Array.from({ length: position.count / 3 }, (_, t) => new Triangle(at(3 * t), at(3 * t + 1), at(3 * t + 2)));
+};
 
 const anchorNames = (ship: Group) => ship.getObjectByName('anchors')!.children.map((a) => a.name);
 
@@ -138,6 +200,46 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s', (_nam
       expect(Math.sign(facing.x)).toBe(Math.sign(anchor.position.x));
       expect(Math.abs(facing.x)).toBeCloseTo(1);
     }
+  });
+
+  it('nenhuma vela, retranca, verga ou cabo invade o volume do timoneiro', () => {
+    const shape = new HullShape(config);
+    const volume = helmsmanVolume(config, shape);
+    const hits = trianglesOf(ship, 'sails').filter((triangle) => volume.intersectsTriangle(triangle));
+    expect(hits.length, 'triângulos de velas').toBe(0);
+
+    // Raio das vergas em `parts/rig.ts`: a caixa cresce o raio, e o eixo é testado como segmento.
+    const radius = 0.07 + 0.04 * Math.min(Math.max(config.hull.length / 22, 0.6), 1.5);
+    const grown = volume.clone().expandByScalar(radius);
+    const spars = sparSegments(config, shape);
+    expect(spars.length).toBeGreaterThan(0);
+    for (const { name, a, b } of spars) expect(segmentHitsBox(a, b, grown), name).toBe(false);
+
+    const rope = (ship.getObjectByName('rigging') as LineSegments).geometry.getAttribute('position');
+    for (let i = 0; i < rope.count; i += 2) {
+      const a = new Vector3().fromBufferAttribute(rope, i);
+      const b = new Vector3().fromBufferAttribute(rope, i + 1);
+      expect(segmentHitsBox(a, b, volume), `cabo de z = ${a.z.toFixed(2)} a ${b.z.toFixed(2)}`).toBe(false);
+    }
+  });
+
+  it(`toda vela fica pelo menos ${SAIL_CLEARANCE} m acima do convés mais alto`, () => {
+    const shape = new HullShape(config);
+    // O convés tem degraus nos castelos: amostra o interior dos triângulos, não só os vértices.
+    const steps = 12;
+    const p = new Vector3();
+    let lowest = Infinity;
+    for (const { a, b, c } of trianglesOf(ship, 'sails')) {
+      for (let i = 0; i <= steps; i++) {
+        for (let j = 0; j <= steps - i; j++) {
+          p.copy(a).multiplyScalar(steps - i - j).addScaledVector(b, i).addScaledVector(c, j).divideScalar(steps);
+          const s = (shape.length / 2 - p.z) / shape.length;
+          if (s >= 0 && s <= 1) lowest = Math.min(lowest, p.y - shape.deckY(s));
+        }
+      }
+    }
+    expect(lowest).toBeGreaterThanOrEqual(SAIL_CLEARANCE);
+    expect(lowest).toBeLessThan(Infinity);
   });
 
   it('tem o tamanho previsto, com proa em -Z e geometria válida', () => {
