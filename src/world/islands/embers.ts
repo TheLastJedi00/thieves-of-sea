@@ -1,0 +1,32 @@
+import type { IslandData } from '../islands';
+
+/** Ilhas do Mar das Brasas: cones íngremes, costa redonda e baixio estreito. */
+export const EMBERS: readonly IslandData[] = [
+  { id: 'porto-bigorna', name: 'Porto Bigorna', kind: 'outpost', x: 1900, z: 1200, radius: 170, height: 60 },
+  { id: 'cais-da-fuligem', name: 'Cais da Fuligem', kind: 'outpost', x: 3500, z: 3550, radius: 160, height: 55 },
+  { id: 'porto-cinabrio', name: 'Porto Cinábrio', kind: 'outpost', x: 4150, z: -900, radius: 160, height: 50 },
+  { id: 'monte-trovao', name: 'Monte Trovão', kind: 'large', x: 3700, z: 1900, radius: 350, height: 220 },
+  { id: 'caldeira-partida', name: 'Caldeira Partida', kind: 'large', x: 1500, z: 3300, radius: 330, height: 150 },
+  { id: 'garganta-do-diabo', name: 'Garganta do Diabo', kind: 'large', x: 4150, z: 350, radius: 300, height: 180 },
+  { id: 'forja-velha', name: 'Forja Velha', kind: 'large', x: 2500, z: 4200, radius: 300, height: 130 },
+  { id: 'cinzeiro', name: 'Cinzeiro', kind: 'medium', x: 2100, z: -650, radius: 125, height: 94 },
+  { id: 'brasa', name: 'Ilha da Brasa', kind: 'medium', x: 750, z: 1900, radius: 165, height: 75 },
+  { id: 'costa-negra', name: 'Costa Negra', kind: 'medium', x: 1250, z: 150, radius: 185, height: 109 },
+  { id: 'enxofre', name: 'Ilha do Enxofre', kind: 'medium', x: 2800, z: 300, radius: 190, height: 68 },
+  { id: 'boca-quente', name: 'Boca Quente', kind: 'medium', x: 3050, z: -1250, radius: 130, height: 70 },
+  { id: 'obsidiana', name: 'Ilha da Obsidiana', kind: 'medium', x: 650, z: 4300, radius: 135, height: 87 },
+  { id: 'pico-rubro', name: 'Pico Rubro', kind: 'medium', x: 2350, z: 2250, radius: 130, height: 101 },
+  { id: 'faisca', name: 'Ilhota da Faísca', kind: 'small', x: 4300, z: 4450, radius: 50, height: 22 },
+  { id: 'ticao', name: 'Tição', kind: 'small', x: 1850, z: 350, radius: 65, height: 27 },
+  { id: 'pedra-pomes', name: 'Pedra-Pomes', kind: 'small', x: 4350, z: -1950, radius: 60, height: 24 },
+  { id: 'carvao', name: 'Ilhota do Carvão', kind: 'small', x: 1250, z: 4050, radius: 80, height: 19 },
+  { id: 'caldeirinha', name: 'Caldeirinha', kind: 'small', x: 4400, z: 3000, radius: 90, height: 13 },
+  { id: 'escoria', name: 'Ilhota da Escória', kind: 'small', x: 2150, z: 2800, radius: 75, height: 32 },
+  { id: 'unha-de-lava', name: 'Unha de Lava', kind: 'small', x: 500, z: 900, radius: 85, height: 18 },
+  { id: 'vapor', name: 'Ilhota do Vapor', kind: 'small', x: 3300, z: 1200, radius: 75, height: 17 },
+  { id: 'fagulha', name: 'Fagulha', kind: 'small', x: 450, z: 2850, radius: 55, height: 35 },
+  { id: 'pedra-morna', name: 'Pedra Morna', kind: 'small', x: 1300, z: 1200, radius: 50, height: 22 },
+  { id: 'fole', name: 'Ilhota do Fole', kind: 'small', x: 3300, z: -450, radius: 70, height: 19 },
+  { id: 'rescaldo', name: 'Rescaldo', kind: 'small', x: 800, z: 3750, radius: 55, height: 26 },
+  { id: 'fumaca', name: 'Ilhota da Fumaça', kind: 'small', x: 3000, z: 2800, radius: 60, height: 18 },
+];

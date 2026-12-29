@@ -1,0 +1,32 @@
+import type { IslandData } from '../islands';
+
+/** Ilhas do Mar das Palmeiras: colinas suaves, praias largas e costa recortada. */
+export const PALMS: readonly IslandData[] = [
+  { id: 'porto-palmeira', name: 'Porto Palmeira', kind: 'outpost', x: -1700, z: 1300, radius: 170, height: 30 },
+  { id: 'ancoradouro-da-garca', name: 'Ancoradouro da Garça', kind: 'outpost', x: -3500, z: 3300, radius: 160, height: 25 },
+  { id: 'porto-mare-alta', name: 'Porto Maré Alta', kind: 'outpost', x: -4150, z: -900, radius: 160, height: 25 },
+  { id: 'papagaio-rei', name: 'Ilha do Papagaio-Rei', kind: 'large', x: -3500, z: 1200, radius: 340, height: 60 },
+  { id: 'coroa-verde', name: 'Coroa Verde', kind: 'large', x: -1500, z: 2900, radius: 320, height: 55 },
+  { id: 'mata-do-tamarindo', name: 'Mata do Tamarindo', kind: 'large', x: -2200, z: 4150, radius: 300, height: 50 },
+  { id: 'tres-lagoas', name: 'Ilha das Três Lagoas', kind: 'large', x: -4150, z: 300, radius: 300, height: 45 },
+  { id: 'coco-torto', name: 'Ilha do Coco Torto', kind: 'medium', x: -2100, z: -650, radius: 165, height: 39 },
+  { id: 'areia-mansa', name: 'Areia Mansa', kind: 'medium', x: -500, z: 4300, radius: 190, height: 30 },
+  { id: 'baia-da-tartaruga', name: 'Baía da Tartaruga', kind: 'medium', x: -450, z: 1700, radius: 150, height: 37 },
+  { id: 'rede', name: 'Ilha da Rede', kind: 'medium', x: -4300, z: 4200, radius: 165, height: 37 },
+  { id: 'mangue-fundo', name: 'Mangue Fundo', kind: 'medium', x: -4350, z: 2250, radius: 140, height: 27 },
+  { id: 'ponta-do-caju', name: 'Ponta do Caju', kind: 'medium', x: -1200, z: 150, radius: 170, height: 34 },
+  { id: 'violeiro', name: 'Ilha do Violeiro', kind: 'medium', x: -2650, z: 2250, radius: 200, height: 34 },
+  { id: 'banco-da-concha', name: 'Banco da Concha', kind: 'small', x: -2450, z: 450, radius: 70, height: 5 },
+  { id: 'siri', name: 'Ilhota do Siri', kind: 'small', x: -2950, z: 4150, radius: 70, height: 5 },
+  { id: 'recife-manso', name: 'Recife Manso', kind: 'small', x: -3050, z: -1250, radius: 50, height: 3 },
+  { id: 'sesta', name: 'Ilhota da Sesta', kind: 'small', x: -750, z: 600, radius: 85, height: 6 },
+  { id: 'atol-da-lua', name: 'Atol da Lua', kind: 'small', x: -4050, z: -1900, radius: 55, height: 5 },
+  { id: 'coqueiro-so', name: 'Coqueiro Só', kind: 'small', x: -2450, z: -50, radius: 50, height: 14 },
+  { id: 'naufrago', name: 'Ilhota do Náufrago', kind: 'small', x: -350, z: 3200, radius: 45, height: 4 },
+  { id: 'areal-do-pelicano', name: 'Areal do Pelicano', kind: 'small', x: -750, z: 3500, radius: 75, height: 5 },
+  { id: 'atol-do-colar', name: 'Atol do Colar', kind: 'small', x: -3250, z: -350, radius: 65, height: 4 },
+  { id: 'jangada', name: 'Ilhota da Jangada', kind: 'small', x: -2200, z: 3400, radius: 70, height: 5 },
+  { id: 'pedra-do-lagarto', name: 'Pedra do Lagarto', kind: 'small', x: -3550, z: 2450, radius: 75, height: 10 },
+  { id: 'canoa', name: 'Ilhota da Canoa', kind: 'small', x: -2900, z: 3300, radius: 60, height: 12 },
+  { id: 'sombra-curta', name: 'Sombra Curta', kind: 'small', x: -4350, z: 3250, radius: 60, height: 5 },
+];

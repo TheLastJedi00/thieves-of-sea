@@ -1,0 +1,32 @@
+import type { IslandData } from '../islands';
+
+/** Ilhas do Mar dos Rochedos: platôs e cristas a pique sobre uma costa angulosa. */
+export const CRAGS: readonly IslandData[] = [
+  { id: 'porto-rochedo', name: 'Porto Rochedo', kind: 'outpost', x: 300, z: -2300, radius: 170, height: 65 },
+  { id: 'farol-do-norte', name: 'Farol do Norte', kind: 'outpost', x: -2700, z: -4100, radius: 150, height: 70 },
+  { id: 'porto-da-quilha', name: 'Porto da Quilha', kind: 'outpost', x: 3300, z: -4250, radius: 160, height: 60 },
+  { id: 'muralha-do-gigante', name: 'Muralha do Gigante', kind: 'large', x: 1900, z: -3600, radius: 340, height: 140 },
+  { id: 'dentes-da-baleia', name: 'Dentes da Baleia', kind: 'large', x: -1500, z: -2900, radius: 320, height: 120 },
+  { id: 'trono-partido', name: 'Trono Partido', kind: 'large', x: 3900, z: -3000, radius: 310, height: 130 },
+  { id: 'serra-calada', name: 'Serra Calada', kind: 'large', x: -3900, z: -3150, radius: 300, height: 110 },
+  { id: 'eco', name: 'Ilha do Eco', kind: 'medium', x: -100, z: -4350, radius: 135, height: 62 },
+  { id: 'escadaria', name: 'Escadaria', kind: 'medium', x: -850, z: -1400, radius: 120, height: 64 },
+  { id: 'corvo', name: 'Ilha do Corvo', kind: 'medium', x: 1900, z: -2000, radius: 145, height: 63 },
+  { id: 'penhasco-gemeo', name: 'Penhasco Gêmeo', kind: 'medium', x: 850, z: -1200, radius: 190, height: 80 },
+  { id: 'arco-do-vento', name: 'Arco do Vento', kind: 'medium', x: -1500, z: -4300, radius: 190, height: 70 },
+  { id: 'sentinela', name: 'Ilha da Sentinela', kind: 'medium', x: -2800, z: -2300, radius: 185, height: 56 },
+  { id: 'lombo-de-pedra', name: 'Lombo de Pedra', kind: 'medium', x: -300, z: -3200, radius: 170, height: 67 },
+  { id: 'agulha-do-sal', name: 'Agulha do Sal', kind: 'small', x: -4400, z: -4350, radius: 80, height: 57 },
+  { id: 'gaivota', name: 'Ilhota da Gaivota', kind: 'small', x: -4350, z: -3750, radius: 70, height: 7 },
+  { id: 'o-punho', name: 'O Punho', kind: 'small', x: 4400, z: -4350, radius: 55, height: 34 },
+  { id: 'pedra-rachada', name: 'Pedra Rachada', kind: 'small', x: 4400, z: -3850, radius: 65, height: 31 },
+  { id: 'limo', name: 'Ilhota do Limo', kind: 'small', x: 2900, z: -2250, radius: 65, height: 5 },
+  { id: 'tres-irmas', name: 'Três Irmãs', kind: 'small', x: 1300, z: -2000, radius: 75, height: 23 },
+  { id: 'dedo-do-capitao', name: 'Dedo do Capitão', kind: 'small', x: 650, z: -3600, radius: 55, height: 49 },
+  { id: 'foca', name: 'Ilhota da Foca', kind: 'small', x: -300, z: -1550, radius: 70, height: 11 },
+  { id: 'laje-fria', name: 'Laje Fria', kind: 'small', x: -1800, z: -1750, radius: 80, height: 6 },
+  { id: 'o-degrau', name: 'O Degrau', kind: 'small', x: -3300, z: -4100, radius: 70, height: 8 },
+  { id: 'pedra-do-sino', name: 'Pedra do Sino', kind: 'small', x: 900, z: -4400, radius: 60, height: 6 },
+  { id: 'bruma', name: 'Ilhota da Bruma', kind: 'small', x: -700, z: -850, radius: 70, height: 33 },
+  { id: 'quebra-quilha', name: 'Quebra-Quilha', kind: 'small', x: -600, z: -2350, radius: 50, height: 18 },
+];
