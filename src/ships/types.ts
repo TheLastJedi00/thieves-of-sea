@@ -24,6 +24,7 @@ export interface ShipConfig {
   interior: InteriorConfig;
   motion: MotionConfig;
   handling: HandlingConfig;
+  stores: StoresConfig;
   colors: ShipColors;
 }
 
@@ -198,6 +199,15 @@ export interface CannonConfig {
    * `port`: bateria abaixo do convés, por portinholas no costado.
    */
   style: 'deck' | 'port';
+  /** Giro máximo da mira para cada lado, em radianos: menor onde os canhões ficam juntos. */
+  traverse: number;
+}
+
+/** Estoque dos baús com o navio cheio: quantas de cada carne, balas e bombas. */
+export interface StoresConfig {
+  meat: number;
+  ball: number;
+  bomb: number;
 }
 
 export interface ShipColors {

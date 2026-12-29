@@ -1,11 +1,14 @@
 import { Mesh, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { ELEVATION, RECOIL } from '../combat/cannon';
+import { BARREL_RADIUS, barrelAxis, BREECH, cannonPoses, MUZZLE } from './cannon-geometry';
 import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
-import { BARREL_RADIUS, boxesOverlap, CANNON_BULKHEAD_GAP, HOLD, MAIN, ShipLayout } from './layout';
+import { boxesOverlap, CANNON_BULKHEAD_GAP, HOLD, MAIN, ShipLayout } from './layout';
 import { DOOR, DOOR_LANDING, FRAME_WIDTH, MIN_WINDOW, openingAxes, type WallOpening } from './openings';
 import { PartContext } from './parts/context';
-import { buildCannons } from './parts/fittings';
+import { barrelPart, buildCannons, carriagePart } from './parts/cannons';
+import { PART_ATTRIBUTE } from './part-poses';
 
 /** Triângulos de um buffer. */
 function trianglesOf(position: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number }) {
@@ -76,6 +79,7 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Vãos: %s', (_name, confi
     for (const o of layout.wallOpenings.filter((x) => x.wall !== 'bulkhead' && x.kind !== 'alcove')) {
       const [x, y] = [o.width / 2 + FRAME_WIDTH / 2, o.height / 2 + FRAME_WIDTH / 2];
       for (const [a, b] of [[x, 0], [-x, 0], [0, y], [0, -y], [x, y], [-x, -y]]) {
+        if (o.openTop && b > 0) continue;
         const hits = hitsThrough(near(o), o, a, b, o.depth[0] - 0.05, o.depth[1] + 0.05);
         // A moldura vizinha, em ângulo no espelho curvo, pode passar um pouco desta.
         expect(hits[0], `${o.name} por dentro`).toBeLessThan(o.depth[0] + 0.005);
@@ -84,43 +88,63 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Vãos: %s', (_name, confi
     }
   });
 
-  it('o tubo do canhão passa com folga pelo meio da portinhola', () => {
+  it('a portinhola tem folga em volta do tubo parado, e a canhoneira não tem nada acima dele', () => {
     const ports = layout.wallOpenings.filter((o) => o.kind === 'gunport');
     expect(ports).toHaveLength(config.cannons.perSide * 2);
     for (const port of ports) {
-      const cannon = layout.cannons.find((c) => Math.abs(c.z - port.center.z) < 1e-6)!;
-      expect(port.center.y).toBeCloseTo(cannon.y, 6);
-      const clearance = port.width / 2 - BARREL_RADIUS * cannon.scale;
-      expect(clearance).toBeGreaterThanOrEqual(0.05);
-      expect(clearance).toBeLessThanOrEqual(0.15);
-      // Entre o tubo e a moldura, a luz passa.
-      const r = port.width / 2 - 0.02;
-      for (const [x, y] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
-        expect(hitsThrough(near(port), port, x, y, port.depth[0] - 0.05, port.depth[1] + 0.05), port.name).toEqual([]);
+      expect(port.openTop ?? false).toBe(config.cannons.style === 'deck');
+      const x = port.width / 2 - 0.02;
+      const y = port.height / 2 - 0.03;
+      for (const [a, b] of [[x, 0], [-x, 0], [x, y], [-x, y], [0, y], [0, -y]]) {
+        expect(hitsThrough(near(port), port, a, b, port.depth[0] - 0.05, port.depth[1] + 0.05), port.name).toEqual([]);
       }
     }
   });
 
-  it('tubo e carreta não cruzam parede, moldura nem forro, e ficam longe das anteparas', () => {
+  it('em toda a mira e no recuo, tubo e carreta não tocam costado, moldura, piso nem um ao outro', () => {
     const ctx = new PartContext(config, shape);
     buildCannons(ctx);
-    const position = ctx.solid.toGeometry().getAttribute('position');
-    const p = new Vector3();
+    const geometry = ctx.movingGeometry();
+    const [position, row] = [geometry.getAttribute('position'), geometry.getAttribute(PART_ATTRIBUTE)];
+    const vertices = new Map<string, Vector3[]>();
     for (let i = 0; i < position.count; i++) {
-      p.fromBufferAttribute(position, i);
-      const side = Math.sign(p.x);
-      const port = layout.wallOpenings.filter((o) => o.kind === 'gunport' && Math.sign(o.center.x) === side).sort((a, b) => Math.abs(a.center.z - p.z) - Math.abs(b.center.z - p.z))[0];
-      const across = Math.abs(p.x) - Math.abs(port.center.x);
-      // A tampa aberta fica acima do vão.
-      if (p.y > port.center.y + port.height / 2) continue;
-      if (across > port.depth[0] && across < port.depth[1] - 1e-6) {
-        expect(Math.max(Math.abs(p.y - port.center.y), Math.abs(p.z - port.center.z)), `${port.name} a ${across.toFixed(2)}`).toBeLessThan(port.width / 2);
-      }
+      const name = ctx.partNames[row.getX(i)];
+      vertices.set(name, [...(vertices.get(name) ?? []), new Vector3().fromBufferAttribute(position, i)]);
     }
+    const { traverse, style } = config.cannons;
+    layout.guns.forEach((gun, i) => {
+      const port = layout.wallOpenings.find((o) => o.name === `gunport_${gun.name}`)!;
+      for (const yaw of [-traverse, 0, traverse]) for (const pitch of [ELEVATION.min, 0, ELEVATION.max]) for (const recoil of [0, RECOIL.distance]) {
+        const poses = cannonPoses(gun, { yaw, pitch, recoil });
+        const where = `${gun.name} a ${yaw.toFixed(2)}, ${pitch.toFixed(2)}, ${recoil}`;
+        // O tubo é um corpo de revolução: basta seguir o eixo dele.
+        for (let u = BREECH; u <= MUZZLE; u += 0.02) {
+          const p = barrelAxis(gun, { yaw, pitch, recoil }, u).position;
+          const across = (p.x - port.center.x) * port.normal.x;
+          const r = BARREL_RADIUS * gun.scale;
+          if (across > port.depth[0] && across < port.depth[1]) {
+            expect(Math.abs(p.z - port.center.z) + r, where).toBeLessThan(port.width / 2);
+            expect(p.y - r, where).toBeGreaterThan(port.center.y - port.height / 2);
+            if (style === 'port') expect(p.y + r, where).toBeLessThan(port.center.y + port.height / 2);
+          }
+        }
+        for (const v of vertices.get(carriagePart(i))!) {
+          const p = v.clone().applyMatrix4(poses.carriage);
+          const inside = shape.innerHalfWidth(shape.sAtZ(p.z, p.y), p.y);
+          expect(Math.abs(p.x), `carreta de ${where}`).toBeLessThan(inside + 0.01);
+        }
+        for (const v of vertices.get(barrelPart(i))!) expect(v.clone().applyMatrix4(poses.barrel).y, `piso sob ${where}`).toBeGreaterThan(gun.post.y + 0.1);
+      }
+    });
+  });
+
+  it('os canhões têm onde girar, longe das anteparas e uns dos outros', () => {
     const level = config.cannons.style === 'deck' ? MAIN : HOLD;
     const walls = level === MAIN ? config.castles.flatMap((c) => [c.from, c.to]) : [config.interior.hold.from, config.interior.hold.to];
     for (const f of layout.footprints.filter((x) => x.kind === 'cannon')) {
       for (const s of walls) expect(Math.min(Math.abs(f.z0 - shape.z(s)), Math.abs(f.z1 - shape.z(s)))).toBeGreaterThanOrEqual(CANNON_BULKHEAD_GAP - 1e-9);
     }
+    const guns = layout.footprints.filter((x) => x.kind === 'cannon');
+    guns.forEach((a, i) => guns.slice(i + 1).forEach((b) => expect(a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1, `${a.name} × ${b.name}`).toBe(false)));
   });
 });

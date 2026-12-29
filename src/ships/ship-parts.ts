@@ -1,10 +1,18 @@
+import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
+import { MEATS, type ChestKind } from '../items/items';
+import { Matrix4 } from 'three';
+import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
 import { anchorAt, helmAt, sailAt, type ShipControls } from '../controls/ship-controls';
+import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
 import type { ShipLayout } from './layout';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anchor';
 import { yardsPart } from './parts/context';
+import { chestsOf, FIRE_PART, fireSlide, lidPart, lidPose, PAN_PART, panPose, roastPart } from './parts/galley';
+import { browningSlide } from './item-models';
+import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
 import { runHalyard } from './parts/tackle';
@@ -12,12 +20,18 @@ import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
 import type { ShipConfig } from './types';
 
+/** Peça que não está em uso: some num ponto. */
+export const NOWHERE = new Matrix4().makeScale(0, 0, 0);
+/** Aberturas de tampa por segundo. */
+const LID_SPEED = 4;
+
 /** Peças móveis de um navio, postas conforme os controles e os jogadores. */
 export class ShipParts {
   readonly doors: Doors;
   readonly lamps: ShipLamps;
   private readonly anchorY: number;
   private highlighted: string | null = null;
+  private readonly lids: Record<ChestKind, number> = { food: 0, ammo: 0 };
 
   constructor(
     private readonly config: ShipConfig,
@@ -37,6 +51,49 @@ export class ShipParts {
     if (this.highlighted) this.poses.set(this.highlighted, 'glow', 0);
     if (part) this.poses.set(part, 'glow', 1);
     this.highlighted = part;
+  }
+
+  /** Mira e recuo de um canhão no instante `t`. */
+  gunPose(cannon: Cannon, t: number): CannonPose {
+    return { ...aimOf(cannon, this.config.cannons.traverse, t), recoil: recoilAt(cannon, t) };
+  }
+
+  /** Fogo, panela e a carne que assa, com a cor do ponto. */
+  poseStove(stove: Stove, t: number): void {
+    const { poses } = this;
+    const spot = this.layout.holdProps.find(({ kind }) => kind === 'stove')!;
+    const meat = roasting(stove, t);
+    // A panela sai, recebe a carne no meio do caminho e volta.
+    const u = meat ? 1 - (stove.since - t) / PAN_TIME : 1;
+    const pan = panPose(spot, u);
+    poses.move(PAN_PART, pan);
+    poses.set(FIRE_PART, 'slide', fireSlide(t));
+    poses.set(FIRE_PART, 'open', 1);
+    for (const kind of MEATS) {
+      const here = meat?.kind === kind && u > 0.4;
+      poses.move(roastPart(kind), here ? pan : NOWHERE);
+      if (here) poses.set(roastPart(kind), 'slide', browningSlide(browning(meat)));
+    }
+  }
+
+  /** Ergue a tampa dos baús do tipo aberto e desce as outras. */
+  poseLids(open: ChestKind | null, dt: number): void {
+    for (const chest of ['food', 'ammo'] as const) {
+      const goal = open === chest ? 1 : 0;
+      const step = Math.sign(goal - this.lids[chest]) * Math.min(dt * LID_SPEED, Math.abs(goal - this.lids[chest]));
+      if (step === 0) continue;
+      this.lids[chest] += step;
+      chestsOf(this.layout, chest).forEach((spot, i) => this.poses.move(lidPart(chest, i), lidPose(spot, this.lids[chest])));
+    }
+  }
+
+  /** Aponta e recua os canhões. */
+  poseGuns(cannons: readonly Cannon[], t: number): void {
+    cannons.forEach((cannon, i) => {
+      const { carriage, barrel } = cannonPoses(this.layout.guns[i], this.gunPose(cannon, t));
+      this.poses.move(carriagePart(i), carriage);
+      this.poses.move(barrelPart(i), barrel);
+    });
   }
 
   /** Põe velas, timão, luminárias, âncora e cabrestante como estão no instante `t`. */

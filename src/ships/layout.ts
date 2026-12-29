@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
+import { CARRIAGE, carriageSweep, PORT_CLEARANCE, portReach, type CannonPlace } from './cannon-geometry';
 import { LINING_INSET, type HullShape } from './hull-shape';
 import { bulkheadOpening, DOOR, DOOR_LANDING, FRAME_WIDTH, sideOpening, transomOpening, type WallOpening } from './openings';
 import type { RoomWindows, ShipConfig } from './types';
@@ -16,9 +17,6 @@ const DOOR_HALF = 0.5;
 const STAIR_ACCESS = 0.6;
 /** Afastamento mínimo entre um canhão e uma antepara. */
 export const CANNON_BULKHEAD_GAP = 0.3;
-/** Raio do tubo do canhão no costado e a folga da portinhola em volta dele, na escala 1. */
-export const BARREL_RADIUS = 0.15;
-export const PORT_CLEARANCE = 0.1;
 /** Onde (s) uma parede fecha o alojamento da proa, antes de os bordos se encontrarem. */
 const FORECASTLE_END = 0.96;
 /** Passagem da sala ao porão: bordo de dentro, largura e patamar sob a antepara. */
@@ -61,6 +59,13 @@ export const BOWSPRIT_HEEL_S = 0.92;
 
 /** Largura do alcatrate. */
 export const RAIL_WIDTH = 0.16;
+
+/** Altura do eixo dos canhões do convés: a boca erguida passa sobre a amurada, e a culatra não toca a carreta. */
+const DECK_GUN_AXIS = 0.5;
+/** Da culatra a quem opera o canhão: além do recuo e do corpo. */
+const GUNNER_GAP = 0.75;
+/** Quanto as bordas da canhoneira passam do alcatrate. */
+const EMBRASURE_LIP = 0.015;
 
 /** Níveis do navio: índice do castelo (≥ 0), convés principal ou porão. */
 export const MAIN = -1;
@@ -132,6 +137,14 @@ export interface CannonSpot {
   hullX: number;
   /** Escala do canhão (canhões menores em navios menores). */
   scale: number;
+}
+
+/** Um canhão, com o seu bordo e a ordem em que o jogo o conhece. */
+export interface Gun extends CannonPlace {
+  /** `starboard_0`, `port_0`... */
+  name: string;
+  /** Lugar de quem o opera, atrás da culatra, no piso. */
+  post: Vector3;
 }
 
 /** Poço diante da porta da sala do capitão, quando o piso dela é rebaixado. */
@@ -278,6 +291,8 @@ export const boxesOverlap = (a: Box2, b: Box2, clearance = CLEARANCE): boolean =
  */
 export class ShipLayout {
   readonly cannons: CannonSpot[] = [];
+  /** Os dois bordos de cada canhão, da popa à proa. */
+  readonly guns: Gun[] = [];
   readonly hatch: { s: number; size: number };
   readonly flights: Flight[] = [];
   readonly gaps: ParapetGap[] = [];
@@ -528,33 +543,42 @@ export class ShipLayout {
 
   private placeCannons(): void {
     const { shape, config } = this;
-    const { perSide, from, to, style } = config.cannons;
+    const { perSide, from, to, style, traverse } = config.cannons;
     const scale = 0.75 + 0.25 * detailScale(config);
+    const sweep = carriageSweep(scale, traverse);
+    const port = portReach(scale, traverse);
     for (let i = 0; i < perSide; i++) {
       const s = perSide === 1 ? (from + to) / 2 : lerp(from, to, i / (perSide - 1));
       const z = shape.z(s);
-      // No convés, o eixo fica 0,45 m acima; na bateria, a 0,65 m do piso do porão.
-      const y = style === 'deck' ? shape.mainDeckY(s) + 0.45 : this.holdFloorY(s) + 0.65;
+      // No convés, o eixo fica 0,5 m acima; na bateria, a 0,65 m do piso do porão.
+      const y = style === 'deck' ? shape.mainDeckY(s) + DECK_GUN_AXIS : this.holdFloorY(s) + 0.65;
       const hullX = shape.halfWidthAt(s, y);
+      const floorY = style === 'deck' ? shape.mainDeckY(s) : this.holdFloorY(s);
       this.cannons.push({ index: i, s, z, y, hullX, scale });
       const level = style === 'deck' ? MAIN : HOLD;
       const walls = style === 'deck' ? config.castles.flatMap((c) => [c.from, c.to]) : [config.interior.hold.from, config.interior.hold.to];
-      const gap = Math.min(...walls.map((w) => Math.abs(shape.z(w) - z))) - 0.4 * scale;
+      const gap = Math.min(...walls.map((w) => Math.abs(shape.z(w) - z))) - sweep.half;
       if (gap < CANNON_BULKHEAD_GAP) throw new Error(`${config.name}: o canhão ${i} fica a ${gap.toFixed(2)} m de uma antepara`);
-      const reach = style === 'deck' ? 1.3 * scale : 1.5 * scale;
       for (const side of [1, -1]) {
-        const xs = [side * (hullX - reach), side * hullX];
+        const xs = [side * (hullX - sweep.depth), side * hullX];
         this.add('cannon', `cannon_${side > 0 ? 'starboard' : 'port'}_${i}`, level, {
           x0: Math.min(...xs),
           x1: Math.max(...xs),
-          z0: z - 0.4 * scale,
-          z1: z + 0.4 * scale,
+          z0: z - sweep.half,
+          z1: z + sweep.half,
         });
-        const size = 2 * (BARREL_RADIUS * scale + PORT_CLEARANCE);
+        const name = `${side > 0 ? 'starboard' : 'port'}_${i}`;
+        const post = new Vector3(side * Math.max(hullX + CARRIAGE.back * scale - GUNNER_GAP, 0.05), floorY, z);
+        this.guns.push({ name, side, hullX, y, z, scale, post });
+        // No convés, o vão sobe até o alcatrate: é uma canhoneira, sem nada acima do tubo.
+        const bottom = y - port.below - PORT_CLEARANCE;
+        const top = style === 'deck' ? shape.gunwaleY(s) + EMBRASURE_LIP : y + port.above + PORT_CLEARANCE;
+        const size = { width: 2 * (port.side + PORT_CLEARANCE), height: top - bottom };
         this.wallOpenings.push({
           kind: 'gunport',
-          name: `gunport_${side > 0 ? 'starboard' : 'port'}_${i}`,
-          ...sideOpening(shape, side, z, y, { x: 1, z: 0 }, { width: size, height: size }),
+          name: `gunport_${name}`,
+          ...sideOpening(shape, side, z, (bottom + top) / 2, { x: 1, z: 0 }, size),
+          ...(style === 'deck' ? { openTop: true } : {}),
         });
       }
     }

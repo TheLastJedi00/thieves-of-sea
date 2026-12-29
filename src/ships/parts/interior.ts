@@ -8,6 +8,7 @@ import type { PartContext } from './context';
 import { deckStrip, transomFacets } from './hull';
 import { RAILING_HEIGHT } from '../openings';
 import { buildRailing } from './openings';
+import { buildChest, buildStove, CHEST_OF, chestsOf } from './galley';
 import { buildChimney, buildProp } from './props';
 import { buildFlight } from './stairs';
 
@@ -181,7 +182,7 @@ export function buildCabin(ctx: PartContext): void {
   if (layout.passage) buildPassage(ctx);
   if (layout.cabinStair) buildCabinStair(ctx);
 
-  for (const spot of layout.cabinProps) buildProp(solid, spot, config.colors.trim);
+  for (const spot of layout.cabinProps) buildProp(solid, spot);
   const table = layout.cabinProps.find((p) => p.kind === 'mapTable');
   if (table) {
     ctx.anchor('map_table', table.position.clone().setY(table.position.y + 0.8));
@@ -237,7 +238,7 @@ function buildCabinStair(ctx: PartContext): void {
 
 /** Alojamento da proa e camarote da popa (Galeão), no nível de baixo dos castelos. */
 export function buildCastleRooms(ctx: PartContext): void {
-  const { layout, solid, config } = ctx;
+  const { layout, solid } = ctx;
   const forecastle = layout.room('forecastle');
   if (forecastle) {
     const { from, to, floor, ceiling } = forecastle;
@@ -256,14 +257,14 @@ export function buildCastleRooms(ctx: PartContext): void {
     beams(ctx, upper);
     viewAnchor(ctx, 'upper_cabin', upper, upper.to, 1, 0.5);
   }
-  for (const spot of layout.castleProps) buildProp(solid, spot, config.colors.trim);
+  for (const spot of layout.castleProps) buildProp(solid, spot);
 }
 
 /**
  * Porão sob o convés principal: piso, forro, anteparas nas pontas, vaus e os objetos de cozinha, comida, munição e suprimentos.
  */
 export function buildHold(ctx: PartContext): void {
-  const { shape, solid, config, layout } = ctx;
+  const { shape, solid, layout } = ctx;
   const room = layout.room('hold')!;
   const { from, to, floor, ceiling } = room;
 
@@ -273,9 +274,12 @@ export function buildHold(ctx: PartContext): void {
   bulkhead(ctx, from, floor(from), ceiling(from), -1, PAINTS.darkWood);
   bulkhead(ctx, to, floor(to), ceiling(to), 1, PAINTS.darkWood);
 
+  for (const chest of ['food', 'ammo'] as const) chestsOf(layout, chest).forEach((spot, i) => buildChest(ctx, spot, i));
   for (const spot of layout.holdProps) {
-    buildProp(solid, spot, config.colors.trim);
-    if (spot.kind === 'stove') {
+    if (CHEST_OF[spot.kind]) continue;
+    if (spot.kind !== 'stove') buildProp(solid, spot);
+    else {
+      buildStove(ctx, spot);
       const s = (shape.length / 2 - spot.position.z) / shape.length;
       buildChimney(solid, spot, ceiling(s));
     }

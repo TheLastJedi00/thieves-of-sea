@@ -1,5 +1,7 @@
 import type { Object3D } from 'three';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
+import { ITEM_KINDS, type ItemKind } from '../items/items';
+import { ITEM_NAMES } from '../items/crew';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
 import type { Stage } from './stage';
@@ -13,6 +15,12 @@ export interface DevHooks {
   testShip(distance: number | null): void;
   /** Acende ou apaga todas as luzes do navio de teste. */
   testLights(on: boolean): void;
+  /** Enche de novo os baús. */
+  restock(): void;
+  /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
+  shoot(what: 'loaded' | 'volley' | 'other'): void;
+  /** Põe um item na mão do jogador, ou a esvazia com `null`. */
+  give(kind: ItemKind | null): void;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   orbiting(on: boolean): void;
 }
@@ -60,6 +68,20 @@ export class DevPanel {
       (id) => hooks.testLights(id === 'on'),
       hud.dev,
       'on',
+    );
+    hud.createSelector(
+      'Itens',
+      [{ id: 'restock', label: 'Repor baús' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
+      (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Disparar',
+      [{ id: 'loaded', label: 'Disparar carregados' }, { id: 'volley', label: 'Salva' }, { id: 'other', label: 'Tiro do navio de teste' }],
+      (id) => hooks.shoot(id as 'loaded' | 'volley' | 'other'),
+      hud.dev,
+      '',
     );
   }
 

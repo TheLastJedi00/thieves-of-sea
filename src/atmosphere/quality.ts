@@ -10,12 +10,14 @@ export interface QualitySettings {
   /** Raios crepusculares no céu. */
   readonly sunRays: boolean;
   readonly rainDrops: number;
+  /** Partículas de tiros e explosões ao mesmo tempo. */
+  readonly particles: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256 },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256 },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512 },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128 },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256 },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256 },
 };
 
 const MIN_FPS = 30;

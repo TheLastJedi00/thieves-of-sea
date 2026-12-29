@@ -42,7 +42,7 @@ export const brigantine: ShipConfig = {
   ],
   bowsprit: { length: 6, angle: 15 },
   jib: { head: 14 },
-  cannons: { perSide: 4, from: 0.33, to: 0.64, style: 'deck' },
+  cannons: { perSide: 4, from: 0.35, to: 0.64, style: 'deck', traverse: (20 * Math.PI) / 180 },
   helm: { s: 0.1 },
   anchors: 2,
   interior: {
@@ -51,5 +51,6 @@ export const brigantine: ShipConfig = {
   },
   motion: { lag: 0.4, speed: 6 },
   handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, anchor: { time: 15, slots: 3 } },
+  stores: { meat: 3, ball: 24, bomb: 8 },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };

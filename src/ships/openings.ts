@@ -20,6 +20,8 @@ const FRAME_LIFT = 0.035;
 const LINING_LIFT = 0.07;
 /** Altura dos corrimãos em volta das aberturas do piso. */
 export const RAILING_HEIGHT = 0.9;
+/** Quanto o corte da canhoneira passa da borda da amurada, para cima e para dentro. */
+const OVER_RAIL = 0.2;
 /** Largura das peças de moldura. */
 export const FRAME_WIDTH = 0.07;
 
@@ -41,6 +43,8 @@ export interface WallOpening {
   depth: readonly [number, number];
   /** Quanto o piso sobe, com o tosado, sob o giro da folha (portas). */
   floorRise?: number;
+  /** Canhoneira: o vão sobe até a borda da amurada e não tem moldura em cima. */
+  openTop?: boolean;
 }
 
 /** Eixos do plano do vão: `right` (horizontal) e `up`. */
@@ -85,8 +89,12 @@ export function doorLeaf(opening: WallOpening): DoorLeaf {
 }
 
 /** Volume a retirar das paredes para abrir o vão. */
-export const openingVolume = ({ center, normal, width, height, depth }: WallOpening): CutVolume =>
-  cutPrism(center, normal, width, height, [depth[0] - 0.05, depth[1] + 0.05]);
+export function openingVolume({ center, normal, width, height, depth, openTop }: WallOpening): CutVolume {
+  // A canhoneira também corta o alcatrate, que é horizontal e mais largo que a amurada.
+  const over = openTop ? OVER_RAIL : 0;
+  const up = openingAxes({ normal }).up;
+  return cutPrism(center.clone().addScaledVector(up, over / 2), normal, width, height + over, [depth[0] - (openTop ? OVER_RAIL : 0.05), depth[1] + 0.05]);
+}
 
 /** Pontos do contorno (com a moldura) e do meio do vão, onde se mede a parede curva. */
 function samples(center: Vector3, normal: Vector3, width: number, height: number): Vector3[] {

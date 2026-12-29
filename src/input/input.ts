@@ -1,4 +1,4 @@
-import { combineActions, combineMoves, type InputActions, type InputSource } from './actions';
+import { NO_CHOICE, combineActions, combineMoves, type InputActions, type InputSource } from './actions';
 import { listen, type InputPage } from './dom';
 
 /**
@@ -33,10 +33,12 @@ export class Input {
   /** Ações deste quadro. Consome o giro e os toques acumulados: chame uma vez por quadro. */
   read(): InputActions {
     const looks = this.sources.map((source) => source.takeLook());
+    const choices = this.sources.map((source) => source.takeChoice?.() ?? NO_CHOICE);
     return {
       move: combineMoves(this.sources.map((source) => source.move)),
       look: { yaw: looks.reduce((sum, l) => sum + l.yaw, 0), pitch: looks.reduce((sum, l) => sum + l.pitch, 0) },
       actions: combineActions(this.sources.map((source) => source.takeActions())),
+      choice: { pick: choices.find(({ pick }) => pick !== null)?.pick ?? null, scroll: choices.reduce((sum, { scroll }) => sum + scroll, 0) },
     };
   }
 

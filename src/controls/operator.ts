@@ -135,5 +135,7 @@ export function promptFor(operator: Operator, target: Hands['target'], controls:
         ...(depth < 1 ? { interactAlt: { label: 'Soltar', hold: false } } : {}),
       };
     }
+    default:
+      return null;
   }
 }

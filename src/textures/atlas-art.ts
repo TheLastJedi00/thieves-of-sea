@@ -377,12 +377,15 @@ export function drawAmmoSide(art: PixelArt, rng: Rng, d: Rect): void {
 // Cozinha
 // ---------------------------------------------------------------------------
 
-/** Fogão de ferro fundido: boca em arco com brasas e chamas atrás das grades, e o ferro em volta aquecido. */
+/** Boca do fogão no recorte da frente dele, em pixels, com a altura do arco. O modelo é vazado aqui. */
+export const STOVE_MOUTH = { x: 11, y: 8, w: 26, h: 21, arch: 9 } as const;
+
+/** Fogão de ferro fundido: boca em arco com brasas e chamas, e o ferro em volta aquecido. */
 export function drawStoveFront(art: PixelArt, rng: Rng, d: Rect): void {
   const { iron, ember } = PALETTE;
   drawHammeredIron(art, rng, d, 0.6, 0.26);
-  const mouth = { x: d.x + 11, y: d.y + 8, w: 26, h: 21 };
-  const spring = mouth.h - 9;
+  const mouth = { x: d.x + STOVE_MOUTH.x, y: d.y + STOVE_MOUTH.y, w: STOVE_MOUTH.w, h: STOVE_MOUTH.h };
+  const spring = mouth.h - STOVE_MOUTH.arch;
   const inMouth = (i: number, j: number, grow = 0) =>
     j + 0.5 >= -grow &&
     (j + 0.5 <= spring
@@ -411,13 +414,6 @@ export function drawStoveFront(art: PixelArt, rng: Rng, d: Rect): void {
     const h = 2 + rng.int(3);
     art.rect(x, mouth.y, 3, h, { color: mixRGB(VOID, ember.shadow, 0.45), height: 0.2 });
     art.rect(x, mouth.y + h - 1, 2, 1, { color: rng.chance(0.5) ? ember.base : ember.light });
-  }
-  for (let i = 5; i < mouth.w - 2; i += 7) {
-    for (let j = 0; j < mouth.h; j++) {
-      if (!inMouth(i, j) || !inMouth(i + 1, j)) continue;
-      art.pixel(mouth.x + i, mouth.y + j, { color: shiftRGB(iron.base, -0.35, iron), height: 0.8 });
-      art.pixel(mouth.x + i + 1, mouth.y + j, { color: mixRGB(shiftRGB(iron.base, -0.6, iron), ember.base, j < 10 ? 0.45 : 0.15), height: 0.7 });
-    }
   }
   drawIronBand(art, rng, { x: d.x, y: d.y + d.h - 6, w: d.w, h: 6 });
   drawIronBand(art, rng, { x: d.x, y: d.y, w: d.w, h: 4 });

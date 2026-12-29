@@ -1,4 +1,5 @@
 import type { Prompt } from '../controls/operator';
+import type { MenuEntry } from '../items/crew';
 import type { Action } from '../input/actions';
 
 const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
@@ -34,7 +35,13 @@ export class InteractionHud {
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
+  private readonly gun: HTMLElement;
+  private readonly toast: HTMLElement;
+  /** Lista do baú aberto. */
+  readonly list: HTMLElement;
   private shown = '';
+  private listed = '';
+  private toastUntil = 0;
 
   constructor(container: HTMLElement) {
     this.root.className = 'interaction';
@@ -60,8 +67,16 @@ export class InteractionHud {
     const scale = div('helm-scale', this.helm);
     this.needle = div('helm-needle', scale);
     this.heading = div('helm-heading', this.helm);
+    this.gun = div('gun-gauge', this.root);
+    this.list = div('chest-list', this.root);
+    this.list.setAttribute('role', 'listbox');
+    this.toast = div('toast', this.root);
+    this.toast.setAttribute('role', 'status');
     this.showHelm(null);
+    this.showGun(null);
+    this.showList(null);
     this.showPrompt(null);
+    this.toast.hidden = true;
   }
 
   /** Só mexe na página quando o aviso muda. */
@@ -90,6 +105,49 @@ export class InteractionHud {
     this.needle.style.left = `${50 + state.helm * 50}%`;
     const text = `${helmLabel(state.helm)} · ${headingLabel(state.heading)}`;
     if (this.heading.textContent !== text) this.heading.textContent = text;
+  }
+
+  /** Ângulos e munição do canhão assumido. */
+  showGun(text: string | null): void {
+    this.gun.hidden = text === null;
+    if (text !== null && this.gun.textContent !== text) this.gun.textContent = text;
+  }
+
+  /** Itens do baú aberto, com a linha escolhida. */
+  showList(list: { entries: readonly MenuEntry[]; index: number } | null): void {
+    const key = JSON.stringify(list);
+    if (key === this.listed) return;
+    this.listed = key;
+    this.list.hidden = !list;
+    this.root.classList.toggle('listing', list !== null);
+    this.list.replaceChildren(
+      ...(list?.entries ?? []).map(({ label, count }, i) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.tabIndex = -1;
+        row.dataset.pick = String(i);
+        row.disabled = count === 0;
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', String(i === list!.index));
+        const keycap = document.createElement('kbd');
+        keycap.textContent = String(i + 1);
+        const amount = document.createElement('span');
+        amount.textContent = count === 0 ? 'acabou' : `× ${count}`;
+        row.append(keycap, label, amount);
+        return row;
+      }),
+    );
+  }
+
+  /** Aviso curto no alto, por dois segundos. `t` em segundos. */
+  announce(text: string, t: number): void {
+    this.toast.textContent = text;
+    this.toast.hidden = false;
+    this.toastUntil = t + 2;
+  }
+
+  update(t: number): void {
+    if (!this.toast.hidden && t >= this.toastUntil) this.toast.hidden = true;
   }
 
   set visible(on: boolean) {
