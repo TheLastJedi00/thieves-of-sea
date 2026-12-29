@@ -54,6 +54,7 @@ import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
 import { ReadingCamera } from './viewer/reading-camera';
+import { Volcanoes } from './viewer/volcanoes';
 import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase, disposeModel } from './viewer/showcase';
@@ -93,11 +94,13 @@ hud.stats.setLine('islands', () => islands.summary);
 let effects: QualitySettings;
 let battle: Battle;
 let particles = 0;
+let volcanoes: Volcanoes;
 const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
   particles = settings.particles;
   if (battle) battle.effects.limit = particles;
+  if (volcanoes) volcanoes.low = settings.fewPlumes;
   islands.quality = settings;
   effects = settings;
 });
@@ -113,6 +116,7 @@ const hullSpray = new HullSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
+volcanoes = new Volcanoes(stage.scene, clock.now(), effects!.fewPlumes);
 // O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
 let sea = LIVE_SEA;
 let day = steadyHour('clock');
@@ -355,7 +359,8 @@ stage.onUpdate((dt) => {
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
   const storms = stormsAt(now);
-  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share: liveShare(sea, now) });
+  const share = liveShare(sea, now);
+  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share });
   stage.lighting.update(atmosphere, sky);
   rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.outside ? null : firstPerson.feet;
@@ -412,6 +417,7 @@ stage.onUpdate((dt) => {
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
   if (feet) battle.shakeCamera(stage.camera, now);
+  volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   islands.fauna.asleep = day.to === 'clock' ? 'clock' : day.to === 'night';
   islands.update(stage.camera, atmosphere, weather.mix, now, dt);
 
@@ -462,6 +468,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, volley } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, volcanoes, volley } });
 
 stage.start();

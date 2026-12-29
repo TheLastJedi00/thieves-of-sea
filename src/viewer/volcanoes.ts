@@ -1,0 +1,67 @@
+import type { Scene, Vector3 } from 'three';
+import type { Atmosphere } from '../atmosphere/atmosphere';
+import { coverTo, type LandmarkView } from '../atmosphere/landmark';
+import type { StormSky } from '../atmosphere/storm-sky';
+import type { Weather } from '../climate/climate';
+import type { Storm } from '../climate/storms';
+import { Effects } from '../effects/effects';
+import { VolcanoField } from '../effects/volcanoes';
+import { isPulsing, setPulse } from '../islands/heat-glow';
+import { setLandmark } from '../lighting/landmark-glsl';
+import { terrainAt } from '../world/land';
+import { LANDMARK_ID, volcanoAt, volcanoes } from '../world/volcano';
+
+/** Lugares das partículas: 168 ocupados no pior caso, ou 88 no nível Baixo. */
+export const VOLCANO_PARTICLES = 192;
+
+/** O que há em volta de quem olha, no quadro. */
+export interface VolcanoWeather {
+  readonly atmosphere: Atmosphere;
+  readonly sky: StormSky;
+  readonly weather: Weather;
+  readonly border: number;
+  readonly storms: readonly Storm[];
+  /** Quanto do mar vem do clima do lugar (ver `wallsInSight`). */
+  readonly share: number;
+}
+
+/** Os vulcões na cena: atividade, fumaça, faíscas e o véu do Monte Trovão. Tudo sai do relógio. */
+export class Volcanoes {
+  readonly effects: Effects;
+  private readonly field: VolcanoField;
+  private readonly peak = volcanoes().find(({ id }) => id === LANDMARK_ID)!.mouth!;
+  private readonly pulsing = volcanoes().map(({ id }) => id).filter(isPulsing);
+  private last = -Infinity;
+
+  constructor(scene: Scene, start: number, coarse = false) {
+    this.effects = new Effects(start, { capacity: VOLCANO_PARTICLES, volcanic: true });
+    this.field = new VolcanoField(volcanoes(), terrainAt, coarse);
+    this.low = coarse;
+    scene.add(this.effects);
+  }
+
+  /** Metade das partículas, no nível Baixo. */
+  set low(coarse: boolean) {
+    this.field.low = coarse;
+    this.field.reset();
+    this.effects.reset();
+    this.effects.limit = coarse ? VOLCANO_PARTICLES / 2 : VOLCANO_PARTICLES;
+  }
+
+  /** Leva tudo até `t`. Chamar com a câmera já no lugar, antes das ilhas. */
+  update(t: number, eye: Vector3, { atmosphere, sky, weather, border, storms, share }: VolcanoWeather): void {
+    for (const id of this.pulsing) setPulse(id, volcanoAt(id, t).glow);
+
+    const { peak, effects, field } = this;
+    const top = { x: peak.x, y: peak.rim, z: peak.z };
+    const view: LandmarkView = { atmosphere, weather, border, cover: coverTo(storms, eye, top, share), eyeY: eye.y };
+    setLandmark(view, coverTo(storms.filter(({ id }) => !sky.walls.some((wall) => wall.id === id)), eye, top, share));
+
+    // Com o relógio de volta, `advance` devolve de novo o que está no ar.
+    if (t < this.last) effects.reset();
+    this.last = t;
+    effects.follow(eye);
+    effects.put(field.advance(t, eye));
+    effects.update(t, atmosphere);
+  }
+}
