@@ -80,7 +80,7 @@ describe('altura do terreno', () => {
     const volcano = named('Monte Trovão');
     const crater = volcano.forms.find(({ kind }) => kind === 'crater')!;
     expect(heightAt(volcano.x + crater.x, volcano.z + crater.z)).toBeLessThan(0.8 * volcano.height);
-    expect(heightAt(volcano.x + crater.x + crater.radius, volcano.z + crater.z)).toBeGreaterThan(0.95 * volcano.height);
+    expect(heightAt(volcano.x + crater.x - crater.radius, volcano.z + crater.z)).toBeGreaterThan(0.95 * volcano.height);
     // O Porto do Meio tem a enseada ao sul.
     expect(heightAt(0, 100)).toBeLessThan(0);
     expect(heightAt(0, -100)).toBeGreaterThan(0);

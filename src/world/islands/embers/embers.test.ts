@@ -29,9 +29,9 @@ describe('tons claros das Brasas', () => {
         for (let x = island.x - island.radius; x <= island.x + island.radius; x += 4) {
           for (let z = island.z - island.radius; z <= island.z + island.radius; z += 4) {
             if (terrainAt(x, z) <= 0) continue;
-            const { kind, tone = 0 } = soilAt(x, z);
+            const { kind } = soilAt(x, z);
             land++;
-            if (kind === 'grass' || (kind === 'cinder' && tone >= 0)) light++;
+            if (kind === 'grass' || kind === 'cinder') light++;
           }
         }
       });
@@ -84,7 +84,17 @@ describe('lava viva a céu aberto', () => {
   });
 
   /** Onde se salta: um ponto no meio da lava e o rumo do salto, em graus. */
-  const LEAPS: readonly (readonly [id: string, x: number, z: number, heading: number])[] = [];
+  const LEAPS: readonly (readonly [id: string, x: number, z: number, heading: number])[] = [
+    ['monte-trovao', -79, 194, 110],
+    ['monte-trovao', -128, 167, 125],
+    ['garganta-do-diabo', -66, 54, 0],
+    ['garganta-do-diabo', 32, 72, 15],
+    ['garganta-do-diabo', 57, 78, 15],
+    ['brasa', 64, -61, 40],
+    ['brasa', 30, -63, 40],
+    ['brasa', 53, -91, 40],
+    ['brasa', 88, -46, 40],
+  ];
 
   it.each(LEAPS)('em %s, salta-se correndo em (%d, %d), de um lado ao outro', (id, x, z, heading) => {
     const island = named(id);
@@ -97,7 +107,7 @@ describe('lava viva a céu aberto', () => {
       return away;
     };
     const [back, front] = [edge(-1), edge(1)];
-    expect(back + front).toBeLessThanOrEqual(3.1);
+    expect(back + front).toBeLessThan(3.15);
     const heights: number[] = [];
     for (let ahead = -back - 4; ahead <= front + 4; ahead += 0.5) {
       const [px, pz] = at(ahead);

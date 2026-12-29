@@ -153,7 +153,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     trails: [{ path: [[-20, -30], [-4, -8], [2, 6], [12, 38]], width: 2 }],
     soils: [
       { kind: 'lava', heat: 0.2, x: 0, z: 0, radius: 60, above: 1.5 },
-      { kind: 'cinder', tone: 2, x: 12, z: -6, radius: 16, across: 10, turn: 20, above: 12 },
+      { kind: 'cinder', tone: 2, x: 12, z: -6, radius: 19, across: 12, turn: 20, above: 11 },
       { kind: 'cinder', tone: 2, x: -14, z: 8, radius: 14, across: 9, turn: 30, above: 8 },
     ],
   },
@@ -164,7 +164,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     coast: [[-8, -68], [37, -56], [58, -32], [66, -7], [40, -6], [26, -20], [4, -28], [-20, -20], [-28, 2], [-20, 22], [2, 30], [24, 22], [38, 6], [66, 7], [57, 29], [38, 55], [-3, 68], [-39, 56], [-54, 40], [-64, 5], [-52, -38], [-33, -55]],
     forms: [
       { kind: 'cone', x: -4, z: 0, radius: 62, top: 0.72, height: 14 },
-      { kind: 'ridge', x: -44, z: 2, radius: 52, across: 16, turn: 2, height: 19 },
+      { kind: 'ridge', x: -44, z: 2, radius: 52, across: 16, turn: 2, height: 19.8 },
     ],
   },
   {
