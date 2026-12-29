@@ -22,6 +22,7 @@ import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
 import { Archipelago } from './islands/archipelago';
+import { CliffSpray } from './ocean/cliff-spray';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { SHORE_MAP_BYTES } from './ocean/shore-map';
@@ -110,6 +111,7 @@ stage.scene.add(ocean);
 const clock = new SeaClock();
 const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
+const cliffSpray = new CliffSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
@@ -408,6 +410,7 @@ stage.onUpdate((dt) => {
     for (const name of SHIP_MESHES) other.object.getObjectByName(name)!.visible = sight > 0;
     setAfloat(sight > 0 ? [own, other] : [own]);
   }
+  cliffSpray.update(eye, sea, now);
   hullSpray.update(afloat.map(splashing), sea, now);
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
