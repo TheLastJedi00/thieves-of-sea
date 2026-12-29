@@ -63,6 +63,12 @@ export const PALETTE = {
   coral: material('#7a2740', '#d8705f', '#fbc9a4'),
   /** Pedra talhada clara, de onde a tinta tira a alvenaria de cada região. */
   masonry: material('#544b43', '#c3b9a8', '#f3ecde'),
+  /** Mar dos Rochedos. A pedra é clara, com sombra de ardósia: a tinta do vértice dá a cor da camada. */
+  cragRock: material('#3d4046', '#aeaba2', '#e9e5d8'),
+  moss: material('#1f2a1a', '#55683a', '#9aa55a'),
+  lichen: material('#6b4a1e', '#c08a35', '#e8c877'),
+  heather: material('#2c1f2c', '#7a4d6c', '#c08fae'),
+  heathGrass: material('#25291a', '#6c7040', '#b3ad6a'),
   /** Penas, couros e escamas. */
   plumage: material('#7f8a96', '#dfe1de', '#ffffff'),
   gullWing: material('#474e59', '#8d97a3', '#c9d1d8'),

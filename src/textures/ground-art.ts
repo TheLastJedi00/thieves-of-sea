@@ -8,7 +8,7 @@ import { quantize } from './structure-art';
  */
 
 /** Espalha peças: uma por célula de `cell` pixels de lado, sem buracos nem amontoados. */
-function scatter(rng: Rng, size: number, cell: number, place: (x: number, y: number) => void): void {
+export function scatter(rng: Rng, size: number, cell: number, place: (x: number, y: number) => void): void {
   const cells = Math.round(size / cell);
   const spots = Array.from({ length: cells * cells }, (_, i) => i);
   // Ordem sorteada: as peças se cobrem sem formar fiadas.
@@ -112,7 +112,7 @@ export function drawForestFloor(art: PixelArt, rng: Rng): void {
 }
 
 /** Média de `values` num quadrado de `2 * radius + 1` pixels em volta de cada um, dando a volta nas bordas. */
-function blurred(values: Float32Array, size: number, radius: number): Float32Array {
+export function blurred(values: Float32Array, size: number, radius: number): Float32Array {
   const pass = (from: Float32Array, dx: number, dy: number) =>
     from.map((_, i) => {
       let sum = 0;

@@ -34,8 +34,8 @@ const TROPICAL: RegionLook = {
 };
 
 /**
- * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta. As das Brasas e
- * dos Rochedos são provisórias, até as specs 014 e 015.
+ * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta. As das
+ * Brasas são provisórias, até a spec 014.
  */
 export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   middle: TROPICAL,
@@ -60,9 +60,9 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
       forest: look('forestFloor', '#5c5b40'),
       rock: look('islandRock', '#8d8e8c'),
       mud: look('forestFloor', '#4c4439'),
-      cliff: look('islandRock', '#767a7e'),
-      slab: look('islandRock', '#9c9d97'),
-      heath: look('grass', '#7d6a78'),
+      cliff: look('cliffRock', '#767a7e'),
+      slab: look('rockTop', '#9c9d97'),
+      heath: look('heath', '#7d6a78'),
     },
     canopy: '#34503a',
   },

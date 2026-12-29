@@ -10,7 +10,7 @@ import { quantize } from './structure-art';
 /** Limite do recorte: menos alfa que isto não se desenha. */
 export const CUTOUT = 0.5;
 
-const tint = (ramp: Material, level: number): RGB => shiftRGB(ramp.base, quantize(Math.max(-0.95, Math.min(0.95, level))), ramp);
+export const tint = (ramp: Material, level: number): RGB => shiftRGB(ramp.base, quantize(Math.max(-0.95, Math.min(0.95, level))), ramp);
 
 /** Pinta dentro de um recorte, em coordenadas dele: o que cai fora se perde, sem invadir o vizinho. */
 class Sprite {
