@@ -345,10 +345,58 @@ export const PALM_MEDIUM: readonly IslandData[] = [
   {
     id: 'ponta-do-caju', name: 'Ponta do Caju', kind: 'medium', x: -1200, z: 150, radius: 170, height: 34,
     rise: 26, ground: 2.2, shoal: 55,
-    coast: [[13, -151], [40, -125], [68, -84], [98, -56], [90, -17], [71, 13], [78, 47], [65, 78], [43, 136], [-2, 162], [-38, 118], [-60, 72], [-73, 44], [-93, 16], [-105, -16], [-102, -37], [-90, -103], [-60, -158]],
+    // Todo o sul é uma ponta de areia de 40 m de largura.
+    coast: [[13, -151], [40, -125], [68, -84], [98, -56], [90, -17], [71, 8], [40, 28], [26, 52], [24, 84], [30, 116], [26, 146], [10, 168], [-10, 162], [-20, 138], [-16, 108], [-20, 78], [-26, 50], [-50, 32], [-93, 16], [-105, -16], [-102, -37], [-90, -103], [-60, -158]],
     forms: [
-      { kind: 'hill', x: -5, z: -55, radius: 95, across: 70, turn: 175, height: 34 },
-      { kind: 'hill', x: 8, z: 70, radius: 75, across: 32, turn: 173, height: 12 },
+      { kind: 'hill', x: -5, z: -60, radius: 95, across: 76, turn: 175, height: 34 },
+      { kind: 'hill', x: 4, z: 100, radius: 70, across: 26, turn: 178, height: 7 },
+    ],
+    channels: [{ path: [[-100, -30, 3], [-58, -44, 3.4]], width: 7, bank: 2 }],
+    pieces: [
+      {
+        kind: 'grotto', id: 'gruta', x: -58, z: -44, heading: 72,
+        path: [
+          { ahead: 0, half: 1.5, roof: 3 },
+          { ahead: 9, half: 1.4, roof: 2.8 },
+          { ahead: 16, side: -3, half: 1.5, roof: 2.9 },
+          { ahead: 22, side: -4, half: 4.6, roof: 4.6 },
+          { ahead: 30, side: -3, half: 5, roof: 5.2 },
+          { ahead: 37, side: 0, half: 2.4, roof: 3.6 },
+        ],
+      },
+    ],
+    trails: [
+      { path: [[3, 156], [3, 30], [0, 15], [-6, 9], [4, -4], [-12, -15], [-21, -33], [-18, -48], [-6, -58]], width: 2.4 },
+      { path: [[-2, 10], [-24, 9], [-84, -9], [-98, -30], [-58, -44]], width: 3 },
+    ],
+    soils: [
+      { kind: 'forest', x: -5, z: -60, radius: 82, across: 62, turn: 175 },
+      { kind: 'grass', x: 4, z: 100, radius: 52, across: 12, turn: 178 },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 76, z: -10, heading: 110 },
+      { id: 'gruta.1', kind: 'grotto', x: -29.4, z: -56.3, y: 3.4, heading: 252 },
+      { id: 'ponta.1', kind: 'landmark', x: 3, z: 156, heading: 178 },
+    ],
+    digs: [[2, 142], [2, 48], [-62, 14], [58, 4], [84, -52], [-84, -88]],
+    plants: {
+      patches: [
+        { kinds: 'tree', x: -5, z: -60, radius: 80, across: 60, turn: 175, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -5, z: -60, radius: 78, across: 58, turn: 175, every: 16 },
+        // Coqueiros em alameda até o fim da ponta.
+        { kinds: { uprightPalm: 3, palm: 2 }, x: 4, z: 92, radius: 62, across: 15, turn: 178, every: 42 },
+        { kinds: { palm: 3, bentPalm: 1 }, x: 0, z: -50, radius: 110, across: 98, every: 260 },
+        { kinds: { grass: 6, flowers: 1 }, x: 4, z: 98, radius: 50, across: 13, turn: 178, every: 5 },
+        { kinds: { grass: 6, flowers: 1 }, x: 30, z: 16, radius: 34, across: 16, turn: 90, every: 6 },
+        { kinds: { boulder: 2, flatRock: 2, crag: 2 }, x: 2, z: 172, radius: 22, across: 16, every: 22 },
+        { kinds: { boulder: 2, flatRock: 1 }, x: -76, z: -44, radius: 24, every: 60 },
+        { kinds: 'coral', x: 0, z: 0, radius: 215, every: 230 },
+      ],
+    },
+    animals: [
+      { kind: 'pig', x: 60, z: -6, radius: 26, count: 5 },
+      { kind: 'hen', x: -48, z: 10, radius: 22, count: 4 },
+      { kind: 'hen', x: 4, z: 70, radius: 16, count: 4 },
     ],
   },
   {
