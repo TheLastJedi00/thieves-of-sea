@@ -8,7 +8,7 @@ const onPlan = ([x, z]: readonly [number, number, number]): Point => [x, z];
 
 /**
  * Ilha de exemplo do relevo rochoso, usada só nos testes: tem todos os campos dele. Um terraço de 20 m, cortado por
- * um vale em rampa, com um maciço de 56 m por cima; a leste, um arco de navio até o pilar no mar; ao sul, a praia,
+ * um vale em rampa, com um maciço de 56 m por cima; a leste, um arco de navio até o pilar no mar e um sopro no alto do maciço; ao sul, a praia,
  * com uma rocha sem acesso e duas agulhas.
  */
 export const CRAG_ISLE: Island = {
@@ -27,6 +27,7 @@ export const CRAG_ISLE: Island = {
     { x: 30, z: 95, radius: 4, height: 24 },
   ],
   valleys: [{ path: [[-95, 32, 3], [-95, -35, 20]], width: 6 }],
+  blowholes: [[54, 5]],
   walkways: [
     // Escada em dois trechos, do terraço ao topo, por fora da parede.
     { path: STAIRS },

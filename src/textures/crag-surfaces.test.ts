@@ -108,7 +108,7 @@ describe('recortes do norte', () => {
   });
 
   it('plantas, asa e nadadeira são vazadas, com alfa nítido; as peles e a casca, inteiras', () => {
-    expect(cutouts.map(([name]) => name).sort()).toEqual(['pineBranch', 'pineCrown', 'pineFar', 'heather', 'heathTuft', 'kelp', 'cormorantWing', 'sealFlipper'].sort());
+    expect(cutouts.map(([name]) => name).sort()).toEqual(['pineBranch', 'pineCrown', 'pineFar', 'moorHeather', 'heathTuft', 'kelp', 'cormorantWing', 'sealFlipper'].sort());
     for (const [name, d] of cutouts) {
       const alpha = cutAlpha(atlas, d);
       expect(alpha.every((a) => a === 1 || a <= CUTOUT - 0.03), name).toBe(true);

@@ -17,9 +17,10 @@ export const trianglesOf = (geometry: BufferGeometry): number => geometry.getAtt
 
 /**
  * Malha sem número inválido nem face sem área, com códigos de superfície que existem e a textura a 64 px/m. A
- * rocha das grutas alarga e encurva: ali, `stretch` deixa a textura esticar mais.
+ * rocha das grutas alarga e encurva: ali, `stretch` deixa a textura esticar mais. A lava, com a textura vista de
+ * cima, estica na encosta: `middle` é o menor valor do meio.
  */
-export function expectSound(geometry: BufferGeometry, stretch = 1.2): void {
+export function expectSound(geometry: BufferGeometry, stretch = 1.2, middle = 0.93): void {
   for (const name of ['position', 'normal', SURFACE_UV_ATTRIBUTE]) expect(geometry.getAttribute(name).array.every(Number.isFinite), name).toBe(true);
   for (const code of new Set(geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE).array)) {
     expect(code < ISLAND_CODE ? code < SURFACES.length : code < MASONRY_CODE ? code < ISLAND_CODE + 16 : code < MASONRY_CODE + MASONRY_CELLS.length, `superfície ${code}`).toBe(true);
@@ -35,7 +36,7 @@ export function expectSound(geometry: BufferGeometry, stretch = 1.2): void {
   }
   ratios.sort((x, y) => x - y);
   const at = (q: number): number => ratios[Math.floor(q * (ratios.length - 1))];
-  expect(at(0.5)).toBeGreaterThan(0.93);
+  expect(at(0.5)).toBeGreaterThan(middle);
   expect(at(0.5)).toBeLessThan(1.05);
   expect(at(0.05)).toBeGreaterThan(1 / stretch);
   expect(at(0.95)).toBeLessThan(stretch);

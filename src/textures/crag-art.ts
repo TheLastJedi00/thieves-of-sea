@@ -6,7 +6,7 @@ import { quantize } from './structure-art';
 
 /** Superfícies do Mar dos Rochedos: paredão, laje, urze e o atlas de plantas e animais do norte. */
 
-const { cragRock, moss, lichen, heather, heathGrass, pine, bark, kelp, cormorant, seal, beak } = PALETTE;
+const { cragRock, moss, lichen, moorHeather: heather, heathGrass, pine, bark, kelp, cormorant, seal, beak } = PALETTE;
 
 // ---------------------------------------------------------------------------
 // Rochas e chão

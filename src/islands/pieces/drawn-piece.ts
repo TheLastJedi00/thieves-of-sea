@@ -8,10 +8,12 @@ import type { NeedlePiece } from '../../world/pieces/needle';
 import type { WalkwayPiece } from '../../world/pieces/walkway';
 import type { RuinPiece } from '../../world/pieces/ruin';
 import type { WreckPiece } from '../../world/pieces/wreck';
+import { isLavaPiece } from '../../world/lava';
 import type { SolidPiece } from '../../world/solids';
 import { drawnArch } from './arch-mesh';
 import { drawnCliff } from './cliff-mesh';
 import { drawnGrotto } from './grotto-mesh';
+import { drawnLava } from './lava-mesh';
 import type { IslandPiece } from './piece';
 import type { SkyAt } from './open-sky';
 import { drawnNeedle } from './needle-mesh';
@@ -26,6 +28,7 @@ import { drawnWreck } from './wreck-mesh';
 export function drawnPiece(piece: SolidPiece, sky?: SkyAt): IslandPiece | null {
   if ('build' in piece) return piece as IslandPiece;
   if (isRockPiece(piece)) return sky ? under(sky, drawnRock(piece)) : drawnRock(piece);
+  if (isLavaPiece(piece)) return drawnLava(piece);
   if (!isKitPiece(piece)) return null;
   switch (piece.plan.kind) {
     case 'grotto':

@@ -25,24 +25,35 @@ export function isCovered(terrainAt: (x: number, z: number) => number, eye: Vec3
   return false;
 }
 
+/** Se o relevo fica entre o olho e uma luz no mapa: os mesmos pontos, a passos iguais, porque a ilha pode estar junto dela. */
+export function isBetween(terrainAt: (x: number, z: number) => number, eye: Vec3, light: Vec3): boolean {
+  for (let i = 1; i <= SAMPLES; i++) {
+    const t = i / (SAMPLES + 1);
+    const y = eye.y + (light.y - eye.y) * t;
+    if (y < HIGHEST && terrainAt(eye.x + (light.x - eye.x) * t, eye.z + (light.z - eye.z) * t) > y) return true;
+  }
+  return false;
+}
+
 /** Tempo entre duas conferências e o que os raios levam para sumir ou voltar, em segundos. */
 const INTERVAL = 0.5;
 const FADE = 0.8;
 
-/** Quanto do astro está atrás das ilhas: conferido duas vezes por segundo, e mudado aos poucos. */
+/** Quanto de um astro, ou de uma luz com `isBetween`, está atrás das ilhas: conferido duas vezes por segundo, e mudado aos poucos. */
 export class Skyline {
   /** De 0 a 1. */
   cover = 0;
   private hidden = false;
   private left = 0;
 
-  constructor(private readonly terrainAt: (x: number, z: number) => number) {}
+  constructor(private readonly terrainAt: (x: number, z: number) => number, private readonly covers = isCovered) {}
 
+  /** `to` é a direção do astro ou, com `isBetween`, o lugar da luz. */
   update(eye: Vec3, to: Vec3, dt: number): void {
     this.left -= dt;
     if (this.left <= 0) {
       this.left = INTERVAL;
-      this.hidden = isCovered(this.terrainAt, eye, to);
+      this.hidden = this.covers(this.terrainAt, eye, to);
     }
     this.cover = this.hidden ? Math.min(1, this.cover + dt / FADE) : Math.max(0, this.cover - dt / FADE);
   }

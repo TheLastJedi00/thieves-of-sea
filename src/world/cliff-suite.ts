@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type NavSpace, type Vec3 } from '../player/nav';
 import { walk } from '../player/reach';
 import { isOver, JUT, massifsOf, type Side } from './cliffs';
+import { landDistance } from './coast';
 import type { Climb, Island } from './islands';
 import { LAND, type Land } from './land';
 import { landSpaceOf } from './land-space';
@@ -13,6 +14,7 @@ import { isRockPiece } from './pieces/rock';
 import { walkwayProblems, type WalkwayPiece } from './pieces/walkway';
 import { stepOf } from './sheet';
 import { placed, SOLIDS, type Solids } from './solids';
+import { surfShoreOf } from './surf-points';
 
 /** Regras do caminho principal: inclinação dos vales e da saída da água, em graus, e onde ele começa e acaba. */
 export const CLIMB_RULES = { slope: 25, start: 1, top: 0.85, drop: 3, edge: 1 } as const;
@@ -147,6 +149,22 @@ export function climbProblems(island: Island, { path }: Climb, land: Pick<Land, 
   return problems;
 }
 
+/** Boca de um sopro: até onde fica da costa e quanto acima da água, em metros, e quanto o mar dele se vira contra o vento comum dos Rochedos, que vai para 285°. */
+const BLOWHOLE = { inland: 12, height: 2, exposure: 0.3 };
+const WIND = (285 * Math.PI) / 180;
+
+/** Sopro longe da água, baixo demais ou num lado abrigado, em que quase nunca sairia jato. */
+export function blowholeProblems(island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
+  return surfShoreOf(island).points.filter(({ blowhole }) => blowhole).flatMap(({ key, x, z, outX, outZ }) => {
+    const [inland, height, exposure] = [landDistance(island, x - island.x, z - island.z), terrainAt(x, z), outZ * Math.cos(WIND) - outX * Math.sin(WIND)];
+    return [
+      ...(inland < 0 || inland > BLOWHOLE.inland ? [`${key}: a ${inland.toFixed(1)} m da costa`] : []),
+      ...(height < BLOWHOLE.height ? [`${key}: a ${height.toFixed(1)} m de altura`] : []),
+      ...(exposure < BLOWHOLE.exposure ? [`${key}: virado para o lado abrigado`] : []),
+    ];
+  });
+}
+
 export interface CliffSuiteOptions {
   readonly land?: Land;
   readonly solids?: Solids;
@@ -158,6 +176,7 @@ export function describeCliffs(title: string, islands: readonly Island[], { land
     it.each(islands.map((island) => [island.name, island] as const))('%s: paredes, vales, sapata e caminho ao alto, na ida e na volta', (_, island) => {
       withSheet(island, land, () => {
         expect(cliffProblems(island, land, solids)).toEqual([]);
+        expect(blowholeProblems(island, land)).toEqual([]);
         const space = landSpaceOf(land, solids);
         const climbs = island.climbs ?? [];
         const summit = climbs.length > 0 ? summitOf(island, land).y : 0;

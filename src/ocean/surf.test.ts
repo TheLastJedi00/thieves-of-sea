@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SURF_DEPTH, SURF_PERIOD, surfFoam, surfPhase, surfSurge } from './surf';
+import { CLIFF_REACH, CLIFF_SWAY, cliffFoam, SURF_DEPTH, SURF_PERIOD, surfFoam, surfPhase, surfSurge } from './surf';
 
 const NOW = 31_000_000;
 /** Profundidades em que há espuma fora da beira, da frente para trás, juntas por vaga. */
@@ -48,5 +48,31 @@ describe('espuma da praia', () => {
     expect(surfSurge(0)).toBe(1);
     expect(surfSurge(0.25)).toBeCloseTo(-1, 9);
     expect(surfFoam(0.25, 0)).toBeGreaterThan(surfFoam(0.25, 0.25));
+  });
+});
+
+describe('espuma dos paredões', () => {
+  /** Até onde a faixa vai, em metros da parede. */
+  const reach = (phase: number, height = 0): number => {
+    let away = 0;
+    while (cliffFoam(away, 1, height, phase) > 0) away += 0.05;
+    return away;
+  };
+
+  it('cobre a sapata, de 4 a 6 m, e avança e recua com a vaga e com a crista', () => {
+    for (let phase = 0; phase < 1; phase += 0.05) {
+      for (const height of [-0.8, 0, 0.8]) {
+        expect(reach(phase, height)).toBeGreaterThan(CLIFF_REACH - CLIFF_SWAY - 0.1);
+        expect(reach(phase, height)).toBeLessThan(CLIFF_REACH + CLIFF_SWAY + 0.1);
+      }
+    }
+    expect(reach(0)).toBeGreaterThan(reach(0.25) + 0.8);
+    expect(reach(0.1, 0.5)).toBeGreaterThan(reach(0.1, -0.5) + 0.8);
+  });
+
+  it('é mais densa na rocha e não passa da sapata', () => {
+    expect(cliffFoam(0, 1, 0, 0)).toBeGreaterThan(0.9);
+    expect(cliffFoam(3, 1, 0, 0)).toBeLessThan(cliffFoam(1, 1, 0, 0));
+    expect(cliffFoam(1, 3, 0, 0)).toBe(0);
   });
 });

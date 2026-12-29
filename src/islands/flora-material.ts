@@ -39,7 +39,7 @@ ${JOINTS_GLSL}
 ${SWAY_GLSL}
 varying vec2 vFloraUv; // em pixels, a partir do canto do recorte
 flat varying vec4 vFloraRect;
-flat varying vec2 vFloraSkin; // superfície; além da beira
+flat varying vec2 vFloraSkin; // superfície; se o recorte se repete
 flat varying vec3 vFloraSight; // fim do modelo, começo dele, quanto da ilha se vê
 varying vec4 vFloraTint; // tinta e luz
 varying vec3 vFloraNormal;
@@ -67,6 +67,7 @@ if (vFloraSight.x > vFloraSight.y && modelAt(floraShape.y, int(position.x), m)) 
   #ifdef FLORA_CARD
     // De frente para o olho, sem sair do prumo; o z do cartão vai no rumo da planta.
     vec2 sight = normalize(floraPlace.xz - floraEye.xz + vec2(1e-4, 0.0));
+    if (m.wrap == 3 && dot(vec2(-sight.y, sight.x), ahead) < 0.0) body.x = -body.x;
     floraPoint += vec3(-sight.y * body.x - ahead.x * body.z, body.y, sight.x * body.x - ahead.y * body.z);
     objectNormal = vec3(-sight.x * m.normal.z, m.normal.y, -sight.y * m.normal.z);
   #else
@@ -80,8 +81,8 @@ if (vFloraSight.x > vFloraSight.y && modelAt(floraShape.y, int(position.x), m)) 
   floraPoint.y -= 0.3 * dot(floraWind.xy, floraWind.xy) * push;
   vFloraUv = m.wrap == 2 ? m.uv * floraShape.x : m.uv;
   vFloraRect = m.rect;
-  vFloraSkin = vec2(m.surface, float(m.wrap));
-  vFloraTint = vec4(vec3(mod(floraLook.x, 256.0), mod(floor(floraLook.x / 256.0), 256.0), floor(floraLook.x / 65536.0)) * ${(TINT_RANGE / 255).toFixed(7)}, m.shade);
+  vFloraSkin = vec2(m.surface, m.wrap == 1 || m.wrap == 2 ? 1.0 : 0.0);
+  vFloraTint = vec4(vec3(mod(floraLook.x, 256.0), mod(floor(floraLook.x / 256.0), 256.0), floor(floraLook.x / 65536.0)) * ${(TINT_RANGE / 255).toFixed(7)} * m.tint, m.shade);
 }
 `;
 
@@ -114,6 +115,8 @@ vec2 skinUv = vFloraSkin.y < 0.5 ? clamp(vFloraUv, vec2(0.02), vFloraRect.zw - 0
 float floraShrink = min(1.0, 7.9 / max(max(length(floraDx), length(floraDy)), 1e-4));
 vec2 mapDx = floraDx * floraShrink / ${LAYER_SIZE}.0, mapDy = floraDy * floraShrink / ${LAYER_SIZE}.0;
 vec4 skinLayer = islandLayers[int(vFloraSkin.x + 0.5)];
+// Um recorte de camada fora da memória não tem contorno: melhor nada que um retângulo cheio.
+if (skinLayer.w < 0.0 && vFloraSkin.y < 0.5) discard;
 vec3 skinAt = vec3((vFloraRect.xy + skinUv) / ${LAYER_SIZE}.0, skinLayer.w);
 vec4 skin = skinLayer.w < 0.0 ? vec4(skinLayer.rgb, 1.0) : textureGrad(islandColorMap, skinAt, mapDx, mapDy);
 if (skin.a < ${CUTOUT}) discard;

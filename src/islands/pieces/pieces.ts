@@ -8,6 +8,7 @@ import type { Land } from '../../world/land';
 import { stepOf } from '../../world/sheet';
 import { placed, type HoleBox, type PlacedPiece, type Solids } from '../../world/solids';
 import { finish, WorkQueue, type Work } from '../../world/work-queue';
+import { pulseSlot } from '../heat-glow';
 import { MORPH } from '../levels';
 import type { Seen } from '../loader';
 import { reachOf } from '../sight';
@@ -117,6 +118,8 @@ export class Pieces extends Group {
     const meshOf = (name: string, triangles: number): Mesh<BufferGeometry, MeshLambertMaterial> => {
       const geometry = new BufferGeometry();
       for (const [key, attribute] of Object.entries(shared)) geometry.setAttribute(key, attribute);
+      // `position` chega ao shader com três números: o mesmo buffer, com outro nome, traz o quarto.
+      geometry.setAttribute('piecePoint', shared.position);
       geometry.setIndex(new BufferAttribute(new Uint32Array(3 * triangles), 1));
       geometry.setDrawRange(0, 0);
       const mesh = new Mesh(geometry, material);
@@ -279,10 +282,8 @@ export class Pieces extends Group {
     one.start = start;
     one.slot = this.slots.pop()!;
     one.emerged = 0;
-    for (let i = 0; i < mesh.vertices; i++) {
-      mesh.look[4 * i + 3] = one.slot & 255;
-      mesh.tint[4 * i + 3] = one.slot >> 8;
-    }
+    const place = one.slot + MAX_PIECES * pulseSlot(one.seen.island);
+    for (let i = 0; i < mesh.vertices; i++) mesh.position[4 * i + 3] = place;
     const { attributes } = this.surface.geometry;
     const put = (name: string, from: ArrayLike<number>, width: number): void => {
       const attribute = attributes[name] as BufferAttribute;

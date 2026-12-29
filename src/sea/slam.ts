@@ -66,7 +66,7 @@ export function slamsAt(ship: SlamShip, sea: SeaState, tick: number): Slam[] {
   return ship.points.flatMap((_, point) => {
     const [before, peak, after] = [1, 2, 3].map((i) => (depths[i][point] > 0 ? (depths[i][point] - depths[i - 1][point]) / SLAM_TICK : 0));
     if (peak < SLAM_START * scale || peak <= before || peak < after) return [];
-    return [{ point, tick, strength: invLerp(SLAM_START, SLAM_FULL, peak / scale), seed: slamSeed(ship.key, point, tick) }];
+    return [{ point, tick, strength: invLerp(SLAM_START, SLAM_FULL, peak / scale), seed: slamSeed(`${ship.key}:${point}`, tick) }];
   });
 }
 
@@ -77,9 +77,9 @@ export function ticksSince(last: number, t: number): number[] {
   return Array.from({ length: Math.max(now - first + 1, 0) }, (_, i) => first + i);
 }
 
-/** Hash FNV-1a da identidade do navio, do ponto e do passo. */
-function slamSeed(key: string, point: number, tick: number): number {
+/** Hash FNV-1a da identidade do ponto e do passo. */
+export function slamSeed(key: string, tick: number): number {
   let hash = 0x811c9dc5;
-  for (const char of `${key}:${point}:${tick}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  for (const char of `${key}:${tick}`) hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
   return hash >>> 0;
 }

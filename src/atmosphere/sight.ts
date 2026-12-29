@@ -9,6 +9,15 @@ const LIGHT_REACH = { clear: 800, storm: 350 };
 /** Folga além do fim da névoa antes de deixar de desenhar o navio: ele tem comprimento e altura. */
 const FOG_MARGIN = 40;
 
+/** Até onde se vê a luz de um farol, em metros: três vezes a de um navio. */
+export const LIGHTHOUSE_REACH = { clear: 2400, storm: 1050 } as const;
+
+/** Força da luz de um farol vista de longe, de 0 a 1, com a mesma curva de `lightSight`. */
+export function lighthouseSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
+  const reach = lerp(LIGHTHOUSE_REACH.clear, LIGHTHOUSE_REACH.storm, rain);
+  return Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
+}
+
 /** Quanto do casco, das velas e dos cabos aparece, de 0 a 1. Com 0, nada do navio é desenhado. */
 export function hullSight({ night, fogEnd }: Pick<Atmosphere, 'night' | 'fogEnd'>, distance: number): number {
   if (distance > fogEnd + FOG_MARGIN) return 0;
@@ -19,7 +28,14 @@ export function hullSight({ night, fogEnd }: Pick<Atmosphere, 'night' | 'fogEnd'
 export const lightReach = ({ rain }: Pick<Atmosphere, 'rain'>): number => lerp(LIGHT_REACH.clear, LIGHT_REACH.storm, rain);
 
 /** Força de uma luz acesa vista de longe, de 0 a 1. De dia, com céu limpo, o sol a apaga. */
-export function lightSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
-  const reach = lightReach({ rain });
-  return Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
-}
+export const lightSight = ({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number, reach = lightReach({ rain })): number =>
+  Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
+
+/** Quanto um brilho passa do alcance dele até sumir de vez: a 6 km, o do Monte Trovão ainda se vê. */
+const GLOW_TAIL = 1.1;
+/** Onde some o brilho de uma cratera, em metros. Na Tempestade, ou com uma no caminho (`cover`, de 0 a 1), é o das outras luzes. */
+export const glowReach = (reach: number, { rain }: Pick<Atmosphere, 'rain'>, cover = 0): number => lerp(GLOW_TAIL * reach, LIGHT_REACH.storm, Math.max(rain, cover));
+
+/** Força do brilho de uma cratera vista de longe, de 0 a 1. */
+export const glowSight = (atmosphere: Pick<Atmosphere, 'night' | 'rain'>, distance: number, reach: number, cover = 0): number =>
+  lightSight(atmosphere, distance, glowReach(reach, atmosphere, cover));

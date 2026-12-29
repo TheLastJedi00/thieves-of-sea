@@ -19,6 +19,11 @@ export interface IslandPiece extends SolidPiece {
   sky?(p: Vector3, n: Vector3): number;
   /** Ninguém vê o verso das faces: o céu dele não se calcula. */
   readonly closed?: boolean;
+  /**
+   * Calor da face no ponto, de 0 a 1: até 0,4 é só o clarão, e de 0,7 em diante acendem as pregas de `lavaFlow`.
+   * Sem ela, a peça é fria.
+   */
+  heat?(p: Vector3): number;
   /** Água que a peça cobre: gruta marinha. */
   readonly cave?: CaveWater;
   /** Muda a silhueta da ilha: continua à vista além de 400 m, no nível 2. */

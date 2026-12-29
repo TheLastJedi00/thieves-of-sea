@@ -104,7 +104,7 @@ export function drawPalmFrond(art: PixelArt, rng: Rng, cut: Rect): void {
  * Tufo de folhas de borda recortada, em volta de `cx, cy`: as de trás, escuras, primeiro; as da
  * frente e do alto, claras, por cima.
  */
-function drawClump(sprite: Sprite, rng: Rng, o: { cx: number; cy: number; rx: number; ry: number; count: number; length: number; ramps: readonly Material[] }): void {
+export function drawClump(sprite: Sprite, rng: Rng, o: { cx: number; cy: number; rx: number; ry: number; count: number; length: number; ramps: readonly Material[] }): void {
   for (let n = 0; n < o.count; n++) {
     const front = n / o.count;
     const angle = rng.range(0, Math.PI * 2);

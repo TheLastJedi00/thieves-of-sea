@@ -58,10 +58,14 @@ export function wallsInSight(storms: readonly Storm[], x: number, z: number, fog
   return walls.reverse();
 }
 
-/** Quanto as nuvens tapam do que está além delas, de 0 a 1. */
-export function coverAlong(walls: readonly Wall[], dir: Direction, top: number): number {
+/** Todas as tempestades para um olho em `x`, `z`, também além da névoa: para o que se vê de mais longe que elas. */
+export const wallsAround = (storms: readonly Storm[], x: number, z: number, share = 1): Wall[] =>
+  storms.map((storm) => ({ id: storm.id, x: (storm.x - x) / STORM_RADIUS, y: (storm.z - z) / STORM_RADIUS, density: DENSITY * share * storm.strength }));
+
+/** Quanto as nuvens tapam do que está a `reach` raios do olho, de 0 a 1. Sem ele, do que está além delas. */
+export function coverAlong(walls: readonly Wall[], dir: Direction, top: number, reach = Infinity): number {
   const depth = walls.reduce((sum, wall) => {
-    const { x, y } = stormChord(wall, dir, Infinity, top);
+    const { x, y } = stormChord(wall, dir, reach, top);
     return sum + wall.density * stormDepth(wall, dir, x, y);
   }, 0);
   return 1 - Math.exp(-depth);

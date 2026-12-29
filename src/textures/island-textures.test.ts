@@ -1,6 +1,8 @@
 import type { DataArrayTexture } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RegionId } from '../world/map';
+import { CRAG_DECALS } from './crag-surfaces';
+import { EMBER_DECALS } from './ember-surfaces';
 import { ISLAND_DECALS, ISLAND_SURFACES } from './island-surfaces';
 import {
   ISLAND_DATA_BYTES,
@@ -139,5 +141,13 @@ describe('texturas das ilhas', () => {
     expect(textures.bytes + data).toBeLessThanOrEqual(ISLAND_TEXTURE_BUDGET);
     const parts = Object.entries({ camadas: textures.bytes, ...ISLAND_DATA_BYTES }).map(([name, bytes]) => `${name} ${(bytes / KIB).toFixed(1)}`);
     console.info(`Ilhas: ${((textures.bytes + data) / KIB).toFixed(1)} KiB (${parts.join(', ')})`);
+  });
+});
+
+describe('nomes dos recortes', () => {
+  it('nenhuma região repete o de outra: um apagaria o outro', () => {
+    const count = Object.keys(EMBER_DECALS).length + Object.keys(CRAG_DECALS).length;
+    const regional = Object.values(ISLAND_DECALS).filter(({ surface }) => surface === 'scorched' || surface === 'northAtlas');
+    expect(regional).toHaveLength(count);
   });
 });

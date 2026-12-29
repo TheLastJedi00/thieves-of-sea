@@ -1,6 +1,6 @@
 import { Color, Vector4 } from 'three';
 import type { RegionId } from '../world/map';
-import { SOIL_KINDS, type SoilKind } from '../world/soil';
+import { CINDER_COLORS, SOIL_KINDS, type CinderColor, type SoilKind } from '../world/soil';
 import { islandLayer, type IslandSurfaceName } from '../textures/island-textures';
 
 /** Ordem das regiões no shader. */
@@ -33,23 +33,25 @@ const TROPICAL: RegionLook = {
   canopy: '#3b6b38',
 };
 
+/** Cores da `cinder`, todas na mesma superfície clara. */
+export const CINDER_LOOKS: Readonly<Record<CinderColor, string>> = { ash: '#77716c', scoria: '#744236', sulfur: '#bba555', pumice: '#b9ad98' };
+
 /**
- * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta. As das
- * Brasas são provisórias, até a spec 014.
+ * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta.
  */
 export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   middle: TROPICAL,
   palms: TROPICAL,
   embers: {
     soils: {
-      sand: look('sand', '#5d5450'),
-      grass: look('grass', '#625f3a'),
+      sand: look('sand', '#36343b'),
+      grass: look('grass', '#6f6538'),
       forest: look('forestFloor', '#5a4a38'),
-      rock: look('islandRock', '#57504e'),
-      mud: look('forestFloor', '#453a33'),
-      basalt: look('islandRock', '#3d393f'),
-      lava: look('islandRock', '#33211e'),
-      cinder: look('sand', '#726661'),
+      rock: look('islandRock', '#3f3c46'),
+      mud: look('forestFloor', '#38302d'),
+      basalt: look('basalt', '#35333d'),
+      lava: look('lavaFlow', '#2e282b'),
+      cinder: look('cinder', CINDER_LOOKS.ash),
     },
     canopy: '#4d5a30',
   },
@@ -68,15 +70,19 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   },
 };
 
-/** Por região e classe: cor média linear (xyz) e número da superfície (w), na ordem em que o nó as guarda. */
-export const soilLooks = (): Vector4[] =>
-  REGION_ORDER.flatMap((region) =>
-    Array.from({ length: KINDS_PER_REGION }, (_, i) => {
-      const { color, surface } = REGION_LOOKS[region].soils[SOIL_KINDS[region][i] ?? 'sand']!;
-      const { r, g, b } = new Color(color);
-      return new Vector4(r, g, b, islandLayer(surface));
-    }),
-  );
+/**
+ * Por região e classe: cor média linear (xyz) e número da superfície (w), na ordem em que o nó as guarda. As
+ * quatro cores da `cinder` vêm depois das regiões, a partir de `CINDER_START`.
+ */
+export const soilLooks = (): Vector4[] => {
+  const entry = ({ color, surface }: SoilLook): Vector4 => {
+    const { r, g, b } = new Color(color);
+    return new Vector4(r, g, b, islandLayer(surface));
+  };
+  const classes = REGION_ORDER.flatMap((region) => Array.from({ length: KINDS_PER_REGION }, (_, i) => entry(REGION_LOOKS[region].soils[SOIL_KINDS[region][i] ?? 'sand']!)));
+  // O lugar que sobra antes da primeira cor evita que ela passe por areia, a classe 0 de cada região.
+  return [...classes, classes[CINDER_CODE], ...CINDER_COLORS.map((color) => entry(look('cinder', CINDER_LOOKS[color])))];
+};
 
 export const canopyLooks = (): Color[] => REGION_ORDER.map((region) => new Color(REGION_LOOKS[region].canopy));
 
@@ -84,5 +90,8 @@ export const canopyLooks = (): Color[] => REGION_ORDER.map((region) => new Color
 export const LAVA_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('lava');
 /** Rocha íngreme dos Rochedos. */
 export const CLIFF_CODE = REGION_ORDER.indexOf('crags') * KINDS_PER_REGION + SOIL_KINDS.crags.indexOf('cliff');
+/** Classe da região em que eles são a cor e o tom, e o lugar da primeira cor em `soilLooks`. */
+export const CINDER_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('cinder');
+export const CINDER_START = REGION_ORDER.length * KINDS_PER_REGION + 1;
 /** A areia é a mesma classe em toda região: vai até a altura da praia e se molha. */
 export const SAND_CODE = SOIL_KINDS.middle.indexOf('sand');

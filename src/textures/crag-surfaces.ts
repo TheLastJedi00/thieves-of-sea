@@ -34,7 +34,7 @@ export const CRAG_DECALS = {
   /** Tronco: repete em u e em v. */
   pineBark: { surface: 'northAtlas', x: 112, y: 0, w: 16, h: 32 },
   /** Moitas, com o pé embaixo. */
-  heather: { surface: 'northAtlas', x: 0, y: 64, w: 32, h: 32 },
+  moorHeather: { surface: 'northAtlas', x: 0, y: 64, w: 32, h: 32 },
   heathTuft: { surface: 'northAtlas', x: 32, y: 64, w: 32, h: 32 },
   kelp: { surface: 'northAtlas', x: 64, y: 48, w: 32, h: 32 },
   /** Peles: a cabeça em u alto e o dorso em v alto. */
@@ -66,7 +66,7 @@ export const CRAG_SURFACES = [
       drawPineCrown(art, rng, d.pineCrown);
       drawPineFar(art, rng, d.pineFar);
       drawPineBark(art, rng, d.pineBark);
-      drawHeather(art, rng, d.heather);
+      drawHeather(art, rng, d.moorHeather);
       drawHeathTuft(art, rng, d.heathTuft);
       drawKelp(art, rng, d.kelp);
       drawCormorantBody(art, rng, d.cormorantBody);

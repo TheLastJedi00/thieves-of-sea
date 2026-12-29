@@ -19,6 +19,8 @@ export interface QualitySettings {
   readonly rainDrops: number;
   /** Partículas de tiros e explosões ao mesmo tempo. */
   readonly particles: number;
+  /** Metade das partículas dos vulcões, mais largas. */
+  readonly fewPlumes: boolean;
   /** Uma célula do terreno é usada até tantas vezes o tamanho dela. */
   readonly terrainDetail: number;
   /** Até onde se vê o fundo do mar através da água, em metros da câmera. */
@@ -31,9 +33,9 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 }, pieceTriangles: 6_500 },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 }, pieceTriangles: 11_000 },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 18_000 },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, fewPlumes: true, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 }, pieceTriangles: 6_500 },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, fewPlumes: false, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 }, pieceTriangles: 11_000 },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, fewPlumes: false, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 16_500 },
 };
 
 const MIN_FPS = 30;

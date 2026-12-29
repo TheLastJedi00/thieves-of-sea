@@ -10,7 +10,7 @@ import { SOIL_KINDS, type SoilKind } from '../world/soil';
 const at = { x: 1, y: 2, z: 3 };
 const burst = (detail: Detail): Burst => ({ position: at, t: 100, seed: 7, detail });
 const AHEAD = { x: 1, y: 0, z: 0 };
-const CALM = { rain: 0 };
+const CALM = { rain: 0, night: 0 };
 
 describe('receitas dos efeitos', () => {
   it('a distância decide o detalhe: completo, poucas grandes e um só quad', () => {

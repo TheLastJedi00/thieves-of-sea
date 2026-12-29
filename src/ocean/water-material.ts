@@ -13,7 +13,7 @@ import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FULL_FOG, WAVES_REACH } from './ocean-grid';
 import { SHORE_GLSL } from './shore-map';
 import { REGION_WATER, SHALLOWS_GLSL, SHALLOW_STOPS, WATER_BLEND, linear } from './shallows';
-import { SURF_DEPTH, SURF_GLSL } from './surf';
+import { CLIFF_REACH, CLIFF_SHELF, CLIFF_SWAY, SURF_DEPTH, SURF_GLSL } from './surf';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
@@ -277,6 +277,14 @@ if (waterBed < ${float(SURF_DEPTH)} + 1.0) {
   // Menor que um pixel, a linha só cintilaria.
   float surf = surfFoam(shallow, edgeDepth, waterCenter + waterPoint.xz) * (1.0 - smoothstep(1.0, 5.0, waterPixel));
   foamAmount = max(foamAmount, surf * dot(SHALLOW_FOAM, vOceanRegions));
+}
+// Paredões dos Rochedos: a faixa sobre a sapata, que tem 1 m de água.
+if (vOceanRegions.w > 0.0 && waterBed < ${float(CLIFF_SHELF)}) {
+  float away = shoreDistance(waterPoint.xz);
+  if (away < ${float(CLIFF_REACH + CLIFF_SWAY)}) {
+    float cliff = cliffFoam(away, waterBed, waterPoint.y, waterCenter + waterPoint.xz);
+    if (cliff > 0.0) foamAmount = max(foamAmount, cliff * cliffBeside(waterPoint.xz, away) * vOceanRegions.w * (1.0 - smoothstep(1.0, 5.0, waterPixel)));
+  }
 }
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
