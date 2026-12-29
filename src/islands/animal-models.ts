@@ -209,8 +209,62 @@ const frigate = buildModel('small', (b) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Mar dos Rochedos
+// ---------------------------------------------------------------------------
+
+/** O que `fn` constrói, erguido pela frente em `angle` radianos, com a origem em `at`. */
+function reared(b: ModelBuilder, angle: number, at: Vector3, fn: () => void): void {
+  const from = b.quads.length;
+  fn();
+  for (const { corners } of b.quads.slice(from)) {
+    for (const corner of corners) {
+      corner.at.applyAxisAngle(X, angle).add(at);
+      corner.normal.applyAxisAngle(X, angle);
+    }
+  }
+}
+
+/** Corvo-marinho em pé, de bico erguido e asas abertas para secar, com as penas pendentes. */
+const cormorant = buildModel('small', (b) => {
+  reared(b, 0.82, v3(0, 0.3, 0.02), () => loft(b, 'cormorantBody', [[0.24, 0.03, -0.03, 0.05, 2], [0.02, 0.092, -0.1, 0.08, 16], [-0.23, 0.045, -0.02, 0.07, 32]], 3));
+  // Pescoço e cabeça: uma cunha de dois lados, que acaba no bico.
+  for (const side of [-1, 1]) b.quad('cormorantHead', [v3(side * 0.05, 0.4, -0.02), v3(side * 0.03, 0.4, -0.15), v3(0, 0.73, -0.37), v3(side * 0.028, 0.75, -0.19)], { uvs: [[0, 0], [9, 0], [16, 8], [5, 15]], normals: v3(side, 0.4, -0.2) });
+  strip(b, 'cormorantBody', v3(0, 0.17, 0.15), v3(0, 0.03, 0.34), [0.07, 0.15], X, 0.8);
+  strip(b, 'cormorantBody', v3(0, 0.2, 0.02), v3(0, 0, -0.03), [0.09, 0.13], X, 0.45);
+  for (const side of [-1, 1]) {
+    b.jointed(side > 0 ? 'wingRight' : 'wingLeft', v3(side * 0.05, 0.46, -0.08), () =>
+      b.quad('cormorantWing', [v3(side * 0.05, 0.21, -0.02), v3(side * 0.6, 0.07, 0), v3(side * 0.6, 0.33, -0.07), v3(side * 0.05, 0.47, -0.08)], { normals: v3(0, 0.6, -0.8) }),
+    );
+  }
+});
+
+/** Foca estendida na laje, de cabeça erguida: a barriga no chão, gorda no meio e fina atrás. */
+const sealNear = buildModel('large', (b) => {
+  loft(b, 'sealBody', [[0.86, 0.05, 0.04, 0.15, 2], [0.5, 0.16, 0.01, 0.3, 17], [0.05, 0.27, 0, 0.44, 34], [-0.35, 0.25, 0, 0.47, 50], [-0.6, 0.18, 0.08, 0.49, 63]], 6);
+  b.jointed('head', v3(0, 0.27, -0.5), () => {
+    loft(b, 'sealBody', [[-0.5, 0.185, 0.05, 0.49, 50], [-0.7, 0.135, 0.24, 0.58, 63]], 6);
+    loft(b, 'sealHead', [[-0.7, 0.135, 0.24, 0.58, 0], [-0.84, 0.115, 0.29, 0.565, 8], [-0.96, 0.05, 0.33, 0.45, 15]], 4);
+    b.quad('sealHead', [v3(-0.05, 0.39, -0.96), v3(0, 0.33, -0.96), v3(0.05, 0.39, -0.96), v3(0, 0.45, -0.96)], { uvs: [[14, 7], [15, 6], [16, 7], [15, 9]], normals: v3(0, 0.3, -1) });
+  });
+  for (const side of [-1, 1]) {
+    b.jointed(side > 0 ? 'sweepA' : 'sweepB', v3(side * 0.2, 0.12, -0.28), () =>
+      b.quad('sealFlipper', [v3(side * 0.19, 0.12, -0.18), v3(side * 0.47, 0.015, -0.04), v3(side * 0.5, 0.015, -0.24), v3(side * 0.19, 0.12, -0.38)], { normals: v3(side * 0.4, 1, 0) }),
+    );
+    b.jointed('tail', v3(0, 0.1, 0.76), () =>
+      b.quad('sealFlipper', [v3(side * 0.005, 0.07, 0.8), v3(side * 0.03, 0.04, 1.12), v3(side * 0.24, 0.05, 1.08), v3(side * 0.06, 0.13, 0.8)], { normals: v3(side * 0.3, 1, 0) }),
+    );
+  }
+});
+const sealMiddle = buildModel('small', (b) => {
+  loft(b, 'sealBody', [[0.88, 0.05, 0.02, 0.15, 2], [0.02, 0.275, 0, 0.45, 34], [-0.6, 0.18, 0.05, 0.49, 63]], 4);
+  b.jointed('head', v3(0, 0.27, -0.5), () => loft(b, 'sealHead', [[-0.52, 0.175, 0.06, 0.52, 0], [-0.94, 0.06, 0.32, 0.5, 15]], 3));
+  b.quad('sealFlipper', [v3(-0.46, 0.015, -0.1), v3(0, 0.16, -0.32), v3(0.46, 0.015, -0.1), v3(0, 0.12, -0.05)], { uvs: [[15, 8], [2, 13], [15, 8], [2, 3]], normals: v3(0, 1, 0) });
+});
+
 export const ANIMAL_MODELS = {
   pigNear, pigMiddle, henNear, henMiddle, gull, crab, reefFish: fish('reefFish', 0.5), slimFish: fish('slimFish', 0.42),
   lizardNear, lizardMiddle, bat, frigate,
+  cormorant, sealNear, sealMiddle,
 } as const satisfies Record<string, Model>;
 export type AnimalModelName = keyof typeof ANIMAL_MODELS;
