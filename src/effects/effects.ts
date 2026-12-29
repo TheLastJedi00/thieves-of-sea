@@ -48,6 +48,15 @@ void main() {
   vec3 center = origin + velocity * reach + vec3(wind.x, 0.0, wind.y) * (age - reach) - vec3(0.0, 0.5 * motion.y * age * age, 0.0);
   float width = mix(look.w, motion.z, sqrt(wear));
   if (word) width *= min(wear / 0.1, 1.0) * (1.0 + 0.3 * sin(min(wear / 0.28, 1.0) * PI));
+#ifdef VOLCANIC
+  // A coluna se abre em rolos desiguais, sorteados pelo nascimento: longe da boca, para não descer sobre a borda.
+  if (plume.y > 0.0) {
+    vec3 pick = fract(vec3(0.754, 0.569, 0.438) * floor(span.x * 7.0)) - 0.5;
+    float open = smoothstep(0.03, 0.35, wear);
+    center += vec3(0.9 * pick.x, 0.35 * pick.y, 0.9 * pick.z) * width * open;
+    width *= 1.0 + 0.7 * pick.y * open;
+  }
+#endif
   vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy * width * vec2(1.0, rect.w / rect.z);
   // Mais perto da câmera, no mesmo lugar da tela: nem a fumaça nem um mastro tapam a palavra.
@@ -105,7 +114,7 @@ void main() {
   if (vPlume.x > 0.0) {
     // O laranja da lava, por baixo de cada mancha: a mesma conta de \`columnBlush\`.
     float blush = night * vPlume.z * (1.0 - clamp(vAbove / ${BLUSH_HEIGHT}.0, 0.0, 1.0));
-    color += texel.rgb * vec3(1.0, 0.3, 0.06) * (0.55 * blush * blush);
+    color += texel.rgb * vec3(1.0, 0.3, 0.06) * (0.4 * blush * blush);
   }
   vec3 fogged = vPlume.y > 0.0 ? landmarkFogged(color, vAtmosphereRay) : atmosphereFogged(color, vAtmosphereRay);
 #else

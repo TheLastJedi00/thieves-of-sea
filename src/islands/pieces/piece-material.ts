@@ -12,6 +12,8 @@ import { ISLAND_CODE, MASONRY_CODE } from './piece';
 
 /** Peças na memória ao mesmo tempo: cinco bits do vértice; os outros três são o lugar do pulso. */
 export const MAX_PIECES = 32;
+/** Passo em que as placas da lava viva se repetem, em metros: um múltiplo dos 2 m da textura. */
+export const LAVA_TILE = 64;
 /** Luz ambiente que resta onde não se vê céu nenhum: o fundo de uma gruta é quase preto. */
 const AMBIENT_FLOOR = 0.09;
 
@@ -71,6 +73,21 @@ flat varying vec3 vPieceLook;
 ${DITHER_GLSL}
 ${HEAT_GLSL}
 ${TANGENT_FRAME_GLSL}
+float lavaHash(ivec2 cell, int period) {
+  uvec2 q = uvec2((cell % period + period) % period) * uvec2(1597334677u, 3812015801u);
+  uint n = (q.x ^ q.y) * 1597334677u;
+  n ^= n >> 15u;
+  return float((n * 2246822519u) >> 8u) / 16777216.0;
+}
+/** Placas da lava viva, de 0 a 1, com pontos a cada \`size\` metros. */
+float lavaPlates(vec2 p, float size) {
+  vec2 cell = floor(p / size);
+  vec2 f = p / size - cell;
+  f *= f * (3.0 - 2.0 * f);
+  ivec2 c = ivec2(cell);
+  int period = int(${LAVA_TILE}.0 / size);
+  return mix(mix(lavaHash(c, period), lavaHash(c + ivec2(1, 0), period), f.x), mix(lavaHash(c + ivec2(0, 1), period), lavaHash(c + ivec2(1, 1), period), f.x), f.y);
+}
 `;
 
 const FRAGMENT_COLOR = /* glsl */ `
@@ -80,6 +97,12 @@ int pieceCode = int(vPieceLook.x + 0.5);
 vec2 pieceDx = dFdx(vPieceUv) * PIECE_SCALE, pieceDy = dFdy(vPieceUv) * PIECE_SCALE;
 vec3 pieceBump = vec3(0.0, 0.0, 1.0);
 float pieceDull = 1.0;
+bool pieceLive = vPieceHeat > ${((HEAT.warm + HEAT.live) / 2).toFixed(2)};
+float piecePlate = 0.5;
+if (pieceLive) {
+  vec2 texel = (floor(vPieceUv * ${TEXELS_PER_METER / 4}.0) + 0.5) / ${TEXELS_PER_METER / 4}.0;
+  piecePlate = 0.65 * lavaPlates(texel, 4.0) + 0.35 * lavaPlates(texel + 21.0, 2.0);
+}
 diffuseColor.rgb = vPieceTint;
 if (pieceCode < ${ISLAND_CODE}) {
   vec3 at = vec3(vPieceUv * PIECE_SCALE, float(pieceCode));
@@ -90,6 +113,8 @@ if (pieceCode < ${ISLAND_CODE}) {
   vec4 layer = islandLayers[masonry ? ${islandLayer('masonry')} : pieceCode - ${ISLAND_CODE}];
   vec2 at = vPieceUv * PIECE_SCALE;
   // Cada recorte da alvenaria tem 1 m e se repete dentro dele mesmo.
+  // Num lago, a mesma prega a cada 2 m se notaria: metade das placas a tem virada.
+  if (pieceLive && fract(piecePlate * 5.0) < 0.5) at = at.yx + 0.37;
   if (masonry) at = 0.5 * (fract(vPieceUv) + vec2(float(pieceCode & 1), float((pieceCode >> 1) & 1)));
   if (layer.w >= 0.0) {
     diffuseColor.rgb *= textureGrad(islandColorMap, vec3(at, layer.w), pieceDx, pieceDy).rgb / layer.rgb;
@@ -98,7 +123,7 @@ if (pieceCode < ${ISLAND_CODE}) {
     pieceDull = relief.a;
   }
 }
-if (vPieceHeat > 0.0) totalEmissiveRadiance += heatGlow(diffuseColor.rgb, vPieceHeat, vPieceLook.z) + heatEmber(pieceDull, vPieceHeat, vPieceLook.z);
+if (vPieceHeat > 0.0) totalEmissiveRadiance += heatGlow(diffuseColor.rgb, vPieceHeat, vPieceLook.z) + heatEmber(pieceDull, vPieceHeat, vPieceLook.z) * mix(0.45, 1.9, smoothstep(0.25, 0.75, piecePlate));
 `;
 
 const FRAGMENT_NORMAL = /* glsl */ `

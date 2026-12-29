@@ -34,8 +34,8 @@ export interface Beacon {
 export const MAX_BEACONS = 8;
 /** Pontos de luz desenhados ao mesmo tempo: quatro navios e as luzes avulsas, que têm lugar garantido. */
 export const MAX_GLOWS = 128 + MAX_BEACONS;
-/** De perto, a própria lava se vê, e o halo some: entre 1,5 e 5 raios dele. */
-const BEACON_FADE = [1.5, 5] as const;
+/** De perto, a própria lava se vê, e o clarão que sobe dela some: entre estas distâncias, em metros além do raio dele. */
+const RISING_FADE = [60, 160] as const;
 /** Parte da luz de uma luminária que sai por uma janela. */
 const WINDOW_SHARE = 0.6;
 /** Perto da câmera o halo some, para não cobrir o lampião na mão. */
@@ -135,7 +135,7 @@ export class LampGlow extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     };
     for (const { x, y, z, reach, radius, power = 1, cover, rising } of beacons.slice(0, MAX_BEACONS)) {
       const distance = at.set(x, y, z).distanceTo(eye);
-      add(power * glowSight(a, distance, reach, cover) * invLerp(BEACON_FADE[0] * radius, BEACON_FADE[1] * radius, distance), rising ? -radius : radius);
+      add(power * glowSight(a, distance, reach, cover) * (rising ? invLerp(...RISING_FADE, distance - radius) : 1), rising ? -radius : radius);
     }
     for (const { object, glow, lamps, own } of ships) {
       object.updateMatrixWorld();

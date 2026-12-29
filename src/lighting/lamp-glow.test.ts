@@ -85,5 +85,7 @@ describe('luzes avulsas', () => {
   it('de perto dá lugar à própria lava', () => {
     expect(strengthOf(crater(60, { y: 5 }))).toBe(0);
     expect(strengthOf(crater(400))).toBeGreaterThan(0.9);
+    // A luz de um farol continua acesa.
+    expect(strengthOf(crater(60, { y: 5, rising: false }))).toBeGreaterThan(0.9);
   });
 });

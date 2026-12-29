@@ -6,6 +6,7 @@ import { HEAT } from '../../world/heat';
 import { ISLANDS, type LavaRun, type Point } from '../../world/islands';
 import { LAND, type Land } from '../../world/land';
 import { liveHeat, type LavaPiece } from '../../world/lava';
+import { LAVA_TILE } from './piece-material';
 import { islandPaint, type IslandPiece, type PieceLevel } from './piece';
 
 /** Quanto a lava fica acima do terreno, em metros: a malha pende para ela na profundidade (`piece-material.ts`). */
@@ -18,8 +19,8 @@ const STEP = 0.5;
 const SHORTEST = 1;
 /** Largura das faixas em que ela se divide, em metros. */
 const BAND = 1.6;
-/** A textura se repete a cada 2 m: cada peça conta a dela a partir de um múltiplo. */
-const TILE = 2;
+/** Cada peça conta a textura a partir de um múltiplo disto, em metros: as placas do shader se repetem nesse passo. */
+const TILE = LAVA_TILE;
 
 type Triangle = readonly [Point, Point, Point];
 

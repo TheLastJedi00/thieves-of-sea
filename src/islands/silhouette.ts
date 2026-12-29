@@ -11,7 +11,7 @@ import { DITHER_GLSL } from './terrain-material';
 const DIRECTIONS = 24;
 const HEIGHTS = [0, 0.14, 0.32, 0.55, 0.8, 1] as const;
 /** Quanto a borda da cratera avança para o centro na silhueta: a forma distante da ilha real é mais pontuda que ela. */
-const RIM_PULL = 0.5;
+const RIM_PULL = 0.4;
 /** Passo da procura de cada altura, em metros. */
 const STEP = 3;
 /** Contraste abaixo do qual o marco não se distingue do céu. */
