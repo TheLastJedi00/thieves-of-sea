@@ -89,10 +89,66 @@ export const PALM_MEDIUM: readonly IslandData[] = [
   {
     id: 'areia-mansa', name: 'Areia Mansa', kind: 'medium', x: -500, z: 4300, radius: 190, height: 30,
     rise: 26, ground: 2, shoal: 55,
-    coast: [[-6, -183], [50, -168], [104, -125], [118, -93], [108, -43], [81, 3], [86, 35], [100, 69], [87, 128], [50, 166], [12, 186], [-65, 178], [-95, 132], [-119, 91], [-104, 34], [-73, -6], [-78, -29], [-90, -62], [-89, -115], [-49, -146]],
+    // Duas enseadas, uma de costas para a outra, apertam a cintura de areia.
+    coast: [[-6, -183], [50, -168], [104, -125], [118, -93], [104, -54], [62, -28], [46, 0], [54, 28], [94, 62], [87, 128], [50, 166], [12, 186], [-65, 178], [-95, 132], [-110, 82], [-88, 48], [-46, 26], [-36, 2], [-46, -22], [-86, -48], [-96, -84], [-89, -115], [-49, -146]],
     forms: [
-      { kind: 'hill', x: 20, z: -110, radius: 91, across: 74, turn: 1, height: 30 },
-      { kind: 'hill', x: -15, z: 118, radius: 82, across: 67, turn: 72, height: 18 },
+      { kind: 'hill', x: 14, z: -102, radius: 91, across: 80, turn: 90, height: 30 },
+      { kind: 'hill', x: -10, z: 112, radius: 82, across: 67, turn: 72, height: 18 },
+    ],
+    trails: [
+      { path: [[42, 2], [36, -42], [9, -57], [0, -66], [-9, -84], [-6, -96], [12, -104]], width: 2.4 },
+      { path: [[-24, 14], [-28, 36], [-24, 66], [-27, 75], [-12, 84], [-15, 93], [-10, 111]], width: 2.4 },
+    ],
+    // A cintura é só areia, de uma praia à outra.
+    soils: [
+      { kind: 'sand', x: 3, z: 2, radius: 62, across: 42, turn: 90 },
+      { kind: 'forest', x: 14, z: -104, radius: 62, across: 54, turn: 90 },
+      { kind: 'forest', x: -10, z: 112, radius: 52, across: 44, turn: 72 },
+    ],
+    pieces: [
+      {
+        // Um bergantim partido em dois: a proa na areia e a popa na água rasa, com o mastro entre elas.
+        kind: 'wreck', id: 'proa', x: -27, z: 2, heading: 78,
+        hull: { ship: 'brigantine', from: 0.44, to: 1, buried: 1.7, roll: 18, pitch: 4, deck: [0.7, 1], gaps: 1 },
+        parts: [
+          { part: 'spar', at: [-6, 5], turn: 25, length: 9, radius: 0.24 },
+          { part: 'planks', at: [5.5, 3], turn: 30, width: 1.6, length: 2.6 },
+          { part: 'crate', at: [5, -1.5] },
+          { part: 'crate', at: [6.6, -2.4], turn: 20 },
+          { part: 'anchor', at: [4.2, -8], turn: 210 },
+        ],
+      },
+      {
+        kind: 'wreck', id: 'popa', x: -52, z: 10, heading: 40,
+        hull: { ship: 'brigantine', from: 0, to: 0.55, buried: 1, roll: 26, gaps: 1 },
+        parts: [{ part: 'spar', at: [6, -7], turn: 70, length: 7 }],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 38, z: 8, heading: 90 },
+      { id: 'praia.2', kind: 'beach', x: -38, z: -20, heading: 270 },
+      { id: 'naufragio.1', kind: 'wreck', x: -26, z: -9, heading: 200 },
+    ],
+    digs: [[4, 2], [18, -20], [16, 30], [-72, 74], [76, 80], [-68, -92], [98, -92], [20, 168]],
+    plants: {
+      patches: [
+        { kinds: 'tree', x: 14, z: -104, radius: 58, across: 50, turn: 90, every: 60 },
+        { kinds: 'tree', x: -10, z: 112, radius: 48, across: 40, turn: 72, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 14, z: -104, radius: 56, across: 48, turn: 90, every: 16 },
+        { kinds: { fern: 3, bush: 1 }, x: -10, z: 112, radius: 46, across: 38, turn: 72, every: 16 },
+        { kinds: { palm: 3, bentPalm: 1 }, x: 6, z: -108, radius: 108, across: 78, turn: 90, every: 170 },
+        { kinds: { palm: 3, bentPalm: 1 }, x: -4, z: 118, radius: 100, across: 72, turn: 90, every: 170 },
+        { kinds: { grass: 8, flowers: 1 }, x: 6, z: 0, radius: 26, across: 11, turn: 0, every: 7 },
+        { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 4, z: -172, radius: 40, across: 14, turn: 100, every: 60 },
+        { kinds: 'coral', x: 0, z: 0, radius: 235, every: 240 },
+      ],
+      // Três coqueiros sozinhos no meio da areia.
+      spots: [{ kind: 'uprightPalm', x: 8, z: 12, size: 1.3, turn: 60 }, { kind: 'palm', x: 12, z: 15, size: 1.15, turn: 120 }, { kind: 'bentPalm', x: 5, z: 16, size: 1.1, turn: 250 }],
+    },
+    animals: [
+      { kind: 'gull', x: 0, z: 0, radius: 40, count: 8 },
+      { kind: 'crab', x: 44, z: 4, radius: 26, count: 6 },
+      { kind: 'crab', x: -40, z: -18, radius: 20, count: 5 },
     ],
   },
   {
