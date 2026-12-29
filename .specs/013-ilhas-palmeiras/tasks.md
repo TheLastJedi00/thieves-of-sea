@@ -8,6 +8,24 @@ As fases 1 a 7 são a **base** (Parte A). A fase 8 é o conteúdo tropical (Part
 
 Nas fases 2 e 5 a 8, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Na lógica pura, os testes são escritos antes da implementação.
 
+## Andamento
+
+Fases 1 a 5 prontas e juntas em `release/013-ilhas-palmeiras`. **Próximo passo: fases 6 e 7, em paralelo**, partindo da release.
+
+| Para | O que já existe |
+|---|---|
+| Fase 6 | Sombra das copas e solo próprio: `SOIL_LAYERS` (`world/soil.ts`). Troncos e pedras: `SOLID_SOURCES.obstacles` (`world/solids.ts`), sempre dentro de raio + baixio. Pontilhado da ilha: `Terrain.sightOf`. Recortes: `ISLAND_DECALS`, com `CUTOUT = 0.5` |
+| Fase 7 | Peças: `SOLID_SOURCES.pieces`, estendendo `SolidPiece` com `build`. Furos no desenho: `Terrain.setHoles` (até 8), com a **mesma conta** de `inHole`. Céu visto numa peça: `pieceAt`, que custa cerca de 0,3 ms por leitura |
+| Fase 8 | Dados opcionais em `IslandData` (exemplo em `world/sample-island.ts`). Suítes: `describeIslands` com `complete: true` e `describeLandNav`, com `summitOf` em `goals`. Tintas em `REGION_LOOKS` e água em `REGION_WATER` |
+
+Pendências para a fase 9 e as próximas specs:
+
+- **Memória**: os dados das ilhas somam 2.047,5 de 2.048 KiB, já com os 64 KiB dos modelos instanciados. Não há folga.
+- Ver no navegador a poeira das balas em terra e o quadro completo com o Galeão. Comparar o tempo de GPU com o da 012.
+- A fila de carga chegou a 2,1 ms em voo rápido, acima do limite de 2 ms.
+- 014: a cratera da Caldeirinha prende quem escorrega para dentro; falta um jeito de gravar o alfa do normal map, porque `generateSurfaceData` sempre escreve 255.
+- 015: os paredões mostram listras verticais, e os longos deixam a suíte de circulação lenta. Falta tirar as agulhas de `terrainAt`.
+
 ## Fase 1: Relevo, lógica (`feat/013-land-core`)
 
 Sem Three.js nem DOM.

@@ -12,7 +12,8 @@ import {
   type PerspectiveCamera,
 } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
-import { clamp, mod } from '../core/math';
+import { clamp } from '../core/math';
+import { surfPhase, surfSurge } from '../ocean/surf';
 import { SUBMERGED_LAYER } from '../ocean/water-passes';
 import type { IslandUniforms } from '../textures/island-textures';
 import type { Island } from '../world/islands';
@@ -42,7 +43,7 @@ const SETTLE = 1.5;
 const EMERGE = 0.7;
 
 /** Avanço e recuo da onda na praia: a cada 7 s, como as linhas de espuma. */
-const WASH = { period: 7, middle: 0.2, swing: 0.15 } as const;
+const WASH = { middle: 0.2, swing: 0.15 } as const;
 
 /** Caixa em que o terreno some: a boca de uma gruta. */
 export interface TerrainHole {
@@ -281,5 +282,5 @@ export class Terrain extends Group {
 const stageOf = (finest: number): number => Math.max(0, finest - 2);
 
 /** Até onde a onda molha a praia no instante `t`, em metros acima do mar. */
-export const washAt = (t: number): number => WASH.middle + WASH.swing * Math.sin((2 * Math.PI * mod(t, WASH.period)) / WASH.period);
+export const washAt = (t: number): number => WASH.middle + WASH.swing * surfSurge(surfPhase(t));
 
