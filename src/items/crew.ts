@@ -228,6 +228,7 @@ function titleOf(gear: Gear, target: Target, item: Item | null, t: number): stri
     case 'brace':
     case 'capstan':
     case 'helm':
+    case 'mapTable':
       return held && `Mãos ocupadas · ${held}`;
     default:
       return held;
