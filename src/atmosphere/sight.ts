@@ -9,6 +9,15 @@ const LIGHT_REACH = { clear: 800, storm: 350 };
 /** Folga além do fim da névoa antes de deixar de desenhar o navio: ele tem comprimento e altura. */
 const FOG_MARGIN = 40;
 
+/** Até onde se vê a luz de um farol, em metros: três vezes a de um navio. */
+const LIGHTHOUSE_REACH = { clear: 2400, storm: 1050 };
+
+/** Força da luz de um farol vista de longe, de 0 a 1, com a mesma curva de `lightSight`. */
+export function lighthouseSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
+  const reach = lerp(LIGHTHOUSE_REACH.clear, LIGHTHOUSE_REACH.storm, rain);
+  return Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
+}
+
 /** Quanto do casco, das velas e dos cabos aparece, de 0 a 1. Com 0, nada do navio é desenhado. */
 export function hullSight({ night, fogEnd }: Pick<Atmosphere, 'night' | 'fogEnd'>, distance: number): number {
   if (distance > fogEnd + FOG_MARGIN) return 0;

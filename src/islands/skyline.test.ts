@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS } from '../world/islands';
 import { terrainAt } from '../world/land';
-import { Skyline, isCovered } from './skyline';
+import { Skyline, isBetween, isCovered } from './skyline';
 
 const toward = (bearing: number, height: number) => ({ x: Math.sin(bearing) * Math.cos(height), y: Math.sin(height), z: -Math.cos(bearing) * Math.cos(height) });
 
@@ -30,5 +30,28 @@ describe('raios de sol e relevo', () => {
     }
     expect(last).toBe(1);
     expect(reads).toBeLessThanOrEqual(5 * 32);
+  });
+});
+
+describe('luz de um farol e relevo', () => {
+  const { x, z, radius } = ISLANDS.find(({ id }) => id === 'papagaio-rei')!;
+  const light = { x: x - radius - 900, y: 40, z };
+
+  it('a ilha no caminho a encobre, e quem está do lado dela, ou bem alto, a vê', () => {
+    expect(isBetween(terrainAt, { x: x + radius + 60, y: 5, z }, light)).toBe(true);
+    expect(isBetween(terrainAt, { x: x - radius - 60, y: 5, z }, light)).toBe(false);
+    expect(isBetween(terrainAt, { x: x + radius + 60, y: 400, z }, light)).toBe(false);
+  });
+
+  it('lê no máximo 32 alturas e some aos poucos', () => {
+    let reads = 0;
+    const skyline = new Skyline((px, pz) => {
+      reads++;
+      return terrainAt(px, pz);
+    }, isBetween);
+    skyline.update({ x: x + radius + 60, y: 5, z }, light, 1 / 60);
+    expect(reads).toBeLessThanOrEqual(32);
+    expect(skyline.cover).toBeGreaterThan(0);
+    expect(skyline.cover).toBeLessThan(0.03);
   });
 });
