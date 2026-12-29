@@ -7,16 +7,20 @@ const THUNDER = bench([
   [115, 137, 66], [121, 117, 77.5], [126, 96, 88.5], [129, 74, 99.5], [131, 66, 104], [140, 46, 104], [138, 24, 115], [132, 3, 126],
   [124, -17, 137], [113, -36, 148.5], [111, -40, 150], [107, -57, 150], [90, -71, 161], [71, -82, 172], [50, -89, 183], [30, -90, 193], [20, -78, 195], [12, -70, 195],
 ], 10);
+/** Pela borda, do lado baixo ao ponto mais alto. */
+const RIM = bench([[7, -74, 195], [23, -70, 195.2], [33, -64, 200.5], [41, -56, 205.5], [47, -47, 210.5], [52, -37, 215.5], [55, -26, 220], [55, -15, 222]], 8);
 /** Da praia da lagoa ao alto do anel da Caldeira Partida. */
 const RING = bench([
-  [-46, 135, 3], [-34, 147, 9.5], [-13, 151, 17], [9, 148, 27], [31, 145, 37], [51, 138, 47], [72, 129, 57.5], [91, 119, 67.5], [108, 105, 78], [124, 90, 88],
-  [139, 74, 98.5], [151, 55, 108.5], [163, 37, 119], [172, 17, 129], [177, 2, 136], [184, -12, 142], [197, -8, 147.5], [199, 6, 149.5],
-], 10);
+  [-52, 134, 3], [-42, 145, 5.5], [-30, 152, 10.5], [-11, 156, 17], [11, 153, 27], [33, 149, 37], [54, 142, 47], [75, 133, 57.5], [95, 122, 67.5], [112, 108, 78], [128, 93, 88],
+  [144, 75, 98.5], [156, 56, 108.5], [168, 38, 119], [177, 17, 129], [181, 2, 135.5], [182, -14, 141.5], [184, -28, 147], [185, -36, 150],
+], 12);
 /** Do vale do oeste à sela da Garganta do Diabo, e dela à cratera do pico maior. */
-const SADDLE = bench([[-262, 74, 1.5], [-226, 72, 5], [-190, 66, 14], [-160, 58, 27], [-134, 44, 41], [-112, 42, 51], [-92, 47, 61], [-60, 47, 62], [-44, 46, 63]], 10);
+const SADDLE = bench([[-262, 74, 1.5], [-226, 70, 4.5], [-187, 60, 13.5], [-158, 56, 27.5], [-132, 55, 41], [-118, 52, 48.5], [-106, 41, 54], [-92, 40, 61], [-60, 43, 62], [-54, 45, 62]], 12);
+/** Da outra boca da Sela Oca, por cima da língua, ao campo do leste. */
+const DESCENT = bench([[-34, 54, 51], [-10, 54, 47], [4, 52, 42], [44, 46, 23.5], [70, 38, 11.5], [94, 34, 3.6], [100, 34, 3.5]], 12);
 const PEAK = bench([
-  [-44, 46, 63], [-25, 28, 74], [-11, 11, 84.5], [-2, -9, 95], [3, -30, 105], [2, -52, 115], [-5, -73, 125], [-18, -91, 135], [-37, -103, 145], [-58, -107, 155], [-76, -103, 164], [-74, -92, 164],
-], 10);
+  [-54, 45, 62], [-45, 40, 64.5], [-27, 24, 74], [-14, 7, 84.5], [-6, -12, 95], [-2, -32, 105], [-3, -53, 115], [-10, -72, 125], [-22, -89, 135], [-40, -99, 145], [-59, -102, 155], [-75, -98, 164], [-74, -92, 164],
+], 12);
 /** Da praia do sul ao alto da Forja Velha, com o patamar da gruta. */
 const FORGE = bench([
   [0, 264, 1.2], [7, 234, 3.4], [7, 210, 11], [16, 188, 20], [30, 168, 29.5], [44, 149, 39], [57, 129, 48.5], [69, 108, 58], [79, 86, 67.5], [85, 63, 77], [88, 39, 86.5],
@@ -39,9 +43,10 @@ export const EMBER_LARGE: readonly IslandData[] = [
     ],
     channels: [
       THUNDER.cut,
-      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, a 174 m, e chega a ele.
+      RIM.cut,
+      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, a 181 m, e chega a ele.
       { path: [[8, -58, 195], [14, -86, 195]], width: 11, bank: 0.45 },
-      { path: [[6, 2, 164.3], [18, 0, 167.5], [28, -9, 171], [32, -19, 174], [32, -29, 174], [30, -39, 180], [24, -49, 186], [16, -56, 191.5], [8, -61, 195]], width: 8, bank: 3 },
+      { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [28, -3, 175.1], [34, -12, 178.8], [36, -17, 180.9], [35, -27, 180.9], [33, -37, 183.9], [29, -46, 187.5], [22, -54, 191.1], [14, -59, 194.8]], width: 12, bank: 4, ramp: true },
       // Boca da Garganta do Trovão, no quarto patamar, rumo 270.
       { path: [[112, -46, 150], [100, -46, 150]], width: 11, bank: 3 },
       // Boca do Tubo do Sal, no espigão da praia do sul, rumo 0.
@@ -51,7 +56,12 @@ export const EMBER_LARGE: readonly IslandData[] = [
       { path: [[-79, 196, 33]], width: 22, bank: 1 },
       { path: [[-130, 170, 33]], width: 22, bank: 1 },
     ],
-    trails: [THUNDER.trail, { path: [[-20, 302], [-40, 304], [-40, 294]], width: 4 }, { path: [[108, -46], [100, -46]], width: 4 }],
+    trails: [
+      THUNDER.trail,
+      RIM.trail,
+      { path: [[-20, 302], [-40, 304], [-40, 294]], width: 4 },
+      { path: [[108, -46], [100, -46]], width: 4 },
+    ],
     lava: [
       { points: [[0, -22]], width: 36 },
       { points: [[-73, 177], [-86, 213]], width: 2 },
@@ -83,8 +93,8 @@ export const EMBER_LARGE: readonly IslandData[] = [
     rise: 18, ground: 3, shoal: 30,
     coast: [[-312, -54], [-255, -172], [-153, -271], [-16, -313], [129, -295], [245, -204], [312, -73], [313, 74], [235, 196], [131, 300], [-17, 328], [-155, 274], [-265, 179], [-312, 54], [-176, 54], [-140, 92], [-60, 120], [18, 94], [56, 42], [56, -42], [18, -94], [-60, -120], [-140, -92], [-176, -54]],
     forms: [
-      { kind: 'cone', x: 4, z: 4, radius: 322, top: 0.5, height: 172 },
-      { kind: 'plateau', x: 199, z: 14, radius: 27, across: 20, top: 0.5, height: 150 },
+      { kind: 'cone', x: 4, z: 4, radius: 322, top: 0.5, height: 177 },
+      { kind: 'hill', x: 186, z: -36, radius: 130, across: 85, height: 152 },
       { kind: 'cone', x: -220, z: -135, radius: 80, top: 0.1, height: 62 },
       { kind: 'cone', x: -220, z: 138, radius: 78, top: 0.1, height: 50 },
     ],
@@ -93,7 +103,7 @@ export const EMBER_LARGE: readonly IslandData[] = [
       // Boca da Caldeira, na parede do norte, a nado, rumo 0.
       { path: [[-60, -88, -2.6], [-60, -113, -2.6]], width: 12, bank: 3 },
       // Prateleira de areia na costa leste.
-      { path: [[300, -14, 2.2], [300, 18, 2.2]], width: 20, bank: 1.3 },
+      { path: [[300, -14, 2.2], [300, 18, 2.2]], width: 20, bank: 2.5 },
       { path: [[-60, 0, -8.8], [-420, 0, -8.8]], width: 88 },
       // A parede de dentro do anel: com praia ao pé a leste e ao sul, e caindo na água ao norte.
       { path: [[58, -63, 3], [72, -26, 3], [73, 14, 3], [63, 52, 3], [43, 86, 3], [13, 112, 3], [-23, 129, 3], [-62, 134, 3], [-101, 127, 3], [-137, 110, 3], [-166, 82, 3]], width: 24, bank: 1.5 },
@@ -118,25 +128,26 @@ export const EMBER_LARGE: readonly IslandData[] = [
     coast: [[-9, -272], [63, -270], [139, -245], [209, -181], [256, -107], [273, -50], [273, 56], [262, 99], [192, 178], [147, 232], [89, 256], [5, 262], [-75, 252], [-153, 238], [-225, 181], [-266, 137], [-279, 59], [-288, -34], [-253, -114], [-205, -169], [-127, -227], [-69, -257]],
     forms: [
       { kind: 'cone', x: -70, z: -62, radius: 200, top: 0.17, height: 180 },
-      { kind: 'cone', x: -62, z: 118, radius: 150, top: 0.07, height: 135 },
+      { kind: 'cone', x: -62, z: 118, radius: 147, top: 0.07, height: 140 },
       { kind: 'plateau', x: 170, z: 30, radius: 112, across: 82, turn: 0, top: 0.8, height: 6.2 },
       { kind: 'crater', x: -70, z: -62, radius: 24, top: 0.5, height: 164 },
     ],
     channels: [
       SADDLE.cut,
       PEAK.cut,
+      DESCENT.cut,
       // A cratera se abre para a trilha.
       { path: [[-70, -62, 164], [-74, -92, 164]], width: 9, bank: 0.55 },
       // A sela aplainada, com a fenda no meio, e por baixo dela a Sela Oca, de boca a boca, rumo 90.
       { path: [[-88, 54, 62], [-44, 54, 62]], width: 20, bank: 2 },
-      { path: [[-128, 54, 49], [-98, 54, 51]], width: 11, bank: 3 },
-      { path: [[-34, 54, 51], [4, 52, 45]], width: 11, bank: 3 },
+      { path: [[-116, 54, 49.5], [-98, 54, 51]], width: 11, bank: 3 },
+      { path: [[-34, 54, 51], [-20, 54, 51]], width: 11, bank: 3 },
       // Os dois estreitos da língua, em patamares de onde se salta.
       { path: [[32, 72, 25]], width: 20, bank: 1.3 },
       { path: [[57, 78, 12]], width: 20, bank: 1.3 },
       // Corredores de cinza entre as línguas frias do campo. O do meio se abre para o naufrágio.
       { path: [[96, -14, 3.4], [248, -14, 3.2]], width: 10, bank: 1.2 },
-      { path: [[84, 34, 3.6], [252, 34, 3.2]], width: 10, bank: 1.2 },
+      { path: [[98, 34, 3.5], [252, 34, 3.2]], width: 10, bank: 1.2 },
       { path: [[96, 86, 3.4], [240, 86, 3.2]], width: 10, bank: 1.2 },
       { path: [[118, -56, 3.4], [112, 34, 3.4], [122, 118, 3.4]], width: 10, bank: 1.2 },
       { path: [[186, 34, 3.4], [198, 34, 3.4]], width: 28, bank: 1.2 },
@@ -144,8 +155,9 @@ export const EMBER_LARGE: readonly IslandData[] = [
     trails: [
       SADDLE.trail,
       PEAK.trail,
-      { path: [[-126, 48], [-120, 54], [-98, 54]], width: 3 },
-      { path: [[-34, 54], [4, 52], [40, 44], [84, 34], [258, 34]], width: 3 },
+      { path: [[-118, 52], [-114, 54], [-98, 54]], width: 3 },
+      DESCENT.trail,
+      { path: [[100, 34], [258, 34]], width: 3 },
     ],
     lava: [
       { points: [[-83, 54], [-49, 54]], width: 3 },
