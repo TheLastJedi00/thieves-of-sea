@@ -31,9 +31,9 @@ import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { changeSea, mixAt, steadySea } from './sea/sea-state';
+import { LIVE_SEA, changeSea, mixAt, type SeaChoice } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
-import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
+import { SEA_STATES, waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -101,7 +101,7 @@ const hullSpray = new HullSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
-let sea = steadySea(SEA_STATES[0].id);
+let sea = LIVE_SEA;
 const FIRST_HOUR: HourId = 'noon';
 let day = steadyHour(FIRST_HOUR);
 /** O navio do jogador. */
@@ -213,14 +213,14 @@ function floatShip(ship: Vessel, t: number): void {
 }
 
 const poseAt = ({ data: { length, beam, motion }, voyage }: Vessel, t: number): ShipPose =>
-  shipPose({ length, beam, lag: motion.lag }, courseAt(voyage.course, t), mixAt(sea, t), t);
+  shipPose({ length, beam, lag: motion.lag }, courseAt(voyage.course, t), sea, t);
 
 const shipKey = (ship: Vessel): string => (ship === other ? 'other' : ship.data.id);
 
 /** O que um projétil encontra: a água de verdade e os cascos. */
 function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
   return {
-    waterAt: (x, z, t) => surfaceAt(seaMoment(mixAt(sea, t), t), x, z).height,
+    waterAt: (x, z, t) => waterHeight(sea, x, z, t),
     hullAt: (point, t) => {
       for (const ship of [vessel, other]) {
         if (!ship) continue;
@@ -300,8 +300,8 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  const mix = mixAt(sea, now);
-  ocean.update(mix, now, ship.position);
+  const mix = mixAt(sea, now, ship.position.x, ship.position.z);
+  ocean.update(sea, now, ship.position);
   const atmosphere = atmosphereAt(dayAt(day, now), mix, borderAt(ship.position.x, ship.position.z));
   stage.lighting.update(atmosphere);
   if (other) {
@@ -309,13 +309,12 @@ stage.onUpdate((dt) => {
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
-  rain.update(mix, now, atmosphere.rain);
+  rain.update(sea, mix, now, atmosphere.rain);
 
   touch.pinching = operator.reading;
   const actions = input.read();
   if (dev?.orbiting) {
-    const water = seaMoment(mix, now);
-    dev.orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
+    dev.orbit.update(ship, (x, z) => waterHeight(sea, x, z, now));
   } else {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
@@ -422,9 +421,9 @@ hud.createSelector(
 
 hud.createSelector(
   'Mar',
-  SEA_STATES.map(({ id, label }) => ({ id, label })),
+  [{ id: 'live', label: 'Da região' }, ...SEA_STATES.map(({ id, label }) => ({ id, label }))],
   (id) => {
-    sea = changeSea(sea, id as SeaStateId, clock.now());
+    sea = changeSea(sea, id as SeaChoice, clock.now());
   },
 );
 

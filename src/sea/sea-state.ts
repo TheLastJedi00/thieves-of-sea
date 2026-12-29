@@ -1,35 +1,68 @@
+import { climateNodes, weatherAt, type ClimateNodes } from '../climate/climate';
 import { lerp, smoothstep } from '../core/math';
 import type { SeaMix, SeaStateId } from './waves';
 
-/** Duração da troca de um modelo de mar para outro, em segundos. */
+/** Duração da troca de um mar para outro, em segundos. */
 export const SEA_TRANSITION = 8;
 
-/**
- * Estado do mar, compartilhável como JSON. É tudo o que uma sessão precisa trocar, junto com
- * o relógio, para todos os clientes verem a mesma água.
- */
-export interface SeaState {
-  readonly from: SeaMix;
-  readonly to: SeaMix;
+/** Mar de cada região ou um modelo só, em todo o mapa. */
+export type SeaChoice = 'live' | SeaStateId;
+
+/** Quanto pesa cada escolha (soma 1): no meio de uma troca, o da região e um imposto se misturam. */
+export type SeaBlend = Readonly<Record<SeaChoice, number>>;
+
+/** Mar imposto, com a transição. Só troca a mistura de mares: o vento e a cinza são sempre os do lugar. */
+export interface ForcedSea {
+  readonly kind: 'forced';
+  readonly from: SeaBlend;
+  readonly to: SeaBlend;
   /** Início da transição no relógio do mar, em segundos. */
   readonly startedAt: number;
   readonly duration: number;
 }
 
-const only = (id: SeaStateId): SeaMix => ({ coast: 0, open: 0, storm: 0, [id]: 1 });
+/**
+ * Estado do mar, compartilhável como JSON. No jogo é sempre `live`: o mar sai do lugar e do relógio, e
+ * não há nada a trocar entre os clientes.
+ */
+export type SeaState = { readonly kind: 'live' } | ForcedSea;
+
+export const LIVE_SEA: SeaState = { kind: 'live' };
+
+const only = (id: SeaChoice): SeaBlend => ({ live: 0, coast: 0, open: 0, storm: 0, [id]: 1 });
+const LIVE_BLEND = only('live');
 
 /** Mar parado em um único modelo. */
-export const steadySea = (id: SeaStateId): SeaState => ({ from: only(id), to: only(id), startedAt: 0, duration: 0 });
+export const steadySea = (id: SeaStateId): ForcedSea => ({ kind: 'forced', from: only(id), to: only(id), startedAt: 0, duration: 0 });
 
-/** Mistura dos modelos no instante `t`. */
-export function mixAt({ from, to, startedAt, duration }: SeaState, t: number): SeaMix {
+function blendAt(state: SeaState, t: number): SeaBlend {
+  if (state.kind === 'live') return LIVE_BLEND;
+  const { from, to, startedAt, duration } = state;
   const f = duration > 0 ? smoothstep(startedAt, startedAt + duration, t) : 1;
-  return { coast: lerp(from.coast, to.coast, f), open: lerp(from.open, to.open, f), storm: lerp(from.storm, to.storm, f) };
+  return { live: lerp(from.live, to.live, f), coast: lerp(from.coast, to.coast, f), open: lerp(from.open, to.open, f), storm: lerp(from.storm, to.storm, f) };
 }
 
-/** Começa em `t` a troca para o modelo `id`, partindo da mistura daquele instante. */
-export const changeSea = (state: SeaState, id: SeaStateId, t: number, duration = SEA_TRANSITION): SeaState => ({
-  from: mixAt(state, t),
+/** Mistura dos modelos num ponto do mapa e no instante `t`. Um mar imposto é igual em todo lugar. */
+export function mixAt(state: SeaState, t: number, x = 0, z = 0): SeaMix {
+  const { live, coast, open, storm } = blendAt(state, t);
+  if (live === 0) return { coast, open, storm };
+  const { mix } = weatherAt(x, z, t);
+  return { coast: coast + live * mix.coast, open: open + live * mix.open, storm: storm + live * mix.storm };
+}
+
+/** Clima em volta do ponto, com o mar imposto por cima. */
+export function seaNodes(state: SeaState, x: number, z: number, t: number): ClimateNodes {
+  const nodes = climateNodes(x, z, t);
+  const { live, open, storm } = blendAt(state, t);
+  if (live === 1) return nodes;
+  const values = nodes.values.map((value, i) => (i % 4 === 1 ? open + live * value : i % 4 === 2 ? storm + live * value : value));
+  return { ...nodes, values };
+}
+
+/** Começa em `t` a troca para `id`, partindo da mistura daquele instante. */
+export const changeSea = (state: SeaState, id: SeaChoice, t: number, duration = SEA_TRANSITION): SeaState => ({
+  kind: 'forced',
+  from: blendAt(state, t),
   to: only(id),
   startedAt: t,
   duration,

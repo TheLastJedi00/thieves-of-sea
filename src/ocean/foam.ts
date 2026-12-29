@@ -8,7 +8,7 @@ export interface FoamLevels {
 }
 
 /** Limiares por estado: os raros cumes do Litoral, cristas brancas no Alto mar e, com as ondas mais comprimidas, ainda mais largas na Tempestade. */
-const LEVELS: Record<SeaStateId, FoamLevels> = {
+export const FOAM_LEVELS: Record<SeaStateId, FoamLevels> = {
   coast: { start: 0.915, full: 0.84 },
   open: { start: 0.84, full: 0.6 },
   storm: { start: 0.84, full: 0.6 },
@@ -24,7 +24,7 @@ export const FOAM_TRAIL = [
 ] as const;
 
 export function foamLevels(mix: SeaMix): FoamLevels {
-  const blend = (key: keyof FoamLevels) => SEA_STATES.reduce((sum, { id }) => sum + mix[id] * LEVELS[id][key], 0);
+  const blend = (key: keyof FoamLevels) => SEA_STATES.reduce((sum, { id }) => sum + mix[id] * FOAM_LEVELS[id][key], 0);
   return { start: blend('start'), full: blend('full') };
 }
 

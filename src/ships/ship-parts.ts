@@ -109,7 +109,7 @@ export class ShipParts {
   pose(controls: ShipControls, place: ShipPlace, t: number): void {
     const { poses } = this;
     const { masts, jib } = this.config;
-    const wind = relativeWind(place);
+    const wind = relativeWind(place, t);
     const trims = trimsAt(controls, masts, place, t);
     masts.forEach((mast, i) => {
       const open = sailAt(controls, i, t);

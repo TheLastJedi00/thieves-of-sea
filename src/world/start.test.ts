@@ -6,10 +6,13 @@ import { MAP_HALF, regionAt } from './map';
 import { START } from './start';
 
 describe('ponto de partida', () => {
-  it('fica ao sul do Porto do Meio, com o vento por trás, a 30° da quilha', () => {
+  it('fica ao sul do Porto do Meio, com o vento por trás, em média a 30° da quilha', () => {
     expect([START.x, START.z]).toEqual([0, 400]);
     expect(regionAt(START.x, START.z)).toBe('middle');
-    expect((relativeWind(START) * 180) / Math.PI).toBeCloseTo(30);
+    // Os dois períodos do giro (31 e 13 min) cabem inteiros em 403 min.
+    const winds = Array.from({ length: 403 }, (_, minute) => (relativeWind(START, 31_000_000 + 60 * minute) * 180) / Math.PI);
+    expect(winds.reduce((a, b) => a + b) / winds.length).toBeCloseTo(30);
+    for (const wind of winds) expect(Math.abs(wind - 30)).toBeLessThan(25);
   });
 
   it('a rota inicial está livre até a borda, com 250 m de folga', () => {

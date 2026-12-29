@@ -113,6 +113,8 @@ export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields
   return { speed: notched(open, SPEED_NOTCHES), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
 }
 
-/** Se alguma coisa ainda se mexe no instante `t`. */
-export const inMotion = ({ sails, yards, helm, anchor }: ShipControls, t: number): boolean =>
-  sails.some((work) => isMoving(work, SAIL_SPEC, t)) || yards.some((yard) => isMoving(yard, yardSpec(yard), t)) || isMoving(helm, HELM_SPEC, t) || isMoving(anchor, ANCHOR_SPEC, t);
+/** Se alguma coisa se mexe em `t` ou recebeu uma ordem depois dele: quem parou no meio do caminho andou até a ordem. */
+export const movedSince = ({ sails, yards, helm, anchor }: ShipControls, t: number): boolean => {
+  const moved = (work: Work, spec: WorkSpec) => work.since > t || isMoving(work, spec, t);
+  return sails.some((work) => moved(work, SAIL_SPEC)) || yards.some((yard) => moved(yard, yardSpec(yard))) || moved(helm, HELM_SPEC) || moved(anchor, ANCHOR_SPEC);
+};

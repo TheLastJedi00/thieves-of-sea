@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
-import { mixAt, type SeaState } from '../sea/sea-state';
+import type { SeaState } from '../sea/sea-state';
 import { courseAt, shipPoint, shipPose } from '../sea/ship-motion';
 import { SLAM_TICK, slamScale, slamsAt, ticksSince, type Slam, type SlamShip } from '../sea/slam';
-import { seaMoment, surfaceAt } from '../sea/waves';
+import { waterHeight } from '../sea/waves';
 import type { Spray } from './spray';
 
 /** Intervalo em que se mede quanto a água ainda sobe pela proa depois da batida, em segundos. */
@@ -32,7 +32,7 @@ export class HullSpray {
   private launch(ship: SplashingShip, sea: SeaState, { point, tick, strength, seed }: Slam): void {
     const time = tick * SLAM_TICK;
     const place = courseAt(ship.course, time);
-    const pose = shipPose(ship.hull, place, mixAt(sea, time), time);
+    const pose = shipPose(ship.hull, place, sea, time);
     const p = ship.points[point];
     const n = ship.outward[point];
     const from = shipPoint(pose, p.x, p.y, p.z);
@@ -41,7 +41,7 @@ export class HullSpray {
     const velocity = new Vector3(later.x - place.x, 0, later.z - place.z).divideScalar(RISE_WINDOW);
     const waterAt = (t: number) => {
       const dt = t - time;
-      return surfaceAt(seaMoment(mixAt(sea, t), t), from.x + velocity.x * dt, from.z + velocity.z * dt).height;
+      return waterHeight(sea, from.x + velocity.x * dt, from.z + velocity.z * dt, t);
     };
     const surface = waterAt(time);
     // Na onda grande, a água segue subindo depois da batida: sem isso, ela engoliria o jato.

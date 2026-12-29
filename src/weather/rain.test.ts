@@ -1,10 +1,12 @@
 import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { QUALITY } from '../atmosphere/quality';
-import { windAt } from '../sea/wind';
+import { steadySea } from '../sea/sea-state';
+import { fixedWindAt } from '../sea/wind';
 import { RAIN_ATLAS, RAIN_TEXTURE_BYTES, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textures/rain-art';
 import { GUST_VELOCITY, MAX_DROPS, MAX_GUSTS, MAX_TUFTS, RAIN_BOX, RAIN_VELOCITIES, Rain, TUFT_VELOCITY, gustCount, rainCounts, wrapOffset } from './rain';
 
+const SEA = steadySea('storm');
 const STORM = { coast: 0, open: 0, storm: 1 };
 const CALM = { coast: 1, open: 0, storm: 0 };
 const DAY = 86_400;
@@ -18,7 +20,7 @@ const cameraAt = (x: number, y: number, z: number): PerspectiveCamera => {
 
 const uniformsOf = (t: number, camera: PerspectiveCamera) => {
   const rain = new Rain();
-  rain.update(STORM, t, 1);
+  rain.update(SEA, STORM, t, 1);
   rain.place(camera);
   const { rainOffsets, rainCenter, tuftOffset, tuftCenter, tuftPulse, wavePhases } = rain.material.uniforms;
   return JSON.parse(JSON.stringify([rainOffsets, rainCenter, tuftOffset, tuftCenter, tuftPulse, wavePhases].map((u) => u.value)));
@@ -28,7 +30,7 @@ describe('chuva', () => {
   it('cabe em um draw call, com até 512 gotas e 64 tufos', () => {
     const rain = new Rain();
     rain.dropLimit = 10_000;
-    rain.update(STORM, 0, 1);
+    rain.update(SEA, STORM, 0, 1);
     expect(MAX_DROPS).toBe(512);
     expect(MAX_TUFTS).toBe(64);
     expect(Array.isArray(rain.material)).toBe(false);
@@ -58,7 +60,7 @@ describe('chuva', () => {
   it('sem chuva, desenha só os riscos de vento', () => {
     const rain = new Rain();
     expect(rain.visible).toBe(false);
-    rain.update(CALM, 0, 0);
+    rain.update(steadySea('coast'), CALM, 0, 0);
     expect(rain.visible).toBe(true);
     expect(rain.geometry.instanceCount).toBe(MAX_TUFTS + MAX_GUSTS);
     expect(rain.material.uniforms.tuftCount.value).toBe(0);
@@ -71,7 +73,7 @@ describe('chuva', () => {
     expect(open).toBeLessThan(storm);
     expect(storm).toBe(MAX_GUSTS);
     expect(MAX_GUSTS).toBe(24);
-    const { dirX, dirZ } = windAt(0, 0);
+    const { dirX, dirZ } = fixedWindAt(0, 0);
     expect(GUST_VELOCITY.clone().normalize().dot(new Vector3(dirX, 0, dirZ))).toBeCloseTo(1);
     // A conta de abrigo da chuva, igual à do teste de `rain-cover`, tira os que caem num cômodo.
     expect(new Rain().material.vertexShader).toMatch(/gustCount\) return;[\s\S]*sheltered\(ray, margin\)/);
@@ -81,7 +83,7 @@ describe('chuva', () => {
     const t = 361 * DAY + 0.123;
     const camera = cameraAt(120, 5, -4000);
     const rain = new Rain();
-    rain.update(STORM, t + 50, 0.3);
+    rain.update(SEA, STORM, t + 50, 0.3);
     rain.place(cameraAt(0, 1, 2));
     expect(uniformsOf(t, camera)).toEqual(uniformsOf(t, camera));
     expect(uniformsOf(t, camera)).not.toEqual(uniformsOf(t + 0.1, camera));
@@ -109,7 +111,7 @@ describe('chuva', () => {
     object.position.set(100, 0, 0);
     object.updateMatrixWorld();
     rain.setShip({ object, cover: [{ z0: -5, z1: 5, y0: 3, y1: 3, halfWidth: 2 }] });
-    rain.update(STORM, 0, 1);
+    rain.update(SEA, STORM, 0, 1);
     const lead = (y: number) => {
       rain.place(cameraAt(100, y, 0));
       return -(rain.material.uniforms.rainCenter.value as Vector3).z;
