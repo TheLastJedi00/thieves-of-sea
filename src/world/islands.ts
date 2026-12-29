@@ -32,6 +32,41 @@ export interface Form {
   readonly top?: number;
 }
 
+/**
+ * Retângulo plano, com corte e aterro em volta. `turn` é o rumo para onde ele olha: `depth` vai nesse
+ * eixo e `width`, no outro.
+ */
+export interface Plaza {
+  /** Centro, a partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Em graus de bússola. */
+  readonly turn: number;
+  readonly width: number;
+  readonly depth: number;
+  /** Acima do mar. */
+  readonly height: number;
+}
+
+/**
+ * Escavação ao longo de um caminho: rio, trilha rebaixada, entrada de porto ou, com um ponto só, bacia.
+ * Só tira terreno, nunca põe, e a costa fica em zero: água que liga ao mar está no contorno da ilha.
+ */
+export interface Channel {
+  /** Cada ponto com a altura do fundo ali. */
+  readonly path: readonly (readonly [x: number, z: number, floor: number])[];
+  /** Largura do fundo plano. */
+  readonly width: number;
+  /** Quanto o barranco sobe por metro; sem ele, 1. */
+  readonly bank?: number;
+}
+
+/** Caminho a pé: sem rugosidade, e nada nasce nele. */
+export interface Trail {
+  readonly path: readonly Point[];
+  readonly width: number;
+}
+
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
 export interface Berth {
   /** A partir do centro da ilha. */
@@ -65,6 +100,9 @@ export interface IslandData {
   readonly forms: readonly Form[];
   /** Só nos postos avançados. */
   readonly berth?: Berth;
+  readonly plaza?: Plaza;
+  readonly channels?: readonly Channel[];
+  readonly trails?: readonly Trail[];
 }
 
 export interface Island extends IslandData {

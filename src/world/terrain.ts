@@ -1,7 +1,8 @@
 import { clamp, lerp, smoothstep } from '../core/math';
 import { coastDistance } from './coast';
-import { ISLANDS, type Form, type Island } from './islands';
+import { ISLANDS, type Channel, type Form, type Island, type Plaza, type Trail } from './islands';
 import { MAP_HALF } from './map';
+import { pathDistance } from './path';
 
 /** Profundidade no fim do baixio, em metros. */
 const SHOAL_DEPTH = 3;
@@ -9,6 +10,18 @@ const SHOAL_DEPTH = 3;
 const SLOPE_RUN = 5;
 /** Fundo do mar aberto. */
 export const SEA_FLOOR = -40;
+
+/** Por onde se sai da água escavada, da costa para fora: 24° nos primeiros metros. */
+const EXIT_WIDTH = 3;
+const EXIT_SLOPE = 0.45;
+/** Quanto o corte e o aterro da esplanada sobem ou descem por metro: 27°. */
+const PLAZA_BANK = 0.5;
+
+/** Ondulação do chão: parte da altura da ilha e limite, em metros. */
+const ROUGHNESS = 0.02;
+const MAX_ROUGHNESS = 1;
+/** Da beira da trilha até onde a ondulação volta inteira. */
+const TRAIL_EDGE = 6;
 
 /** Uma forma pronta para a conta: o que não depende do ponto já está feito. */
 interface Shape {
@@ -26,6 +39,12 @@ interface Terrain {
   readonly island: Island;
   readonly raised: readonly Shape[];
   readonly dug: readonly Shape[];
+  readonly plaza: Plaza | undefined;
+  /** Seno e cosseno do rumo da esplanada. */
+  readonly facing: readonly [sin: number, cos: number];
+  readonly channels: readonly Channel[];
+  readonly trails: readonly Trail[];
+  readonly roughness: number;
   /** Até onde ela muda o fundo do mar, a partir do centro. */
   readonly reach: number;
 }
@@ -38,39 +57,79 @@ function shapeOf(form: Form): Shape {
 
 const isDug = ({ kind }: Form): boolean => kind === 'crater' || kind === 'lagoon';
 
-const TERRAINS: readonly Terrain[] = ISLANDS.map((island) => ({
-  island,
-  raised: island.forms.filter((form) => !isDug(form)).map(shapeOf),
-  dug: island.forms.filter(isDug).map(shapeOf),
-  reach: island.radius + island.shoal + (-SEA_FLOOR - SHOAL_DEPTH) * SLOPE_RUN,
-}));
+const terrainOf = (island: Island): Terrain => {
+  const { forms, plaza, channels = [], trails = [], height, radius, shoal } = island;
+  const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
+  return {
+    island,
+    raised: forms.filter((form) => !isDug(form)).map(shapeOf),
+    dug: forms.filter(isDug).map(shapeOf),
+    plaza,
+    facing: [Math.sin(facing), Math.cos(facing)],
+    channels,
+    trails,
+    roughness: Math.min(ROUGHNESS * height, MAX_ROUGHNESS),
+    reach: radius + shoal + (-SEA_FLOOR - SHOAL_DEPTH) * SLOPE_RUN,
+  };
+};
 
 /** Lado da célula do índice, em metros. */
 const CELL = 250;
 const SIDE = (2 * MAP_HALF) / CELL;
-/** Ilhas que alcançam cada célula. */
-const INDEX: readonly (readonly Terrain[])[] = Array.from({ length: SIDE * SIDE }, (_, i) => {
-  const west = (i % SIDE) * CELL - MAP_HALF;
-  const north = Math.floor(i / SIDE) * CELL - MAP_HALF;
-  return TERRAINS.filter(({ island: { x, z }, reach }) => Math.hypot(x - clamp(x, west, west + CELL), z - clamp(z, north, north + CELL)) < reach);
-});
+/** Folga do alcance no índice: célula sem ilha não tem uma nem a um nó de distância. */
+const INDEX_MARGIN = 10;
+
+/** O relevo de um conjunto de ilhas. O do jogo é `heightAt`; os testes montam os seus. */
+export interface Relief {
+  /** Altura do terreno em metros: positiva em terra, zero na costa e negativa no fundo do mar e das lagoas. */
+  heightAt(x: number, z: number): number;
+  /** Ilhas cujo fundo pode chegar ao ponto: quase sempre uma ou nenhuma. */
+  around(x: number, z: number): readonly Island[];
+}
+
+const NONE: readonly never[] = [];
+
+export function reliefOf(islands: readonly Island[]): Relief {
+  const terrains = islands.map(terrainOf);
+  /** Ilhas que alcançam cada célula. */
+  const index = Array.from({ length: SIDE * SIDE }, (_, i) => {
+    const west = (i % SIDE) * CELL - MAP_HALF;
+    const north = Math.floor(i / SIDE) * CELL - MAP_HALF;
+    return terrains.filter(({ island: { x, z }, reach }) => Math.hypot(x - clamp(x, west, west + CELL), z - clamp(z, north, north + CELL)) < reach + INDEX_MARGIN);
+  });
+  const owners = index.map((cell) => cell.map(({ island }) => island));
+  // Nenhuma ilha alcança a borda.
+  const cellAt = (x: number, z: number): number =>
+    Math.abs(x) >= MAP_HALF || Math.abs(z) >= MAP_HALF ? -1 : Math.floor((z + MAP_HALF) / CELL) * SIDE + Math.floor((x + MAP_HALF) / CELL);
+
+  return {
+    heightAt(x, z) {
+      const cell = cellAt(x, z);
+      let height = SEA_FLOOR;
+      if (cell < 0) return height;
+      for (const terrain of index[cell]) {
+        const { island, reach } = terrain;
+        const dx = x - island.x;
+        const dz = z - island.z;
+        if (dx * dx + dz * dz >= reach * reach) continue;
+        const shore = coastDistance(island.coast, dx, dz);
+        if (shore >= 0) return landHeight(terrain, dx, dz, shore);
+        height = Math.max(height, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore));
+      }
+      return height;
+    },
+    around(x, z) {
+      const cell = cellAt(x, z);
+      return cell < 0 ? NONE : owners[cell];
+    },
+  };
+}
+
+/** O relevo do mapa. */
+export const RELIEF = reliefOf(ISLANDS);
 
 /** Altura do terreno em metros: positiva em terra, zero na costa e negativa no fundo do mar e das lagoas. */
-export function heightAt(x: number, z: number): number {
-  // Nenhuma ilha alcança a borda.
-  if (Math.abs(x) >= MAP_HALF || Math.abs(z) >= MAP_HALF) return SEA_FLOOR;
-  let height = SEA_FLOOR;
-  for (const terrain of INDEX[Math.floor((z + MAP_HALF) / CELL) * SIDE + Math.floor((x + MAP_HALF) / CELL)]) {
-    const { island, reach } = terrain;
-    const dx = x - island.x;
-    const dz = z - island.z;
-    if (dx * dx + dz * dz >= reach * reach) continue;
-    const shore = coastDistance(island.coast, dx, dz);
-    if (shore >= 0) return landHeight(terrain, dx, dz, shore);
-    height = Math.max(height, seabed(island.shoal, -shore));
-  }
-  return height;
-}
+export const heightAt = RELIEF.heightAt;
 
 /** Ilha em cujo raio o ponto está, com `margin` metros de folga. Entre duas, a mais próxima. */
 export function islandAt(x: number, z: number, margin = 0): Island | null {
@@ -89,11 +148,72 @@ export function islandAt(x: number, z: number, margin = 0): Island | null {
 const seabed = (shoal: number, away: number): number => (away < shoal ? (-SHOAL_DEPTH * away) / shoal : -SHOAL_DEPTH - (away - shoal) / SLOPE_RUN);
 
 /** Altura a `shore` metros da costa, terra adentro. */
-function landHeight({ island: { rise, ground }, raised, dug }: Terrain, x: number, z: number, shore: number): number {
+function landHeight(terrain: Terrain, x: number, z: number, shore: number): number {
+  const { island, raised, dug, plaza } = terrain;
+  const { rise, ground } = island;
   let height = ground;
   for (const shape of raised) height = Math.max(height, shape.form.height * profile(shape, x, z));
   if (shore < rise) height *= 1 - (1 - shore / rise) ** 2;
+  height += roughness(terrain, x, z, shore);
   for (const shape of dug) height = lerp(height, shape.form.height, profile(shape, x, z));
+  if (plaza) height = levelled(plaza, terrain.facing, height, x, z, shore);
+  return carved(terrain, height, x, z, shore);
+}
+
+/** Ondulação do chão, em metros: some na costa e nas trilhas. */
+function roughness({ island, trails, roughness }: Terrain, x: number, z: number, shore: number): number {
+  let amount = shore < island.rise ? shore / island.rise : 1;
+  for (const { path, width } of trails) amount = Math.min(amount, Math.max(0, pathDistance(path, x, z) - width / 2) / TRAIL_EDGE);
+  if (amount === 0 || roughness === 0) return 0;
+  return roughness * amount * (0.7 * noise(x / 32, z / 32) + 0.3 * noise(x / 13, z / 13));
+}
+
+/** Ruído suave de -1 a 1, com um valor por ponto inteiro. */
+function noise(x: number, z: number): number {
+  const [x0, z0] = [Math.floor(x), Math.floor(z)];
+  let [u, v] = [x - x0, z - z0];
+  u *= u * (3 - 2 * u);
+  v *= v * (3 - 2 * v);
+  return lerp(lerp(hash(x0, z0), hash(x0 + 1, z0), u), lerp(hash(x0, z0 + 1), hash(x0 + 1, z0 + 1), u), v);
+}
+
+function hash(x: number, z: number): number {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(z, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 0x7fffffff - 1;
+}
+
+/** Corta e aterra até o nível da esplanada. Junto à costa, ela desce até a água. */
+function levelled({ x, z, width, depth, height: level }: Plaza, [sin, cos]: readonly [number, number], height: number, px: number, pz: number, shore: number): number {
+  const dx = px - x;
+  const dz = pz - z;
+  const along = Math.max(0, Math.abs(dx * sin - dz * cos) - depth / 2);
+  const side = Math.max(0, Math.abs(dx * cos + dz * sin) - width / 2);
+  const bank = PLAZA_BANK * Math.sqrt(along * along + side * side);
+  const floor = Math.min(level, PLAZA_BANK * shore);
+  return clamp(height, floor - bank, floor + bank);
+}
+
+/** Altura depois das escavações, a `away` metros da costa, dentro ou fora dela. */
+function carved({ channels }: Terrain, height: number, x: number, z: number, away: number): number {
+  if (channels.length === 0) return height;
+  // Perto da costa, o fundo só desce até onde dá para sair andando.
+  const deepest = -EXIT_SLOPE * Math.min(away, EXIT_WIDTH) - Math.max(0, away - EXIT_WIDTH);
+  for (const { path, width, bank = 1 } of channels) {
+    let from = path[0];
+    for (const to of path) {
+      const ex = to[0] - from[0];
+      const ez = to[1] - from[1];
+      const px = x - from[0];
+      const pz = z - from[1];
+      const length = ex * ex + ez * ez;
+      const t = length === 0 ? 0 : clamp((px * ex + pz * ez) / length, 0, 1);
+      const off = Math.max(0, Math.sqrt((px - ex * t) ** 2 + (pz - ez * t) ** 2) - width / 2);
+      height = Math.min(height, Math.max(from[2] + (to[2] - from[2]) * t + bank * off, deepest));
+      from = to;
+    }
+  }
   return height;
 }
 
