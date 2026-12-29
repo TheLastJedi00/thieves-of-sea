@@ -1,0 +1,133 @@
+# Spec 019: Tasks
+
+Cada fase vira uma branch `feat/<...>` e cada task vira um commit. A spec sai em **três entregas**, cada uma com a sua release e o seu PR. A entrega B parte da `main` com a A mergeada, e a C, com a B. A spec parte da `main` com as specs 012 a 018 mergeadas.
+
+Nas fases 1, 2, 3, 7 e 9, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Em `src/outposts/`, `src/economy/` e na API, os testes são escritos antes da implementação.
+
+# Entrega A: Postos
+
+Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
+
+## Fase 1: Layout dos postos (`feat/019-outpost-core`)
+
+Sem Three.js nem DOM.
+
+1. Conferir os contratos entregues: `harborOf`, `findSpotsOf`, `digSpotsOf`, `groundAt`, `WorldFixtures`, `Ladder`, `Obstacle` e `HoldTask`. Teste das medidas dos dez postos, com 45 a 60 m entre `berth` e `quay`.
+2. Peças do kit como dados (tamanho, piso, paredes, blocos, lampiões) e a lista de cada posto.
+3. Piso, colisão, escadas e postos de uso como lugar fixo da 016. Testes: da água aos três balcões e de volta, com e sem carga, nos dez postos; e nenhuma armadilha para quem corre e salta.
+4. Estacas como `Obstacle` e paredes em `groundAt`. Testes: ancoragem dos três navios e tiro parado pela parede.
+
+## Fase 2: Construções (`feat/019-outpost-kit`)
+
+1. Texturas `thatch`, `outpostWall` e `roofTile`, carregadas só perto dos postos, e `wares` no catálogo dos navios. Testes: 0,5 MiB, e até 24 camadas no catálogo.
+2. Peças do kit e as quatro identidades. Testes: triângulos, draw calls, normais e densidade.
+3. Os dez marcos.
+4. Lampiões, brilho e silhueta de longe, oclusão por vértice e carga por distância.
+5. Destinos no `DevPanel`. Conferir os dez postos no navegador, do mar e de perto, de dia e à noite.
+
+## Fase 3: Vendedores (`feat/019-vendors`)
+
+1. Rostos, avental e faixa na área reservada da camada `folk` (017), e os três corpos, com variações por tinta. Testes: até 500 triângulos, e nada fora da área reservada.
+2. Gestos, olhar e abaixar-se, pelo relógio e pelos disparos.
+3. Nomes e falas originais. Testes: tamanho e nenhuma repetida.
+
+## Fase 4: Release A
+
+1. Atualizar `CLAUDE.md`, as skills e as cópias em `~/.gemini/config/skills/`.
+2. Merge em `release/019a-postos` e envio ao `origin`.
+3. Subir em `localhost:4200` e testar no Chrome, em desktop e em emulação de celular:
+   - chegada a nado e pelas três escadas nos dez postos, também na Tempestade;
+   - ancoragem dos três navios e batida no cais;
+   - silhueta a 300 m e luzes à noite;
+   - tiro contra as lojas, com vendedores se abaixando;
+   - FPS, tempo de GPU, triângulos e draw calls no pior posto.
+4. Abrir o PR `release/019a-postos` → `main`, com decisões, imagens dos dez postos e medidas.
+
+# Entrega B: Ouro
+
+Ordem: `feat/019-economy-core` parte da base. `feat/019-economy-api` e `feat/019-livery` partem dela, **em paralelo**. `feat/019-shops` parte da junção das duas.
+
+## Fase 5: Regras da economia (`feat/019-economy-core`)
+
+Puro, usado pelo jogo e pela API.
+
+1. Preços, itens e valores num só arquivo. Testes: soma da aparência e custo de encher cada navio.
+2. Códigos de `Cargo.kind` e ofertas de contrato por posto e hora. Testes: três por posto, até 6 km, iguais para todos.
+3. Valor e prazo pela distância e pelo `windAt(x, z, t)` da 012. Testes: prazo possível em qualquer hora, atraso e caixote alheio.
+4. Tabela de equilíbrio da entrega, refeita por teste nos três navios.
+
+## Fase 6: API e regras (`feat/019-economy-api`)
+
+TDD, com os emuladores do Firebase.
+
+1. Suíte das regras de `k`, `livery` e `outfit`, e do Firestore fechado ao cliente, começando falhando. Depois, as regras e as entradas em `schema.ts`.
+2. Suíte da carteira e dos lançamentos: transação, chave repetida, corrida e soma. Depois, o código.
+3. Missões em `m/{m}/k/{n}`: criar, desistir, uma ativa por tipo, caixotes postos no mapa como carga.
+4. Vendas de caixotes: cada conferência do `context.md` com o seu teste de recusa, divisão e limites.
+5. Compras e aparência aplicada: saldo, item já comprado, dobro do estoque e navio perto.
+6. Carteira em `GET /v1/profile`, `POST /v1/profile/keep` e `DELETE /v1/profile`: escolha entre dois progressos, sem soma, e conta apagada.
+7. Medir leituras, escritas e CPU por rota, com a função fria e quente, e corrigir a conta de consumo.
+
+## Fase 7: Aparência (`feat/019-livery`)
+
+1. Partes de pintura no `MeshBuilder`, cor própria por navio e `applyLivery`. Testes: só as faces certas mudam, a cor padrão é idêntica à de hoje, a malha não é refeita e dois navios iguais têm cores diferentes.
+2. Paletas de costado, friso, velas e bandeira, conferidas de dia, à noite e no reflexo.
+3. Textura `emblems` e emblema na maior vela, com bojo, giro e abertura.
+4. Seis roupas na área reservada da `folk`, no corpo do jogador da 017.
+5. Transmissão por `livery` e `outfit`, na entrada e na troca, nos três níveis de distância.
+
+## Fase 8: Lojas, entrega e release (`feat/019-shops`)
+
+1. Venda com o objeto nas mãos, com `HoldTask`: espera, falha e resposta. Testes: nada some sem confirmação.
+2. Painel de compra, em retrato e paisagem, com teclado, mouse e toque.
+3. Caixotes, contrato ativo e prazo na tela. O destino aparece na mesa do capitão.
+4. Suprimentos entrando nos baús, com o aviso de que o excedente se perde no naufrágio, e prova da aparência no navio.
+5. Avisos da conta anônima e de falta de rede, e postos no modo sozinho.
+6. Atualizar `CLAUDE.md` (economia, rotas, dados, comandos) e as skills.
+7. Merge em `release/019b-ouro`. Subir o front em `localhost:4200` e a API em `localhost:3000`, com os emuladores, e testar no Chrome:
+   - contrato completo, no prazo e atrasado, nos três navios;
+   - compra e uso de um item de cada tipo, vistos de uma segunda janela em outra tripulação;
+   - venda com a rede cortada antes e depois do pedido;
+   - venda e compra sob tiros;
+   - naufrágio com estoque comprado: volta o básico, com ouro e aparência;
+   - retrato e paisagem por toque;
+   - conta anônima ligada ao Google.
+8. Abrir o PR `release/019b-ouro` → `main`, com decisões, consumo medido, limites conhecidos contra trapaça e medidas.
+
+# Entrega C: Tesouros
+
+Ordem: `feat/019-loot-core` parte da base. `feat/019-salvage` e `feat/019-treasure` partem dela, **em paralelo**.
+
+## Fase 9: Achados e pistas (`feat/019-loot-core`)
+
+1. `lootAt`, ciclos e objetos no mar. Testes: proporções, defasagem, dobro de raros e mesmo resultado na API.
+2. Escolha do lugar entre os `digSpotsOf`, e as três pistas. Testes: pista e lugar sempre coincidem, e o contorno não traz o nome.
+3. Equilíbrio dos quatro ganhos, refeito por teste.
+4. Modelos dos objetos, baús, pá e mapa. Testes: triângulos e silhuetas distintas.
+
+## Fase 10: Salvados e saque (`feat/019-salvage`)
+
+1. `m/{m}/x/{ponto}`, com regra, transação e chave sem ponto. Testes no emulador: dois clientes ao mesmo tempo e ciclo repetido.
+2. Objetos nos pontos e no mar, sem aparecer diante do jogador.
+3. API: vendas de achados e de caixotes alheios. Testes antes: cedo demais, ponto vazio, ciclo futuro e origem.
+
+## Fase 11: Tesouros (`feat/019-treasure`)
+
+1. Mapas do tesouro na API. Testes: um ativo por tripulação, e o lugar sorteado pela semente.
+2. Mapa na mão e aberto na tela, em retrato e paisagem.
+3. Pá, suporte nos três navios, cavar em equipe e buraco vazio. Testes: tempos, alcance a pé e circulação.
+4. Baú desenterrado como carga, uma vez só entre os clientes. Testes no emulador.
+
+## Fase 12: Release C
+
+1. Atualizar `CLAUDE.md` e as skills.
+2. Merge em `release/019c-tesouros` e envio ao `origin`.
+3. Subir front e API e testar no Chrome:
+   - um tesouro de cada tipo, do mapa à venda;
+   - salvados em praia, gruta, ruína, naufrágio e mar;
+   - duas tripulações disputando o mesmo baú, com roubo e venda;
+   - naufrágio com carga, recolhida por outra tripulação;
+   - uma hora corrida de jogo, comparando ouro e consumo com as tabelas;
+   - retrato e paisagem por toque;
+   - FPS, tempo de GPU, triângulos e draw calls.
+4. Abrir o PR `release/019c-tesouros` → `main`, com decisões, ouro por hora medido, consumo e o aviso de que não houve teste em celular real no topo.
