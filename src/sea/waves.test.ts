@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { GRAVITY, SEA_STATES, WAVES, seaMoment, steepness, surfaceAt, type SeaMix, type SeaMoment } from './waves';
+import { FAN, FAN_STEP, GRAVITY, SEA_STATES, TRAINS, WAVES, seaMoment, steepness, surfaceAt, swellFor, type SeaMix, type SeaMoment } from './waves';
 
 const pure = (id: (typeof SEA_STATES)[number]['id']): SeaMix => ({ coast: 0, open: 0, storm: 0, [id]: 1 });
+const only = pure;
+const deg = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** Pontos e instantes espalhados, sempre os mesmos. */
 const samples = (count: number) => Array.from({ length: count }, (_, i) => ({ x: (i * 37.3) % 900, z: (i * 91.7) % 700, t: i * 0.77 }));
+/** Os rumos de uma volta e meia, de meio em meio grau. */
+const headings = Array.from({ length: 1080 }, (_, i) => deg(i / 2 - 180));
 
 describe('banco de ondas', () => {
   it('segue a dispersão de águas profundas', () => {
@@ -14,13 +18,86 @@ describe('banco de ondas', () => {
     }
   });
 
-  it('nunca dobra a superfície, em nenhum estado nem mistura deles', () => {
-    for (const state of SEA_STATES) expect(steepness(state.amplitudes), state.id).toBeLessThan(1);
+  it('tem 12 direções fixas por onda, de 30 em 30°, com fases próprias', () => {
+    expect(TRAINS).toHaveLength(96);
+    TRAINS.forEach(({ dirX, dirZ, phase }, n) => {
+      expect(Math.hypot(dirX, dirZ)).toBeCloseTo(1, 12);
+      const next = TRAINS[n - (n % FAN) + ((n + 1) % FAN)];
+      expect(dirX * next.dirX + dirZ * next.dirZ).toBeCloseTo(Math.cos(FAN_STEP), 12);
+      expect(dirX * next.dirZ - dirZ * next.dirX).toBeCloseTo(Math.sin(FAN_STEP), 12);
+      expect(phase).toBeGreaterThanOrEqual(0);
+      expect(phase).toBeLessThan(2 * Math.PI);
+    });
+    expect(new Set(TRAINS.map(({ phase }) => phase.toFixed(4))).size).toBe(96);
+  });
+
+  it('nunca dobra a superfície, em nenhum estado, mistura nem vento', () => {
+    const steepest = (mix: SeaMix) => Math.max(...headings.map((heading) => steepness(swellFor(heading, mix))));
+    expect(steepest(only('coast'))).toBeLessThan(1);
     for (let i = 0; i <= 10; i++) {
       const mix = { coast: 0, open: i / 10, storm: 1 - i / 10 };
-      expect(steepness(seaMoment(mix, 0).amplitudes)).toBeLessThan(1);
+      expect(steepest(mix)).toBeLessThan(1);
       for (const { x, z, t } of samples(200)) expect(surfaceAt(seaMoment(mix, t), x, z).compression).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('leque de direções', () => {
+  it('reparte cada onda entre as duas vizinhas do vento, com a energia de sempre', () => {
+    let [least, energyError, closest] = [Infinity, 0, 1];
+    for (const { id, amplitudes } of SEA_STATES) {
+      for (const heading of headings) {
+        const { trains, amplitudes: parts } = swellFor(heading, only(id));
+        WAVES.forEach(({ spread }, i) => {
+          const [a, b] = [parts[2 * i], parts[2 * i + 1]];
+          least = Math.min(least, a, b);
+          energyError = Math.max(energyError, Math.abs(Math.hypot(a, b) - amplitudes[i]));
+          const [x, z] = [Math.sin(heading + spread), -Math.cos(heading + spread)];
+          for (const { dirX, dirZ } of [trains[2 * i], trains[2 * i + 1]].map((n) => TRAINS[n])) closest = Math.min(closest, dirX * x + dirZ * z);
+        });
+        expect([...trains].map((n) => Math.floor(n / FAN))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]);
+      }
+    }
+    expect(least).toBeGreaterThanOrEqual(0);
+    expect(energyError).toBeLessThan(1e-9);
+    // A direção pedida fica entre as duas, a no máximo um passo de cada uma.
+    expect(closest).toBeGreaterThan(Math.cos(FAN_STEP) - 1e-9);
+  });
+
+  it('as ondas longas vão com o vento, com até 5° de diferença', () => {
+    for (const heading of headings) {
+      const { trains, amplitudes } = swellFor(heading, only('storm'));
+      const mean = (from: number) => {
+        let [x, z] = [0, 0];
+        for (let i = 2 * from; i < trains.length; i++) {
+          x += amplitudes[i] ** 2 * TRAINS[trains[i]].dirX;
+          z += amplitudes[i] ** 2 * TRAINS[trains[i]].dirZ;
+        }
+        // Ângulo entre a direção média e a do vento.
+        return Math.abs(Math.atan2(x * Math.cos(heading) + z * Math.sin(heading), x * Math.sin(heading) - z * Math.cos(heading)));
+      };
+      expect(mean(7)).toBeLessThan(deg(3.3)); // a de 110 m
+      expect(mean(5)).toBeLessThan(deg(5)); // as três mais longas
+    }
+  });
+
+  it('nenhum trem salta quando o vento gira, e os pares não trocam todos juntos', () => {
+    const each = (heading: number) => {
+      const all = new Float64Array(TRAINS.length);
+      const { trains, amplitudes } = swellFor(heading, only('storm'));
+      trains.forEach((n, i) => (all[n] = amplitudes[i]));
+      return { all, pairs: trains };
+    };
+    let last = each(-1);
+    let [jump, swaps] = [0, 0];
+    for (let heading = -1; heading < 7; heading += 0.001) {
+      const now = each(heading);
+      now.all.forEach((amplitude, n) => (jump = Math.max(jump, Math.abs(amplitude - last.all[n]))));
+      swaps = Math.max(swaps, now.pairs.filter((n, i) => i % 2 === 0 && n !== last.pairs[i]).length);
+      last = now;
+    }
+    expect(jump).toBeLessThan(0.008);
+    expect(swaps).toBe(1);
   });
 });
 
