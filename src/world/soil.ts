@@ -27,9 +27,6 @@ export interface Soil {
   readonly kind: SoilKind;
   /** Calor, de 0 a 1. Zero fora da classe `lava`. */
   readonly heat: number;
-  /** Só na classe `cinder`: a cor e o tom, de -4 a 3. */
-  readonly cinder?: CinderColor;
-  readonly tone?: number;
 }
 
 /** Cor do solo solto das Brasas: cinza vulcânica, escória, enxofre e pedra-pomes. A posição é o número guardado no nó. */
@@ -56,7 +53,6 @@ export function cinderNode(color: CinderColor, tone = 0): number {
 
 export function soilFrom(region: RegionId, node: number): Soil {
   const kind = SOIL_KINDS[region][node >> 5];
-  if (kind === 'cinder') return { kind, heat: 0, cinder: CINDER_COLORS[(node & LEVELS) >> 3], tone: ((node & 7) ^ 4) - 4 };
   return { kind, heat: kind === 'lava' ? (node & LEVELS) / LEVELS : 0 };
 }
 

@@ -11,15 +11,15 @@ const THUNDER = bench([
 const RIM = bench([[7, -74, 195], [23, -70, 195.2], [33, -64, 200.5], [41, -56, 205.5], [47, -47, 210.5], [52, -37, 215.5], [55, -26, 220], [55, -15, 222]], 8);
 /** Da praia da lagoa ao alto do anel da Caldeira Partida. */
 const RING = bench([
-  [-52, 134, 3], [-42, 145, 5.5], [-30, 152, 10.5], [-11, 156, 17], [11, 153, 27], [33, 149, 37], [54, 142, 47], [75, 133, 57.5], [95, 122, 67.5], [112, 108, 78], [128, 93, 88],
+  [-60, 121, 1], [-56, 134, 3], [-42, 145, 5], [-30, 152, 10], [-11, 156, 17], [11, 153, 27], [33, 149, 37], [54, 142, 47], [75, 133, 57.5], [95, 122, 67.5], [112, 108, 78], [128, 93, 88],
   [144, 75, 98.5], [156, 56, 108.5], [168, 38, 119], [177, 17, 129], [181, 2, 135.5], [182, -14, 141.5], [184, -28, 147], [185, -36, 150],
 ], 12);
 /** Do vale do oeste à sela da Garganta do Diabo, e dela à cratera do pico maior. */
-const SADDLE = bench([[-262, 74, 1.5], [-226, 70, 4.5], [-187, 60, 13.5], [-158, 56, 27.5], [-132, 55, 41], [-118, 52, 48.5], [-106, 41, 54], [-92, 40, 61], [-60, 43, 62], [-54, 45, 62]], 12);
 /** Da outra boca da Sela Oca, por cima da língua, ao campo do leste. */
-const DESCENT = bench([[-34, 54, 51], [-10, 54, 47], [4, 52, 42], [44, 46, 23.5], [70, 38, 11.5], [94, 34, 3.6], [100, 34, 3.5]], 12);
-const PEAK = bench([
-  [-54, 45, 62], [-45, 40, 64.5], [-27, 24, 74], [-14, 7, 84.5], [-6, -12, 95], [-2, -32, 105], [-3, -53, 115], [-10, -72, 125], [-22, -89, 135], [-40, -99, 145], [-59, -102, 155], [-75, -98, 164], [-74, -92, 164],
+const DESCENT = bench([[-34, 54, 51], [-10, 54, 47], [4, 52, 41], [24, 50, 31.3], [44, 47, 22.3], [70, 38, 10.5], [94, 34, 3.6], [100, 34, 3.5]], 12);
+const SADDLE = bench([
+  [-262, 74, 1.5], [-226, 70, 4.5], [-187, 60, 13.5], [-158, 56, 27.5], [-132, 55, 41], [-118, 52, 48.5], [-106, 41, 54], [-92, 40, 61], [-60, 43, 62], [-49, 42, 62],
+  [-27, 24, 73.5], [-14, 7, 84], [-6, -12, 95], [-2, -32, 105], [-3, -53, 115], [-10, -72, 125], [-22, -89, 135], [-40, -99, 145], [-59, -102, 155], [-76, -99, 163], [-74, -92, 164],
 ], 12);
 /** Da praia do sul ao alto da Forja Velha, com o patamar da gruta. */
 const FORGE = bench([
@@ -44,9 +44,9 @@ export const EMBER_LARGE: readonly IslandData[] = [
     channels: [
       THUNDER.cut,
       RIM.cut,
-      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, a 181 m, e chega a ele.
+      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, 10 m acima dele, e chega a ele.
       { path: [[8, -58, 195], [14, -86, 195]], width: 11, bank: 0.45 },
-      { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [28, -3, 175.1], [34, -12, 178.8], [36, -17, 180.9], [35, -27, 180.9], [33, -37, 183.9], [29, -46, 187.5], [22, -54, 191.1], [14, -59, 194.8]], width: 12, bank: 4, ramp: true },
+      { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [26, -1, 174.0], [31, -10, 174.0], [35, -19, 176.9], [35, -29, 180.6], [33, -39, 184.2], [28, -48, 187.9], [21, -55, 191.5], [12, -60, 195.0]], width: 12, bank: 4, ramp: true },
       // Boca da Garganta do Trovão, no quarto patamar, rumo 270.
       { path: [[112, -46, 150], [100, -46, 150]], width: 11, bank: 3 },
       // Boca do Tubo do Sal, no espigão da praia do sul, rumo 0.
@@ -104,6 +104,9 @@ export const EMBER_LARGE: readonly IslandData[] = [
       { path: [[-60, -88, -2.6], [-60, -113, -2.6]], width: 12, bank: 3 },
       // Prateleira de areia na costa leste.
       { path: [[300, -14, 2.2], [300, 18, 2.2]], width: 20, bank: 2.5 },
+      // O fundo da lagoa: 14 m no meio e 8 m até 80 m dele.
+      { path: [[-60, 0, -14.2]], width: 104 },
+      { path: [[-60, 0, -8.3]], width: 165 },
       { path: [[-60, 0, -8.8], [-420, 0, -8.8]], width: 88 },
       // A parede de dentro do anel: com praia ao pé a leste e ao sul, e caindo na água ao norte.
       { path: [[58, -63, 3], [72, -26, 3], [73, 14, 3], [63, 52, 3], [43, 86, 3], [13, 112, 3], [-23, 129, 3], [-62, 134, 3], [-101, 127, 3], [-137, 110, 3], [-166, 82, 3]], width: 24, bank: 1.5 },
@@ -134,7 +137,6 @@ export const EMBER_LARGE: readonly IslandData[] = [
     ],
     channels: [
       SADDLE.cut,
-      PEAK.cut,
       DESCENT.cut,
       // A cratera se abre para a trilha.
       { path: [[-70, -62, 164], [-74, -92, 164]], width: 9, bank: 0.55 },
@@ -143,8 +145,8 @@ export const EMBER_LARGE: readonly IslandData[] = [
       { path: [[-116, 54, 49.5], [-98, 54, 51]], width: 11, bank: 3 },
       { path: [[-34, 54, 51], [-20, 54, 51]], width: 11, bank: 3 },
       // Os dois estreitos da língua, em patamares de onde se salta.
-      { path: [[32, 72, 25]], width: 20, bank: 1.3 },
-      { path: [[57, 78, 12]], width: 20, bank: 1.3 },
+      { path: [[32, 72, 19]], width: 16, bank: 1.3 },
+      { path: [[57, 78, 6.8]], width: 16, bank: 1.3 },
       // Corredores de cinza entre as línguas frias do campo. O do meio se abre para o naufrágio.
       { path: [[96, -14, 3.4], [248, -14, 3.2]], width: 10, bank: 1.2 },
       { path: [[98, 34, 3.5], [252, 34, 3.2]], width: 10, bank: 1.2 },
@@ -154,7 +156,6 @@ export const EMBER_LARGE: readonly IslandData[] = [
     ],
     trails: [
       SADDLE.trail,
-      PEAK.trail,
       { path: [[-118, 52], [-114, 54], [-98, 54]], width: 3 },
       DESCENT.trail,
       { path: [[100, 34], [258, 34]], width: 3 },

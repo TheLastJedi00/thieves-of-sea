@@ -15,7 +15,7 @@ export const EMBER_OUTPOSTS: readonly IslandData[] = [
       { kind: 'ridge', x: 112, z: 15, radius: 70, across: 36, turn: -12, height: 24 },
     ],
     berth: { x: -11, z: 130, heading: 5 },
-    plaza: { x: -6, z: 41, turn: 180, width: 62, depth: 40, height: 3, bank: 1 },
+    plaza: { x: -6, z: 41, turn: 180, width: 62, depth: 40, height: 2.95, bank: 1 },
     channels: [
       { path: [[-11, 130, -9]], width: 86 },
       { path: [[-11, 130, -9], [-30, 345, -9]], width: 46 },

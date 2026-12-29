@@ -44,9 +44,9 @@ export function trailProblems(island: Island, terrainAt: (x: number, z: number) 
   return problems;
 }
 
-/** As pontas das trilhas que ficam em terra: a lugar nenhum se manda alguém sem ele chegar lá a pé e voltar. */
+/** As pontas das trilhas em terra, enquanto a ilha não tem os achados e as peças a que elas levam. */
 const trailEnds = (island: Island): Goal[] =>
-  (island.trails ?? []).flatMap(({ path }, index) =>
+  (island.finds ? [] : (island.trails ?? [])).flatMap(({ path }, index) =>
     [path[0], path[path.length - 1]].flatMap(([dx, dz]) => {
       const [x, z] = [island.x + dx, island.z + dz];
       const y = LAND.terrainAt(x, z);
