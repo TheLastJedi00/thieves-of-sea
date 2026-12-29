@@ -2,7 +2,7 @@ import { Box3, Color, DirectionalLight, Group, HemisphereLight, Sphere, Vector3,
 import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
 import { SURFACE_LIGHTING } from '../textures/surface-material';
 import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
-import { snapShadowCenter } from './shadow-frame';
+import { snapShadowCenter, stepShadowLight } from './shadow-frame';
 import { Sky } from './sky';
 import { SunRays } from './sun-rays';
 
@@ -38,6 +38,7 @@ export class Lighting extends Group {
   readonly ambient = new HemisphereLight();
   readonly sky = new Sky();
   readonly rays = new SunRays();
+  /** Direção da luz e das sombras, em passos; o disco, o brilho e o céu seguem o astro sem degraus. */
   private readonly toSun = new Vector3(0, 1, 0);
   private ship: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
@@ -56,7 +57,7 @@ export class Lighting extends Group {
 
   update(a: Atmosphere): void {
     const { x, y, z } = a.lightDirection;
-    this.toSun.set(x, y, z);
+    this.toSun.copy(stepShadowLight(this.toSun, new Vector3(x, y, z)));
     this.placeSun();
     copy(this.sun.color, a.lightColor);
     this.sun.intensity = a.lightIntensity;

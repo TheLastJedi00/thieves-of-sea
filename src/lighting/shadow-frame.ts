@@ -1,6 +1,14 @@
 import { Vector3 } from 'three';
 
 const UP = new Vector3(0, 1, 0);
+/** Quanto o astro anda, em radianos, até as sombras o acompanharem: 0,1 grau. */
+export const SHADOW_STEP = Math.PI / 1800;
+
+/**
+ * Direção da luz das sombras: a de antes, `held`, até o astro se afastar um passo dela. A grade
+ * do mapa gira com a luz, e girá-la a cada quadro faria a borda da sombra tremer.
+ */
+export const stepShadowLight = (held: Vector3, toAstro: Vector3): Vector3 => (held.angleTo(toAstro) < SHADOW_STEP ? held : toAstro);
 
 /**
  * Centro do mapa de sombras para uma esfera em `center`, vista da direção `toLight` (unitária):

@@ -1,15 +1,52 @@
 import { Object3D, OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { transformSingle } from '../core/single-precision';
-import { HOURS, astroAt, shownDay, steadyHour } from '../atmosphere/day';
+import { HOURS, astroAt, dayAt, shownDay, steadyHour } from '../atmosphere/day';
 import { SHIPS, buildShip } from '../ships';
 import { placeShip } from '../viewer/ship-placement';
 import { boundsOf } from './lighting';
-import { snapShadowCenter } from './shadow-frame';
+import { SHADOW_STEP, snapShadowCenter, stepShadowLight } from './shadow-frame';
 
 const lights = HOURS.map(({ id }) => {
   const { x, y, z } = astroAt(shownDay(steadyHour(id), 0)).direction;
   return new Vector3(x, y, z);
+});
+
+describe('direção da luz das sombras', () => {
+  const at = (t: number) => {
+    const { x, y, z } = astroAt(dayAt(t)).direction;
+    return new Vector3(x, y, z);
+  };
+
+  it('ao longo do dia, anda em passos de 0,1 grau, sem se afastar mais que isso do astro', () => {
+    const frame = 1 / 60;
+    const start = 1440 * 21_800;
+    expect((SHADOW_STEP * 180) / Math.PI).toBeCloseTo(0.1, 9);
+    for (const hour of [6, 12.25, 18, 24]) {
+      const steps: number[] = [];
+      let held = at(start + 60 * hour);
+      let error = 0;
+      for (let i = 1; i <= 1200; i++) {
+        const light = at(start + 60 * hour + i * frame);
+        const next = stepShadowLight(held, light);
+        if (!next.equals(held)) steps.push(next.angleTo(held));
+        held = next.clone();
+        error = Math.max(error, held.angleTo(light));
+      }
+      expect(error).toBeLessThan(SHADOW_STEP);
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(SHADOW_STEP);
+      // O passo passa de 0,1 grau só pelo que o astro andou no quadro.
+      expect(Math.max(...steps)).toBeLessThan(SHADOW_STEP * 1.06);
+      // Em 20 s: um passo a cada 0,3 a 0,9 s.
+      expect(steps.length).toBeGreaterThan(20);
+      expect(steps.length).toBeLessThan(70);
+    }
+  });
+
+  it('segue na hora a troca de astro', () => {
+    const [sun, moon] = [at(1139), at(1141)];
+    expect(stepShadowLight(sun, moon)).toEqual(moon);
+  });
 });
 
 describe('enquadramento das sombras', () => {
