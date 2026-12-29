@@ -40,9 +40,12 @@ interface Habit {
   readonly sulfur?: boolean;
 }
 
+/** O marco do mapa. */
+export const LANDMARK_ID = 'monte-trovao';
+
 /** O que cada vulcão tem. A posição da boca, da lava e das fumarolas vem dos dados da ilha. */
 const HABITS: Readonly<Record<string, Habit>> = {
-  'monte-trovao': {
+  [LANDMARK_ID]: {
     cycle: 7,
     // O canto mais longe do mapa fica a 11,1 km: a coluna só começa a se desfazer depois dele.
     column: { count: 32, life: 70, rise: 6, brake: 0.07, width: [14, 70], reach: 12_400, tint: [0.34, 0.31, 0.31] },
@@ -190,10 +193,12 @@ let known: readonly Volcano[] | null = null;
 export const volcanoes = (): readonly Volcano[] => (known ??= volcanoesOf(ISLANDS, LAND));
 
 /** Quanto se vê de uma coluna a `distance` metros, de 0 a 1. */
-export const columnSight = ({ reach }: Pick<ColumnShape, 'reach'>, distance: number): number => 1 - invLerp(0.9 * reach, reach, distance);
+/** Parte do alcance em que ela começa a se desfazer. */
+export const COLUMN_FADE = 0.9;
+export const columnSight = ({ reach }: Pick<ColumnShape, 'reach'>, distance: number): number => 1 - invLerp(COLUMN_FADE * reach, reach, distance);
 
 /** Até que altura acima da boca a fumaça recebe o laranja da lava, em metros. */
-const BLUSH_HEIGHT = 40;
+export const BLUSH_HEIGHT = 40;
 /** Laranja na fumaça a `above` metros da borda, de 0 a 1,3. */
 export const columnBlush = (above: number, night: number, { glow }: Pick<Activity, 'glow'>): number => night * glow * (1 - invLerp(0, BLUSH_HEIGHT, above));
 
