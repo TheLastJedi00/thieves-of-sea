@@ -4,6 +4,7 @@ import { islandLayer, type IslandUniforms } from '../../textures/island-textures
 import { TANGENT_FRAME_GLSL } from '../../textures/surface-material';
 import { getSurfaceTextures } from '../../textures/surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../../textures/surfaces';
+import { HEAT } from '../../world/heat';
 import { HEAT_GLSL, PULSE_SLOTS, PULSE_UNIFORMS } from '../heat-glow';
 import { DITHER_GLSL } from '../terrain-material';
 import { PIECE_STEPS } from './packed-mesh';
@@ -42,6 +43,18 @@ vPieceHeat = pieceTint.a;
 vPieceUv = pieceUv / ${PIECE_STEPS}.0;
 vPieceSky = pieceLook.yz / 255.0;
 vPieceLook = vec3(pieceLook.x, pieceOrigin.w, islandPulses[piecePlace / ${MAX_PIECES}]);
+`;
+
+/**
+ * A lava viva é colada ao terreno, que ao longe muda de forma: a profundidade dela fica um pouco à frente, no
+ * mesmo lugar da tela. São 30 cm de perto e 7 m a 300 m.
+ */
+const VERTEX_DEPTH = /* glsl */ `
+if (pieceTint.a > ${((HEAT.warm + HEAT.live) / 2).toFixed(2)}) {
+  float away = -mvPosition.z;
+  vec4 nearer = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + min(0.3 + 0.00008 * away * away, 0.1 * away), 1.0);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+}
 `;
 
 const fragmentPars = (surfaces: number): string => /* glsl */ `
@@ -122,6 +135,7 @@ export function createPieceMaterial(uniforms: PieceUniforms, islands: IslandUnif
     Object.assign(shader.uniforms, uniforms, islands, PULSE_UNIFORMS, { surfaceColorMap: { value: color }, surfaceNormalMap: { value: normal } });
     shader.vertexShader = replace(shader.vertexShader, 'common', `#include <common>\n${VERTEX_PARS}`);
     shader.vertexShader = replace(shader.vertexShader, 'begin_vertex', VERTEX_POSITION);
+    shader.vertexShader = replace(shader.vertexShader, 'project_vertex', `#include <project_vertex>\n${VERTEX_DEPTH}`);
     shader.fragmentShader = replace(shader.fragmentShader, 'common', `#include <common>\n${fragmentPars(islands.islandLayers.value.length)}`);
     shader.fragmentShader = replace(shader.fragmentShader, 'map_fragment', FRAGMENT_COLOR);
     shader.fragmentShader = replace(shader.fragmentShader, 'normal_fragment_maps', FRAGMENT_NORMAL);
