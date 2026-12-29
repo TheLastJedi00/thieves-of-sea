@@ -54,6 +54,8 @@ export interface Plaza {
   readonly depth: number;
   /** Acima do mar. */
   readonly height: number;
+  /** Quanto o corte sobe por metro; sem ele, 0,4. Com mais, cabe um paredão perto dela. */
+  readonly bank?: number;
 }
 
 /**
@@ -68,6 +70,8 @@ export interface Channel {
   readonly width: number;
   /** Quanto o barranco sobe por metro; sem ele, 1. */
   readonly bank?: number;
+  /** Ladeira: o piso sobe por igual ao longo do caminho todo. Sem isto, cada ponto é um patamar redondo na altura dele. */
+  readonly ramp?: boolean;
 }
 
 /** Caminho a pé: sem rugosidade, e nada nasce nele. */
@@ -84,6 +88,8 @@ export interface SoilPatch extends Area {
   /** Só na classe `cinder`: a cor, que sem ela é a da cinza, e o tom, de -4 a 3. */
   readonly cinder?: CinderColor;
   readonly tone?: number;
+  /** Só acima desta altura, em metros: deixa a praia como está. */
+  readonly above?: number;
 }
 
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */

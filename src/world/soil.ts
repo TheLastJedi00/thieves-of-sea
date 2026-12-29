@@ -98,6 +98,24 @@ const BEACH_SHARE = 0.75;
 /** Até que altura vai a areia que ninguém pôs à mão, em metros. */
 export const beachOf = ({ ground }: Pick<Island, 'ground'>): number => Math.min(BEACH_HEIGHT, BEACH_SHARE * ground);
 
+/** O chão que ninguém pintou à mão: acima da praia, na rocha e nas trilhas. */
+interface NaturalSoil {
+  /** Pela parte da altura da ilha, de 0 a 1. */
+  readonly ground: (region: RegionId, share: number) => number;
+  readonly steep: SoilKind;
+  readonly trail: (region: RegionId) => number;
+  /** A trilha passa também por cima da rocha e das manchas. */
+  readonly bareTrails?: boolean;
+}
+const GREEN: NaturalSoil = { ground: (region) => soilNode(region, 'grass'), steep: 'rock', trail: (region) => soilNode(region, 'forest') };
+const NATURAL: Readonly<Record<RegionId, NaturalSoil>> = {
+  middle: GREEN,
+  palms: GREEN,
+  // Cinza, mais clara no alto; as trilhas são a mais clara de todas, para se verem do mar.
+  embers: { ground: (_, share) => cinderNode('ash', 2.5 * share), steep: 'basalt', trail: () => cinderNode('ash', 3), bareTrails: true },
+  crags: GREEN,
+};
+
 const PAINTERS = new WeakMap<Island, (site: SoilSite) => number>();
 
 /** O solo de uma ilha, nó a nó. */
@@ -109,13 +127,15 @@ export function soilOf(island: Island): (site: SoilSite) => number {
 
 function painterOf(island: Island): (site: SoilSite) => number {
   const { region, soils = [], trails = [] } = island;
-  const [sand, grass, forest, rock] = (['sand', 'grass', 'forest', 'rock'] as const).map((kind) => soilNode(region, kind));
+  const natural = NATURAL[region];
+  const [sand, grass, steep, track] = [soilNode(region, 'sand'), soilNode(region, 'grass'), soilNode(region, natural.steep), natural.trail(region)];
   const beach = beachOf(island);
   const patches = soils.map((patch) => ({
     inside: insideOf(patch),
     node: patch.kind === 'cinder' ? cinderNode(patch.cinder ?? 'ash', patch.tone) : soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),
     // O que cresce fica fora da praia, do fundo e da rocha.
     grows: patch.kind === 'forest' || patch.kind === 'grass',
+    above: patch.above ?? -Infinity,
   }));
   // Meio nó a mais, para a trilha estreita não se partir entre dois nós.
   const reach = stepOf(island);
@@ -124,10 +144,15 @@ function painterOf(island: Island): (site: SoilSite) => number {
   return (site) => {
     const { height, slope } = site;
     const [x, z] = [site.x - island.x, site.z - island.z];
-    let node = height < beach ? sand : grass;
-    if (height > 0 && slope > ROCK_SLOPE) node = rock;
-    for (const patch of patches) if ((!patch.grows || node === grass || node === forest) && patch.inside(x, z)) node = patch.node;
-    if (node === grass && trails.some(({ path, width }) => pathDistance(path, x, z) <= width / 2 + reach)) node = forest;
+    const rocky = height > 0 && slope > ROCK_SLOPE;
+    let node = rocky ? steep : height < beach ? sand : natural.ground(region, height / island.height);
+    let soft = !rocky && height >= beach;
+    for (const patch of patches) {
+      if ((patch.grows && !soft) || height < patch.above || !patch.inside(x, z)) continue;
+      node = patch.node;
+      soft = patch.grows;
+    }
+    if ((node === grass || (natural.bareTrails && node !== sand)) && trails.some(({ path, width }) => pathDistance(path, x, z) <= width / 2 + reach)) node = track;
     for (const layer of layers) node = layer(site, node);
     return node;
   };
