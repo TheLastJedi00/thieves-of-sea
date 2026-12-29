@@ -10,10 +10,10 @@ import { quantize } from './structure-art';
 /** Limite do recorte: menos alfa que isto não se desenha. */
 export const CUTOUT = 0.5;
 
-const tint = (ramp: Material, level: number): RGB => shiftRGB(ramp.base, quantize(Math.max(-0.95, Math.min(0.95, level))), ramp);
+export const tint = (ramp: Material, level: number): RGB => shiftRGB(ramp.base, quantize(Math.max(-0.95, Math.min(0.95, level))), ramp);
 
 /** Pinta dentro de um recorte, em coordenadas dele: o que cai fora se perde, sem invadir o vizinho. */
-class Sprite {
+export class Sprite {
   readonly w: number;
   readonly h: number;
 
@@ -152,7 +152,7 @@ export function drawFern(art: PixelArt, rng: Rng, cut: Rect): void {
 }
 
 /** Lâmina de capim em pé, que se curva para um lado e afina na ponta. */
-function drawBlade(sprite: Sprite, x: number, height: number, bend: number, width: number, ramp: Material, own: number): void {
+export function drawBlade(sprite: Sprite, x: number, height: number, bend: number, width: number, ramp: Material, own: number): void {
   for (let k = 0; k < height; k++) {
     const t = k / height;
     const px = x + bend * t * t;
