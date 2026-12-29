@@ -1,4 +1,4 @@
-import type { Object3D } from 'three';
+import { Vector3, type Object3D } from 'three';
 import { HOURS, type HourChoice } from '../atmosphere/day';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
@@ -6,13 +6,24 @@ import { ITEM_NAMES } from '../items/crew';
 import type { SeaChoice } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { SEA_STATES } from '../sea/waves';
-import { DESTINATIONS } from '../world/destinations';
+import { DESTINATION_GROUPS } from '../world/destinations';
+import type { InputActions } from '../input/actions';
+import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
-import { Silhouettes } from './silhouettes';
 import type { Stage } from './stage';
 
 const ORBIT_FOV = 50;
+/** Salto do navio que leva junto a câmera livre, e a altura dela na chegada, em metros. */
+const LEAP = 200;
+const ARRIVAL_HEIGHT = 15;
+
+/** Câmeras fora dos olhos do jogador. */
+export type OutsideView = 'orbit' | 'free';
+const OUTSIDE = [
+  { id: 'orbit', label: 'Órbita' },
+  { id: 'free', label: 'Livre' },
+] as const;
 
 export interface DevHooks {
   /** Leva o jogador a um ponto de partida do navio. */
@@ -35,17 +46,29 @@ export interface DevHooks {
   shoot(what: 'loaded' | 'volley' | 'other'): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;
-  /** A câmera saiu dos olhos do jogador ou voltou a eles. */
-  orbiting(on: boolean): void;
+  /** Pinta cada nível de detalhe do terreno de uma cor. */
+  showLevels(on: boolean): void;
+  /** A câmera saiu dos olhos do jogador ou, com `null`, voltou a eles. */
+  watching(view: OutsideView | null): void;
 }
 
 /** Lista de lugares do mapa. Volta ao título depois de cada escolha, para o mesmo lugar poder ser escolhido de novo. */
 function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
   const list = document.createElement('select');
   list.setAttribute('aria-label', 'Lugar no mapa');
-  list.append(new Option('Ir para…', ''), new Option('Tempestade mais próxima', 'storm'), ...DESTINATIONS.map(({ id, label }) => new Option(label, id)));
+  list.append(
+    new Option('Ir para…', ''),
+    new Option('Tempestade mais próxima', 'storm'),
+    ...DESTINATION_GROUPS.map(({ label, places }) => {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      group.append(...places.map(({ id, label }) => new Option(label, id)));
+      return group;
+    }),
+  );
+  const places = new Map(DESTINATION_GROUPS.flatMap((group) => group.places.map(({ id, place }) => [id, place])));
   list.addEventListener('change', () => {
-    const to = DESTINATIONS.find(({ id }) => id === list.value)?.place ?? 'storm';
+    const to = places.get(list.value) ?? 'storm';
     list.value = '';
     // Com o foco na lista, as teclas do jogo trocariam de lugar.
     list.blur();
@@ -56,23 +79,27 @@ function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
 
 /**
  * Painel de desenvolvimento, só com `?dev` no endereço e fora do build de produção: câmera em
- * órbita, pontos de partida, lugares do mapa, mar e hora impostos, relógio e ajudantes simulados nos postos.
+ * órbita ou livre, pontos de partida, lugares do mapa, mar e hora impostos, relógio e ajudantes simulados nos postos.
  */
 export class DevPanel {
   /** Pessoas que ajudam o jogador no posto em que ele trabalha. */
   helpers = 0;
   readonly orbit: OrbitCamera;
+  readonly free: FreeCamera;
+  /** Onde o navio estava no último quadro da câmera livre. */
+  private readonly left = new Vector3();
   private readonly camera: Selector;
-  private view: 'orbit' | FirstPersonView = 'captain';
+  private view: OutsideView | FirstPersonView = 'captain';
   private ship: Object3D | null = null;
 
   constructor(private readonly stage: Stage, hud: Hud, private readonly hooks: DevHooks) {
     this.orbit = new OrbitCamera(stage.camera, stage.canvas);
     this.orbit.controls.enabled = false;
+    this.free = new FreeCamera(stage.camera);
     this.camera = hud.createSelector(
       'Câmera',
-      [{ id: 'orbit', label: 'Órbita' }, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
-      (id) => this.look(id as 'orbit' | FirstPersonView),
+      [...OUTSIDE, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
+      (id) => this.look(id as OutsideView | FirstPersonView),
       hud.dev,
       'captain',
     );
@@ -107,12 +134,10 @@ export class DevPanel {
       hud.dev,
       'on',
     );
-    const silhouettes = new Silhouettes();
-    stage.scene.add(silhouettes);
     hud.createSelector(
-      'Silhuetas',
-      [{ id: 'off', label: 'Sem silhuetas' }, { id: 'on', label: 'Silhuetas a 1 e 2 km' }],
-      (id) => silhouettes.show(id === 'on' ? this.ship : null),
+      'Níveis do terreno',
+      [{ id: 'off', label: 'Terreno' }, { id: 'on', label: 'Níveis' }],
+      (id) => hooks.showLevels(id === 'on'),
       hud.dev,
       'off',
     );
@@ -139,27 +164,49 @@ export class DevPanel {
     );
   }
 
-  get orbiting(): boolean {
-    return this.view === 'orbit';
+  /** A câmera está fora dos olhos do jogador. */
+  get outside(): boolean {
+    return this.view === 'orbit' || this.view === 'free';
+  }
+
+  /** A câmera livre está em uso: teclas e olhar são dela. */
+  get flying(): boolean {
+    return this.view === 'free';
+  }
+
+  /** Move a câmera de fora. `floorAt` dá a altura do chão ou da água, o que for mais alto. */
+  update(dt: number, ship: Object3D, actions: InputActions, waterAt: (x: number, z: number) => number, floorAt: (x: number, z: number) => number): void {
+    if (this.view === 'orbit') {
+      this.orbit.update(ship, waterAt);
+      return;
+    }
+    const { position } = this.stage.camera;
+    if (this.left.distanceTo(ship.position) > LEAP) position.set(ship.position.x, ARRIVAL_HEIGHT, ship.position.z);
+    this.left.copy(ship.position);
+    this.free.update(dt, actions, floorAt);
   }
 
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
   setShip(ship: Object3D): void {
     this.ship = ship;
     const views = viewsOf(ship);
-    this.camera.offer(['orbit', ...views]);
-    this.camera.select(this.view === 'orbit' || views.includes(this.view) ? this.view : 'captain');
+    this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);
+    this.camera.select(this.view === 'orbit' || this.view === 'free' || views.includes(this.view) ? this.view : 'captain');
   }
 
-  private look(view: 'orbit' | FirstPersonView): void {
+  private look(view: OutsideView | FirstPersonView): void {
     this.view = view;
     const { orbit, stage } = this;
     orbit.controls.enabled = view === 'orbit';
     stage.camera.fov = view === 'orbit' ? ORBIT_FOV : FIRST_PERSON_FOV;
     stage.camera.updateProjectionMatrix();
-    this.hooks.orbiting(view === 'orbit');
+    this.hooks.watching(view === 'orbit' || view === 'free' ? view : null);
     if (!this.ship) return;
     if (view === 'orbit') orbit.frame(this.ship);
+    else if (view === 'free') {
+      this.left.copy(this.ship.position);
+      this.free.start();
+    }
     else this.hooks.goTo(view);
   }
 }

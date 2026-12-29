@@ -1,8 +1,9 @@
 import { stormsAt } from '../climate/storms';
 import type { ShipPlace } from '../sea/ship-motion';
 import { BORDER_WIDTH } from './border';
-import { ISLANDS, berthOf } from './islands';
-import { MAP_HALF } from './map';
+import { ISLANDS, berthOf, type Island } from './islands';
+import { MAP_HALF, REGIONS, type RegionId } from './map';
+import { clearanceAt } from './shore';
 
 /** Lugar aonde o painel de desenvolvimento leva o navio. */
 export interface Destination {
@@ -29,15 +30,49 @@ export function stormPlace(from: Pick<ShipPlace, 'x' | 'z'>, t: number): ShipPla
   return ahead ? { x: x + dx, z: z + dz, heading: heading + Math.PI } : { x: x - dx, z: z - dz, heading };
 }
 
-/** Os postos avançados, as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta. */
-export const DESTINATIONS: readonly Destination[] = [
-  ...ISLANDS.flatMap((island) => {
-    const place = berthOf(island);
-    return place ? [{ id: island.id, label: island.name, place }] : [];
-  }),
-  corner('nw', 'Quina NO', -1, -1),
-  corner('ne', 'Quina NE', 1, -1),
-  corner('se', 'Quina SE', 1, 1),
-  corner('sw', 'Quina SO', -1, 1),
-  { id: 'beyond', label: 'Fora da borda', place: { x: 0, z: -MAP_HALF - BORDER_WIDTH - 50, heading: Math.PI } },
+/** Do fim do baixio ao navio, em metros, e rumos em que se procura um lugar. */
+const OFFING = 40;
+const BEARINGS = 24;
+
+/** Ao largo da ilha, de proa para ela, do lado com mais mar livre. */
+function offshore({ x, z, radius, shoal }: Island): ShipPlace {
+  let best: ShipPlace | null = null;
+  let widest = -1;
+  for (let i = 0; i < BEARINGS; i++) {
+    const heading = (2 * Math.PI * i) / BEARINGS;
+    const away = radius + shoal + OFFING;
+    const place = { x: x - Math.sin(heading) * away, z: z + Math.cos(heading) * away, heading };
+    // Mais longe, as vizinhas também contam: o lado aberto deixa ver a ilha sozinha.
+    const free = clearanceAt(place.x, place.z) > 0 ? clearanceAt(place.x - Math.sin(heading) * 300, place.z + Math.cos(heading) * 300) : -1;
+    if (free > widest) [best, widest] = [place, free];
+  }
+  return best!;
+}
+
+export interface DestinationGroup {
+  readonly label: string;
+  readonly places: readonly Destination[];
+}
+
+/**
+ * As 82 ilhas, por mar: nos postos avançados, o navio para no lugar de atracar; nas outras, ao largo. Depois,
+ * as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta.
+ */
+export const DESTINATION_GROUPS: readonly DestinationGroup[] = [
+  ...(Object.keys(REGIONS) as RegionId[]).map((region) => ({
+    label: REGIONS[region],
+    places: ISLANDS.filter((island) => island.region === region).map((island) => ({ id: island.id, label: island.name, place: berthOf(island) ?? offshore(island) })),
+  })),
+  {
+    label: 'Beira do mapa',
+    places: [
+      corner('nw', 'Quina NO', -1, -1),
+      corner('ne', 'Quina NE', 1, -1),
+      corner('se', 'Quina SE', 1, 1),
+      corner('sw', 'Quina SO', -1, 1),
+      { id: 'beyond', label: 'Fora da borda', place: { x: 0, z: -MAP_HALF - BORDER_WIDTH - 50, heading: Math.PI } },
+    ],
+  },
 ];
+
+export const DESTINATIONS: readonly Destination[] = DESTINATION_GROUPS.flatMap(({ places }) => places);

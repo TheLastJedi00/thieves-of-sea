@@ -4,16 +4,27 @@ import { borderAt } from './border';
 import { DESTINATIONS, stormPlace } from './destinations';
 import { ISLANDS } from './islands';
 import { MAP_HALF } from './map';
+import { clearanceAt } from './shore';
 import { heightAt } from './terrain';
 
 const find = (test: (id: string) => boolean) => DESTINATIONS.filter(({ id }) => test(id));
 
 describe('destinos de desenvolvimento', () => {
-  it('são os dez postos, as quatro quinas e um ponto além da borda, todos na água', () => {
-    expect(DESTINATIONS).toHaveLength(15);
-    expect(new Set(DESTINATIONS.map(({ id }) => id)).size).toBe(15);
-    expect(find((id) => ISLANDS.some((island) => island.id === id && island.kind === 'outpost'))).toHaveLength(10);
+  it('são as 82 ilhas, as quatro quinas e um ponto além da borda, todos na água', () => {
+    expect(DESTINATIONS).toHaveLength(87);
+    expect(new Set(DESTINATIONS.map(({ id }) => id)).size).toBe(87);
+    for (const { id } of ISLANDS) expect(find((other) => other === id), id).toHaveLength(1);
     for (const { label, place } of DESTINATIONS) expect(heightAt(place.x, place.z), label).toBeLessThan(0);
+  });
+
+  it('fora dos postos, o navio para em água funda, de proa para a ilha', () => {
+    for (const island of ISLANDS.filter(({ berth }) => !berth)) {
+      const [{ place: { x, z, heading } }] = find((id) => id === island.id);
+      expect(clearanceAt(x, z), island.name).toBeGreaterThan(0);
+      const away = Math.hypot(island.x - x, island.z - z);
+      expect(x + Math.sin(heading) * away).toBeCloseTo(island.x, 6);
+      expect(z - Math.cos(heading) * away).toBeCloseTo(island.z, 6);
+    }
   });
 
   it('as quinas ficam dentro do mapa, com a proa para fora dele', () => {
