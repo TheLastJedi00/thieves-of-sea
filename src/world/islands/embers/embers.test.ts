@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { coastDistance } from '../../coast';
-import { ISLANDS, type Island, type LavaRun, type Point } from '../../islands';
+import { ISLANDS, type Island, type Point } from '../../islands';
 import { LAND } from '../../land';
 import { landSpaceOf } from '../../land-space';
 import { withSheet } from '../../land-suite';
-import { pathDistance } from '../../path';
+import { lavaEdge } from '../../lava';
 import { harborOf } from '../../places';
 import { SOLIDS } from '../../solids';
 import { leap, RUN_SPEED } from '../../test-walker';
@@ -13,8 +13,6 @@ const EMBERS = ISLANDS.filter(({ region }) => region === 'embers');
 const named = (id: string): Island => EMBERS.find((island) => island.id === id)!;
 const { terrainAt, soilAt } = LAND;
 
-/** Distância de um ponto da ilha à beira da lava viva: negativa dentro dela. */
-const fromLava = (runs: readonly LavaRun[], x: number, z: number): number => Math.min(...runs.map(({ points, width }) => pathDistance(points, x, z) - width / 2));
 /** Pontos de um caminho, a cada meio metro. */
 const along = (path: readonly Point[]): Point[] =>
   path.flatMap(([x, z], i): Point[] => {
@@ -54,7 +52,7 @@ describe('lava viva a céu aberto', () => {
         for (let z = -radius; z <= radius; z += 1) {
           if (coastDistance(coast, x, z) <= 0) continue;
           land++;
-          if (fromLava(lava!, x, z) <= 0) live++;
+          if (lavaEdge(lava!, x, z) <= 0) live++;
         }
       }
       expect(live / land, name).toBeLessThanOrEqual(0.05);
@@ -68,9 +66,9 @@ describe('lava viva a céu aberto', () => {
         expect(coastDistance(island.coast, x, z), island.name).toBeGreaterThan(15);
         expect(terrainAt(island.x + x, island.z + z), island.name).toBeGreaterThan(3);
       }
-      for (const { path, width } of island.trails ?? []) for (const [x, z] of along(path)) expect(fromLava(lava, x, z), `${island.name}, trilha em ${x}, ${z}`).toBeGreaterThanOrEqual(2 + width / 2);
-      for (const { id, x, z } of island.finds ?? []) expect(fromLava(lava, x, z), `${island.name}, ${id}`).toBeGreaterThanOrEqual(2);
-      for (const [x, z] of island.digs ?? []) expect(fromLava(lava, x, z), island.name).toBeGreaterThanOrEqual(4);
+      for (const { path, width } of island.trails ?? []) for (const [x, z] of along(path)) expect(lavaEdge(lava, x, z), `${island.name}, trilha em ${x}, ${z}`).toBeGreaterThanOrEqual(2 + width / 2);
+      for (const { id, x, z } of island.finds ?? []) expect(lavaEdge(lava, x, z), `${island.name}, ${id}`).toBeGreaterThanOrEqual(2);
+      for (const [x, z] of island.digs ?? []) expect(lavaEdge(lava, x, z), island.name).toBeGreaterThanOrEqual(4);
     }
   });
 
@@ -95,7 +93,7 @@ describe('lava viva a céu aberto', () => {
     // A beira de cada lado, procurada a partir do meio.
     const edge = (side: 1 | -1): number => {
       let away = 0;
-      while (fromLava(island.lava!, ...at(side * away)) <= 0) away += 0.05;
+      while (lavaEdge(island.lava!, ...at(side * away)) <= 0) away += 0.05;
       return away;
     };
     const [back, front] = [edge(-1), edge(1)];
@@ -103,7 +101,7 @@ describe('lava viva a céu aberto', () => {
     const heights: number[] = [];
     for (let ahead = -back - 4; ahead <= front + 4; ahead += 0.5) {
       const [px, pz] = at(ahead);
-      if (ahead < -back || ahead > front) expect(fromLava(island.lava!, px, pz)).toBeGreaterThan(-0.05);
+      if (ahead < -back || ahead > front) expect(lavaEdge(island.lava!, px, pz)).toBeGreaterThan(-0.05);
       heights.push(terrainAt(island.x + px, island.z + pz));
     }
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(0.3);

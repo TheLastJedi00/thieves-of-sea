@@ -214,10 +214,13 @@ function carved({ channels }: Terrain, height: number, x: number, z: number, awa
   if (channels.length === 0) return height;
   // Perto da costa, o fundo só desce até onde dá para sair andando.
   const under = -EXIT_SLOPE * Math.min(away, EXIT_WIDTH) - Math.max(0, away - EXIT_WIDTH);
-  for (const { path, width, bank = 1, fromSea } of channels) {
+  for (const { path, width, bank = 1, ramp = false, fromSea } of channels) {
     // A que vem do mar não leva água para dentro da costa.
     const deepest = land && fromSea ? Math.min(RAMP_SLOPE * away, RAMP_HEIGHT) : under;
     let from = path[0];
+    let nearest = Infinity;
+    let floors = 0;
+    let weights = 0;
     for (const to of path) {
       const ex = to[0] - from[0];
       const ez = to[1] - from[1];
@@ -225,10 +228,18 @@ function carved({ channels }: Terrain, height: number, x: number, z: number, awa
       const pz = z - from[1];
       const length = ex * ex + ez * ez;
       const t = length === 0 ? 0 : clamp((px * ex + pz * ez) / length, 0, 1);
-      const off = Math.max(0, Math.sqrt((px - ex * t) ** 2 + (pz - ez * t) ** 2) - width / 2);
-      height = Math.min(height, Math.max(from[2] + (to[2] - from[2]) * t + bank * off, deepest));
+      const squared = (px - ex * t) ** 2 + (pz - ez * t) ** 2;
+      const floor = from[2] + (to[2] - from[2]) * t;
+      if (ramp) {
+        // O trecho mais próximo manda, e perto das curvas os dois se misturam, sem degrau.
+        const weight = (squared + 0.01) ** -4;
+        floors += weight * floor;
+        weights += weight;
+        nearest = Math.min(nearest, squared);
+      } else height = Math.min(height, Math.max(floor + bank * Math.max(0, Math.sqrt(squared) - width / 2), deepest));
       from = to;
     }
+    if (ramp) height = Math.min(height, Math.max(floors / weights + bank * Math.max(0, Math.sqrt(nearest) - width / 2), deepest));
   }
   return height;
 }

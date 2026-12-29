@@ -1,5 +1,6 @@
 import { clamp } from '../core/math';
 import type { Area, Island } from './islands';
+import { WARM_HEAT, warmthOf } from './lava';
 import type { RegionId } from './map';
 import { pathDistance } from './path';
 import { stepOf } from './sheet';
@@ -79,10 +80,20 @@ export interface SoilSite {
 export type SoilPainter = (site: SoilSite, node: number) => number;
 
 /**
- * O que cada spec põe por cima do solo básico, em ordem: solos da região, sombra das copas. A camada é
+ * O que cada spec põe por cima do solo básico, em ordem: calor em volta da lava viva, sombra das copas. A camada é
  * preparada uma vez por ilha e devolve `null` onde não muda nada.
  */
-export const SOIL_LAYERS: ((island: Island) => SoilPainter | null)[] = [];
+export const SOIL_LAYERS: ((island: Island) => SoilPainter | null)[] = [lavaWarmth];
+
+/** Pedra morna em volta da lava viva. A própria viva fica nas peças: a folha nunca passa do morno. */
+function lavaWarmth({ x, z, region, lava }: Island): SoilPainter | null {
+  if (!lava?.length) return null;
+  return (site, node) => {
+    const heat = Math.max(warmthOf(lava, site.x - x, site.z - z), Math.min(soilFrom(region, node).heat, WARM_HEAT));
+    // O que não chega a um passo de calor continua como estava.
+    return heat * LEVELS < 0.5 ? node : soilNode(region, 'lava', heat);
+  };
+}
 
 /** Acima disto, o chão é rocha: 35°. */
 const ROCK_SLOPE = Math.tan((35 * Math.PI) / 180);

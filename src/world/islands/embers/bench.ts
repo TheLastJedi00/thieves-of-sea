@@ -6,5 +6,5 @@ import type { Channel, Trail } from '../../islands';
  */
 export const bench = (path: Channel['path'], cut = 6, width = 2): { readonly trail: Trail; readonly cut: Channel } => ({
   trail: { path: path.map(([x, z]) => [x, z] as const), width },
-  cut: { path, width: cut, bank: 3 },
+  cut: { path, width: cut, bank: 3, ramp: true },
 });

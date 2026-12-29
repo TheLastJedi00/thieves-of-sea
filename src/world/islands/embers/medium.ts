@@ -1,4 +1,17 @@
 import type { IslandData } from '../../islands';
+import { bench } from './bench';
+
+/** Subidas das médias, da praia ao alto acessível. */
+const ASHTRAY = bench([[0, 114, 1.2], [3, 97, 6.5], [15, 86, 14], [27, 76, 21.5], [37, 63, 29], [46, 50, 36.5], [52, 35, 44], [54, 19, 52], [53, 4, 59.5], [48, -12, 67], [40, -25, 74], [28, -18, 74]]);
+const EMBER = bench([[-60, 142, 1], [-54, 126, 6.5], [-42, 115, 13.5], [-30, 104, 21], [-20, 92, 28], [-13, 78, 35.5], [-11, 62, 43], [-15, 46, 50], [-26, 35, 57], [-41, 33, 64.5], [-51, 44, 72], [-46, 49, 74.5]]);
+const BLACK = bench([
+  [110, 100, 1.5], [93, 49, 2.6], [86, 32, 4], [79, 22, 7.5], [77, 6, 15.5], [76, -10, 23.5], [73, -26, 32], [69, -41, 40], [62, -56, 48], [53, -68, 56], [40, -79, 64], [26, -86, 72.5], [10, -89, 80.5], [-5, -86, 88.5],
+  [-18, -77, 97], [-27, -70, 102.5], [-36, -60, 108.5],
+]);
+const SULFUR = bench([[-18, 130, 1.4], [-9, 105, 2.6], [0, 90, 4], [5, 73, 11], [8, 55, 19], [13, 38, 27], [21, 22, 34.5], [34, 9, 42.5], [50, 2, 50], [66, 2, 57], [68, 14, 57]]);
+const HOT = bench([[-40, 98, 1.4], [-42, 78, 2.6], [-46, 64, 8], [-55, 50, 15], [-62, 36, 22], [-65, 30, 24], [-69, 20, 24], [-69, 7, 31], [-65, -8, 39], [-57, -22, 46.5], [-44, -31, 54], [-39, -31, 56], [-32, -22, 56]]);
+const GLASS = bench([[24, 116, 1.2], [23, 97, 7.5], [34, 86, 15], [44, 73, 22.5], [51, 59, 30], [55, 43, 38], [55, 27, 45.5], [49, 12, 52.5], [46, -1, 58], [34, -1, 63], [27, 7, 68], [25, 20, 74.5], [22, 28, 80], [26, 33, 86]]);
+const RED = bench([[20, 116, 1.4], [17, 99, 5.5], [3, 90, 13], [-10, 81, 20.5], [-22, 71, 28], [-32, 59, 35.5], [-40, 45, 43], [-45, 30, 51], [-46, 14, 58.5], [-42, -2, 66], [-33, -15, 73.5], [-21, -25, 81], [-14, -29, 84], [-7, -18, 84]]);
 
 /** As sete médias do Mar das Brasas. */
 export const EMBER_MEDIUM: readonly IslandData[] = [
@@ -8,7 +21,17 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     coast: [[-12, -122], [38, -111], [80, -85], [118, -39], [122, 4], [110, 42], [89, 87], [36, 117], [-10, 119], [-38, 116], [-83, 91], [-114, 37], [-124, -1], [-106, -54], [-84, -87], [-41, -112]],
     forms: [
       { kind: 'cone', x: 0, z: -4, radius: 117, top: 0.29, height: 94 },
-      { kind: 'crater', x: 0, z: -4, radius: 29, top: 0.52, height: 71 },
+      { kind: 'crater', x: 0, z: -4, radius: 29, top: 0.52, height: 74 },
+    ],
+    channels: [ASHTRAY.cut, { path: [[0, -4, 74], [34, -22, 74]], width: 9, bank: 0.6 }],
+    // Pela borda até o alto, e o chão da torre de vigia, no fundo da cratera.
+    trails: [ASHTRAY.trail, { path: [[30, -14], [31, -1], [27, 12], [18, 22], [6, 27], [-7, 27], [-19, 21], [-28, 11]], width: 2 }, { path: [[28, -18], [2, -5]], width: 12 }],
+    soils: [
+      { kind: 'cinder', tone: 0.75, x: 0, z: -4, radius: 120, above: 3 },
+      { kind: 'cinder', tone: 1, x: 0, z: -4, radius: 54 },
+      { kind: 'basalt', x: -70, z: 40, radius: 50, across: 11, turn: 240, above: 3 },
+      { kind: 'basalt', x: 30, z: -84, radius: 46, across: 10, turn: 20, above: 3 },
+      { kind: 'basalt', x: -44, z: -74, radius: 50, across: 9, turn: 330, above: 3 },
     ],
   },
   {
@@ -22,10 +45,35 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'ridge', x: 66, z: -41, radius: 44, across: 9, turn: 40, height: 14 },
     ],
     channels: [
+      EMBER.cut,
+      // Boca do Tubo da Brasa, rumo 90.
+      { path: [[-98, -24, 2.8], [-66, -24, 3.4]], width: 10, bank: 3 },
+      // Corredores de cinza entre as línguas do campo. As fendas atravessam os três e barram a passagem.
       { path: [[25, -14, 3.2], [100, -104, 3.2]], width: 8, bank: 1.4 },
       { path: [[2, -30, 3.2], [73, -115, 3.2]], width: 8, bank: 1.4 },
       { path: [[48, 2, 3.2], [116, -80, 3.2]], width: 8, bank: 1.4 },
       { path: [[2, -30, 3.2], [48, 2, 3.2]], width: 8, bank: 1.4 },
+    ],
+    trails: [
+      EMBER.trail,
+      { path: [[-120, -28], [-98, -24], [-68, -24]], width: 3 },
+      { path: [[2, -30], [48, 2]], width: 3 },
+    ],
+    lava: [
+      { points: [[56, -68], [72, -54]], width: 3 },
+      { points: [[22, -70], [37, -57]], width: 2 },
+      { points: [[46, -97], [60, -85]], width: 1 },
+      { points: [[80, -52], [96, -39]], width: 2.5 },
+    ],
+    vents: [[67, -43], [61, -79], [89, -69], [35, -48]],
+    soils: [
+      { kind: 'lava', x: 55, z: -50, radius: 96, across: 64, turn: 40, above: 4 },
+      { kind: 'lava', x: -100, z: 70, radius: 46, across: 14, turn: 250, above: 3 },
+      { kind: 'cinder', color: 'scoria', tone: 0.55, x: -42, z: 48, radius: 44, above: 24 },
+      { kind: 'cinder', tone: 0.9, x: -42, z: 48, radius: 16 },
+      { kind: 'cinder', tone: 0.75, x: -10, z: 90, radius: 50, across: 20, turn: 140, above: 3 },
+      { kind: 'grass', x: 60, z: 72, radius: 50, across: 26, turn: 30 },
+      { kind: 'grass', x: -94, z: -50, radius: 34, across: 16, turn: 30 },
     ],
   },
   {
@@ -33,10 +81,28 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     rise: 16, ground: 2.5, shoal: 20,
     coast: [[-12, -184], [69, -162], [105, -137], [142, -92], [152, -33], [157, 22], [150, 72], [102, 125], [38, 142], [2, 158], [-56, 161], [-101, 136], [-144, 79], [-157, 34], [-152, -33], [-136, -94], [-120, -125], [-70, -167]],
     forms: [
-      { kind: 'cone', x: -5, z: -48, radius: 128, top: 0.24, height: 109 },
+      { kind: 'cone', x: -5, z: -48, radius: 128, top: 0.24, height: 103 },
       { kind: 'ridge', x: -92, z: 14, radius: 70, across: 32, turn: 12, height: 32 },
+      { kind: 'plateau', x: -38, z: -57, radius: 16, across: 12, turn: 20, top: 0.6, height: 109 },
     ],
-    channels: [{ path: [[-1, -34, 44], [4, 14, 12], [8, 70, 3.2]], width: 28, bank: 2.6 }],
+    channels: [
+      BLACK.cut,
+      // O lado que tombou, por onde a lava desceu até a praia.
+      { path: [[-1, -34, 44], [4, 14, 12], [8, 70, 3.2]], width: 28, bank: 2.9 },
+      // Boca da Furna Negra, atrás da praia, rumo 0.
+      { path: [[-104, 100, 2.6], [-102, 78, 3.4]], width: 10, bank: 3 },
+    ],
+    trails: [BLACK.trail, { path: [[-104, 118], [-104, 100], [-102, 79]], width: 4 }, { path: [[8, 72], [6, 40], [4, 14]], width: 4 }],
+    soils: [
+      { kind: 'lava', x: 4, z: 50, radius: 100, across: 17, turn: 176 },
+      { kind: 'sand', x: 6, z: 128, radius: 120, across: 34, turn: 95 },
+      { kind: 'lava', x: 8, z: 100, radius: 50, across: 13, turn: 174 },
+      { kind: 'cinder', tone: 0.75, x: -5, z: -60, radius: 60, above: 70 },
+      { kind: 'cinder', tone: 0.75, x: 40, z: -120, radius: 60, across: 22, turn: 40, above: 4 },
+      { kind: 'cinder', tone: 0.75, x: -70, z: -90, radius: 60, across: 20, turn: 300, above: 4 },
+      { kind: 'grass', x: -120, z: -30, radius: 60, across: 20, turn: 170 },
+      { kind: 'grass', x: 112, z: 20, radius: 60, across: 24, turn: 170 },
+    ],
   },
   {
     id: 'enxofre', name: 'Ilha do Enxofre', kind: 'medium', x: 2800, z: 300, radius: 190, height: 68,
@@ -46,6 +112,34 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'cone', x: 70, z: 30, radius: 105, top: 0.2, height: 68 },
       { kind: 'plateau', x: -66, z: -30, radius: 105, across: 78, turn: 120, top: 0.8, height: 7 },
       { kind: 'crater', x: 70, z: 30, radius: 15, top: 0.4, height: 57 },
+    ],
+    channels: [
+      SULFUR.cut,
+      { path: [[70, 30, 57], [68, 8, 57]], width: 7, bank: 0.6 },
+      // O chão da mina e os corredores que levam a ele.
+      { path: [[-50, 8, 3.4], [-42, 14, 3.4]], width: 26, bank: 1.2 },
+      { path: [[-150, -46, 3.2], [-96, -28, 3.4], [-50, 8, 3.4], [-6, 40, 3.6]], width: 8, bank: 1.2 },
+      { path: [[-104, -122, 3.2], [-72, -74, 3.4], [-60, -34, 3.4], [-50, 8, 3.4]], width: 8, bank: 1.2 },
+      { path: [[-140, 26, 3.2], [-100, 20, 3.4], [-50, 8, 3.4]], width: 8, bank: 1.2 },
+    ],
+    trails: [
+      SULFUR.trail,
+      { path: [[76, 13], [84, 18], [88, 27], [87, 36], [81, 44], [73, 48]], width: 2 },
+      { path: [[-162, -50], [-96, -28], [-50, 8], [-6, 40], [4, 74]], width: 3 },
+      { path: [[-52, 6], [-42, 14]], width: 20 },
+    ],
+    vents: [[-104, -52], [-78, -16], [-40, -48], [-92, -6], [46, 20], [94, 44]],
+    soils: [
+      { kind: 'lava', x: -66, z: -30, radius: 109, across: 82, turn: 120, above: 4.4 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: -92, z: -30, radius: 34, across: 20, turn: 20 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.75, x: -44, z: -46, radius: 24, across: 15, turn: 110 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: -46, z: 10, radius: 22, across: 16, turn: 125 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.7, x: 70, z: 30, radius: 44, across: 30, turn: 130 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: 108, z: 52, radius: 40, across: 14, turn: 120 },
+      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: 60, z: -16, radius: 40, across: 13, turn: 350 },
+      { kind: 'lava', heat: 0.2, x: -78, z: -16, radius: 7 },
+      { kind: 'lava', heat: 0.2, x: -40, z: -48, radius: 7 },
+      { kind: 'grass', x: 30, z: 122, radius: 60, across: 20, turn: 80 },
     ],
   },
   {
@@ -57,6 +151,27 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'crater', x: -20, z: -8, radius: 19, top: 0.6, height: 56 },
       { kind: 'plateau', x: 58, z: 24, radius: 58, across: 46, turn: 20, top: 0.75, height: 7 },
     ],
+    channels: [
+      HOT.cut,
+      // A borda se abre ao noroeste, e do mar se vê a poça.
+      { path: [[-20, -8, 56], [-40, -34, 56]], width: 9, bank: 0.62 },
+      { path: [[40, -18, 3.2], [60, 16, 3.4], [92, 40, 3.2]], width: 7, bank: 1.2 },
+      { path: [[60, 16, 3.4], [44, 78, 3.2]], width: 7, bank: 1.2 },
+      // Patamar de cavar, na encosta.
+      { path: [[-64, 26, 24]], width: 13, bank: 2 },
+    ],
+    trails: [HOT.trail, { path: [[-23, -30], [-11, -28], [-2, -20], [2, -9], [-1, 3]], width: 2 }, { path: [[40, -18], [60, 16], [100, 44]], width: 3 }],
+    lava: [{ points: [[-20, -8]], width: 12 }],
+    vents: [[2, 6], [-24, 17], [52, 44], [80, 12]],
+    soils: [
+      { kind: 'lava', x: 58, z: 24, radius: 62, across: 50, turn: 20, above: 4.4 },
+      { kind: 'lava', x: 40, z: -58, radius: 52, across: 12, turn: 50 },
+      { kind: 'lava', x: -8, z: 66, radius: 46, across: 12, turn: 172 },
+      { kind: 'cinder', tone: 0.85, x: -20, z: -8, radius: 42 },
+      { kind: 'cinder', color: 'scoria', tone: 0.6, x: -20, z: -8, radius: 26 },
+      { kind: 'cinder', color: 'scoria', tone: 0.6, x: -62, z: -44, radius: 40, across: 14, turn: 310, above: 4 },
+      { kind: 'grass', x: -76, z: 44, radius: 34, across: 16, turn: 30 },
+    ],
   },
   {
     id: 'obsidiana', name: 'Ilha da Obsidiana', kind: 'medium', x: 650, z: 4300, radius: 135, height: 87,
@@ -64,9 +179,24 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     coast: [[11, -119], [43, -123], [94, -80], [116, -41], [115, 9], [103, 38], [77, 77], [49, 112], [3, 129], [-57, 113], [-93, 97], [-111, 36], [-117, -1], [-95, -50], [-81, -69], [-52, -91]],
     forms: [
       { kind: 'cone', x: 14, z: 20, radius: 96, top: 0.2, height: 80 },
-      { kind: 'ridge', x: 30, z: 28, radius: 70, across: 16, turn: 25, height: 87 },
+      { kind: 'ridge', x: 34, z: 26, radius: 66, across: 15, turn: 25, height: 82 },
+      { kind: 'plateau', x: 26, z: 32, radius: 15, across: 11, turn: 25, top: 0.6, height: 87 },
     ],
-    channels: [{ path: [[4, 8, 34], [-30, -34, 10], [-52, -62, 3.2]], width: 18, bank: 2.6 }],
+    channels: [
+      GLASS.cut,
+      { path: [[4, 8, 34], [-30, -34, 10], [-52, -62, 3.2]], width: 18, bank: 2.6 },
+      // Boca da Galeria de Vidro, rumo 0.
+      { path: [[0, 116, 2.4], [0, 93, 3.4]], width: 10, bank: 3 },
+    ],
+    trails: [GLASS.trail, { path: [[24, 116], [2, 114], [0, 94]], width: 3 }, { path: [[-52, -62], [-30, -34], [-14, -14]], width: 3 }],
+    soils: [
+      { kind: 'lava', x: -28, z: -30, radius: 60, across: 12, turn: 318 },
+      { kind: 'basalt', x: 34, z: 26, radius: 70, across: 9, turn: 25, above: 20 },
+      { kind: 'cinder', tone: 0.85, x: 26, z: 32, radius: 13, across: 9, turn: 25 },
+      { kind: 'cinder', color: 'pumice', tone: 0.7, x: -30, z: 70, radius: 60, across: 15, turn: 225, above: 3 },
+      { kind: 'cinder', color: 'pumice', tone: 0.7, x: 74, z: -10, radius: 50, across: 13, turn: 60, above: 3 },
+      { kind: 'grass', x: -70, z: 30, radius: 46, across: 20, turn: 10 },
+    ],
   },
   {
     id: 'pico-rubro', name: 'Pico Rubro', kind: 'medium', x: 2350, z: 2250, radius: 130, height: 101,
@@ -75,6 +205,16 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     forms: [
       { kind: 'cone', x: 4, z: 2, radius: 112, top: 0.24, height: 101 },
       { kind: 'crater', x: 4, z: 2, radius: 21, top: 0.52, height: 84 },
+    ],
+    channels: [RED.cut, { path: [[4, 2, 84], [-12, -24, 84]], width: 9, bank: 0.6 }],
+    // A borda leva ao santuário, no alto.
+    trails: [RED.trail, { path: [[-8, -18], [2, -21], [13, -20], [22, -13], [27, -3], [27, 8], [21, 18], [12, 24]], width: 2 }],
+    soils: [
+      { kind: 'cinder', color: 'scoria', tone: 0.6, x: 0, z: 0, radius: 125, above: 3 },
+      { kind: 'cinder', color: 'scoria', tone: 0.35, x: 60, z: -30, radius: 60, across: 14, turn: 60, above: 3 },
+      { kind: 'cinder', color: 'scoria', tone: 0.35, x: 20, z: 70, radius: 50, across: 12, turn: 165, above: 3 },
+      { kind: 'cinder', color: 'scoria', tone: 0.35, x: -60, z: -40, radius: 50, across: 13, turn: 300, above: 3 },
+      { kind: 'cinder', color: 'scoria', tone: 0.95, x: 4, z: 2, radius: 40 },
     ],
   },
 ];

@@ -126,6 +126,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'cinder', color: 'sulfur', tone: 0.7, x: 2, z: 0, radius: 34, above: 1.2 },
       { kind: 'grass', x: -40, z: -26, radius: 30, across: 12, turn: 40 },
     ],
+    vents: [[-10, -6], [6, -12], [4, 8]],
   },
   {
     id: 'fagulha', name: 'Fagulha', kind: 'small', x: 450, z: 2850, radius: 55, height: 35,
@@ -194,5 +195,6 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'lava', heat: 0.2, x: -8, z: 4, radius: 6 },
       { kind: 'lava', heat: 0.2, x: 8, z: 24, radius: 5 },
     ],
+    vents: [[-8, 4], [8, 24]],
   },
 ];
