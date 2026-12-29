@@ -36,7 +36,8 @@ const rock = (radius: number, height: number, size: Habit['size']): Habit => ({ 
 export const HABITS: Readonly<Record<PlantKind, Habit>> = {
   palm: PALM,
   uprightPalm: { ...PALM, size: [0.9, 1.35] },
-  bentPalm: { ...PALM, size: [0.8, 1.1] },
+  // O tronco sai quase deitado: só o pé barra.
+  bentPalm: { ...PALM, size: [0.85, 1.1], trunk: { radius: 0.24, height: 1.6 } },
   tree: { lowest: 2, highest: Infinity, size: [0.8, 1.3], trunk: { radius: 0.32, height: 5 }, crown: { radius: 3.4, shade: 0.9 } },
   mangrove: { lowest: -0.5, highest: 0.9, size: [0.8, 1.2], trunk: { radius: 0.5, height: 4 }, crown: { radius: 2.9, shade: 0.8 } },
   fern: plain(1.8, [0.7, 1.2]),

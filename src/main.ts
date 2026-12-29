@@ -87,7 +87,7 @@ const rain = new Rain();
 stage.scene.add(rain);
 
 const islands = new Archipelago();
-stage.scene.add(islands.terrain);
+stage.scene.add(islands.terrain, islands.flora);
 hud.stats.setLine('islands', () => islands.summary);
 
 let effects: QualitySettings;
