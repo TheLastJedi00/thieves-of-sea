@@ -167,7 +167,7 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'lava', x: -8, z: 66, radius: 46, across: 12, turn: 172 },
       { kind: 'cinder', tone: 2, x: -20, z: -8, radius: 42 },
       { kind: 'cinder', cinder: 'scoria', tone: 0, x: -20, z: -8, radius: 26 },
-      { kind: 'cinder', cinder: 'scoria', tone: 0, x: -62, z: -44, radius: 40, across: 14, turn: 310, above: 4 },
+      { kind: 'lava', x: -62, z: -58, radius: 46, across: 10, turn: 320, above: 3 },
       { kind: 'grass', x: -76, z: 44, radius: 34, across: 16, turn: 30 },
     ],
   },

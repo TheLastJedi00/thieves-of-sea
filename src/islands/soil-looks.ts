@@ -34,7 +34,7 @@ const TROPICAL: RegionLook = {
 };
 
 /** Cores da `cinder`, todas na mesma superfície clara. */
-export const CINDER_LOOKS: Readonly<Record<CinderColor, string>> = { ash: '#77716c', scoria: '#7a3a2c', sulfur: '#c9a93a', pumice: '#b9ad98' };
+export const CINDER_LOOKS: Readonly<Record<CinderColor, string>> = { ash: '#77716c', scoria: '#744236', sulfur: '#bba555', pumice: '#b9ad98' };
 
 /**
  * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta. As dos
