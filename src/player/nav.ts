@@ -352,6 +352,10 @@ export function rise(space: NavSpace, from: Vec3, distance: number): Moved | nul
  */
 export function fall(space: NavSpace, from: Vec3, distance: number): Moved | null {
   const support = space.supportAt(from.x, from.z, from.y, 0);
-  if (support && support.y >= from.y - distance) return { x: from.x, y: support.y, z: from.z, ground: support };
+  if (support && support.y >= from.y - distance) {
+    const landed = { x: from.x, y: support.y, z: from.z, ground: support };
+    // Um pouco mais baixo, o que não barrava pode barrar: a beira de uma pedra empurra o corpo para o lado.
+    return (overlaps(space, from.x, from.z, support.y) && settle(space, landed, from.x, from.z, 0)) || landed;
+  }
   return settle(space, { x: from.x, y: from.y - distance, z: from.z }, from.x, from.z, 0);
 }
