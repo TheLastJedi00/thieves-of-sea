@@ -218,7 +218,7 @@ float bandShare;
 int waterBandIndex = waterBand(waterMeters, -waterOrigin, bandShare);
 bool waterFar = waterBandIndex == ${FAR_BAND};
 float waterDensity = WATER_DENSITIES[waterBandIndex];
-float waterDetailLeft = waterDetail(hullDistance(vOceanRest));
+float waterDetailLeft = waterDetail(detailDistance(vOceanRest));
 // Texels por pixel de tela: acima de 1, não há mais pixel nítido a preservar, e o desenho suaviza.
 float waterFootprint = waterDensity * waterPixel;
 float waterSoft = waterFar ? 1.0 : smoothstep(0.7, 1.6, waterFootprint);
@@ -295,7 +295,7 @@ if (foamAmount > 0.0) {
 
 /** Depois da luz: o que se vê através da superfície. */
 const FRAGMENT_SURFACE = /* glsl */ `
-// Longe dos cascos, o olhar entra na água longe demais para alcançar um deles, e o fundo dá lugar à cor do baixio.
+// Longe do foco e dos cascos, o olhar entra na água longe demais para alcançar um deles, e o fundo dá lugar à cor do baixio.
 if (waterPasses > 0.0 && !waterFar) {
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;
   vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w, descent, waterBed);
