@@ -3,6 +3,7 @@ import { ISLANDS } from '../../world/islands';
 import { lavaEdge } from '../../world/lava';
 import type { KitPiece } from '../../world/pieces';
 import { sectionAt, type GrottoPiece } from '../../world/pieces/grotto';
+import { GRAY_WOOD, type WreckPiece } from '../../world/pieces/wreck';
 import { SOLIDS } from '../../world/solids';
 import { drawnPiece } from './drawn-piece';
 import type { RuinPart, RuinPiece } from '../../world/pieces/ruin';
@@ -58,6 +59,30 @@ describe('ruínas dos Fundidores', () => {
     const rubble = 10 * piece.plan.rubble.length;
     expect(trianglesOf(meshOf(piece, 0)) - rubble).toBeLessThanOrEqual(150);
     expect(trianglesOf(meshOf(piece, 1))).toBeLessThan(trianglesOf(meshOf(piece, 0)) + 1);
+  });
+});
+
+describe('naufrágios das Brasas', () => {
+  const wrecks = pieces.filter(({ kind }) => kind === 'wreck') as WreckPiece[];
+
+  it('são cinco, de madeira queimada, um deles partido em dois', () => {
+    expect(wrecks.map(({ island }) => island).sort()).toEqual(['caldeira-partida', 'carvao', 'costa-negra', 'costa-negra', 'garganta-do-diabo', 'unha-de-lava']);
+    for (const { plan } of wrecks) expect(plan.wood).not.toBe(GRAY_WOOD);
+    expect(wrecks.find(({ island }) => island === 'carvao')!.plan.heaps.length).toBeGreaterThan(1);
+  });
+
+  it('o da lagoa fica a 14 m de fundo, fora dos 90 m do meio, por onde os navios passam', () => {
+    const { y, z, plan, heading, obstacles } = wrecks.find(({ island }) => island === 'caldeira-partida')!;
+    const { z: middle } = ISLANDS.find(({ id }) => id === 'caldeira-partida')!;
+    expect(y).toBeLessThan(-12);
+    for (const { p } of plan.hull!.points.flat(2)) expect(z + p[0] * Math.sin(heading) + p[2] * Math.cos(heading) - middle).toBeGreaterThan(45);
+    // Nada dele chega ao calado de um navio.
+    for (const { y1 } of obstacles) expect(y1).toBeLessThan(-7);
+  });
+
+  it('do que o derrame cobriu, só o fundo do casco está de fora', () => {
+    const { plan } = wrecks.find(({ island }) => island === 'garganta-do-diabo')!;
+    expect(Math.max(...plan.hull!.points.flat(2).map(({ p }) => p[1]))).toBeLessThan(2.3);
   });
 });
 

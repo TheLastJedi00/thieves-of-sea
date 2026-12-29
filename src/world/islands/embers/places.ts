@@ -1,7 +1,11 @@
 import type { IslandData, Point } from '../../islands';
+import { CHARRED_WOOD } from '../../pieces/wreck';
 
 /** As ruínas dos Fundidores: basalto claro e o símbolo da forja. */
 const FORGE = { kind: 'ruin', symbol: 'forge', stone: '#6f6971' } as const;
+
+/** Os naufrágios daqui queimaram. */
+const BURNT = { kind: 'wreck', wood: CHARRED_WOOD } as const;
 
 /**
  * O que há para ver e pegar em cada ilha das Brasas, por id: grutas, ruínas dos Fundidores, naufrágios, achados e
@@ -74,8 +78,8 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         // Boca da Caldeira: entra-se a nado, pela lagoa, até uma praia no escuro.
         kind: 'grotto', id: 'gruta', x: -60, z: -116, heading: 0,
         path: [
-          { ahead: 0, half: 2.9, roof: 4.3, floor: -2.6 },
-          { ahead: 14, half: 2.8, roof: 4, floor: -2.6 },
+          { ahead: 0, half: 2.9, roof: 4.9, floor: -2.6 },
+          { ahead: 14, half: 2.8, roof: 4.5, floor: -2.6 },
           { ahead: 21, side: 1.5, half: 4.4, roof: 4.8, floor: -1.2 },
           { ahead: 27, side: 2, half: 4.6, roof: 4.6, floor: 0.7 },
           { ahead: 34, side: 1.5, half: 3.2, roof: 3.4, floor: 0.9 },
@@ -96,6 +100,17 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { part: 'column', at: [3.4, -25], height: 3.5, broken: true },
           { part: 'fallen-column', at: [-4.5, -22], turn: 90, length: 6 },
           { part: 'block', at: [4, 0.5], symbol: true },
+        ],
+      },
+      {
+        // No fundo da lagoa, ao sul da rota dos navios.
+        ...BURNT, id: 'naufragio', x: -62, z: 49.5, heading: 90,
+        hull: { ship: 'sloop', from: 0, to: 1, buried: 0.7, roll: -14, pitch: -2, deck: [0.62, 1], gaps: 2 },
+        parts: [
+          { part: 'spar', at: [-6, 2], turn: 15, length: 9 },
+          { part: 'crate', at: [-3.6, -5], turn: 30 },
+          { part: 'crate', at: [-4.8, 6] },
+          { part: 'anchor', at: [-3.5, -8], turn: 160 },
         ],
       },
     ],
@@ -119,6 +134,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { ahead: 57, side: 0, half: 1.5, roof: 3, floor: 51 },
         ],
         thread: { from: 9, to: 47, side: -1 },
+      },
+      {
+        // O derrame passou por cima dele: só a quilha ficou de fora.
+        ...BURNT, id: 'quilha', x: 192, z: 34, heading: 90, wood: '#4a3f3b',
+        hull: { ship: 'brigantine', from: 0, to: 0.95, buried: 4.2, roll: 172, pitch: 2, gaps: 3 },
+        parts: [{ part: 'spar', at: [6.5, 2], turn: 75, length: 5 }, { part: 'planks', at: [-6, -5], turn: 40, width: 1.4, length: 2.2 }],
       },
     ],
   },
@@ -196,6 +217,22 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { ahead: 30, side: 0, half: 2, roof: 3 },
         ],
       },
+      {
+        // Partido em dois na praia: a proa em terra e a popa na linha da água.
+        ...BURNT, id: 'proa', x: 34, z: 128, heading: 290, skyline: true,
+        hull: { ship: 'brigantine', from: 0.5, to: 1, buried: 1.6, roll: 10, pitch: 4, deck: [0.72, 1], gaps: 2 },
+        parts: [
+          { part: 'spar', at: [6, 3], turn: 20, length: 9, radius: 0.24 },
+          { part: 'planks', at: [-6, 1], turn: 30, width: 1.6, length: 2.6 },
+          { part: 'crate', at: [5.4, 8.5] },
+          { part: 'anchor', at: [-4.6, -7], turn: 200 },
+        ],
+      },
+      {
+        ...BURNT, id: 'popa', x: 58, z: 137, heading: 325,
+        hull: { ship: 'brigantine', from: 0, to: 0.46, buried: 1, roll: -26, gaps: 2 },
+        parts: [{ part: 'spar', at: [-6.5, -6], turn: 60, length: 7 }],
+      },
     ],
   },
   obsidiana: {
@@ -268,6 +305,35 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { part: 'altar', at: [0, 1.6], up: 0.5 },
           { part: 'column', at: [-2.1, 2.6], up: 0.5, height: 3.75 },
           { part: 'column', at: [2.1, 2.6], up: 0.5, height: 2, broken: true },
+        ],
+      },
+    ],
+  },
+  carvao: {
+    pieces: [
+      {
+        // O carvoeiro, com a carga derramada na areia.
+        ...BURNT, id: 'carvoeiro', x: 60, z: -2, heading: 12, skyline: true,
+        hull: { ship: 'brigantine', from: 0.06, to: 1, buried: 1.9, roll: 12, pitch: 2, deck: [0.7, 1], gaps: 3 },
+        parts: [
+          { part: 'heap', at: [-6, 1], radius: 2.2, height: 1.1 },
+          { part: 'heap', at: [-7.6, 4.5], radius: 1.5, height: 0.7 },
+          { part: 'heap', at: [-5.4, -3], radius: 1.3, height: 0.6 },
+          { part: 'spar', at: [-8.5, -6], turn: 25, length: 10, radius: 0.24 },
+          { part: 'crate', at: [-10.5, 1] },
+        ],
+      },
+    ],
+  },
+  'unha-de-lava': {
+    pieces: [
+      {
+        // Espetado na ponta da garra, com a proa no alto das pedras.
+        ...BURNT, id: 'naufragio', x: 3, z: 58, heading: 38, skyline: true,
+        hull: { ship: 'sloop', from: 0.08, to: 1, buried: 1.8, roll: -9, pitch: 14, deck: [0.7, 1], gaps: 2 },
+        parts: [
+          { part: 'spar', at: [-4.5, 5], turn: 340, length: 8 },
+          { part: 'planks', at: [4.5, 7], turn: 50, width: 1.4, length: 2.2 },
         ],
       },
     ],
