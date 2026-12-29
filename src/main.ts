@@ -2,6 +2,8 @@ import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
+import { stormSkyAt } from './atmosphere/storm-sky';
+import { stormsAt } from './climate/storms';
 import { changeHour, shownDay, steadyHour } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
@@ -31,7 +33,7 @@ import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { LIVE_SEA, changeSea, seaWeather } from './sea/sea-state';
+import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
 import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
@@ -332,10 +334,13 @@ stage.onUpdate((dt) => {
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
-  const { x: eyeX, z: eyeZ } = stage.camera.position;
-  const weather = seaWeather(sea, now, eyeX, eyeZ);
-  const atmosphere = atmosphereAt(shownDay(day, now), weather.mix, borderAt(eyeX, eyeZ), weather.ash);
-  stage.lighting.update(atmosphere);
+  const eye = stage.camera.position;
+  const weather = seaWeather(sea, now, eye.x, eye.z);
+  const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
+  const storms = stormsAt(now);
+  const atmosphere = atmosphereAt(moment, weather.mix, border, weather.ash);
+  const sky = stormSkyAt(atmosphere, { storms, eye, day: moment, weather, border, share: liveShare(sea, now) });
+  stage.lighting.update(atmosphere, sky);
   rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);

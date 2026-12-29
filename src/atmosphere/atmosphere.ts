@@ -107,7 +107,7 @@ const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, fogHeight: 250 };
 
 const HOUR_IDS = Object.keys(LOOKS) as HourId[];
 const SEA_IDS = Object.keys(CLIMATES) as SeaStateId[];
-const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+export const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 /** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa e com `ash` (0 a 1) de cinza no ar. */
 export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0, ash = 0): Atmosphere {

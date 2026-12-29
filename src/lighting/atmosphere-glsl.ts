@@ -1,4 +1,6 @@
 import { Color, Vector3, Vector4 } from 'three';
+import { MAX_WALLS } from '../atmosphere/storm-wall';
+import { STORM_RADIUS } from '../climate/storms';
 
 /**
  * Valores da atmosfera para os shaders: um objeto só, dividido por todos os materiais da cena e
@@ -23,7 +25,34 @@ export const ATMOSPHERE_UNIFORMS = {
   atmosphereEye: { value: 0 },
   /** 0 nos renders auxiliares da água, que recebem a névoa só no quadro final. */
   atmosphereAmount: { value: 1 },
+  /** Tempestades à vista: centro a partir do olho, em raios, e densidade. */
+  atmosphereStorms: { value: Array.from({ length: MAX_WALLS }, () => new Vector4()) },
+  atmosphereStormCount: { value: 0 },
+  /** Alto das nuvens acima do olho, em raios. */
+  atmosphereStormTop: { value: 0 },
+  /** Cor das nuvens junto à água e no alto. */
+  atmosphereStormLow: { value: new Color() },
+  atmosphereStormHigh: { value: new Color() },
 };
+
+/** Trecho do olhar dentro de uma tempestade e nuvem atravessada nele: a mesma conta de `storm-wall.ts`, conferida por teste. */
+export const STORM_DEPTH_GLSL = /* glsl */ `
+vec2 stormChord(vec4 storm, vec3 dir, float reach, float top) {
+  float flatness = max(dir.x * dir.x + dir.z * dir.z, 0.0001);
+  float toward = storm.x * dir.x + storm.y * dir.z;
+  float outside = storm.x * storm.x + storm.y * storm.y - 1.0;
+  float halfway = sqrt(max(toward * toward - flatness * outside, 0.0)) / flatness;
+  float last = min(reach, top / max(dir.y, 0.0001));
+  return vec2(clamp(toward / flatness - halfway, 0.0, last), clamp(toward / flatness + halfway, 0.0, last));
+}
+
+float stormDepth(vec4 storm, vec3 dir, float from, float to) {
+  float flatness = max(dir.x * dir.x + dir.z * dir.z, 0.0001);
+  float toward = storm.x * dir.x + storm.y * dir.z;
+  float outside = storm.x * storm.x + storm.y * storm.y - 1.0;
+  return max((to - from) * (toward * (to + from) - outside - (flatness * (to * to + to * from + from * from)) / 3.0), 0.0);
+}
+`;
 
 /** Cor do céu e da névoa. A mesma função nos dois faz o mar sumir no horizonte sem linha. */
 export const ATMOSPHERE_GLSL = /* glsl */ `
@@ -37,7 +66,12 @@ uniform vec3 atmosphereFlatLight;
 uniform vec4 atmosphereFog;
 uniform float atmosphereEye;
 uniform float atmosphereAmount;
-
+uniform vec4 atmosphereStorms[${MAX_WALLS}];
+uniform int atmosphereStormCount;
+uniform float atmosphereStormTop;
+uniform vec3 atmosphereStormLow;
+uniform vec3 atmosphereStormHigh;
+${STORM_DEPTH_GLSL}
 /** Céu na direção \`dir\` (unitária), sem disco nem estrelas. Abaixo do horizonte, segue a cor dele. */
 vec3 atmosphereSky(vec3 dir) {
   vec3 color = mix(atmosphereHorizon, atmosphereZenith, 1.0 - exp(-4.0 * max(dir.y, 0.0)));
@@ -56,7 +90,41 @@ float atmosphereVeil(vec3 ray) {
   return atmosphereAmount * (1.0 - veil);
 }
 
+/** Põe uma tempestade diante de \`color\`; \`air\` é o céu nessa direção, e a névoa do caminho encobre a nuvem. */
+vec3 atmosphereCloud(vec3 color, vec3 air, vec3 cloud, vec3 dir, vec2 chord, float depth) {
+  return mix(color, mix(cloud, air, atmosphereVeil(dir * chord.x * ${STORM_RADIUS}.0)), atmosphereAmount * (1.0 - exp(-depth)));
+}
+
+/** As tempestades entre o olho e um ponto a \`distance\` metros. Sem nenhuma à vista, só um desvio por uniform. */
+vec3 atmosphereStormed(vec3 color, vec3 air, vec3 dir, float distance) {
+  for (int i = 0; i < ${MAX_WALLS}; i++) {
+    if (i >= atmosphereStormCount) break;
+    vec4 storm = atmosphereStorms[i];
+    vec2 chord = stormChord(storm, dir, distance / ${STORM_RADIUS}.0, atmosphereStormTop);
+    if (chord.y <= chord.x) continue;
+    vec3 cloud = mix(atmosphereStormLow, atmosphereStormHigh, 1.0 - exp(-4.0 * max(dir.y, 0.0)));
+    color = atmosphereCloud(color, air, cloud, dir, chord, storm.z * stormDepth(storm, dir, chord.x, chord.y));
+  }
+  return color;
+}
+
+/** Céu refletido na água, com as tempestades numa conta mais barata: ele pesa pouco na cor dela. */
+vec3 atmosphereMirrored(vec3 dir) {
+  vec3 color = atmosphereSky(dir);
+  for (int i = 0; i < ${MAX_WALLS}; i++) {
+    if (i >= atmosphereStormCount) break;
+    vec4 storm = atmosphereStorms[i];
+    vec2 chord = stormChord(storm, dir, 1e3, atmosphereStormTop);
+    float seen = clamp(1.0 - chord.x * ${STORM_RADIUS}.0 / atmosphereFog.z, 0.0, 1.0);
+    color = mix(color, atmosphereStormLow, seen * min(storm.z * stormDepth(storm, dir, chord.x, chord.y), 1.0));
+  }
+  return color;
+}
+
 vec3 atmosphereFogged(vec3 color, vec3 ray) {
-  return mix(color, atmosphereSky(normalize(ray)), atmosphereVeil(ray));
+  float distance = length(ray);
+  vec3 dir = ray / distance;
+  vec3 air = atmosphereSky(dir);
+  return atmosphereStormed(mix(color, air, atmosphereVeil(ray)), air, dir, distance);
 }
 `;

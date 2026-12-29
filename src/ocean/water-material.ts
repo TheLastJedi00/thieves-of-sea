@@ -176,7 +176,8 @@ vec3 normalDx = dFdx(vOceanNormal), normalDy = dFdy(vOceanNormal);
 vec3 compressionDx = dFdx(vOceanCompression), compressionDy = dFdy(vOceanCompression);
 // Sob névoa fechada só resta a cor do céu. As derivadas vêm antes: depois de um desvio, não valem.
 if (atmosphereVeil(vAtmosphereRay) >= ${FULL_FOG}) {
-  gl_FragColor = vec4(atmosphereSky(normalize(vAtmosphereRay)), 1.0);
+  vec3 air = atmosphereSky(normalize(vAtmosphereRay));
+  gl_FragColor = vec4(atmosphereStormed(air, air, normalize(vAtmosphereRay), length(vAtmosphereRay)), 1.0);
   ${ShaderChunk.tonemapping_fragment}
   ${ShaderChunk.colorspace_fragment}
   return;
@@ -253,7 +254,7 @@ vec3 toEye = normalize(waterEye - waterPoint);
 float grazing = pow(1.0 - clamp(dot(toEye, normalize(mix(waveNormal, waterNormal, 0.6))), 0.0, 1.0), 3.0);
 vec3 mirroredSky = reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.6)));
 mirroredSky.y = abs(mirroredSky.y);
-outgoingLight = mix(outgoingLight, atmosphereSky(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
+outgoingLight = mix(outgoingLight, atmosphereMirrored(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
 // Caminho de luz sob o astro, em degraus como a cor da água.
 float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
 glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);

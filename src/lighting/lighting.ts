@@ -1,5 +1,7 @@
 import { Box3, Color, DirectionalLight, Group, HemisphereLight, Sphere, Vector3, type Camera, type Object3D } from 'three';
 import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
+import type { StormSky } from '../atmosphere/storm-sky';
+import { coverAlong } from '../atmosphere/storm-wall';
 import { SURFACE_LIGHTING } from '../textures/surface-material';
 import { ATMOSPHERE_UNIFORMS } from './atmosphere-glsl';
 import { snapShadowCenter, stepShadowLight } from './shadow-frame';
@@ -55,7 +57,7 @@ export class Lighting extends Group {
     this.add(this.sun, this.sun.target, this.ambient, this.sky, this.rays);
   }
 
-  update(a: Atmosphere): void {
+  update(a: Atmosphere, storms: StormSky): void {
     const { x, y, z } = a.lightDirection;
     this.toSun.copy(stepShadowLight(this.toSun, new Vector3(x, y, z)));
     this.placeSun();
@@ -71,10 +73,16 @@ export class Lighting extends Group {
     copy(u.atmosphereGlow.value, a.glow, a.glowStrength);
     u.atmosphereSun.value.set(x, y, z);
     copy(u.atmosphereSunLight.value, a.lightColor, a.lightIntensity);
-    u.atmosphereSunClear.value = a.sunDisc + a.moonDisc;
+    // O astro atrás de uma tempestade não brilha na água nem lança raios.
+    u.atmosphereSunClear.value = (a.sunDisc + a.moonDisc) * (1 - coverAlong(storms.walls, a.lightDirection, storms.top));
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
-    this.sky.update(a);
+    u.atmosphereStormCount.value = storms.walls.length;
+    storms.walls.forEach((wall, i) => u.atmosphereStorms.value[i].set(wall.x, wall.y, wall.density, 0));
+    u.atmosphereStormTop.value = storms.top;
+    copy(u.atmosphereStormLow.value, storms.low);
+    copy(u.atmosphereStormHigh.value, storms.high);
+    this.sky.update(a, storms);
   }
 
   /** Navio em foco, em volta do qual ficam as sombras. */
