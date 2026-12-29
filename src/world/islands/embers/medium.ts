@@ -208,7 +208,7 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'cone', x: 4, z: 2, radius: 112, top: 0.24, height: 101 },
       { kind: 'crater', x: 4, z: 2, radius: 21, top: 0.52, height: 84 },
     ],
-    channels: [RED.cut, { path: [[4, 2, 84], [-12, -24, 84]], width: 9, bank: 0.55 }],
+    channels: [RED.cut, { path: [[13.5, 26.5, 95]], width: 12, bank: 1.2 }, { path: [[4, 2, 84], [-12, -24, 84]], width: 9, bank: 0.55 }],
     // A borda leva ao santuário, no alto.
     trails: [RED.trail],
     soils: [

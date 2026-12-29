@@ -5,7 +5,9 @@ import type { KitPiece } from '../../world/pieces';
 import { sectionAt, type GrottoPiece } from '../../world/pieces/grotto';
 import { SOLIDS } from '../../world/solids';
 import { drawnPiece } from './drawn-piece';
-import { expectSound, meshOf, trianglesOf } from './piece-suite';
+import type { RuinPart, RuinPiece } from '../../world/pieces/ruin';
+import { ruinPiece } from '../../world/pieces/ruin';
+import { expectSolid, expectSound, meshOf, trianglesOf } from './piece-suite';
 
 const islands = ISLANDS.filter(({ region }) => region === 'embers');
 const pieces = islands.flatMap((island) => SOLIDS.piecesOf(island).filter((piece) => 'plan' in piece) as readonly KitPiece[]);
@@ -34,6 +36,28 @@ describe('grutas do Mar das Brasas', () => {
       } else expect(value).toBeLessThanOrEqual(0.4);
     }
     expect(live).toBeGreaterThan(100);
+  });
+});
+
+describe('ruínas dos Fundidores', () => {
+  const ruins = pieces.filter(({ kind }) => kind === 'ruin') as RuinPiece[];
+
+  it('são seis, com o símbolo da forja, e a Fundição tem seis fornos', () => {
+    expect(ruins.map(({ island }) => island).sort()).toEqual(['caldeira-partida', 'cinzeiro', 'enxofre', 'forja-velha', 'monte-trovao', 'pico-rubro']);
+    for (const { plan } of ruins) {
+      expect(plan.symbol).toBe('forge');
+      expect(plan.boxes.some(({ symbols }) => symbols?.length)).toBe(true);
+    }
+    expect(ruins.find(({ island }) => island === 'forja-velha')!.plan.kilns).toHaveLength(6);
+  });
+
+  it.each(ruins.map((piece) => [piece.id, piece] as const))('%s: desenho e colisão são a mesma pedra', (_, piece) => expectSolid(piece, meshOf(piece, 0), 0.16));
+
+  it.each([{ part: 'kiln', at: [0, 0] }, { part: 'kiln', at: [0, 0], broken: true }, { part: 'trough', at: [0, 0], length: 8 }, { part: 'anvil', at: [0, 0] }, { part: 'gate', at: [0, 0] }] as const satisfies readonly RuinPart[])('peça nova $part: até 150 triângulos', (part) => {
+    const piece = ruinPiece({ kind: 'ruin', id: 'r', x: 0, z: 0, heading: 0, symbol: 'forge', parts: [part] }, islands[0], { terrainAt: () => 3 });
+    const rubble = 10 * piece.plan.rubble.length;
+    expect(trianglesOf(meshOf(piece, 0)) - rubble).toBeLessThanOrEqual(150);
+    expect(trianglesOf(meshOf(piece, 1))).toBeLessThan(trianglesOf(meshOf(piece, 0)) + 1);
   });
 });
 

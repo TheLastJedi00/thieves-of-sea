@@ -1,5 +1,8 @@
 import type { IslandData, Point } from '../../islands';
 
+/** As ruínas dos Fundidores: basalto claro e o símbolo da forja. */
+const FORGE = { kind: 'ruin', symbol: 'forge', stone: '#6f6971' } as const;
+
 /**
  * O que há para ver e pegar em cada ilha das Brasas, por id: grutas, ruínas dos Fundidores, naufrágios, achados e
  * lugares de cavar. O `id` de um achado nunca muda depois de publicado.
@@ -47,6 +50,22 @@ export const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
         skylights: [{ ahead: 24, long: 4 }],
       },
+      {
+        // Pórtico sobre a trilha da cratera, com a escada de um terraço ao lado.
+        ...FORGE, id: 'portico', x: 132, z: 58, heading: 24, skyline: true,
+        parts: [
+          { part: 'gate', at: [0, 0], width: 3, height: 3.5 },
+          { part: 'wall', at: [-4.4, 0], length: 3.4, height: 2.5, end: 1 },
+          { part: 'slab', at: [-9.5, -3], width: 6, depth: 6, rise: 1.5 },
+          { part: 'stairs', at: [-5.45, -3], turn: 270, width: 2.5, rise: 1.5 },
+          { part: 'anvil', at: [-10, -3], turn: 90, up: 1.5 },
+          { part: 'column', at: [-12, -5.5], up: 1.5, height: 4 },
+          { part: 'column', at: [-12, -0.5], up: 1.5, height: 2, broken: true },
+          { part: 'column', at: [-7, -5.5], up: 1.5, height: 2.75, broken: true },
+          { part: 'fallen-column', at: [-4, 5], length: 4.5 },
+          { part: 'block', at: [-7, 3.5], symbol: true },
+        ],
+      },
     ],
   },
   'caldeira-partida': {
@@ -60,6 +79,23 @@ export const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { ahead: 21, side: 1.5, half: 4.4, roof: 4.8, floor: -1.2 },
           { ahead: 27, side: 2, half: 4.6, roof: 4.6, floor: 0.7 },
           { ahead: 34, side: 1.5, half: 3.2, roof: 3.4, floor: 0.9 },
+        ],
+      },
+      {
+        // Cais da lagoa: desce para a água, e a ponta dele já afundou.
+        ...FORGE, id: 'cais', x: 58, z: -45, heading: 270,
+        parts: [
+          { part: 'gate', at: [0, 3.5], width: 2.4, height: 3 },
+          ...[0.25, 0.25, 0.25, 0, -0.25, -0.5, -0.75].map((top, k) => ({ part: 'slab', at: [0, -3 * k], width: 4, depth: 3, up: -6, rise: 6 + top }) as const),
+          { part: 'slab', at: [0.5, -22.5], width: 4, depth: 3, rise: 2 },
+          { part: 'slab', at: [-1, -27], width: 3, depth: 4, rise: 1.75 },
+          { part: 'column', at: [-2.45, -10.5], height: 5.5 },
+          { part: 'column', at: [2.45, -10.5], height: 4, broken: true },
+          { part: 'column', at: [-2.45, -15.5], height: 4.25, broken: true },
+          { part: 'column', at: [2.45, -15.5], height: 6 },
+          { part: 'column', at: [3.4, -25], height: 3.5, broken: true },
+          { part: 'fallen-column', at: [-4.5, -22], turn: 90, length: 6 },
+          { part: 'block', at: [4, 0.5], symbol: true },
         ],
       },
     ],
@@ -104,6 +140,24 @@ export const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { ahead: 50, side: -3, half: 2.4, roof: 3.4, floor: 99.5 },
         ],
         thread: { from: 9, to: 46, side: 1 },
+      },
+      {
+        // Fundição Velha: seis fornos em volta do topo plano, com as calhas que corriam para o meio.
+        ...FORGE, id: 'fundicao', x: 5, z: -10, heading: 0, skyline: true,
+        parts: [
+          { part: 'kiln', at: [-15, -13], turn: 90, height: 6, radius: 2 },
+          { part: 'kiln', at: [-20, 2], turn: 90, height: 5.5, radius: 2, broken: true },
+          { part: 'kiln', at: [-13, 16], turn: 90, height: 5.5, radius: 1.9 },
+          { part: 'kiln', at: [18, -11], turn: 270, height: 5.5, radius: 1.9, broken: true },
+          { part: 'kiln', at: [21, 4], turn: 270, height: 6.5, radius: 2.1 },
+          { part: 'kiln', at: [14, 17], turn: 270, height: 5, radius: 1.8, broken: true },
+          { part: 'trough', at: [-10.5, 2], length: 13 },
+          { part: 'trough', at: [11, 4], length: 14 },
+          { part: 'trough', at: [-8, -13], length: 9 },
+          { part: 'anvil', at: [0, -1] },
+          { part: 'gate', at: [0, 21], width: 2.4, height: 3.25 },
+          { part: 'block', at: [2.5, -6], symbol: true },
+        ],
       },
     ],
   },
@@ -155,6 +209,65 @@ export const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { ahead: 12, side: -1.5, half: 3, roof: 3.8 },
           { ahead: 19, side: -2, half: 3.8, roof: 4.6 },
           { ahead: 25, side: -1, half: 2.4, roof: 3.6 },
+        ],
+      },
+    ],
+  },
+  cinzeiro: {
+    pieces: [
+      {
+        // Torre de vigia, no fundo da cratera seca.
+        ...FORGE, id: 'torre', x: 2, z: -5, heading: 60,
+        parts: [
+          { part: 'corner', at: [-2.75, -2.75], foot: 1.5, height: 7 },
+          { part: 'corner', at: [2.75, -2.75], foot: 1.5, height: 5.25 },
+          { part: 'corner', at: [-2.75, 2.75], foot: 1.5, height: 8 },
+          { part: 'corner', at: [2.75, 2.75], foot: 1.5, height: 6 },
+          { part: 'wall', at: [0, 2.75], length: 4.5, height: 7, end: 5 },
+          { part: 'wall', at: [-2.75, 0], turn: 90, length: 4.5, height: 5.5, end: 7 },
+          { part: 'wall', at: [2.75, 0], turn: 90, length: 4.5, height: 2.5, end: 5 },
+          { part: 'wall', at: [-1.75, -2.75], length: 1, height: 2.5 },
+          { part: 'wall', at: [1.75, -2.75], length: 1, height: 2.5 },
+          { part: 'wall', at: [0, -2.75], up: 2.5, length: 4.5, height: 2 },
+          { part: 'block', at: [4.5, -4.5], symbol: true },
+          { part: 'fallen-column', at: [-6, 1], turn: 90, length: 3 },
+          { part: 'altar', at: [0, 1.4] },
+        ],
+      },
+    ],
+  },
+  enxofre: {
+    pieces: [
+      {
+        // Mina de enxofre: fornos, calhas e os blocos amarelos que ficaram.
+        ...FORGE, id: 'mina', x: -46, z: 11, heading: 0,
+        parts: [
+          { part: 'kiln', at: [9, -5.5], turn: 270, height: 4.5, radius: 1.6 },
+          { part: 'kiln', at: [-7.5, 7], turn: 0, height: 4.5, radius: 1.6, broken: true },
+          { part: 'trough', at: [2, -5.5], length: 9 },
+          { part: 'trough', at: [-9, 2], turn: 90, length: 6 },
+          { part: 'wall', at: [12, 1], turn: 90, length: 6, height: 2, end: 0.5 },
+          { part: 'anvil', at: [6.5, 3], turn: 90 },
+          { part: 'block', at: [-1, -8.5], size: 1.1, stone: '#c4a640' },
+          { part: 'block', at: [0.6, -8.8], size: 0.9, stone: '#b89a3a' },
+          { part: 'block', at: [9, 0.1], turn: 90, size: 1.2, stone: '#c4a640' },
+          { part: 'block', at: [9, 1.1], size: 0.9, stone: '#cdb04a' },
+          { part: 'block', at: [4.5, -8.3], symbol: true },
+        ],
+      },
+    ],
+  },
+  'pico-rubro': {
+    pieces: [
+      {
+        // Santuário na borda, onde acaba a trilha.
+        ...FORGE, id: 'santuario', x: 13.5, z: 26.5, heading: 60, skyline: true,
+        parts: [
+          { part: 'slab', at: [0, 1.2], width: 5.5, depth: 4, rise: 0.5 },
+          { part: 'gate', at: [0, -2.4], width: 2, height: 3 },
+          { part: 'altar', at: [0, 1.6], up: 0.5 },
+          { part: 'column', at: [-2.1, 2.6], up: 0.5, height: 3.75 },
+          { part: 'column', at: [2.1, 2.6], up: 0.5, height: 2, broken: true },
         ],
       },
     ],

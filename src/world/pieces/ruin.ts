@@ -14,21 +14,33 @@ interface Placement {
   readonly turn?: Turn;
   /** Altura do pé acima do chão da origem, para pôr um elemento sobre outro; sem ela, ele se enterra no terreno. */
   readonly up?: number;
+  /** Cor média das pedras dele; sem ela, a da ruína. */
+  readonly stone?: string;
 }
 
 /** Os elementos do kit. Comprimentos vão no X do elemento, e a frente é o -Z dele. */
 export type RuinPart = Placement &
   (
     | { readonly part: 'wall'; readonly length: number; readonly height: number; /** Altura na outra ponta: o muro está quebrado, e desce até ela. */ readonly end?: number }
-    | { readonly part: 'corner'; readonly height: number }
+    | { readonly part: 'corner'; readonly height: number; /** Largura do pé: o pilar afina até 0,75 m. */ readonly foot?: number }
     | { readonly part: 'portal'; readonly width?: number; readonly height?: number }
     | { readonly part: 'column'; readonly height: number; /** Sem o capitel, quebrada. */ readonly broken?: boolean }
     | { readonly part: 'fallen-column'; readonly length: number }
     | { readonly part: 'slab'; readonly width: number; readonly depth: number; readonly rise?: number }
     | { readonly part: 'stairs'; readonly width: number; readonly rise: number }
     | { readonly part: 'altar' }
+    /** Pórtico em trapézio: pilares inclinados, verga que se abre e a pedra do símbolo em cima. `width` é a do vão no chão. */
+    | { readonly part: 'gate'; readonly width?: number; readonly height?: number }
+    /** Forno em torre, redondo, com a boca de fogo na frente. Quebrado, acaba em dentes, e se vê dentro. */
+    | { readonly part: 'kiln'; readonly height?: number; readonly radius?: number; readonly broken?: boolean }
+    /** Calha de lava, seca e escura no fundo. */
+    | { readonly part: 'trough'; readonly length: number }
+    | { readonly part: 'anvil' }
     | { readonly part: 'block'; readonly size?: number; readonly symbol?: boolean }
   );
+
+/** Os da maré são um recorte da textura; o da forja, um vulcão com a brasa e a chama, é pedra em relevo. */
+export type RuinSymbol = 'tide' | 'forge';
 
 /** Ruína ou marco, como está escrito nos dados da ilha. */
 export interface RuinData {
@@ -41,6 +53,8 @@ export interface RuinData {
   readonly heading: number;
   /** Cor média da pedra; sem ela, a clara dos Trançadores de Maré. */
   readonly stone?: string;
+  /** O símbolo de quem a fez, nas pedras que o levam; sem ele, a maré. */
+  readonly symbol?: RuinSymbol;
   /** Muda a silhueta da ilha e continua à vista ao longe. Um marco sempre muda. */
   readonly skyline?: boolean;
   readonly parts: readonly RuinPart[];
@@ -55,6 +69,25 @@ export interface StoneBox extends NavRect {
   readonly hidden?: readonly [number, number, number, number];
   /** Lados com o símbolo, na mesma ordem. */
   readonly symbols?: readonly number[];
+  /** O alto dela, quando não é igual ao pé: a pedra afina, se abre ou se inclina. Não vai com `hidden`. */
+  readonly crown?: NavRect;
+  /** Ninguém passa por baixo: a verga pode ser baixa. */
+  readonly low?: boolean;
+  readonly stone?: string;
+}
+
+/** Forno redondo. A boca de fogo e a verga dela são caixas à parte. */
+export interface StoneKiln {
+  readonly x: number;
+  readonly z: number;
+  readonly y0: number;
+  readonly foot: number;
+  /** Do pé ao alto: altura e raio de cada volta. */
+  readonly rings: readonly (readonly [y: number, radius: number])[];
+  readonly broken: boolean;
+  /** Para onde olha a boca de fogo. */
+  readonly front: readonly [x: number, z: number];
+  readonly stone?: string;
 }
 
 /** Coluna em pé: o fuste, sobre uma base redonda. */
@@ -82,6 +115,8 @@ export interface RuinPlan {
   readonly boxes: readonly StoneBox[];
   readonly columns: readonly StoneColumn[];
   readonly drums: readonly StoneDrum[];
+  readonly kilns: readonly StoneKiln[];
+  readonly symbol: RuinSymbol;
   /** Pedras soltas, baixas demais para barrar quem passa: só desenho. */
   readonly rubble: readonly { readonly x: number; readonly y: number; readonly z: number; readonly size: number; readonly turn: number }[];
 }
@@ -100,6 +135,16 @@ const ROOT = 0.4;
 /** Raio da base das colunas, que é o da colisão, e o do fuste. */
 export const COLUMN_BASE = 0.5;
 export const COLUMN_SHAFT = 0.36;
+/** Perfil do forno, de garrafa: altura e raio, em partes dos dele. Quebrado, acaba na terceira volta. */
+const KILN = [[0, 1.06], [0.36, 1], [0.62, 0.76], [0.82, 0.5], [1, 0.44]] as const;
+/** Boca de fogo: quanto sai do corpo, e as medidas do vão. */
+export const HEARTH = { out: 0.3, width: 0.9, height: 1 } as const;
+/** Degrau entre os cilindros da colisão do forno: menor que o corpo, para ninguém ficar de pé nele. */
+const KILN_STEP = 0.2;
+/** Até onde vão os dentes de um forno quebrado, acima da última volta. */
+const KILN_TEETH = 0.6;
+/** Fundo das calhas e das bocas de fogo. */
+export const SOOT = '#2c282c';
 /** Pé-direito mínimo sob uma verga. */
 const HEADROOM = 2.1;
 /** Abaixo desta altura do chão, em metros, pode haver casco para bater na pedra. */
@@ -124,6 +169,7 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
   const boxes: StoneBox[] = [];
   const columns: StoneColumn[] = [];
   const drums: StoneDrum[] = [];
+  const kilns: StoneKiln[] = [];
   const ramps: NavRamp[] = [];
   const rubble: { x: number; y: number; z: number; size: number; turn: number }[] = [];
 
@@ -138,13 +184,16 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
     const SIDES = [[0, 1, 2, 3], [2, 3, 1, 0], [1, 0, 3, 2], [3, 2, 0, 1]][sides];
 
     /** Caixa pelas medidas do elemento, enterrada no chão se `low` for zero. */
-    const box = (cx: number, cz: number, width: number, depth: number, low: number, high: number, look: { top?: 'slab' | 'blocks'; hidden?: readonly number[]; symbols?: readonly number[] } = {}): void => {
-      const [p, q] = [place(cx - width / 2, cz - depth / 2), place(cx + width / 2, cz + depth / 2)];
-      const rect = { x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]) };
+    const box = (cx: number, cz: number, width: number, depth: number, low: number, high: number, look: { top?: 'slab' | 'blocks'; hidden?: readonly number[]; symbols?: readonly number[]; stone?: string; low?: boolean; /** O alto, pelas medidas do elemento. */ crown?: readonly [cx: number, cz: number, width: number, depth: number] } = {}): void => {
+      const rectOf = (mx: number, mz: number, wide: number, deep: number): NavRect => {
+        const [p, q] = [place(mx - wide / 2, mz - deep / 2), place(mx + wide / 2, mz + deep / 2)];
+        return { x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]) };
+      };
+      const rect = rectOf(cx, cz, width, depth);
       const foot = low === 0 && part.up === undefined ? Math.min(base, ...[rect.x0, rect.x1].flatMap((x) => [rect.z0, rect.z1].map((z) => ground(x, z)))) - ROOT : base + low;
       const hidden: [number, number, number, number] = [-Infinity, -Infinity, -Infinity, -Infinity];
       look.hidden?.forEach((up, k) => (hidden[SIDES[k]] = base + up));
-      boxes.push({ ...rect, y0: foot, y1: base + high, top: look.top ?? 'blocks', hidden, symbols: look.symbols?.map((k) => SIDES[k]) });
+      boxes.push({ ...rect, y0: foot, y1: base + high, top: look.top ?? 'blocks', hidden, symbols: look.symbols?.map((k) => SIDES[k]), stone: look.stone ?? part.stone, low: look.low, ...(look.crown && { crown: rectOf(...look.crown) }) });
     };
     const loose = (x: number, z: number, k: number): void => {
       const [px, pz] = place(x, z);
@@ -176,7 +225,7 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
         break;
       }
       case 'corner':
-        box(0, 0, 0.75, 0.75, 0, snap(part.height), { top: 'slab' });
+        box(0, 0, part.foot ?? 0.75, part.foot ?? 0.75, 0, snap(part.height), { top: 'slab', ...(part.foot && { crown: [0, 0, 0.75, 0.75] as const }) });
         break;
       case 'portal': {
         const { width = 1.6, height = 2.5 } = part;
@@ -225,6 +274,41 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
         box(0, 0, 1, 0.75, COURSE, 1.25, { symbols: [2, 3] });
         box(0, 0, 1.5, 1, 1.25, 1.5, { top: 'slab' });
         break;
+      case 'gate': {
+        const { width = 2, height = 2.75 } = part;
+        const top = snap(height);
+        for (const side of [-1, 1]) box((side * (width + 1.2)) / 2, 0, 1.2, 1.1, 0, top, { crown: [(side * (width + 0.5)) / 2, 0, 0.8, 0.8] });
+        box(0, 0, width + 1.5, 0.8, top, top + 0.5, { top: 'slab', crown: [0, 0, width + 2.1, 1] });
+        box(0, 0, 1.1, 0.6, top + 0.5, top + 1.5, { top: 'slab', symbols: [2, 3] });
+        break;
+      }
+      case 'kiln': {
+        const { height = 5, radius = 1.7, broken = false } = part;
+        const [x, z] = place(0, 0);
+        const rings = (broken ? KILN.slice(0, 3) : KILN).map(([up, wide]) => [base + up * height, wide * radius] as const);
+        const y0 = Math.min(base, ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => ground(x + radius * Math.sin((k * Math.PI) / 4), z + radius * Math.cos((k * Math.PI) / 4)))) - ROOT;
+        const [front, back] = [place(0, -1), place(0, 0)];
+        kilns.push({ x, z, y0: part.up === undefined ? y0 : base, foot: base, rings, broken, front: [front[0] - back[0], front[1] - back[1]], stone: part.stone });
+        const { out, width, height: gap } = HEARTH;
+        // As pedras da boca entram no corpo, que é redondo.
+        const deep = out + 0.35;
+        const middle = -radius - out + deep / 2;
+        for (const side of [-1, 1]) box((side * (width + 0.35)) / 2, middle, 0.35, deep, 0, gap);
+        box(0, middle, width + 0.9, deep + 0.1, gap, gap + 0.35, { top: 'slab', low: true });
+        if (broken) for (let k = 0; k < 5; k++) loose((radius + 0.5 + 0.8 * jitter(index, k, 1)) * (k % 2 ? 1 : -1), 1.6 * (jitter(index, k, 2) - 0.3), k);
+        break;
+      }
+      case 'trough':
+        box(0, 0, part.length, 0.55, 0, COURSE, { top: 'slab', stone: SOOT });
+        for (const side of [-1, 1]) box(0, side * 0.4, part.length, 0.25, 0, 2 * COURSE, { top: 'slab' });
+        break;
+      case 'anvil':
+        box(0, 0, 1.7, 1.2, 0, COURSE, { top: 'slab' });
+        box(0, 0, 1.3, 0.9, COURSE, 0.9, { crown: [0, 0, 0.75, 0.55] });
+        box(0, 0, 0.9, 0.6, 0.9, 1.25, { crown: [0.3, 0, 2.2, 0.8], low: true });
+        // A face de bater, com o chifre para um lado.
+        box(0.3, 0, 2.2, 0.8, 1.25, 1.4, { top: 'slab', low: true });
+        break;
       case 'block': {
         const size = part.size ?? 1;
         box(0, 0, size, size * 0.9, 0, size - 0.12, { top: 'slab', symbols: part.symbol ? [2, 3] : [] });
@@ -233,7 +317,16 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
     }
   });
 
-  const blocks: NavBlock[] = boxes.map(({ x0, x1, z0, z1, y0, y1 }) => ({ x0, x1, z0, z1, y0, y1 }));
+  const blocks: NavBlock[] = boxes.flatMap(({ x0, x1, z0, z1, y0, y1, crown }) => {
+    if (!crown) return [{ x0, x1, z0, z1, y0, y1 }];
+    // A que afina vira uma pilha, com degraus que não apoiam o pé.
+    const count = Math.ceil((y1 - y0) / 0.5);
+    return Array.from({ length: count }, (_, k): NavBlock => {
+      const [a, b] = [k / count, (k + 1) / count];
+      const most = (pick: typeof Math.min, from: number, to: number): number => pick(lerp(from, to, a), lerp(from, to, b));
+      return { x0: most(Math.min, x0, crown.x0), x1: most(Math.max, x1, crown.x1), z0: most(Math.min, z0, crown.z0), z1: most(Math.max, z1, crown.z1), y0: lerp(y0, y1, a), y1: lerp(y0, y1, b), ...(k < count - 1 && { perch: false }) };
+    });
+  });
   for (const { from, to, radius } of drums) {
     // Um cilindro deitado: em caixas curtas, que seguem o chão.
     const count = Math.ceil(Math.hypot(to[0] - from[0], to[2] - from[2]) / 0.5);
@@ -252,6 +345,13 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
   }
 
   const obstacles: Obstacle[] = columns.map(({ x, z, y0, y1 }) => ({ ...world(x, z), radius: COLUMN_BASE, y0: y + y0, y1: y + y1 }));
+  for (const { x, z, y0, rings, broken } of kilns) {
+    for (let k = 1; k < rings.length; k++) {
+      const [[from, wide], [to, thin]] = [rings[k - 1], rings[k]];
+      const count = Math.max(1, Math.ceil((wide - thin) / KILN_STEP));
+      for (let i = 0; i < count; i++) obstacles.push({ ...world(x, z), radius: lerp(wide, thin, i / count), y0: y + (k === 1 && i === 0 ? y0 : lerp(from, to, i / count)), y1: y + lerp(from, to, (i + 1) / count) + (broken && k === rings.length - 1 && i === count - 1 ? KILN_TEETH : 0) });
+    }
+  }
   // À beira da água, a pedra barra também o casco dos navios: uma fila de cilindros dentro de cada caixa.
   for (const { x0, x1, z0, z1, y0, y1 } of boxes) {
     const [wide, deep] = [x1 - x0, z1 - z0];
@@ -270,7 +370,7 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
     id, island: island.id, kind: data.kind, x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls: [], blocks },
     obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'ruin', stone: data.stone ?? PALE_STONE, skyline: data.skyline ?? data.kind === 'landmark', boxes, columns, drums, rubble },
+    plan: { kind: 'ruin', stone: data.stone ?? PALE_STONE, symbol: data.symbol ?? 'tide', skyline: data.skyline ?? data.kind === 'landmark', boxes, columns, drums, kilns, rubble },
   };
 }
 
@@ -289,7 +389,7 @@ export function ruinProblems({ x, y, z, heading, plan: { boxes, columns } }: Rui
     // Não chega ao chão: ou está sobre outra pedra, ou é verga.
     const held = boxes.some((other) => other !== box && Math.abs(other.y1 - box.y0) < 0.02 && other.x0 < box.x1 && other.x1 > box.x0 && other.z0 < box.z1 && other.z1 > box.z0) || columns.some((column) => Math.abs(column.y1 - box.y0) < 0.02 && column.x > box.x0 && column.x < box.x1 && column.z > box.z0 && column.z < box.z1);
     if (!held) problems.push(`pedra no ar ${where}`);
-    else if (box.y0 - high < HEADROOM && !boxes.some((other) => other.y1 <= box.y0 + 0.02 && other.x0 <= box.x0 + 0.5 && other.x1 >= box.x1 - 0.5 && other.z0 <= box.z0 + 0.5 && other.z1 >= box.z1 - 0.5)) problems.push(`verga a ${(box.y0 - high).toFixed(1)} m do chão ${where}`);
+    else if (!box.low && box.y0 - high < HEADROOM && !boxes.some((other) => other.y1 <= box.y0 + 0.02 && other.x0 <= box.x0 + 0.5 && other.x1 >= box.x1 - 0.5 && other.z0 <= box.z0 + 0.5 && other.z1 >= box.z1 - 0.5)) problems.push(`verga a ${(box.y0 - high).toFixed(1)} m do chão ${where}`);
   }
   return problems;
 }

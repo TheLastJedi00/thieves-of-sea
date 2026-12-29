@@ -42,6 +42,21 @@ describe('kit de ruínas', () => {
     expect([...block.symbols!].sort()).toEqual([0, 1]);
   });
 
+  it('o pórtico em trapézio se abre embaixo, a boca do forno é baixa sem ser verga, e só a calha se pula', () => {
+    const forge: readonly RuinPart[] = [{ part: 'gate', at: [0, 0], width: 2 }, { part: 'kiln', at: [8, 0] }, { part: 'kiln', at: [8, 8], broken: true }, { part: 'trough', at: [0, 6], length: 6 }, { part: 'anvil', at: [-6, 0] }, { part: 'corner', at: [-6, 6], foot: 1.5, height: 5 }];
+    const piece = ruin(forge, { symbol: 'forge' });
+    expect(ruinProblems(piece, flat)).toEqual([]);
+    const space = landSpaceOf({ ...flat, slopeAt: () => 0, soilAt: () => ({ kind: 'cinder', heat: 0 }) as const }, solidsOf(reliefOf([{ ...isle, x: 0, z: 0 }]), land, { pieces: [() => [piece]], obstacles: [] }));
+    expect(space.ceilingAt(0, 0, 3, 0.3) - 3).toBeGreaterThan(2.1);
+    const barrier = (part: RuinPart, x: number, z: number): number => Math.max(...ruin([part]).nav.blocks.filter((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1).map(({ y1 }) => y1), -Infinity);
+    expect(barrier({ part: 'trough', at: [0, 0], length: 6 }, 0, 0.4)).toBe(0.5);
+    expect(barrier({ part: 'anvil', at: [0, 0] }, 0, 0)).toBeGreaterThan(1.3);
+    // O forno barra em toda a volta, até o alto, sem degrau em que se fique de pé.
+    const rings = piece.obstacles.filter(({ x, z }) => Math.hypot(x - 8, z) < 0.01).sort((a, b) => a.y0 - b.y0);
+    expect(rings[rings.length - 1].y1).toBeCloseTo(8);
+    for (let k = 1; k < rings.length; k++) expect(rings[k - 1].radius - rings[k].radius).toBeLessThan(0.25);
+  });
+
   it('o muro quebrado desce de uma altura à outra em fiadas de 0,25 m', () => {
     const { boxes } = ruin([{ part: 'wall', at: [0, 0], length: 6, height: 3, end: 0.5 }]).plan;
     expect(boxes[0]).toMatchObject({ x0: -3, y1: 3 });
