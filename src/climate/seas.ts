@@ -33,3 +33,27 @@ export function prevailingWind(id: RegionId, t: number): number {
   const { heading, sway, periods } = WINDS[id];
   return ((heading + sway * (SHARES[0] * wave(t, periods[0]) + SHARES[1] * wave(t, periods[1]))) * Math.PI) / 180;
 }
+
+/** Valor que oscila entre dois extremos, com período em minutos. */
+interface Swing {
+  readonly range: readonly [low: number, high: number];
+  readonly period: number;
+}
+
+const NONE: Swing = { range: [0, 0], period: 40 };
+
+/** Parte de Litoral no mar (o resto é Alto mar) e cinza no ar. */
+const WEATHERS: Readonly<Record<RegionId, { coast: Swing; ash: Swing }>> = {
+  middle: { coast: { range: [0.4, 0.6], period: 45 }, ash: NONE },
+  palms: { coast: { range: [0.7, 0.9], period: 38 }, ash: NONE },
+  embers: { coast: { range: [0.2, 0.5], period: 35 }, ash: { range: [0.6, 1], period: 42 } },
+  crags: { coast: { range: [0, 0.2], period: 44 }, ash: NONE },
+};
+
+const swingAt = ({ range: [low, high], period }: Swing, t: number): number => low + ((high - low) * (1 + wave(t, period))) / 2;
+
+/** Clima de um mar sem tempestade: Litoral e cinza, de 0 a 1. */
+export function typicalWeather(id: RegionId, t: number): { readonly coast: number; readonly ash: number } {
+  const { coast, ash } = WEATHERS[id];
+  return { coast: swingAt(coast, t), ash: swingAt(ash, t) };
+}

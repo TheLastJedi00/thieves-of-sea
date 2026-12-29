@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REGIONS, type RegionId } from '../world/map';
-import { prevailingWind } from './seas';
+import { prevailingWind, typicalWeather } from './seas';
 
 const IDS = Object.keys(REGIONS) as RegionId[];
 const MINUTE = 60;
@@ -41,6 +41,30 @@ describe('vento de cada mar', () => {
       for (let i = 0; i < 45 * 60; i++) {
         const t = NOW + i;
         expect(Math.abs(degrees(prevailingWind(id, t + 1 / 60) - prevailingWind(id, t)))).toBeLessThan(0.0025);
+      }
+    }
+  });
+});
+
+describe('clima típico', () => {
+  it.each([
+    ['middle', [0.4, 0.6], [0, 0]],
+    ['palms', [0.7, 0.9], [0, 0]],
+    ['embers', [0.2, 0.5], [0.6, 1]],
+    ['crags', [0, 0.2], [0, 0]],
+  ] as const)('%s: Litoral e cinza percorrem a faixa inteira', (id, coast, ash) => {
+    for (const [values, [low, high]] of [[series((t) => typicalWeather(id, t).coast), coast], [series((t) => typicalWeather(id, t).ash), ash]] as const) {
+      expect(Math.min(...values)).toBeGreaterThanOrEqual(low);
+      expect(Math.max(...values)).toBeLessThanOrEqual(high);
+      expect(Math.min(...values)).toBeCloseTo(low, 2);
+      expect(Math.max(...values)).toBeCloseTo(high, 2);
+    }
+  });
+
+  it('muda devagar: menos de 4% por minuto', () => {
+    for (const id of IDS) {
+      for (const read of [(t: number) => typicalWeather(id, t).coast, (t: number) => typicalWeather(id, t).ash]) {
+        expect(Math.max(...series((t) => Math.abs(read(t + MINUTE) - read(t))))).toBeLessThan(0.04);
       }
     }
   });
