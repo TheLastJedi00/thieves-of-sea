@@ -1,5 +1,5 @@
-import { Color, type Vector3 } from 'three';
-import { v3, type MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
+import { Color } from 'three';
+import { v3, type MeshBuilder, type Paint } from '../../core/mesh-builder';
 import { isOver, JUT } from '../../world/cliffs';
 import type { RegionId } from '../../world/map';
 import type { CliffPiece } from '../../world/pieces/cliff';
@@ -7,7 +7,7 @@ import { jitterOf } from '../../world/pieces/jitter';
 import { RETREAT_RANGE } from '../retreat';
 import { REGION_LOOKS } from '../soil-looks';
 import { islandPaint, type IslandPiece, type PieceLevel } from './piece';
-import { columnCuts, gullyAt, rockFace, STEADY, type FaceColumn } from './rock-face';
+import { columnCuts, gullyAt, rockFace, STEADY, topFace, type FaceColumn } from './rock-face';
 
 /**
  * Até onde as paredes são desenhadas, em metros. Vai além da folha: com o terreno recuado atrás delas, a primeira forma
@@ -80,16 +80,8 @@ export function drawnCliff(piece: CliffPiece): IslandPiece {
     const [from, to] = [a, c].map((at) => column(at, bottom).edge);
     return from + ((to - from) * (along - a)) / (c - a);
   };
-  const flat = (b: MeshBuilder, points: readonly (readonly [x: number, along: number])[], y: number, paint: Paint): void => {
-    // Textura presa ao mundo: a beirada, o forro e os vizinhos na mesma altura mostram o mesmo desenho.
-    const [mx, mz] = [2 * Math.round(piece.x / 2), 2 * Math.round(piece.z / 2)];
-    const at = points.map(([x, along]): [Vector3, UV] => [v3(x, y - piece.y, length / 2 - along), [worldX(x, length / 2 - along) - mx, mz - worldZ(x, length / 2 - along)]]);
-    for (let k = 1; k + 1 < at.length; k++) {
-      const [p, q, r] = [at[0], at[k], at[k + 1]];
-      if (q[0].clone().sub(p[0]).cross(r[0].clone().sub(p[0])).length() < 1e-3) continue;
-      b.tri(p[0], q[0], r[0], paint, { uvs: [p[1], q[1], r[1]] });
-    }
-  };
+  const flat = (b: MeshBuilder, points: readonly (readonly [x: number, along: number])[], y: number, paint: Paint): void =>
+    topFace(b, piece, points.map(([x, along]) => [x, length / 2 - along]), y, paint);
 
   const ledge = (b: MeshBuilder, level: PieceLevel, cuts: readonly number[]): void => {
     const reach = reachWithin(level);

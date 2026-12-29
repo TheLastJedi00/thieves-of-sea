@@ -1,8 +1,9 @@
 import type { Vector3 } from 'three';
-import type { MeshBuilder, Paint, UV } from '../../core/mesh-builder';
+import { v3, type MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
 import { mod } from '../../core/math';
 import { JUT } from '../../world/cliffs';
 import { strataAt, STRATA_COUNT, stratumOf } from '../../world/strata';
+import type { SolidPiece } from '../../world/solids';
 import type { PieceLevel } from './piece';
 
 /**
@@ -161,3 +162,18 @@ export const gullyAt = (u: number, jitter: (...at: readonly number[]) => number)
   steady: false,
 });
 export const STEADY: Pick<FaceColumn, 'gully' | 'edge' | 'steady'> = { gully: 0, edge: JUT, steady: true };
+
+/**
+ * Face plana na altura `y` do mundo, com a textura presa ao mundo: a beirada, o forro, a escada e a ponte na mesma
+ * altura mostram o mesmo desenho onde se cobrem. Pontos no espaço da peça.
+ */
+export function topFace(b: MeshBuilder, { x: px, y: py, z: pz, heading }: SolidPiece, points: readonly (readonly [x: number, z: number])[], y: number, paint: Paint): void {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const [mx, mz] = [2 * Math.round(px / 2), 2 * Math.round(pz / 2)];
+  const at = points.map(([x, z]): [Vector3, UV] => [v3(x, y - py, z), [px + x * cos - z * sin - mx, mz - (pz + x * sin + z * cos)]]);
+  for (let k = 1; k + 1 < at.length; k++) {
+    const [p, q, r] = [at[0], at[k], at[k + 1]];
+    if (areaOf(p[0], q[0], r[0]) < 5e-4) continue;
+    b.tri(p[0], q[0], r[0], paint, { uvs: [p[1], q[1], r[1]] });
+  }
+}
