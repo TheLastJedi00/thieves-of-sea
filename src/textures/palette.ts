@@ -35,6 +35,11 @@ export const PALETTE = {
   trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
   /** Cinza de vulcão no ar. */
   ash: material('#372f2a', '#6d6259', '#a99c8d'),
+  /** As Brasas: a rocha puxa para o violeta; a escória, para o vermelho; a brasa é a única cor viva. */
+  basalt: material('#14131a', '#35333d', '#6a6670'),
+  lava: material('#120f12', '#2e282b', '#5e5355'),
+  /** Grão solto claro e neutro: a tinta faz cinza, escória, enxofre e pedra-pomes. */
+  cinder: material('#7c746c', '#cfc9c0', '#f7f3ec'),
   /** Água espirrada: branca à luz, azulada na sombra. */
   spray: material('#7da6b6', '#cfe3e8', '#ffffff'),
   /** Mar: vale, meio da onda e crista de cada estado. */

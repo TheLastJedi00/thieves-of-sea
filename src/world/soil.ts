@@ -27,8 +27,14 @@ export interface Soil {
   readonly heat: number;
 }
 
-/** Maior valor dos cinco bits baixos: calor na `lava` e sombra das copas nas outras. */
+/** Cor do solo solto das Brasas: cinza vulcânica, escória, enxofre e pedra-pomes. A posição é o número guardado no nó. */
+export const CINDER_COLORS = ['ash', 'scoria', 'sulfur', 'pumice'] as const;
+export type CinderColor = (typeof CINDER_COLORS)[number];
+
+/** Maior valor dos cinco bits baixos: calor na `lava`, cor e tom na `cinder` e sombra das copas nas outras. */
 const LEVELS = 31;
+/** Tom da `cinder`, em três bits com sinal: do mais escuro ao mais claro, com 0 na cor média. */
+export const CINDER_TONES = { darkest: -4, lightest: 3 } as const;
 
 /** Nó do solo: a classe nos três bits altos e `level`, de 0 a 1, nos outros cinco. */
 export function soilNode(region: RegionId, kind: SoilKind, level = 0): number {
@@ -37,14 +43,21 @@ export function soilNode(region: RegionId, kind: SoilKind, level = 0): number {
   return (index << 5) | Math.round(level * LEVELS);
 }
 
+/** Nó de `cinder`: dois bits de cor e três de tom. */
+export function cinderNode(color: CinderColor, tone = 0): number {
+  const step = Math.min(CINDER_TONES.lightest, Math.max(CINDER_TONES.darkest, Math.round(tone)));
+  return soilNode('embers', 'cinder') | (CINDER_COLORS.indexOf(color) << 3) | (step & 7);
+}
+
 export function soilFrom(region: RegionId, node: number): Soil {
   const kind = SOIL_KINDS[region][node >> 5];
   return { kind, heat: kind === 'lava' ? (node & LEVELS) / LEVELS : 0 };
 }
 
-/** O mesmo nó à sombra de uma copa, de 0 a 1. A lava não muda: ali os bits são o calor. */
+/** O mesmo nó à sombra de uma copa, de 0 a 1. A lava e a cinza não mudam: ali os bits são o calor, ou a cor. */
 export function shaded(region: RegionId, node: number, shade: number): number {
-  return SOIL_KINDS[region][node >> 5] === 'lava' ? node : (node & ~LEVELS) | Math.max(node & LEVELS, Math.round(shade * LEVELS));
+  const kind = SOIL_KINDS[region][node >> 5];
+  return kind === 'lava' || kind === 'cinder' ? node : (node & ~LEVELS) | Math.max(node & LEVELS, Math.round(shade * LEVELS));
 }
 
 /** Lugar de um nó, no mundo. */
@@ -88,7 +101,7 @@ function painterOf(island: Island): (site: SoilSite) => number {
   const beach = beachOf(island);
   const patches = soils.map((patch) => ({
     inside: insideOf(patch),
-    node: soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),
+    node: patch.kind === 'cinder' ? cinderNode(patch.cinder ?? 'ash', patch.tone) : soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),
     // O que cresce fica fora da praia, do fundo e da rocha.
     grows: patch.kind === 'forest' || patch.kind === 'grass',
   }));

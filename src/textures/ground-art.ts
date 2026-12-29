@@ -8,7 +8,7 @@ import { quantize } from './structure-art';
  */
 
 /** Espalha peças: uma por célula de `cell` pixels de lado, sem buracos nem amontoados. */
-function scatter(rng: Rng, size: number, cell: number, place: (x: number, y: number) => void): void {
+export function scatter(rng: Rng, size: number, cell: number, place: (x: number, y: number) => void): void {
   const cells = Math.round(size / cell);
   const spots = Array.from({ length: cells * cells }, (_, i) => i);
   // Ordem sorteada: as peças se cobrem sem formar fiadas.
