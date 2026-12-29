@@ -1,5 +1,6 @@
 import { Color, Vector4, type DataArrayTexture } from 'three';
 import { REGIONS, type RegionId } from '../world/map';
+import { CRAG_SURFACES } from './crag-surfaces';
 import { CUTOUT } from './foliage-art';
 import { ISLAND_DECALS, ISLAND_SURFACES, type IslandDecalName } from './island-surfaces';
 import type { Rect } from './pixel-art';
@@ -17,7 +18,7 @@ export const REGION_SURFACES = {
   middle: [],
   palms: [],
   embers: [],
-  crags: [],
+  crags: CRAG_SURFACES,
 } as const satisfies RegionSurfaces;
 
 /** Conjunto de uma região: as superfícies comuns e as próprias. */
