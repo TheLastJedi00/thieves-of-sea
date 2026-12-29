@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_RADIUS, STEP_HEIGHT, ceilingAt, move, overlaps, resolve, shipSpace, spaceOf, supportAt, type NavSpace, type ShipNav } from './nav';
+import { PLAYER_RADIUS, STEP_HEIGHT, ceilingAt, fall, move, overlaps, resolve, shipSpace, spaceOf, supportAt, type NavSpace, type ShipNav } from './nav';
 import { createPlayer, stepPlayer, type PlayerState } from './player';
 import { reachable } from './reach';
 import { TEST_SHIP, doorway, floor, room, wall } from './test-ship';
@@ -22,6 +22,18 @@ describe('supportAt', () => {
     expect(supportAt(TEST_SHIP, 1.4, 3.4, -1.6, STEP_HEIGHT)).toMatchObject({ kind: 'block', y: -2.4 + 0.8 });
     expect(supportAt(TEST_SHIP, 3.5, 0, 5, STEP_HEIGHT)).toBeNull();
     expect(supportAt(TEST_SHIP, 2.5, -9, 5, STEP_HEIGHT)).toBeNull();
+  });
+});
+
+describe('topo sem apoio', () => {
+  it('um bloco com `perch: false` barra o corpo, mas não o sustenta', () => {
+    const post = { x0: -0.5, x1: 0.5, z0: -0.5, z1: 0.5, y0: 0, y1: 1, perch: false };
+    const nav = room({ blocks: [post] });
+    expect(supportAt(nav, 0, 0, 1, STEP_HEIGHT)).toMatchObject({ kind: 'floor', y: 0 });
+    expect(overlaps(nav, 0.6, 0, 0)).toBe(true);
+    // Quem cai em cima dele vai para o lado livre.
+    const landed = fall(shipSpace(nav), { x: 0.2, y: 0.75, z: 0 }, 0.1)!;
+    expect(landed.x).toBeCloseTo(0.5 + PLAYER_RADIUS);
   });
 });
 

@@ -45,10 +45,11 @@ export interface NavWall {
   readonly y1: number;
 }
 
-/** Caixa sólida (móvel, canhão, mastro). Dá para ficar sobre o topo. */
+/** Caixa sólida (móvel, canhão, mastro). Dá para ficar sobre o topo, menos com `perch: false`. */
 export interface NavBlock extends NavRect {
   readonly y0: number;
   readonly y1: number;
+  readonly perch?: boolean;
 }
 
 /** Imutável depois de criado: as consultas guardam um índice espacial por mapa. */
@@ -161,7 +162,7 @@ function rampHeight(r: NavRamp, x: number, z: number): number {
 }
 
 /** Se algo entre `y0` e `y1` pega o corpo entre o degrau e a cabeça. */
-const blocksBody = (o: { readonly y0: number; readonly y1: number }, feetY: number): boolean =>
+export const blocksBody = (o: { readonly y0: number; readonly y1: number }, feetY: number): boolean =>
   o.y1 > feetY + STEP_HEIGHT + EPSILON && o.y0 < feetY + PLAYER_HEIGHT - EPSILON;
 
 /** De que lado da reta de `a` a `b` está o ponto. */
@@ -210,7 +211,7 @@ function createShipSpace(nav: ShipNav): NavSpace {
       };
       for (const f of nav.floors) if (onFloor(f, x, z)) offer('floor', f.id, f.height(z));
       for (const r of nav.ramps) if (inRect(r, x, z)) offer('ramp', r.id, rampHeight(r, x, z));
-      for (const b of nearby(x, z).blocks) if (inRect(b, x, z)) offer('block', '', b.y1);
+      for (const b of nearby(x, z).blocks) if (b.perch !== false && inRect(b, x, z)) offer('block', '', b.y1);
       return best;
     },
 
