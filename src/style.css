@@ -113,7 +113,8 @@ body {
   justify-content: center;
 }
 
-.hud-dev {
+.hud-dev,
+.hud-top:has(+ .hud-dev:empty) {
   margin-bottom: auto;
 }
 
@@ -121,7 +122,7 @@ body {
   display: none;
 }
 
-/* Rótulos em uma linha: os três seletores do topo cabem em três linhas no celular em retrato. */
+/* Rótulos em uma linha. */
 .hud-top button {
   white-space: nowrap;
 }

@@ -2,7 +2,7 @@ import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
-import { HOURS, changeHour, shownDay, steadyHour, type HourChoice } from './atmosphere/day';
+import { changeHour, shownDay, steadyHour } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
 import type { Airborne } from './combat/projectiles';
@@ -29,11 +29,11 @@ import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
 import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
-import { advance, startVoyage, type Voyage } from './controls/voyage';
+import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { LIVE_SEA, changeSea, mixAt, type SeaChoice } from './sea/sea-state';
+import { LIVE_SEA, changeSea, seaWeather } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
-import { SEA_STATES, waterHeight } from './sea/waves';
+import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -56,6 +56,7 @@ import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
+import { stormPlace } from './world/destinations';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -101,6 +102,7 @@ const hullSpray = new HullSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
+// O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
 let sea = LIVE_SEA;
 let day = steadyHour('clock');
 /** O navio do jogador. */
@@ -174,10 +176,23 @@ const dev =
           letGo(vessel);
           firstPerson.start(vessel.object, view);
         },
-        travel: (place) => {
+        travel: (to) => {
           if (!vessel) return;
+          const now = clock.now();
           battle.reset();
-          vessel.voyage = startVoyage(place, clock.now());
+          vessel.voyage = startVoyage(to === 'storm' ? stormPlace(courseAt(vessel.voyage.course, now), now) : to, now);
+        },
+        changeSea: (id) => {
+          sea = changeSea(sea, id, clock.now());
+        },
+        changeHour: (id) => {
+          day = changeHour(day, id, clock.now());
+        },
+        advanceClock: (minutes) => {
+          const now = clock.now();
+          battle.reset();
+          for (const ship of [vessel, other]) if (ship) ship.voyage = postpone(advance(ship.voyage, ship.controls, ship.data, now), minutes * 60);
+          clock.offsetMs += minutes * 60_000;
         },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
         testLights: lightOther,
@@ -299,16 +314,12 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  const mix = mixAt(sea, now, ship.position.x, ship.position.z);
   ocean.update(sea, now, ship.position);
-  const atmosphere = atmosphereAt(shownDay(day, now), mix, borderAt(ship.position.x, ship.position.z));
-  stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
-  rain.update(sea, mix, now, atmosphere.rain);
 
   touch.pinching = operator.reading;
   const actions = input.read();
@@ -320,6 +331,12 @@ stage.onUpdate((dt) => {
     firstPerson.update(dt, { move: holdsBody(operator) || grip.gun !== null ? NO_MOVE : actions.move, look: reading ? NO_LOOK : actions.look });
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
+  // Luz, céu, névoa e chuva são os do lugar de quem olha.
+  const { x: eyeX, z: eyeZ } = stage.camera.position;
+  const weather = seaWeather(sea, now, eyeX, eyeZ);
+  const atmosphere = atmosphereAt(shownDay(day, now), weather.mix, borderAt(eyeX, eyeZ), weather.ash);
+  stage.lighting.update(atmosphere);
+  rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;
@@ -415,22 +432,6 @@ hud.createSelector(
     rain.setShip({ object: ship, cover: data.cover });
     firstPerson.start(ship, 'captain');
     dev?.setShip(ship);
-  },
-);
-
-hud.createSelector(
-  'Mar',
-  [{ id: 'live', label: 'Da região' }, ...SEA_STATES.map(({ id, label }) => ({ id, label }))],
-  (id) => {
-    sea = changeSea(sea, id as SeaChoice, clock.now());
-  },
-);
-
-hud.createSelector(
-  'Hora',
-  [{ id: 'clock', label: 'Do relógio' }, ...HOURS.map(({ id, label }) => ({ id, label }))],
-  (id) => {
-    day = changeHour(day, id as HourChoice, clock.now());
   },
 );
 

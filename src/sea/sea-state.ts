@@ -1,4 +1,4 @@
-import { climateNodes, weatherAt, type ClimateNodes } from '../climate/climate';
+import { climateNodes, weatherAt, type ClimateNodes, type Weather } from '../climate/climate';
 import { lerp, smoothstep } from '../core/math';
 import type { SeaMix, SeaStateId } from './waves';
 
@@ -42,12 +42,19 @@ function blendAt(state: SeaState, t: number): SeaBlend {
   return { live: lerp(from.live, to.live, f), coast: lerp(from.coast, to.coast, f), open: lerp(from.open, to.open, f), storm: lerp(from.storm, to.storm, f) };
 }
 
+const over = ({ live, coast, open, storm }: SeaBlend, mix: SeaMix): SeaMix => ({ coast: coast + live * mix.coast, open: open + live * mix.open, storm: storm + live * mix.storm });
+
 /** Mistura dos modelos num ponto do mapa e no instante `t`. Um mar imposto é igual em todo lugar. */
 export function mixAt(state: SeaState, t: number, x = 0, z = 0): SeaMix {
-  const { live, coast, open, storm } = blendAt(state, t);
-  if (live === 0) return { coast, open, storm };
-  const { mix } = weatherAt(x, z, t);
-  return { coast: coast + live * mix.coast, open: open + live * mix.open, storm: storm + live * mix.storm };
+  const blend = blendAt(state, t);
+  const { live, coast, open, storm } = blend;
+  return live === 0 ? { coast, open, storm } : over(blend, weatherAt(x, z, t).mix);
+}
+
+/** Clima num ponto, com o mar imposto por cima: o vento e a cinza são sempre os do lugar. */
+export function seaWeather(state: SeaState, t: number, x: number, z: number): Weather {
+  const weather = weatherAt(x, z, t);
+  return { ...weather, mix: over(blendAt(state, t), weather.mix) };
 }
 
 /** Clima em volta do ponto, com o mar imposto por cima. */

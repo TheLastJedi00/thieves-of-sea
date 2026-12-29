@@ -1,6 +1,6 @@
 import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
 import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
-import { mixAt, type SeaState } from '../sea/sea-state';
+import { seaWeather, type SeaState } from '../sea/sea-state';
 import { seaMoment, surfaceAt, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid, outerRingHidden } from './ocean-grid';
@@ -18,6 +18,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
   private focusShip: OceanShip | null = null;
+  private last: number | null = null;
   private readonly innerCount: number;
   private readonly uniforms = {
     ...this.cutouts.uniforms,
@@ -55,7 +56,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     const sea = seaMoment(state, t, { originX: x, originZ: z });
     setWaveUniforms(this.uniforms, sea);
     this.uniforms.waveFocus.value.set(focus.x - x, focus.z - z);
-    updateWaterUniforms(this.uniforms, mixAt(state, t, focus.x, focus.z), t, x, z);
+    updateWaterUniforms(this.uniforms, seaWeather(state, t, focus.x, focus.z), t - (this.last ?? t), x, z);
+    this.last = t;
     this.cutouts.update(this.position);
     this.passes.center.copy(this.position);
     this.passes.mirrorHeight = this.waterUnderShip(sea);
