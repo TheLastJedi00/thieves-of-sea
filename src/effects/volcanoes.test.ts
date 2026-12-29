@@ -203,6 +203,20 @@ describe('partículas em volta de quem olha', () => {
     expect(field().advance(t, { x: x + 390, z }).some(({ particle }) => particle.glow > 0)).toBe(true);
   });
 
+  it('o fio de uma gruta quente estala para quem está dentro dela, e não para quem passa por cima', () => {
+    const hot = named(volcanoes(), 'monte-trovao');
+    const { run: { points }, floorAt } = hot.threads[0];
+    const [x, z] = points[5];
+    const pops = (y: number) => new VolcanoField([hot], land.terrainAt).advance(NOW, { x, y, z }).filter(({ particle }) => particle.size[0] === 0.2);
+    const inside = pops(floorAt(x, z) + 1.7);
+    expect(inside.length).toBeGreaterThan(4);
+    for (const { particle } of inside) {
+      expect(lavaEdge(hot.threads.map(({ run: thread }) => thread), particle.position.x, particle.position.z)).toBeLessThan(0);
+      expect(particle.position.y).toBeLessThan(176);
+    }
+    expect(pops(floorAt(x, z) + 45)).toEqual([]);
+  });
+
   it('com o relógio de volta ou o nível trocado, recomeça do que está no ar', () => {
     const one = field();
     one.advance(NOW, EYE);

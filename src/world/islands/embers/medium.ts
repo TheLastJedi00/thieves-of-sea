@@ -48,6 +48,10 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       EMBER.cut,
       // Boca do Tubo da Brasa, rumo 90.
       { path: [[-130, 48, 2.8], [-112, 48, 3.4]], width: 10, bank: 3 },
+      // Onde o teto dele caiu.
+      { path: [[-98, 52, 15]], width: 5, bank: 1.7 },
+      { path: [[-88, 60, 20.5]], width: 5, bank: 1.7 },
+      { path: [[-77.5, 68, 26.5]], width: 6, bank: 1.7 },
       // Corredores de cinza entre as línguas do campo. As fendas atravessam os três e barram a passagem.
       { path: [[25, -14, 3.2], [100, -104, 3.2]], width: 8, bank: 1.4 },
       { path: [[2, -30, 3.2], [73, -115, 3.2]], width: 8, bank: 1.4 },
