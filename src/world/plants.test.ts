@@ -25,6 +25,19 @@ describeLandNav('ilha de exemplo com plantas', [SAMPLE], {
 });
 
 describe('plantas', () => {
+  it('pedra larga e tronco caído nascem com chão andável em toda a volta', () => {
+    const island: Island = { ...SAMPLE, id: 'pedras-largas', plants: { patches: [{ kinds: { boulder: 1, log: 1 }, x: 0, z: 0, radius: 200, every: 20 }] } };
+    const [plants, land] = [plantsOf(island), landWith([island])];
+    expect(plants.count).toBeGreaterThan(50);
+    for (let i = 0; i < plants.count; i++) {
+      const radius = HABITS[PLANT_KINDS[plants.kind[i]]].trunk!.radius * plants.size[i];
+      for (let k = 0; k < 12 && radius > 0.5; k++) {
+        const [dx, dz] = [(radius + 0.25) * Math.sin((Math.PI * k) / 6), (radius + 0.25) * Math.cos((Math.PI * k) / 6)];
+        expect(land.slopeAt(island.x + plants.x[i] + dx, island.z + plants.z[i] + dz)).toBeLessThan((36 * Math.PI) / 180);
+      }
+    }
+  });
+
   it('são as mesmas em toda carga', () => {
     const [once, again] = [plantsAmong(SAMPLE, ALONE), plantsAmong({ ...SAMPLE }, ALONE)];
     expect(again).toEqual(once);

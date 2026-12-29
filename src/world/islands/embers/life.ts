@@ -104,7 +104,7 @@ const LIFE: Readonly<Record<string, Life>> = {
   obsidiana: {
     animals: [crabs(-20, 118, 36, 5), lizards(60, 70, 60, 5), lizards(-80, 60, 60, 4), bats(0, 95, 0, 10), fish(20, 138, 11)],
     patches: [
-      { ...area(20, -100, 46, 13, 105), kinds: 'shards', every: 45 }, { ...area(66, 88, 36, 12, 40), kinds: 'shards', every: 45 }, { ...area(34, 26, 64, 12, 25), kinds: 'shards', every: 90 },
+      { ...area(20, -100, 46, 13, 105), kinds: 'shards', every: 45 }, { ...area(66, 88, 36, 12, 40), kinds: 'shards', every: 45 }, { ...area(112, -34, 42, 11, 170), kinds: 'shards', every: 60 },
       ...grove(area(-76, 40, 34, 16, 10)), ferns(area(-6, 100, 8)), stones(area(-92, -20, 34, 11, 170)),
     ],
   },

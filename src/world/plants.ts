@@ -1,4 +1,5 @@
 import { lerp } from '../core/math';
+import { PLAYER_RADIUS } from '../player/nav';
 import type { Area, Island } from './islands';
 import { landWith, type Land } from './land';
 import { lavaEdge } from './lava';
@@ -107,6 +108,9 @@ export interface Plants {
 
 /** Acima disto nada nasce. */
 const STEEPEST = (35 * Math.PI) / 180;
+/** Pedra ou tronco mais largo que isto, em metros de raio, pede chão andável em toda a volta: contra um barranco, prenderia quem caísse entre os dois. */
+const BROAD = 0.5;
+const AROUND = Array.from({ length: 12 }, (_, i) => [Math.sin((Math.PI * i) / 6), Math.cos((Math.PI * i) / 6)] as const);
 /** Passagem que sobra entre dois troncos ou pedras, em metros: o corpo tem 0,5 m, e assim nada vira cercado. */
 export const PASSAGE = 1;
 /** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
@@ -191,6 +195,7 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
       const [wx, wz] = [island.x + x, island.z + z];
       const y = land.terrainAt(wx, wz);
       if (y < lowest || y > highest || land.slopeAt(wx, wz) > STEEPEST) return;
+      if (radius > BROAD && AROUND.some(([sin, cos]) => land.slopeAt(wx + (radius + PLAYER_RADIUS) * sin, wz + (radius + PLAYER_RADIUS) * cos) > STEEPEST)) return;
       found.push({ kind, x, y, z, size, turn });
       if (!trunk) return;
       const key = keyOf(Math.floor(x / BIN), Math.floor(z / BIN));
