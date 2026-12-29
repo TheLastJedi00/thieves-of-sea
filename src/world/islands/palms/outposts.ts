@@ -55,15 +55,49 @@ export const PALM_OUTPOSTS: readonly IslandData[] = [
     ],
   },
   {
+    // Lagoa funda fechada por um anel, com a boca ao sul; o mangue toma a ponta oeste.
     id: 'ancoradouro-da-garca', name: 'Ancoradouro da Garça', kind: 'outpost', x: -3500, z: 3300, radius: 160, height: 25,
     rise: 22, ground: 2.5, shoal: 50,
-    coast: [[-30, 148], [-94, 114], [-142, 58], [-155, -16], [-125, -84], [-71, -132], [0, -151], [74, -139], [132, -88], [145, -15], [142, 58], [96, 116], [30, 148], [32, 105], [70, 71], [77, 19], [48, -23], [0, -44], [-49, -25], [-77, 19], [-69, 70], [-32, 105]],
+    coast: [[-30, 148], [-94, 114], [-142, 58], [-155, -16], [-125, -84], [-71, -132], [0, -151], [74, -139], [132, -88], [145, -15], [142, 58], [96, 116], [30, 148], [32, 105], [70, 71], [77, 19], [50, -22], [12, -42], [-12, -42], [-50, -24], [-77, 19], [-69, 70], [-32, 105]],
     forms: [
-      { kind: 'hill', x: -10, z: -98, radius: 72, across: 55, turn: 90, height: 25 },
-      { kind: 'hill', x: -118, z: 20, radius: 55, across: 32, turn: 10, height: 11 },
-      { kind: 'hill', x: 118, z: 15, radius: 50, across: 30, turn: 170, height: 8 },
+      { kind: 'hill', x: 96, z: -62, radius: 78, across: 66, turn: 140, height: 25 },
+      { kind: 'hill', x: -116, z: 5, radius: 60, across: 36, turn: 5, height: 11 },
+      { kind: 'hill', x: 108, z: 48, radius: 46, across: 28, turn: 170, height: 7 },
+      { kind: 'lagoon', x: -58, z: 107, radius: 18, top: 0.6, height: -0.3 },
     ],
     berth: { x: 0, z: 16, heading: 0 },
+    plaza: { x: -14, z: -76, turn: 180, width: 64, depth: 36, height: 2.5 },
+    channels: [
+      { path: [[0, 16, -9]], width: 88 },
+      { path: [[0, 16, -9], [0, 330, -9]], width: 46 },
+    ],
+    trails: [
+      { path: [[0, -43], [-6, -76], [36, -76], [62, -98], [90, -92], [97, -66]], width: 3 },
+      { path: [[-14, -76], [-74, -66], [-104, -30], [-104, 30], [-88, 76], [-82, 92]], width: 3 },
+    ],
+    soils: [
+      { kind: 'forest', x: 98, z: -66, radius: 50, across: 36, turn: 140 },
+      { kind: 'mud', x: -58, z: 107, radius: 30, across: 25, turn: 115 },
+    ],
+    finds: [{ id: 'mangue.1', kind: 'beach', x: -80, z: 94, heading: 125 }],
+    plants: {
+      patches: [
+        { kinds: 'mangrove', x: -58, z: 107, radius: 40, across: 27, turn: 115, every: 26 },
+        { kinds: 'tree', x: 98, z: -66, radius: 56, across: 42, turn: 140, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 98, z: -66, radius: 56, across: 42, turn: 140, every: 24 },
+        { kinds: { palm: 4, uprightPalm: 2, bentPalm: 2 }, x: 20, z: 0, radius: 158, every: 330 },
+        { kinds: { grass: 6, flowers: 1 }, x: -114, z: 0, radius: 60, across: 26, turn: 5, every: 12 },
+        { kinds: { grass: 6, flowers: 1 }, x: 110, z: 45, radius: 45, across: 24, turn: 170, every: 12 },
+        { kinds: { boulder: 2, flatRock: 2 }, x: 88, z: 112, radius: 16, across: 10, every: 34 },
+        { kinds: 'coral', x: 0, z: 0, radius: 205, every: 380 },
+      ],
+    },
+    animals: [
+      { kind: 'gull', x: -30, z: 90, radius: 60, count: 9 },
+      { kind: 'fish', x: -105, z: 135, radius: 14, count: 8 },
+      { kind: 'fish', x: -172, z: 10, radius: 14, count: 8 },
+      { kind: 'fish', x: 165, z: 30, radius: 14, count: 8 },
+    ],
   },
   {
     id: 'porto-mare-alta', name: 'Porto Maré Alta', kind: 'outpost', x: -4150, z: -900, radius: 160, height: 25,
