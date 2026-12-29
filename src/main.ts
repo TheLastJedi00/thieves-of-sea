@@ -54,6 +54,7 @@ import { FIRST_PERSON_FOV, FirstPersonCamera } from './viewer/first-person';
 import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
+import { Lighthouse } from './viewer/lighthouse';
 import { ReadingCamera } from './viewer/reading-camera';
 import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
@@ -152,6 +153,7 @@ function setAfloat(ships: readonly Vessel[]): void {
 
 const glow = new LampGlow();
 stage.scene.add(glow);
+const lighthouse = new Lighthouse();
 
 function removeOther(): void {
   if (!other) return;
@@ -210,6 +212,9 @@ const dev =
         },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
         testLights: lightOther,
+        lightBeacon: (on) => {
+          lighthouse.litAt = on ? clock.now() : null;
+        },
         restock: () => {
           if (vessel) vessel.gear = restock(vessel.gear, vessel.data.stores);
         },
@@ -412,6 +417,7 @@ stage.onUpdate((dt) => {
   }
   cliffSpray.update(eye, sea, now);
   hullSpray.update(afloat.map(splashing), sea, now);
+  lighthouse.update(now, eye, atmosphere, dt);
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
   if (feet) battle.shakeCamera(stage.camera, now);
@@ -465,6 +471,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, volley } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, lighthouse, volley } });
 
 stage.start();

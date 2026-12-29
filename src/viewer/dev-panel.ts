@@ -40,6 +40,8 @@ export interface DevHooks {
   testShip(distance: number | null): void;
   /** Acende ou apaga todas as luzes do navio de teste. */
   testLights(on: boolean): void;
+  /** Acende agora o Farol do Norte, ou o apaga. */
+  lightBeacon(on: boolean): void;
   /** Enche de novo os baús. */
   restock(): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
@@ -133,6 +135,13 @@ export class DevPanel {
       (id) => hooks.testLights(id === 'on'),
       hud.dev,
       'on',
+    );
+    hud.createSelector(
+      'Farol do Norte',
+      [{ id: 'off', label: 'Farol apagado' }, { id: 'on', label: 'Acender farol' }],
+      (id) => hooks.lightBeacon(id === 'on'),
+      hud.dev,
+      'off',
     );
     hud.createSelector(
       'Níveis do terreno',

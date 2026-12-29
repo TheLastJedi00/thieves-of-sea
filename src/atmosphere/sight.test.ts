@@ -3,7 +3,7 @@ import { mixAt, steadySea } from '../sea/sea-state';
 import { SEA_STATES, type SeaStateId } from '../sea/waves';
 import { atmosphereAt, fogAt } from './atmosphere';
 import { HOURS, changeHour, shownDay, steadyHour, type HourId } from './day';
-import { hullSight, lightSight } from './sight';
+import { hullSight, lighthouseSight, lightSight } from './sight';
 
 const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 
@@ -71,5 +71,26 @@ describe('navio visto de longe', () => {
         }
       }
     }
+  });
+});
+
+describe('luz do farol', () => {
+  it('à noite, com tempo limpo, some aos 2.400 m; na Tempestade, aos 1.050 m', () => {
+    for (const [sea, reach] of [['coast', 2400], ['open', 2400], ['storm', 1050]] as const) {
+      const a = at('night', sea);
+      expect(lighthouseSight(a, 0.5 * reach)).toBeCloseTo(1, 5);
+      expect(lighthouseSight(a, 0.95 * reach)).toBeGreaterThan(0.01);
+      expect(lighthouseSight(a, reach)).toBe(0);
+    }
+  });
+
+  it('chega à Ilha da Sentinela e não ao Porto Rochedo', () => {
+    expect(lighthouseSight(at('night', 'open'), 1800)).toBeGreaterThan(0.4);
+    expect(lighthouseSight(at('night', 'open'), 3500)).toBe(0);
+  });
+
+  it('de dia não se vê', () => {
+    expect(lighthouseSight(at('noon', 'coast'), 100)).toBe(0);
+    expect(lighthouseSight(at('morning', 'open'), 100)).toBe(0);
   });
 });
