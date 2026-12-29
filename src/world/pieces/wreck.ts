@@ -417,11 +417,15 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
   });
 
   const soil = { kind: 'forest', heat: 0 } as const;
-  const below = soilAt?.(x0, z0).kind ?? 'sand';
+  // Só ao ser lido, por quem desenha: o solo depende da sombra das plantas, que desviam desta peça.
+  const under = (): SoilKind => {
+    const below = soilAt?.(x0, z0).kind ?? 'sand';
+    return below === 'grass' ? 'forest' : below;
+  };
   return {
     id, island: island.id, kind: 'wreck', x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls, blocks }, obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, soil: below === 'grass' ? 'forest' : below, roofed, mouths, ribs, ...plan },
+    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, get soil() { return under(); }, roofed, mouths, ribs, ...plan },
   };
 }
 
