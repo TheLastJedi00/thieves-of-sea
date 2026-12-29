@@ -5,7 +5,7 @@ import type { EffectSprite } from '../textures/effects-art';
 import type { LavaRun } from '../world/islands';
 import { lavaEdge } from '../world/lava';
 import { lot, seedOf } from '../world/random';
-import { COARSE_WIDTH, COLUMN_WIND, volcanoAt, type Volcano } from '../world/volcano';
+import { COARSE_WIDTH, COLUMN_WIND, LANDMARK_ID, volcanoAt, type Volcano } from '../world/volcano';
 import type { Particle } from './recipes';
 
 /**
@@ -68,7 +68,8 @@ export function columnOf({ id, mouth, column }: Volcano, coarse = false): Emitte
   if (!mouth || !column) return null;
   const seed = seedOf(`${id}.coluna`);
   const [stride, scale, y] = coarse ? [2, COARSE_WIDTH, column.coarseY] : [1, 1, column.y];
-  const { life, rise, brake, width, tint, lean } = column;
+  const { life, rise, brake, width, tint, lean, reach } = column;
+  const plume = { id, rim: mouth.rim, reach, landmark: id === LANDMARK_ID };
   return {
     id: `${id}.coluna`,
     kind: 'column',
@@ -89,6 +90,7 @@ export function columnOf({ id, mouth, column }: Volcano, coarse = false): Emitte
         sprite: SMOKES[Math.floor(lot(seed, serial * stride) * SMOKES.length)],
         size: [width[0] * wide, width[1] * wide],
         tint: [tint[0] * shade, tint[1] * shade, tint[2] * shade],
+        plume,
       };
     },
   };

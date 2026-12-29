@@ -9,7 +9,7 @@ import { fogAt, type Atmosphere } from './atmosphere';
 import { coverAlong, WALL_HEIGHT, wallsAround } from './storm-wall';
 
 /** Contraste mínimo de dia, por distância em metros. */
-const FLOOR: readonly (readonly [distance: number, contrast: number])[] = [
+export const FLOOR: readonly (readonly [distance: number, contrast: number])[] = [
   [2000, 0.45],
   [3000, 0.42],
   [4000, 0.38],
@@ -21,7 +21,7 @@ const FLOOR: readonly (readonly [distance: number, contrast: number])[] = [
 const NIGHT_SHARE = 0.5;
 const ASH_VEIL = 0.2;
 /** Os metros de baixo se dissolvem no horizonte. */
-const FOOT = 40;
+export const FOOT = 40;
 /** Entre estas distâncias, em metros, a ilha real dá lugar à silhueta. */
 export const LANDMARK_SWAP = [4500, 5000] as const;
 

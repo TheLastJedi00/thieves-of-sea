@@ -3,7 +3,8 @@ import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../textures/surfaces';
 import type { IslandUniforms } from '../textures/island-textures';
 import { PACKED_STEP, unpackHeight } from '../world/sheet';
-import { HEAT_GLSL, PULSE_SLOTS, PULSE_UNIFORMS } from './heat-glow';
+import { LANDMARK_ID } from '../world/volcano';
+import { HEAT_GLSL, PULSE_SLOTS, PULSE_UNIFORMS, pulseSlot } from './heat-glow';
 import { MORPH, SHEET_CELLS, TOP_LEVEL } from './levels';
 import { CANOPY_LIFT, CANOPY_RANGE } from './patches';
 import { FORMS_WIDTH } from './sheet-textures';
@@ -85,6 +86,7 @@ varying vec2 vTerrainFar; // distância do olho e quanto das copas já é terren
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook; // finura do solo; alto da praia; metros por nó; região
 flat varying vec4 vTerrainPlace; // quina da folha; nível; pulso do vulcão
+flat varying float vTerrainLandmark; // 1 no marco do mapa
 
 float terrainHeight(vec2 node) {
   float every = terrainData.x;
@@ -162,7 +164,9 @@ vTerrainPoint = vec3(terrainXZ.x, terrainY, terrainXZ.y);
 vTerrainNormal = objectNormal;
 vTerrainData = terrainData;
 vTerrainLook = vec4(terrainLook.yz, terrainPlace.z, mod(terrainPatch.w, 4.0));
-vTerrainPlace = vec4(terrainPlace.xy, terrainPatch.z, islandPulses[int(terrainPatch.w / 16.0)]);
+int pulse = int(terrainPatch.w / 16.0);
+vTerrainPlace = vec4(terrainPlace.xy, terrainPatch.z, islandPulses[pulse]);
+vTerrainLandmark = pulse == ${pulseSlot({ id: LANDMARK_ID })} ? 1.0 : 0.0;
 `;
 
 const VERTEX_POSITION = 'vec3 transformed = vec3(terrainPlace.x + vTerrainPoint.x, vTerrainPoint.y, terrainPlace.y + vTerrainPoint.z);';
@@ -184,6 +188,7 @@ varying vec2 vTerrainFar;
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook;
 flat varying vec4 vTerrainPlace;
+flat varying float vTerrainLandmark;
 uniform highp sampler2DArray islandColorMap;
 uniform highp sampler2DArray islandNormalMap;
 uniform vec4 islandLayers[${surfaces}];
@@ -403,5 +408,5 @@ export function createTerrainMaterial(uniforms: Record<string, IUniform>, island
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => 'terrain';
-  return applyAtmosphere(material);
+  return applyAtmosphere(material, { landmark: 'vTerrainLandmark > 0.5' });
 }

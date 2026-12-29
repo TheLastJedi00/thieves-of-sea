@@ -2,11 +2,11 @@ import { Color } from 'three';
 import { PALETTE } from '../textures/palette';
 import { mixRGB, type RGB } from '../textures/pixel-art';
 import { HEAT } from '../world/heat';
-import type { Island } from '../world/islands';
 
 /** Vulcões cujo brilho pulsa. As outras ilhas usam o lugar 0, que fica em 1. */
 const PULSING = ['monte-trovao', 'garganta-do-diabo', 'boca-quente', 'brasa'] as const;
 export type PulsingId = (typeof PULSING)[number];
+export const isPulsing = (id: string): id is PulsingId => PULSING.some((one) => one === id);
 /** Lugares no uniform: cabem três bits. */
 export const PULSE_SLOTS = 8;
 
@@ -14,7 +14,7 @@ export const PULSE_SLOTS = 8;
 export const PULSE_UNIFORMS = { islandPulses: { value: Array<number>(PULSE_SLOTS).fill(1) } };
 
 /** Lugar do pulso de uma ilha. */
-export const pulseSlot = ({ id }: Pick<Island, 'id'>): number => PULSING.indexOf(id as PulsingId) + 1;
+export const pulseSlot = ({ id }: { readonly id: string }): number => PULSING.indexOf(id as PulsingId) + 1;
 
 /** Muda o brilho da lava e do clarão de um vulcão, sem mudar o calor. Chamar uma vez por quadro. */
 export const setPulse = (id: PulsingId, pulse: number): void => {

@@ -146,6 +146,8 @@ export class Terrain extends Group {
   bedReach = 150;
   /** Células de `detail` vezes menos que a distância delas. */
   detail = 40;
+  /** O marco do mapa e quanto dele aparece: ele não segue o alcance das outras ilhas nem a névoa. */
+  landmark: { readonly island: Island; readonly sight: number } | null = null;
   readonly uniforms = createTerrainUniforms();
   readonly textures = new SheetTextures();
   private readonly surface: PatchMesh;
@@ -230,7 +232,9 @@ export class Terrain extends Group {
   private pick(mesh: PatchMesh, view: View): void {
     this.patches.count = 0;
     this.onScreen.forEach(({ seen, floor, size }, i) => {
-      if (seen.away < view.farthest) pickPatches(i, { ground: seen.forms[size]!.ground!, height: seen.island.height, floor, ceiling: ceilingAt(seen.island, floor) }, view, this.patches);
+      // O fundo do mar em volta do marco segue o limite de todos.
+      const farthest = mesh === this.surface && this.landmark?.island === seen.island ? Infinity : view.farthest;
+      if (seen.away < farthest) pickPatches(i, { ground: seen.forms[size]!.ground!, height: seen.island.height, floor, ceiling: ceilingAt(seen.island, floor) }, farthest === view.farthest ? view : { ...view, farthest }, this.patches);
     });
     mesh.fill(this.patches, this.onScreen, this.position, view.eye.y);
   }
@@ -240,7 +244,7 @@ export class Terrain extends Group {
     this.onScreen.length = 0;
     for (const one of this.shown) {
       const { seen } = one;
-      const visible = islandSight(seen.island, seen.away, atmosphere, eyeY);
+      const visible = this.landmark?.island === seen.island ? this.landmark.sight : islandSight(seen.island, seen.away, atmosphere, eyeY);
       if (!this.fit(one, dt) || visible === 0) {
         one.sight = one.emerged = 0;
         continue;
