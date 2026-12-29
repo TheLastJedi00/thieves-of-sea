@@ -24,8 +24,8 @@ const look = (surface: IslandSurfaceName, color: string): SoilLook => ({ surface
 
 const TROPICAL: RegionLook = {
   soils: {
-    sand: look('sand', '#e0c691'),
-    grass: look('grass', '#6d9440'),
+    sand: look('sand', '#d9c198'),
+    grass: look('grass', '#678a42'),
     forest: look('forestFloor', '#6f6a3e'),
     rock: look('islandRock', '#8b8070'),
     mud: look('forestFloor', '#574a38'),
@@ -43,7 +43,7 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   embers: {
     soils: {
       sand: look('sand', '#5d5450'),
-      grass: look('grass', '#7d7a42'),
+      grass: look('grass', '#625f3a'),
       forest: look('forestFloor', '#5a4a38'),
       rock: look('islandRock', '#57504e'),
       mud: look('forestFloor', '#453a33'),

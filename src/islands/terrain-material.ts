@@ -332,8 +332,8 @@ if (soilStage > 0.0) {
 
 // Manchas largas de tom, em degraus, para o desenho de 2 m não se repetir.
 float tone = 0.65 * terrainNoise(spot / 23.0) + 0.35 * terrainNoise(spot / 6.0);
-tone = floor(tone * 6.0) / 5.0 - 0.5;
-soilColor *= 1.0 + tone * vec3(0.30, 0.24, 0.14);
+tone = floor(clamp(1.9 * tone - 0.45, 0.0, 0.999) * 5.0) / 4.0 - 0.5;
+soilColor *= 1.0 + tone * vec3(0.44, 0.32, 0.20);
 // Sombra das copas no chão; ao longe, as próprias copas.
 soilColor *= mix(vec3(1.0), vec3(0.42, 0.5, 0.52), floor(shade * 4.0 + 0.5) / 4.0 * (1.0 - vTerrainFar.y));
 soilColor = mix(soilColor, terrainCanopies[int(vTerrainLook.w)] * (1.0 + tone * 0.5), min(1.0, 1.5 * shade) * vTerrainFar.y);
