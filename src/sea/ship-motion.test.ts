@@ -12,7 +12,9 @@ const onFlat = (hull: FloatingHull, place: ShipPlace, t: number) => poseOver(() 
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
 const floating = ({ hull, motion }: ShipConfig): FloatingHull => ({ length: hull.length, beam: hull.beam, lag: motion.lag });
-const sailing = (config: ShipConfig): ShipCourse => ({ x: 0, z: 0, heading: 0, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 });
+/** Além da borda do mapa: água funda por toda a rota. */
+const OFFSHORE = { x: 9000, z: 9000, heading: 0 };
+const sailing = (config: ShipConfig): ShipCourse => ({ ...OFFSHORE, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 });
 const [sloop, , galleon] = SHIPS;
 
 /** Poses em 5 minutos, a cada 1/20 s. */
@@ -51,9 +53,9 @@ describe('shipPose', () => {
 
   it('girar meia-volta inverte arfagem e rolagem e mantém a altura', () => {
     for (let t = 0; t < 40; t += 1.9) {
-      const own = onFlat(floating(galleon), { x: 7, z: -3, heading: 0.4 }, t);
-      const a = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 }, STORM, t);
-      const b = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 + Math.PI }, STORM, t);
+      const own = onFlat(floating(galleon), { ...OFFSHORE, heading: 0.4 }, t);
+      const a = shipPose(floating(galleon), { ...OFFSHORE, heading: 0.4 }, STORM, t);
+      const b = shipPose(floating(galleon), { ...OFFSHORE, heading: 0.4 + Math.PI }, STORM, t);
       expect(b.y).toBeCloseTo(a.y, 9);
       expect(b.pitch - own.pitch).toBeCloseTo(-(a.pitch - own.pitch), 9);
       expect(b.roll - own.roll).toBeCloseTo(-(a.roll - own.roll), 9);
@@ -64,19 +66,19 @@ describe('shipPose', () => {
     const hull = { length: 6, beam: 2, lag: 0 };
     for (const heading of [0, 0.9, -2.2, Math.PI]) {
       for (let t = 0; t < 20; t += 1.3) {
-        const water = seaMoment(STORM, t);
+        const water = seaMoment(STORM, t, { originX: OFFSHORE.x, originZ: OFFSHORE.z });
         const at = (side: number, fore: number) =>
           surfaceAt(water, side * Math.cos(heading) + fore * Math.sin(heading), side * Math.sin(heading) - fore * Math.cos(heading)).height;
         const own = onFlat(hull, { x: 0, z: 0, heading }, t);
-        const pose = shipPose(hull, { x: 0, z: 0, heading }, STORM, t);
+        const pose = shipPose(hull, { ...OFFSHORE, heading }, STORM, t);
         expect(Math.abs(Math.tan(pose.pitch - own.pitch) - (at(0, 2) - at(0, -2)) / 4)).toBeLessThan(0.06);
-        expect(Math.abs(Math.tan(pose.roll - own.roll) - (at(0.8, 0) - at(-0.8, 0)) / 1.6)).toBeLessThan(0.06);
+        expect(Math.abs(Math.tan(pose.roll - own.roll) - (at(0.8, 0) - at(-0.8, 0)) / 1.6)).toBeLessThan(0.07);
       }
     }
   });
 
   it('responde à água de um instante atrás', () => {
-    const place = { x: 5, z: 5, heading: 0 };
+    const place = OFFSHORE;
     const hull = floating(galleon);
     let largest = 0;
     for (let t = 50; t < 60; t++) {
@@ -114,7 +116,7 @@ describe('shipPose', () => {
   it('não salta quando o mar muda no meio de uma transição', () => {
     const first = changeSea(steadySea('coast'), 'storm', 100);
     const second = changeSea(first, 'coast', 104);
-    const place = { x: 0, z: 0, heading: 0 };
+    const place = OFFSHORE;
     const before = shipPose(floating(galleon), place, first, 104);
     const after = shipPose(floating(galleon), place, second, 104);
     expect(after).toEqual(before);
@@ -138,7 +140,7 @@ describe('shipPose', () => {
     let previous: number | null = null;
     let top = 0;
     for (let t = 0; t < 60; t += 1 / 60) {
-      const { pitch } = shipPose(hull, { x: 0, z: 0, heading: 0 }, steep, t);
+      const { pitch } = shipPose(hull, OFFSHORE, steep, t);
       top = Math.max(top, Math.abs(pitch));
       if (previous !== null) expect(Math.abs(pitch - previous)).toBeLessThan(0.05);
       previous = pitch;

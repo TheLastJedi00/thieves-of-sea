@@ -47,7 +47,7 @@ describe('GLSL das ondas', () => {
   it('em 32 bits, erra menos de 1 mm até a borda da malha, nas quinas do mapa', () => {
     const f = Math.fround;
     for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504]]) {
-      const sea = seaMoment(LIVE_SEA, 31_000_000, { originX, originZ });
+      const sea = seaMoment(LIVE_SEA, 31_000_000, { originX, originZ, depthAt: () => 40 });
       for (let n = 0; n < 400; n++) {
         const [px, pz] = [(n * 37.3) % WAVES_REACH, ((n * 91.7) % (2 * WAVES_REACH)) - WAVES_REACH];
         // A conta de `oceanWave`, com cada passo arredondado.

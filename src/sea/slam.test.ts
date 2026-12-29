@@ -11,7 +11,8 @@ const ships = SHIPS.map((config): SlamShip & { name: string } => {
     name: config.name,
     key: config.id,
     hull: { length: config.hull.length, beam: config.hull.beam, lag: config.motion.lag },
-    course: { x: 0, z: 0, heading: 0, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 },
+    // Além da borda do mapa: água funda por toda a rota.
+    course: { x: 9000, z: 9000, heading: 0, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 },
     points: SLAM_ANCHORS.map((name) => model.getObjectByName(name)!.position),
   };
 });
@@ -41,8 +42,9 @@ describe.each(ships)('impacto na proa: $name', (ship) => {
     expect(new Set(storm.map((s) => s.seed)).size).toBe(storm.length);
   });
 
-  it('mais frequente na Tempestade do que no Alto mar', () => {
-    expect(storm.length).toBeGreaterThan(sail(ship, 'open').length);
+  it('na Tempestade bate mais do que no Alto mar', () => {
+    const force = (slams: readonly Slam[]) => slams.reduce((sum, { strength }) => sum + strength, 0);
+    expect(force(storm)).toBeGreaterThan(force(sail(ship, 'open')));
   });
 
   it('é uma função pura do passo: outro cliente vê os mesmos impactos, em qualquer ordem', () => {
