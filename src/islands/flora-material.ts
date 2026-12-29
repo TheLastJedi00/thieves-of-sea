@@ -4,6 +4,7 @@ import { CUTOUT } from '../textures/foliage-art';
 import type { IslandUniforms } from '../textures/island-textures';
 import { LAYER_SIZE } from '../textures/surfaces';
 import { MODELS_GLSL } from './models';
+import { SWAY_GLSL } from './sway';
 
 /** Trecho em que um modelo dá lugar ao outro, em metros. */
 export const SWAP = 10;
@@ -15,6 +16,8 @@ export const TINT_RANGE = 2;
 export const createFloraUniforms = () => ({
   /** Olho, a partir da origem da malha. */
   floraEye: { value: new Vector3() },
+  /** Vento no lugar do olho: X e Z vezes a força, e a fase do relógio. */
+  floraWind: { value: new Vector3() },
 });
 export type FloraUniforms = ReturnType<typeof createFloraUniforms>;
 
@@ -27,6 +30,7 @@ attribute vec4 floraShape; // tamanho; modelo; onde começa a aparecer e onde so
 attribute vec4 floraLook; // tinta; quanto da ilha se vê; fase
 uniform vec3 floraEye;
 ${MODELS_GLSL}
+${SWAY_GLSL}
 varying vec2 vFloraUv; // em pixels, a partir do canto do recorte
 flat varying vec4 vFloraRect;
 flat varying vec2 vFloraSkin; // superfície; além da beira
@@ -61,6 +65,10 @@ if (vFloraSight.x > vFloraSight.y && modelAt(floraShape.y, int(position.x), m)) 
     floraPoint += FLORA_TURN(body);
     objectNormal = FLORA_TURN(m.normal);
   #endif
+  // O pé fica parado; mais acima, a planta vai com o vento e baixa um pouco.
+  float push = m.sway * floraShape.x * swayAt(floraLook.z, m.at.y);
+  floraPoint.xz += floraWind.xy * push;
+  floraPoint.y -= 0.3 * dot(floraWind.xy, floraWind.xy) * push;
   vFloraUv = m.wrap == 2 ? m.uv * floraShape.x : m.uv;
   vFloraRect = m.rect;
   vFloraSkin = vec2(m.surface, float(m.wrap));

@@ -34,8 +34,8 @@ const PALMS = {
 
 const trunkAt = ({ height, lean, bend }: PalmForm, t: number): Vector3 => v3(0, height * t, -lean * t ** bend);
 /** Balanço do tronco, que cresce para o alto, e o das folhas, a mais. */
-const TRUNK_SWAY = 0.35;
-const FROND_SWAY = 0.45;
+const TRUNK_SWAY = 0.55;
+const FROND_SWAY = 0.6;
 
 /** Folha em arco: sai da coroa a `lift` radianos do chão e verga até a ponta pender. */
 function frond(b: ModelBuilder, from: Vector3, o: { angle: number; lift: number; droop: number; length: number; width: number; roll: number; steps: number; shade: number }): void {

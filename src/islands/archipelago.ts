@@ -1,6 +1,8 @@
 import type { PerspectiveCamera } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import type { QualitySettings } from '../atmosphere/quality';
+import { windAt } from '../climate/climate';
+import type { SeaMix } from '../sea/waves';
 import { IslandTextures } from '../textures/island-textures';
 import { ISLANDS } from '../world/islands';
 import { LAND } from '../world/land';
@@ -67,8 +69,8 @@ export class Archipelago {
     this.arriving = true;
   }
 
-  /** Chamar com a câmera já no lugar, antes do quadro. `t` é a hora do relógio do mar. */
-  update(camera: PerspectiveCamera, atmosphere: Atmosphere, t: number, dt: number): void {
+  /** Chamar com a câmera já no lugar, antes do quadro. `mix` é o mar dali, e `t`, a hora do relógio dele. */
+  update(camera: PerspectiveCamera, atmosphere: Atmosphere, mix: SeaMix, t: number, dt: number): void {
     const start = performance.now();
     const { loader, terrain } = this;
     loader.look(camera.position.x, camera.position.z);
@@ -86,6 +88,7 @@ export class Archipelago {
     // Em mar aberto, ficam as da última região.
     if (this.near.size > 0) this.textures.setRegions(this.near);
     terrain.update(camera, atmosphere, t, dt);
+    this.flora.blow(windAt(camera.position.x, camera.position.z, t), mix, t);
     this.flora.underwater = terrain.underwater;
     this.flora.update(camera, loader.seen, (island) => terrain.sightOf(island));
     this.skyline.update(camera.position, atmosphere.lightDirection, dt);

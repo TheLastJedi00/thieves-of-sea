@@ -412,7 +412,7 @@ stage.onUpdate((dt) => {
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
   if (feet) battle.shakeCamera(stage.camera, now);
-  islands.update(stage.camera, atmosphere, now, dt);
+  islands.update(stage.camera, atmosphere, weather.mix, now, dt);
 
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = room !== null;

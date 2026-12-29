@@ -15,6 +15,8 @@ import type { InstanceLimits } from '../atmosphere/quality';
 import { clamp } from '../core/math';
 import { SUBMERGED_LAYER } from '../ocean/water-passes';
 import type { IslandUniforms } from '../textures/island-textures';
+import { windStrength, type Wind } from '../sea/wind';
+import type { SeaMix } from '../sea/waves';
 import type { Island } from '../world/islands';
 import type { RegionId } from '../world/map';
 import { PLANT_KINDS, plantsOf, type Plants } from '../world/plants';
@@ -25,6 +27,7 @@ import { MODEL_QUADS, ModelBook, type ModelSize } from './models';
 import { CANOPY_RANGE } from './patches';
 import { gridOf, roleOf } from './plant-cells';
 import { PLANT_FORMS, PLANT_MODELS } from './plant-models';
+import { swayClock } from './sway';
 import { KINDS_PER_REGION, REGION_ORDER, soilLooks } from './soil-looks';
 
 /** Todos os modelos de plantas, pedras e animais. */
@@ -224,6 +227,12 @@ export class Flora extends Group {
     }
     this.uniforms.floraEye.value.copy(camera.position).sub(this.position);
     return isStale;
+  }
+
+  /** O vento que balança as plantas: o do lugar do olho, no instante `t` do relógio do mar. */
+  blow({ dirX, dirZ }: Wind, mix: SeaMix, t: number): void {
+    const force = windStrength(mix);
+    this.uniforms.floraWind.value.set(dirX * force, dirZ * force, swayClock(t));
   }
 
   dispose(): void {
