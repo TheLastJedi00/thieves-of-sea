@@ -3,7 +3,7 @@ import { describeAnimals } from './animal-suite';
 import { describeIslands } from './island-suite';
 import type { Island, Trail } from './islands';
 import { LAND } from './land';
-import { describeLandNav, summitOf } from './land-suite';
+import { describeLandNav, summitOf, type Goal } from './land-suite';
 import { describePlants } from './plant-suite';
 
 /** Trilha da praia ao topo: inclinação máxima em graus, altura da ponta de baixo e o que conta como topo, em parte da altura. */
@@ -44,13 +44,23 @@ export function trailProblems(island: Island, terrainAt: (x: number, z: number) 
   return problems;
 }
 
+/** As pontas das trilhas que ficam em terra: a lugar nenhum se manda alguém sem ele chegar lá a pé e voltar. */
+const trailEnds = (island: Island): Goal[] =>
+  (island.trails ?? []).flatMap(({ path }, index) =>
+    [path[0], path[path.length - 1]].flatMap(([dx, dz]) => {
+      const [x, z] = [island.x + dx, island.z + dz];
+      const y = LAND.terrainAt(x, z);
+      return y > 0 ? [{ name: `ponta da trilha ${index}`, x, y, z }] : [];
+    }),
+  );
+
 /**
  * Tudo o que o conteúdo de um grupo de ilhas precisa ter: portos, achados, lugares de cavar, trilhas, circulação,
- * plantas e animais. `finds` é a soma dos achados.
+ * plantas e animais. `finds` é a soma dos achados; sem ele, não cobra os achados nem os lugares de cavar que faltam.
  */
-export function describeContent(title: string, islands: readonly Island[], finds: number): void {
+export function describeContent(title: string, islands: readonly Island[], finds?: number): void {
   const wide = (island: Island): boolean => island.kind === 'medium' || island.kind === 'large';
-  describeIslands(title, islands, { complete: true, finds });
+  describeIslands(title, islands, { complete: finds !== undefined, finds });
   if (islands.some(wide)) {
     describe(`Trilhas: ${title}`, () => {
       it.each(islands.filter(wide).map((island) => [island.name, island] as const))('%s: vai da praia ao topo por até 30°', (_, island) => {
@@ -58,7 +68,7 @@ export function describeContent(title: string, islands: readonly Island[], finds
       });
     });
   }
-  describeLandNav(title, islands, { goals: (island) => (wide(island) ? [summitOf(island, LAND)] : []) });
+  describeLandNav(title, islands, { goals: (island) => [...(wide(island) ? [summitOf(island, LAND)] : []), ...trailEnds(island)] });
   describePlants(title, islands);
   describeAnimals(title, islands);
 }
