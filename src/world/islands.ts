@@ -8,6 +8,7 @@ import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
 import type { Needle } from './needles';
 import type { PieceData } from './pieces';
+import type { Arch } from './pieces/arch';
 import type { Walkway } from './pieces/walkway';
 import type { PlantPatch, PlantSpot } from './plants';
 import type { SoilKind } from './soil';
@@ -158,6 +159,8 @@ export interface IslandData {
   readonly valleys?: readonly Valley[];
   /** Escadas talhadas e bancadas de passagem. */
   readonly walkways?: readonly Walkway[];
+  /** Arcos de navio e a pé. */
+  readonly arches?: readonly Arch[];
   /** O primeiro é o principal, e vai ao topo; os outros são atalhos. */
   readonly climbs?: readonly Climb[];
   /** Colunas de pedra, em `heightAt` e na colisão, e nunca no terreno desenhado. */

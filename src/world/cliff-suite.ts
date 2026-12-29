@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { type NavSpace, type Vec3 } from '../player/nav';
 import { walk } from '../player/reach';
-import { isOver, JUT, massifsOf } from './cliffs';
+import { isOver, JUT, massifsOf, type Side } from './cliffs';
 import type { Climb, Island } from './islands';
 import { LAND, type Land } from './land';
 import { landSpaceOf } from './land-space';
 import { summitOf, withSheet } from './land-suite';
 import { pathDistance } from './path';
+import { archProblems, type ArchPiece } from './pieces/arch';
 import { isCliff } from './pieces/cliff';
 import { isRockPiece } from './pieces/rock';
 import { walkwayProblems, type WalkwayPiece } from './pieces/walkway';
@@ -26,6 +27,14 @@ const APPROACH = 3;
 
 /** Encosta acima até a qual ainda é chão ao lado, e não uma queda. */
 const UPHILL = 1.5;
+
+/** Quanto a ponta de um arco pode fugir da linha da parede. */
+const ARCH_GAP = 0.5;
+const offLine = ({ ax, az, bx, bz }: Side, x: number, z: number): number => {
+  const [ex, ez] = [bx - ax, bz - az];
+  const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
+  return Math.hypot(x - ax - ex * t, z - az - ez * t);
+};
 
 const degrees = (rise: number, run: number): number => (Math.atan2(Math.abs(rise), run) * 180) / Math.PI;
 
@@ -48,7 +57,18 @@ export function cliffProblems(island: Island, land: Pick<Land, 'terrainAt'>, sol
   });
 
   const pieces = solids.piecesOf(island).filter(isRockPiece).map((piece) => ({ piece, at: placed(piece) }));
-  for (const { piece } of pieces) if (piece.rock.kind === 'walkway') problems.push(...walkwayProblems(piece as WalkwayPiece).map((problem) => `${piece.id}: ${problem}`));
+  const sides = masses.flatMap((mass) => mass.sides);
+  for (const { piece, at } of pieces) {
+    const { rock } = piece;
+    const own = rock.kind === 'walkway' ? walkwayProblems(piece as WalkwayPiece) : rock.kind === 'arch' ? archProblems(piece as ArchPiece, land) : [];
+    if (rock.kind === 'arch') {
+      // As quatro quinas do vão ficam na linha das paredes: nem fresta nem pilar no caminho.
+      const corners = [-1, 1].flatMap((end) => [-1, 1].map((side) => [(side * rock.depth) / 2, (end * rock.length) / 2] as const));
+      const gap = Math.max(...corners.map(([px, pz]) => Math.min(...sides.map((side) => offLine(side, at.worldX(px, pz) - island.x, at.worldZ(px, pz) - island.z)))));
+      if (gap > ARCH_GAP) own.push(`ponta a ${gap.toFixed(1)} m da linha da parede`);
+    }
+    problems.push(...own.map((problem) => `${piece.id}: ${problem}`));
+  }
 
   // Todo ponto de um maciço tem piso na altura dele: o platô ou a beirada que cobre o degrau recuado.
   const decks = pieces.flatMap(({ piece, at }) => (piece.deck ? [{ deck: piece.deck, at }] : []));

@@ -33,8 +33,9 @@ export const CRAG_ISLE: Island = {
     // Bancada do terraço até a quina do maciço alto, e dali uma escada até o chão.
     { path: [[8.7, 56, 3], ...BENCH, [-34, -9, 20]] },
   ],
+  arches: [{ from: [60, -20], to: [119, -20], depth: 14, spring: 24, clear: 46, top: 56, ship: true }],
   climbs: [
-    { path: [[-36, 77], [-95, 32], [-95, -40], [-50, -16], ...STAIRS.map(onPlan), [0, -85], [20, -30]] },
+    { path: [[-36, 77], [-95, 32], [-95, -40], [-50, -16], ...STAIRS.map(onPlan), [0, -85], [20, -30], [45, -20], [135, -20]] },
     { path: [[8.7, 73], [8.7, 56], ...BENCH.map(onPlan), [-34, -9], [-50, -16]] },
   ],
   channels: [{ path: [[89.5, -170, -12], [89.5, 130, -12]], width: 20 }],
