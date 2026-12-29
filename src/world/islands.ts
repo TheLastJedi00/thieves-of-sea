@@ -147,6 +147,8 @@ export interface IslandData {
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
   readonly lava?: readonly LavaRun[];
+  /** Fumarolas e bocas quentes, de onde sai vapor: a altura é a do terreno, ou a do mar em cima da água. */
+  readonly vents?: readonly Point[];
   /** Grutas, ruínas e naufrágios. */
   readonly pieces?: readonly PieceData[];
   readonly finds?: readonly FindData[];
