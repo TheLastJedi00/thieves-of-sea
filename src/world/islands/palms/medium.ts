@@ -361,9 +361,9 @@ export const PALM_MEDIUM: readonly IslandData[] = [
     channels: [{ path: [[-100, -30, 3], [-58, -44, 3.4]], width: 7, bank: 2 }],
     pieces: [
       {
-        kind: 'grotto', id: 'gruta', x: -58, z: -44, heading: 72,
+        kind: 'grotto', id: 'gruta', x: -58, z: -44, heading: 74,
         path: [
-          { ahead: 0, half: 1.5, roof: 3 },
+          { ahead: 0, half: 1.6, roof: 3 },
           { ahead: 9, half: 1.4, roof: 2.8 },
           { ahead: 16, side: -3, half: 1.5, roof: 2.9 },
           { ahead: 22, side: -4, half: 4.6, roof: 4.6 },
