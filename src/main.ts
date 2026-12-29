@@ -23,6 +23,7 @@ import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
+import { SHORE_MAP_BYTES } from './ocean/shore-map';
 import { Spray } from './ocean/spray';
 import { aimInfo, routeLabel } from './controls/chart-info';
 import { MAX_MARKERS } from './controls/chart-markers';
@@ -77,7 +78,7 @@ app.append(touch.element);
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
-hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
+hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · costa ${Math.round(SHORE_MAP_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
 
 const rain = new Rain();
 stage.scene.add(rain);

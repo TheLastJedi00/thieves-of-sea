@@ -18,6 +18,7 @@ export const REGIONS = {
 } as const;
 
 export type RegionId = keyof typeof REGIONS;
+export const REGION_IDS = Object.keys(REGIONS) as RegionId[];
 
 /** Raio do Mar do Meio: nenhuma ilha dos outros mares tem o centro dentro dele. */
 export const MIDDLE_RADIUS = 900;

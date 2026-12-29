@@ -204,7 +204,9 @@ Textura de 256 × 256 que segue o navio, com 4 m por texel (1.024 m de lado). Gu
 - `depthAt(x, z)`: profundidade, em metros;
 - `shoreDistance(x, z)`: **distância à costa**, de -32 a 32 m, negativa em terra, em 128 × 128 de 8 bits. É o campo que a 015 pede.
 
-Ela anda em passos de 64 m e se desfaz nos 100 m da borda, sem linha visível. Dali em diante, um baixio de 60 m visto do convés ocupa menos de um pixel.
+A profundidade vai até 32 m, em passos de 1/64 m, nos **mesmos nós de 4 m** que a CPU lê (`waterDepthAt`), com a interpolação por triângulos do terreno. Os nós são fixos no mundo: a água não depende de onde está a janela de cada cliente.
+
+Ela anda em passos de 64 m, quando o foco passa de 48 m do centro, e só a faixa nova é calculada, em até 0,5 ms por quadro. Desfaz-se nos 100 m da borda, sem linha visível. Dali em diante, um baixio de 60 m visto do convés ocupa menos de um pixel.
 
 ### Ondas
 
@@ -215,15 +217,15 @@ Ela anda em passos de 64 m e se desfaz nos 100 m da borda, sem linha visível. D
 |---|---|---|---|---|---|
 | Soma máxima, no pior caso teórico | 0,8 m | 2,3 m | 3,4 m | 4,7 m | 7,6 m |
 
-- `surfaceAt` continua **fonte única**. `seaMoment(state, t, { originX, originZ })` passa a levar `depthAt`, que `surfaceAt` lê no ponto de repouso, junto com os nós de clima da 012. O shader lê o mesmo valor. A mais de 22 m de fundo, nada muda.
+- `surfaceAt` continua **fonte única**. `seaMoment(state, t, { originX, originZ })` passa a levar `depthAt` (`waterDepthAt`, dos nós de 4 m), que `surfaceAt` lê no ponto de repouso, junto com os nós de clima da 012. O shader lê o mesmo valor. A mais de 22 m de fundo, nada muda.
 - Lagoa e porto ficam calmos sem regra especial.
 - O fator multiplica as amplitudes que a 012 dá ao lugar, e o teste do limite roda com elas.
 
 ### Cor, fundo e espuma
 
 - **Baixio**: rampa da região por profundidade, da areia sob água clara (0 a 1,5 m) à cor do mar aberto (12 m). A mudança entre regiões leva 300 m.
-- **Fundo**: terreno, coral, peixes e partes submersas das peças entram no render submerso, até 150 m da câmera (80 m no Baixo). A profundidade em que a água fica opaca passa a ser da região: 8 m nas tropicais com mar de Litoral, contra 5 m de hoje.
-- **Espuma**: uma linha viva onde a água toca a terra, com menos de 0,35 m de água, e duas linhas que correm para a praia a cada 7 s, entre 0,3 e 2 m. Perto, a profundidade vem do render submerso; longe, da janela. Usa o desenho de espuma atual, com peso por região.
+- **Fundo**: terreno, coral, peixes e partes submersas das peças entram no render submerso, até 150 m da câmera (80 m no Baixo). A profundidade em que a água fica opaca passa a ser da região: 8 m nas tropicais e no Mar do Meio com mar de Litoral, contra 5 m de hoje, com 80% disso no Alto mar e 60% na Tempestade. No baixio, o fundo toma a cor da região antes de sumir. As cores e a espuma de cada região ficam em `REGION_WATER` (`src/ocean/shallows.ts`).
+- **Espuma**: uma linha viva onde a água toca a terra, com menos de 0,35 m de água, e duas linhas que correm para a praia a cada 7 s, entre 0,3 e 2 m. Muito perto, a da linha viva vem do render submerso; o resto, da janela, porque de raspão um pixel do render extra cobre metros de água. Usa o desenho de espuma atual, com peso por região.
 - O detalhe da água passa a ser medido do casco **ou do foco** (navio, câmera livre e, na 016, jogador), o que for mais perto.
 
 ## Alcance e carga

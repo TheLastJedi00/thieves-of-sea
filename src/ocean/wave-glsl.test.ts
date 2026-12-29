@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { climateAt } from '../climate/climate';
 import { LIVE_SEA } from '../sea/sea-state';
-import { FAN, FAN_STEP, SEA_STATES, TRAINS, WAVES, seaMoment, surfaceAt } from '../sea/waves';
+import { FAN, FAN_STEP, SEA_STATES, SHOALING, TRAINS, WAVES, seaMoment, surfaceAt } from '../sea/waves';
 import { FOAM_TRAIL } from './foam';
 import { WAVES_REACH } from './ocean-grid';
 import { WAVES_GLSL, createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -14,7 +14,8 @@ const table = (name: string): number[][] => {
 const [waves, swell, fan, past] = ['OCEAN_WAVES', 'OCEAN_SWELL', 'OCEAN_FAN', 'OCEAN_PAST'].map(table);
 
 describe('GLSL das ondas', () => {
-  it('traz as constantes da lógica: direções, número de onda, amplitudes e rastro', () => {
+  it('traz as constantes da lógica: direções, número de onda, amplitudes, rastro e a profundidade em que a onda diminui', () => {
+    expect(Number(WAVES_GLSL.match(/depth \* w\.z \* ([\d.]+)/)![1])).toBeCloseTo(1 / (SHOALING * 2 * Math.PI), 7);
     expect([waves, swell, fan, past].map((rows) => rows.length)).toEqual([WAVES.length, WAVES.length, FAN, WAVES.length]);
     WAVES.forEach((wave, i) => {
       const [x, z, k] = waves[i];
@@ -29,7 +30,7 @@ describe('GLSL das ondas', () => {
   });
 
   it('só usa literais de ponto flutuante válidos', () => {
-    const literals = WAVES_GLSL.match(/vec[24]\(([^)]+)\)/g)!.map((text) => text.slice(5)).join(' ').match(/-?[\d.]+(e[+-]?\d+)?/g)!;
+    const literals = WAVES_GLSL.match(/(?<!i)vec[24]\(([^)]+)\)/g)!.map((text) => text.slice(5)).join(' ').match(/-?[\d.]+(e[+-]?\d+)?/g)!;
     expect(literals.length).toBeGreaterThan(100);
     for (const literal of literals) expect(literal).toMatch(/\.|e/);
   });
@@ -44,20 +45,23 @@ describe('GLSL das ondas', () => {
     expect((uniforms.wavePhases.value.length + uniforms.waveNodes.value.length) / 4 + 1).toBe(41);
   });
 
-  it('em 32 bits, erra menos de 1 mm até a borda da malha, nas quinas do mapa', () => {
+  it('em 32 bits, erra menos de 1 mm até a borda da malha, nas quinas do mapa e na costa', () => {
     const f = Math.fround;
-    for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504]]) {
+    for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504], [-1712, 1520]]) {
       const sea = seaMoment(LIVE_SEA, 31_000_000, { originX, originZ });
       for (let n = 0; n < 400; n++) {
         const [px, pz] = [(n * 37.3) % WAVES_REACH, ((n * 91.7) % (2 * WAVES_REACH)) - WAVES_REACH];
         // A conta de `oceanWave`, com cada passo arredondado.
         const { heading, mix } = climateAt(sea.nodes, f(px), f(pz));
+        // `shore-map.test.ts` confere que o shader lê a mesma profundidade.
+        const depth = f(sea.depthAt(originX + px, originZ + pz));
         let [x, y, z] = [f(px), 0, f(pz)];
         waves.forEach((wave, i) => {
           const turn = f(f(f(heading) * f(1 / FAN_STEP)) + f(swell[i][3]));
           const share = f(f(turn - Math.floor(turn)) * f(Math.PI / 2));
           const first = ((Math.floor(turn) % FAN) + FAN) % FAN;
-          const amplitude = f(f(swell[i][0]) * f(mix.coast) + f(f(swell[i][1]) * f(mix.open)) + f(f(swell[i][2]) * f(mix.storm)));
+          const whole = f(f(swell[i][0]) * f(mix.coast) + f(f(swell[i][1]) * f(mix.open)) + f(f(swell[i][2]) * f(mix.storm)));
+          const amplitude = f(whole * Math.min(1, f(f(depth * f(wave[2])) * f(1 / (SHOALING * 2 * Math.PI)))));
           for (const side of [0, 1]) {
             const j = (first + side) % FAN;
             const [cos, sin] = fan[j].map(f);

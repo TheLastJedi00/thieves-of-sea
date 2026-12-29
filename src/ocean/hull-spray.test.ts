@@ -18,7 +18,8 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('jatos do 
   const ship: SplashingShip = {
     key: config.id,
     hull: { length: config.hull.length, beam: config.hull.beam, lag: config.motion.lag },
-    course: { x: 0, z: 0, heading: 0.4, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 },
+    // Além da borda do mapa: água funda por toda a rota.
+    course: { x: 9000, z: 9000, heading: 0.4, fromSpeed: config.motion.speed, speed: config.motion.speed, startedAt: 0 },
     points: anchors.map((a) => a.position),
     outward: anchors.map((a) => a.userData.direction as Vector3),
   };
