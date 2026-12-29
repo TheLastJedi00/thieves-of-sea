@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { windAt } from '../climate/climate';
 import { QUALITY } from '../atmosphere/quality';
 import { EFFECTS_BYTES, EFFECT_SPRITES, generateEffectsAtlas } from '../textures/effects-art';
 import { Effects, MAX_EFFECTS } from './effects';
-import { detailAt, explosion, MAX_WORDS, muzzleBlast, splinters, word, type Burst, type Detail } from './recipes';
+import { detailAt, explosion, MAX_WORDS, muzzleBlast, splinters, windOn, word, type Burst, type Detail } from './recipes';
 import { SHAKE_REACH, SHAKE_TIME, shakeAt, shockFrom } from './shake';
 
 const at = { x: 1, y: 2, z: 3 };
@@ -25,6 +26,26 @@ describe('receitas dos efeitos', () => {
 
   it('o mesmo evento dá o mesmo desenho', () => {
     expect(explosion(burst('full'))).toEqual(explosion(burst('full')));
+  });
+
+  it('a fumaça vai com o vento do lugar e do instante em que nasce', () => {
+    for (const [x, z, t] of [[0, 0, 0], [3464, 2000, 31_000_000], [-3464, 2000, 31_000_900]]) {
+      const { dirX, dirZ } = windAt(x, z, t);
+      const smoke = explosion({ ...burst('full'), position: { x, y: 2, z }, t }).filter(({ wind }) => wind > 0);
+      expect(smoke.length).toBeGreaterThan(3);
+      for (const p of smoke) {
+        const v = windOn(p);
+        expect((v.x * dirX + v.z * dirZ) / Math.hypot(v.x, v.z)).toBeCloseTo(1, 6);
+        expect(Math.hypot(v.x, v.z)).toBeCloseTo(3);
+      }
+    }
+    const effects = new Effects(0);
+    const [spark] = explosion(burst('full')).filter(({ sprite }) => sprite === 'spark');
+    const [puff] = explosion(burst('full')).filter(({ wind }) => wind > 0);
+    effects.emit([spark, puff]);
+    const { wind } = effects.geometry.attributes;
+    expect([wind.getX(0), wind.getY(0)]).toEqual([0, 0]);
+    expect([wind.getX(1), wind.getY(1)]).toEqual([expect.closeTo(windOn(puff).x, 5), expect.closeTo(windOn(puff).z, 5)]);
   });
 
   it('a palavra cresce com a distância, para continuar legível', () => {

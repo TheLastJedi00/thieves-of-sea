@@ -12,11 +12,6 @@ export interface Wind {
   readonly dirZ: number;
 }
 
-const STEADY: Wind = { dirX: -Math.sin(Math.PI / 6), dirZ: Math.cos(Math.PI / 6) };
-
-/** Vento fixo, para 210°. Só a fumaça ainda o lê: todo o resto usa o `windAt` de `src/climate/`. */
-export const fixedWindAt = (_x: number, _z: number): Wind => STEADY;
-
 /** Rumo para onde o vento vai. */
 export const windHeading = ({ dirX, dirZ }: Wind): number => Math.atan2(dirX, -dirZ);
 
