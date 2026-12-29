@@ -10,7 +10,7 @@ const LIGHT_REACH = { clear: 800, storm: 350 };
 const FOG_MARGIN = 40;
 
 /** Até onde se vê a luz de um farol, em metros: três vezes a de um navio. */
-const LIGHTHOUSE_REACH = { clear: 2400, storm: 1050 };
+export const LIGHTHOUSE_REACH = { clear: 2400, storm: 1050 } as const;
 
 /** Força da luz de um farol vista de longe, de 0 a 1, com a mesma curva de `lightSight`. */
 export function lighthouseSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
