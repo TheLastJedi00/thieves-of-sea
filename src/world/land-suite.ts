@@ -6,6 +6,7 @@ import { Rng } from '../textures/pixel-art';
 import type { Island } from './islands';
 import { LAND, type Land } from './land';
 import { LandReach, SWIM } from './land-reach';
+import { kitProblems } from './pieces';
 import { digSpotsOf, findSpotsOf, harborOf } from './places';
 import { cornersOf, placed, SOLIDS, type Solids } from './solids';
 import { RUN_SPEED, stride, walkerAt, type Walker } from './test-walker';
@@ -44,6 +45,7 @@ export function solidProblems(island: Island, land: Pick<Land, 'terrainAt'>, sol
     if (piece.island !== island.id) problems.push(`${piece.id}: é da ilha ${piece.island}`);
     if (!piece.id.startsWith(`${island.id}.`)) problems.push(`${piece.id}: nome fora do padrão`);
     if (cornersOf(placed(piece)).some(([x, z]) => outside(x, z, 0))) problems.push(`${piece.id}: passa do baixio`);
+    problems.push(...kitProblems(piece, land).map((problem) => `${piece.id}: ${problem}`));
   }
   // Lugares de cavar e esplanada ficam livres, e a céu aberto.
   for (const { id, x, z } of digSpotsOf(island, land)) {

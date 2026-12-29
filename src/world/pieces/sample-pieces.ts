@@ -1,0 +1,46 @@
+import type { Island, Point } from '../islands';
+
+/**
+ * Ilha com uma peça de cada kit, usada só nos testes e como exemplo de como escrevê-las: gruta seca no morro do
+ * norte, com a trilha rebaixada até a boca, e marinha no morro do leste, aberta dos dois lados.
+ */
+export const PIECES_ISLE: Island = {
+  id: 'ilha-das-pecas', name: 'Ilha das Peças', region: 'palms', kind: 'medium', x: 1000, z: -2000, radius: 180, height: 34,
+  rise: 20, ground: 3, shoal: 45,
+  coast: Array.from({ length: 28 }, (_, i): Point => {
+    const bearing = (2 * Math.PI * i) / 28;
+    const away = 172 + 8 * Math.cos(5 * bearing);
+    return [Math.round(away * Math.sin(bearing)), Math.round(-away * Math.cos(bearing))];
+  }),
+  forms: [
+    { kind: 'hill', x: -20, z: -70, radius: 85, height: 34 },
+    { kind: 'plateau', x: 155, z: 10, radius: 48, across: 38, top: 0.6, height: 16 },
+  ],
+  channels: [
+    { path: [[-20, 20, 3.4], [-20, -22, 3.4]], width: 7, bank: 2 },
+    { path: [[210, 10, -3], [172, 10, -2.4]], width: 9 },
+  ],
+  trails: [{ path: [[-20, 60], [-20, -22]], width: 4 }],
+  pieces: [
+    {
+      kind: 'grotto', id: 'gruta', x: -20, z: -22, heading: 0,
+      path: [
+        { ahead: 0, half: 1.3, roof: 2.9 },
+        { ahead: 9, half: 1.2, roof: 2.7 },
+        { ahead: 17, side: 5, half: 1.4, roof: 2.8 },
+        { ahead: 22, side: 6, half: 4, roof: 4 },
+        { ahead: 31, side: 5, half: 4.5, roof: 4.6 },
+        { ahead: 36, side: 2, half: 1.8, roof: 3.1 },
+      ],
+    },
+    {
+      kind: 'grotto', id: 'gruta-do-mar', x: 173, z: 10, heading: 270,
+      path: [
+        { ahead: 0, half: 2.8, roof: 4.2, floor: -2.4 },
+        { ahead: 14, half: 2.8, roof: 4, floor: -2.4 },
+        { ahead: 22, side: 1, half: 4, roof: 4.4, floor: -1.6 },
+        { ahead: 32, side: 2, half: 3.6, roof: 3.6, floor: 0.7 },
+      ],
+    },
+  ],
+};

@@ -5,7 +5,7 @@ import { coastDistance } from './coast';
 import type { Island } from './islands';
 import type { Land } from './land';
 import { landSpaceOf, type LandSpace } from './land-space';
-import { placed, type Obstacle, type SolidPiece, type Solids } from './solids';
+import { inHole, placed, type Obstacle, type SolidPiece, type Solids } from './solids';
 import { leap, RUN_SPEED } from './test-walker';
 
 /**
@@ -166,6 +166,7 @@ export class LandReach {
   /** Altura, inclinação e mar em cada nó de 1 m. */
   private survey(reach: number): void {
     const { island, land, heights, flags, side } = this;
+    const holes = this.solids.piecesOf(island).flatMap((piece) => piece.holes);
     for (let id = 0; id < this.open; id++) {
       const { x, z } = this.centre(id);
       const [i, j] = [id % side, Math.floor(id / side)];
@@ -175,7 +176,8 @@ export class LandReach {
         continue;
       }
       heights[id] = land.terrainAt(x, z);
-      if (heights[id] <= SWIM && coastDistance(island.coast, x - island.x, z - island.z) < 0) flags[id] = SEA;
+      // Na boca de uma gruta marinha, o fundo que vale é o dela.
+      if (heights[id] <= SWIM && coastDistance(island.coast, x - island.x, z - island.z) < 0 && !holes.some((hole) => inHole(hole, x, heights[id], z))) flags[id] = SEA;
       else if (land.slopeAt(x, z) > MAX_SLOPE) flags[id] = STEEP;
     }
   }
@@ -527,7 +529,8 @@ export class LandReach {
 
   private follow(id: number, links: ReadonlyMap<number, number>): Vec3[] {
     const path = [this.at(id)];
-    while (id !== this.open && links.get(id) !== id) path.push(this.at((id = links.get(id)!)));
+    // O nó do mar inteiro não fica em lugar nenhum: o caminho acaba no último ponto antes dele.
+    for (let next = links.get(id); next !== undefined && next !== id && next !== this.open; next = links.get(id)) path.push(this.at((id = next)));
     return path;
   }
 }
