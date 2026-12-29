@@ -1,3 +1,5 @@
+import { windAt } from '../climate/climate';
+import type { ShipPlace } from './ship-motion';
 import type { SeaMix } from './waves';
 
 /**
@@ -12,7 +14,7 @@ export interface Wind {
 
 const STEADY: Wind = { dirX: -Math.sin(Math.PI / 6), dirZ: Math.cos(Math.PI / 6) };
 
-/** Vento único, para 210°. O jogo troca este pelo `windAt` de `src/climate/` quando as ondas seguirem o vento. */
+/** Vento fixo, para 210°. Só a chuva e a fumaça ainda o leem: todo o resto usa o `windAt` de `src/climate/`. */
 export const fixedWindAt = (_x: number, _z: number): Wind => STEADY;
 
 /** Rumo para onde o vento vai. */
@@ -30,5 +32,5 @@ export function wrapAngle(angle: number): number {
   return wrapped === -Math.PI ? Math.PI : wrapped;
 }
 
-/** Para onde o vento vai em relação à proa: 0 é vento de popa, ±π é vento de frente, positivo vai para estibordo. */
-export const relativeWind = ({ x, z, heading }: { x: number; z: number; heading: number }): number => wrapAngle(windHeading(fixedWindAt(x, z)) - heading);
+/** Para onde o vento vai em relação à proa, no lugar do navio e no instante `t`: 0 é vento de popa, ±π é vento de frente, positivo vai para estibordo. */
+export const relativeWind = ({ x, z, heading }: ShipPlace, t: number): number => wrapAngle(windHeading(windAt(x, z, t)) - heading);

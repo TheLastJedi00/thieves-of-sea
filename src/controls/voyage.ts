@@ -1,10 +1,11 @@
 import type { MastConfig, ShipConfig } from '../ships/types';
 import { changeSpeed, changeTurn, courseAt, isTurning, type ShipCourse, type ShipPlace } from '../sea/ship-motion';
 import { yieldsAt } from './sailing';
-import { driveAt, inMotion, type ShipControls } from './ship-controls';
+import { driveAt, movedSince, type ShipControls } from './ship-controls';
 
-/** Passo em que a rota ouve os controles, em segundos: a taxa de quadros não muda a rota. */
-export const VOYAGE_TICK = 1 / 20;
+/** Passos da rota por segundo, e a duração de um: a taxa de quadros não muda a rota. */
+const TICKS = 20;
+export const VOYAGE_TICK = 1 / TICKS;
 
 export interface Voyage {
   readonly course: ShipCourse;
@@ -24,8 +25,10 @@ export const startVoyage = ({ x, z, heading }: ShipPlace, t: number): Voyage => 
 
 /**
  * Leva a rota até `t` com os controles de agora. Chame também logo antes de cada ordem nova, para
- * os passos anteriores a ela valerem com os controles antigos. O vento nas velas muda com o rumo e é
- * lido nos mesmos passos, então os degraus de velocidade caem no mesmo instante em todo cliente.
+ * os passos anteriores a ela valerem com os controles antigos. O vento nas velas muda com o rumo, com o
+ * lugar e com a hora. Um passo só é avaliado se o navio vira, se algo se mexeu a bordo desde o anterior
+ * ou a cada segundo cheio: a regra não olha os quadros, então os degraus de velocidade caem no mesmo
+ * instante em todo cliente.
  */
 export function advance(voyage: Voyage, controls: ShipControls, { handling, motion: { speed: cruise }, masts }: SailingShip, t: number): Voyage {
   const last = Math.floor(t / VOYAGE_TICK);
@@ -33,11 +36,15 @@ export function advance(voyage: Voyage, controls: ShipControls, { handling, moti
   let { course } = voyage;
   for (let tick = voyage.tick + 1; tick <= last; tick++) {
     const time = tick * VOYAGE_TICK;
+    const before = (tick - 1) * VOYAGE_TICK;
+    if (tick % TICKS !== 0 && !isTurning(course, before) && !movedSince(controls, before)) {
+      // Nada muda até o próximo segundo cheio: os controles só trocam entre duas chamadas.
+      tick += TICKS - 1 - (tick % TICKS);
+      continue;
+    }
     const drive = driveAt(controls, handling, yieldsAt(controls, masts, courseAt(course, time), time), time);
     if (drive.speed * cruise !== course.speed) course = changeSpeed(course, drive.speed * cruise, time);
     if (drive.turn !== (course.turn ?? 0)) course = changeTurn(course, drive.turn, time);
-    // Nada mais se mexe: os passos seguintes pediriam o mesmo.
-    if (!inMotion(controls, time) && !isTurning(course, time)) break;
   }
   return { course, tick: last };
 }

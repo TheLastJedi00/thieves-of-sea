@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { weatherAt, windAt } from '../climate/climate';
 import { RAIN_VELOCITIES, TUFT_VELOCITY } from '../weather/rain';
 import { fullnessLabel, fullnessOf, trimOf, yieldOf, type SailCut } from './sail-trim';
 import { relativeWind, fixedWindAt, windHeading, windStrength, wrapAngle } from './wind';
@@ -16,10 +17,16 @@ describe('vento', () => {
     }
   });
 
-  it('com rumo 180°, chega por trás, a 30° da quilha; com rumo 0, quase de frente', () => {
-    expect(relativeWind({ x: 0, z: 0, heading: Math.PI })).toBeCloseTo(deg(30));
-    expect(Math.abs(relativeWind({ x: 0, z: 0, heading: 0 }))).toBeCloseTo(deg(150));
-    expect(relativeWind({ x: 0, z: 0, heading: windHeading(fixedWindAt(0, 0)) + 6 * Math.PI })).toBeCloseTo(0);
+  it('em relação à proa, é o do lugar e do instante: 0 de popa, positivo para estibordo', () => {
+    const now = 31_000_000;
+    for (const [x, z] of [[0, 0], [3464, 2000], [-4900, -4900]]) {
+      for (const t of [now, now + 600]) {
+        const to = weatherAt(x, z, t).heading;
+        expect(relativeWind({ x, z, heading: to - deg(30) }, t)).toBeCloseTo(deg(30));
+        expect(relativeWind({ x, z, heading: to + deg(150) }, t)).toBeCloseTo(deg(-150));
+        expect(relativeWind({ x, z, heading: windHeading(windAt(x, z, t)) + 6 * Math.PI }, t)).toBeCloseTo(0);
+      }
+    }
     expect(wrapAngle(-Math.PI)).toBe(Math.PI);
   });
 
