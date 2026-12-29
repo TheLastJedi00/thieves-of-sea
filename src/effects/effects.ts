@@ -1,10 +1,10 @@
-import { DataTexture, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NearestFilter, SRGBColorSpace, ShaderMaterial, Vector3 } from 'three';
+import { DataTexture, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NearestFilter, SRGBColorSpace, ShaderMaterial, type Vector3 } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import { lightReach } from '../atmosphere/sight';
 import { recenter } from '../core/local-origin';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { EFFECTS_ATLAS, EFFECT_SPRITES, generateEffectsAtlas } from '../textures/effects-art';
-import { MAX_WORDS, WIND, WORD_GLOW, type Particle } from './recipes';
+import { MAX_WORDS, WORD_GLOW, windOn, type Particle } from './recipes';
 
 /** Partículas ao mesmo tempo, no nível Alto. As palavras têm lugares próprios. */
 export const MAX_EFFECTS = 256;
@@ -17,11 +17,11 @@ const VERTEX = /* glsl */ `
 attribute vec3 origin; // a partir da malha, que fica perto da câmera
 attribute vec3 velocity;
 attribute vec4 span; // nascimento, duração, quadros, luz própria
-attribute vec4 motion; // arrasto, queda, vento, largura final
+attribute vec3 motion; // arrasto, queda, largura final
+attribute vec2 wind; // velocidade que o vento dá, em X e Z
 attribute vec4 rect; // recorte do atlas, em pixels
 attribute vec4 look; // tinta, largura inicial
 uniform float time;
-uniform vec3 wind;
 varying vec3 vAtmosphereRay;
 varying vec2 vSpriteUv;
 varying vec3 vTint;
@@ -37,8 +37,8 @@ void main() {
   bool word = span.w >= ${WORD_GLOW.toFixed(1)};
   // Com arrasto, a partícula para no ar e passa a andar com o vento.
   float reach = motion.x > 0.0 ? (1.0 - exp(-motion.x * age)) / motion.x : age;
-  vec3 center = origin + velocity * reach + wind * motion.z * (age - reach) - vec3(0.0, 0.5 * motion.y * age * age, 0.0);
-  float width = mix(look.w, motion.w, sqrt(wear));
+  vec3 center = origin + velocity * reach + vec3(wind.x, 0.0, wind.y) * (age - reach) - vec3(0.0, 0.5 * motion.y * age * age, 0.0);
+  float width = mix(look.w, motion.z, sqrt(wear));
   if (word) width *= min(wear / 0.1, 1.0) * (1.0 + 0.3 * sin(min(wear / 0.28, 1.0) * PI));
   vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy * width * vec2(1.0, rect.w / rect.z);
@@ -91,7 +91,7 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     geometry.setAttribute('position', new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
     geometry.instanceCount = SLOTS;
-    for (const [name, size] of [['origin', 3], ['velocity', 3], ['span', 4], ['motion', 4], ['rect', 4], ['look', 4]] as const) {
+    for (const [name, size] of [['origin', 3], ['velocity', 3], ['span', 4], ['motion', 3], ['wind', 2], ['rect', 4], ['look', 4]] as const) {
       geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(SLOTS * size), size));
     }
     const span = geometry.getAttribute('span');
@@ -108,7 +108,7 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       new ShaderMaterial({
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
-        uniforms: { ...ATMOSPHERE_UNIFORMS, time: { value: 0 }, wind: { value: new Vector3(WIND.x, WIND.y, WIND.z) }, lightReach: { value: 800 }, atlas: { value: atlas } },
+        uniforms: { ...ATMOSPHERE_UNIFORMS, time: { value: 0 }, lightReach: { value: 800 }, atlas: { value: atlas } },
       }),
     );
     this.name = 'effects';
@@ -132,7 +132,7 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   /** Lança partículas, reaproveitando as mais antigas. */
   emit(particles: readonly Particle[]): void {
     if (particles.length === 0) return;
-    const { origin, velocity, span, motion, rect, look } = this.geometry.attributes;
+    const { origin, velocity, span, motion, wind, rect, look } = this.geometry.attributes;
     for (const p of particles) {
       let i = this.next;
       if (p.glow >= WORD_GLOW) {
@@ -142,13 +142,15 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       origin.setXYZ(i, p.position.x - this.position.x, p.position.y, p.position.z - this.position.z);
       velocity.setXYZ(i, p.velocity.x, p.velocity.y, p.velocity.z);
       span.setXYZW(i, p.birth - this.start, p.life, p.frames, p.glow);
-      motion.setXYZW(i, p.drag, p.gravity, p.wind, p.size[1]);
+      motion.setXYZ(i, p.drag, p.gravity, p.size[1]);
+      const blown = windOn(p);
+      wind.setXY(i, blown.x, blown.z);
       const [x, y, w, h] = EFFECT_SPRITES[p.sprite];
       rect.setXYZW(i, x, y, w, h);
       look.setXYZW(i, p.tint[0], p.tint[1], p.tint[2], p.size[0]);
       this.ends[i] = p.birth + p.life;
     }
-    for (const attribute of [origin, velocity, span, motion, rect, look]) attribute.needsUpdate = true;
+    for (const attribute of [origin, velocity, span, motion, wind, rect, look]) attribute.needsUpdate = true;
   }
 
   /** Mantém a malha perto de `focus`, a câmera. */

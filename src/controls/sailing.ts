@@ -9,7 +9,7 @@ export const sailAngle = (controls: ShipControls, masts: readonly MastConfig[], 
 
 /** Como o vento pega as velas de cada mastro, com o navio neste lugar e rumo. */
 export function trimsAt(controls: ShipControls, masts: readonly MastConfig[], place: ShipPlace, t: number): SailTrim[] {
-  const wind = relativeWind(place);
+  const wind = relativeWind(place, t);
   return masts.map(({ sails, swing }, i) => trimOf(sails[0].type, swing, sailAngle(controls, masts, i, t), wind));
 }
 

@@ -1,12 +1,15 @@
 import { Color, MeshLambertMaterial, SRGBColorSpace, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
-import { SEA_STATES, type SeaMix, type SeaStateId } from '../sea/waves';
+import type { Weather } from '../climate/climate';
+import { mod } from '../core/math';
+import { SEA_STATES, type SeaStateId } from '../sea/waves';
+import { velocityTo } from '../sea/wind';
 import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
-import { FOAM_TRAIL, foamLevels } from './foam';
+import { FOAM_LEVELS, FOAM_TRAIL } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
-import { FULL_FOG } from './ocean-grid';
+import { FULL_FOG, WAVES_REACH } from './ocean-grid';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
@@ -14,10 +17,10 @@ import { MAP_HALF } from '../world/map';
 
 /** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
 export const WATER_PERIOD = 64;
-/** Velocidade, em m/s, de cada uma das duas leituras das marolas. */
+/** Velocidade, em m/s, de cada uma das duas leituras das marolas, e quanto se desvia do vento, em radianos. */
 const RIPPLE_DRIFT = [
-  [-0.22, 0.46],
-  [-0.35, 0.29],
+  { speed: 0.51, turn: -0.08 },
+  { speed: 0.45, turn: 0.36 },
 ] as const;
 /** Até esta profundidade, em metros, a água é transparente em qualquer estado; dali em diante, começa a ficar opaca. */
 const CLEAR_DEPTH = 1.5;
@@ -32,12 +35,14 @@ const BLACKNESS = 0.96;
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 
-const mod = (value: number, period: number): number => ((value % period) + period) % period;
 const linear = ([r, g, b]: RGB): Color => new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
 
-const RAMPS = SEA_STATES.map(({ id }) => ({ id, trough: linear(SEA_RAMPS[id].shadow), base: linear(SEA_RAMPS[id].base), crest: linear(SEA_RAMPS[id].light) }));
+const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : value.toPrecision(7));
+const floats = (values: readonly number[]): string => values.map(float).join(', ');
+/** Uma cor da rampa em cada mar: multiplicada pela mistura do ponto, dá a cor dele. */
+const rampOf = (tone: 'shadow' | 'base' | 'light'): string => `mat3(${SEA_STATES.map(({ id }) => floats(linear(SEA_RAMPS[id][tone]).toArray())).join(', ')})`;
 
-/** Uniforms da aparência da água, atualizados a cada quadro. */
+/** Uniforms da aparência da água, atualizados a cada quadro. A cor e a espuma saem do clima de cada ponto, no shader. */
 export function createWaterUniforms() {
   return {
     waterTexture: { value: createWaterTexture() },
@@ -49,15 +54,8 @@ export function createWaterUniforms() {
     waterEye: { value: new Vector3() },
     /** Quanto cada leitura das marolas já andou, em metros, módulo `WATER_PERIOD`. */
     waterDrift: { value: new Vector4() },
-    waterTrough: { value: new Color() },
-    waterBase: { value: new Color() },
-    waterCrest: { value: new Color() },
-    /** Altura de uma crista comum, que leva o tom até o fim da rampa. */
-    waterCrestHeight: { value: 1 },
     waterOpaqueDepth: { value: OPAQUE_DEPTH.coast },
     mirrorStrength: { value: 1 },
-    /** Compressão em que a espuma começa e em que cobre tudo. */
-    foamRange: { value: new Vector2() },
     foamShadow: { value: linear(PALETTE.foam.shadow) },
     foamBase: { value: linear(PALETTE.foam.base) },
     foamLight: { value: linear(PALETTE.foam.light) },
@@ -65,24 +63,19 @@ export function createWaterUniforms() {
 }
 export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
 
-export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: number, originX: number, originZ: number, amplitudes: readonly number[]): void {
+/**
+ * Leva a água `dt` segundos adiante. O clima é o de quem olha: transparência, reflexo e rumo das marolas
+ * não mudam de um ponto da água para outro. A deriva se soma quadro a quadro: multiplicada pelo relógio,
+ * ela saltaria quilômetros a cada giro do vento.
+ */
+export function updateWaterUniforms(uniforms: WaterUniforms, { heading, mix }: Weather, dt: number, originX: number, originZ: number): void {
   uniforms.waterOrigin.value.set(mod(originX, WATER_PERIOD), mod(originZ, WATER_PERIOD));
   uniforms.waterCenter.value.set(originX, originZ);
-  const [a, b] = RIPPLE_DRIFT;
-  uniforms.waterDrift.value.set(mod(a[0] * t, WATER_PERIOD), mod(a[1] * t, WATER_PERIOD), mod(b[0] * t, WATER_PERIOD), mod(b[1] * t, WATER_PERIOD));
-  for (const [uniform, key] of [
-    [uniforms.waterTrough, 'trough'],
-    [uniforms.waterBase, 'base'],
-    [uniforms.waterCrest, 'crest'],
-  ] as const) {
-    uniform.value.setRGB(0, 0, 0);
-    for (const ramp of RAMPS) uniform.value.add(ramp[key].clone().multiplyScalar(mix[ramp.id]));
-  }
+  const drift = uniforms.waterDrift.value;
+  const [a, b] = RIPPLE_DRIFT.map(({ speed, turn }) => velocityTo(heading + turn, speed * dt));
+  drift.set(mod(drift.x + a.x, WATER_PERIOD), mod(drift.y + a.z, WATER_PERIOD), mod(drift.z + b.x, WATER_PERIOD), mod(drift.w + b.z, WATER_PERIOD));
   uniforms.waterOpaqueDepth.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * OPAQUE_DEPTH[id], 0);
   uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
-  const foam = foamLevels(mix);
-  uniforms.foamRange.value.set(foam.start, foam.full);
-  uniforms.waterCrestHeight.value = Math.max(0.5, 0.75 * amplitudes.reduce((sum, value) => sum + value, 0));
 }
 
 const VERTEX_PARS = /* glsl */ `
@@ -92,11 +85,15 @@ varying vec3 vOceanPoint; // a partir do centro da malha
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
+varying vec3 vOceanSeas; // peso de cada mar
 `;
 
 const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
-vec3 oceanOffset = oceanWave(position.xz, length(position.xz - waveFocus), objectNormal, vOceanCompression);
+// A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
+vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
+vec3 oceanOffset = oceanWave(position.xz, climate, length(position.xz - waveFocus), objectNormal, vOceanCompression);
+vOceanSeas = oceanMix(climate);
 vOceanRest = position.xz;
 vOceanNormal = objectNormal;
 `;
@@ -106,15 +103,12 @@ varying vec3 vOceanPoint;
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
+varying vec3 vOceanSeas;
 uniform highp sampler2DArray waterTexture;
 uniform vec2 waterOrigin;
 uniform vec2 waterCenter;
 uniform vec3 waterEye;
 uniform vec4 waterDrift;
-uniform vec3 waterTrough;
-uniform vec3 waterBase;
-uniform vec3 waterCrest;
-uniform float waterCrestHeight;
 uniform float waterOpaqueDepth;
 uniform highp sampler2D submergedMap;
 uniform highp sampler2D submergedDepth;
@@ -124,7 +118,6 @@ uniform mat4 mirrorMatrix;
 uniform float mirrorStrength;
 uniform mat4 waterViewProjection;
 uniform vec2 waterDepthRange;
-uniform vec2 foamRange;
 uniform vec3 foamShadow;
 uniform vec3 foamBase;
 uniform vec3 foamLight;
@@ -132,15 +125,18 @@ ${HULL_CUTOUTS_GLSL}
 ${WATER_BANDS_GLSL}
 const float WATER_DENSITIES[${FAR_BAND + 1}] = float[${FAR_BAND + 1}](${[...WATER_BANDS.map((b) => b.density), FAR_DENSITY].map((d) => `${d}.0`).join(', ')});
 
-/** Tom da água em [0, 1]: vale, meio e crista. */
-vec3 waterRamp(float tone) {
-  return tone < 0.5 ? mix(waterTrough, waterBase, tone * 2.0) : mix(waterBase, waterCrest, tone * 2.0 - 1.0);
-}
+// Uma coluna por mar: Litoral, Alto mar e Tempestade.
+const mat3 WATER_TROUGHS = ${rampOf('shadow')};
+const mat3 WATER_BASES = ${rampOf('base')};
+const mat3 WATER_CRESTS = ${rampOf('light')};
+const vec3 WATER_CREST_HEIGHTS = vec3(${floats(SEA_STATES.map(({ amplitudes }) => 0.75 * amplitudes.reduce((sum, value) => sum + value, 0)))});
+/** Compressão em que a espuma começa e em que cobre tudo. */
+const mat3x2 FOAM_RANGES = mat3x2(${floats(SEA_STATES.flatMap(({ id }) => [FOAM_LEVELS[id].start, FOAM_LEVELS[id].full]))});
 
 /** Camada da água na densidade pedida; a deriva anda em texels inteiros, para o desenho não borrar. */
 vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec2 dy) {
   float scale = density / ${WATER_SIZE}.0;
-  vec2 uv = meters * scale + floor(drift * density) / ${WATER_SIZE}.0;
+  vec2 uv = meters * scale - floor(drift * density) / ${WATER_SIZE}.0;
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
 
@@ -167,6 +163,11 @@ vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
 
 /** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
 const FRAGMENT_COLOR = /* glsl */ `
+vec3 waterBase = WATER_BASES * vOceanSeas;
+vec3 waterCrest = WATER_CRESTS * vOceanSeas;
+// Altura de uma crista comum, que leva o tom até o fim da rampa.
+float waterCrestHeight = max(0.5, dot(WATER_CREST_HEIGHTS, vOceanSeas));
+vec2 foamRange = FOAM_RANGES * vOceanSeas;
 vec2 waterMeters = vOceanRest + waterOrigin;
 vec2 waterDx = dFdx(waterMeters);
 vec2 waterDy = dFdy(waterMeters);
@@ -175,7 +176,8 @@ vec3 normalDx = dFdx(vOceanNormal), normalDy = dFdy(vOceanNormal);
 vec3 compressionDx = dFdx(vOceanCompression), compressionDy = dFdy(vOceanCompression);
 // Sob névoa fechada só resta a cor do céu. As derivadas vêm antes: depois de um desvio, não valem.
 if (atmosphereVeil(vAtmosphereRay) >= ${FULL_FOG}) {
-  gl_FragColor = vec4(atmosphereSky(normalize(vAtmosphereRay)), 1.0);
+  vec3 air = atmosphereSky(normalize(vAtmosphereRay));
+  gl_FragColor = vec4(atmosphereStormed(air, air, normalize(vAtmosphereRay), length(vAtmosphereRay)), 1.0);
   ${ShaderChunk.tonemapping_fragment}
   ${ShaderChunk.colorspace_fragment}
   return;
@@ -208,7 +210,9 @@ vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45
 // Ao longe sobra o azul médio da rampa; as marolas e as ondas só aparecem pela luz.
 float waterTone = 0.5 + waterDetailLeft * (0.34 * clamp(waterPoint.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN));
 float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
-diffuseColor.rgb = waterRamp(clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0));
+// Do vale à base e dela à crista.
+float rampTone = 2.0 * clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0);
+diffuseColor.rgb = rampTone < 1.0 ? mix(WATER_TROUGHS * vOceanSeas, waterBase, rampTone) : mix(waterBase, waterCrest, rampTone - 1.0);
 
 // Espuma: a quantidade vem da onda e o desenho, do limiar de cada texel, com borda recortada.
 vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression, compressionDx, compressionDy)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
@@ -231,7 +235,8 @@ if (foamAmount > 0.0) {
 
 /** Depois da luz: o que se vê através da superfície. */
 const FRAGMENT_SURFACE = /* glsl */ `
-if (waterPasses > 0.0) {
+// Na faixa mais distante dos cascos, o olhar entra na água longe demais para alcançar um deles.
+if (waterPasses > 0.0 && !waterFar) {
   vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
   vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;
@@ -249,7 +254,7 @@ vec3 toEye = normalize(waterEye - waterPoint);
 float grazing = pow(1.0 - clamp(dot(toEye, normalize(mix(waveNormal, waterNormal, 0.6))), 0.0, 1.0), 3.0);
 vec3 mirroredSky = reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.6)));
 mirroredSky.y = abs(mirroredSky.y);
-outgoingLight = mix(outgoingLight, atmosphereSky(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
+outgoingLight = mix(outgoingLight, atmosphereMirrored(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
 // Caminho de luz sob o astro, em degraus como a cor da água.
 float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
 glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);

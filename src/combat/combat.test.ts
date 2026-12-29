@@ -1,8 +1,8 @@
 import { Euler, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { mixAt, steadySea } from '../sea/sea-state';
+import { LIVE_SEA, steadySea } from '../sea/sea-state';
 import { shipPose, type ShipPose } from '../sea/ship-motion';
-import { SEA_STATES, seaMoment, surfaceAt } from '../sea/waves';
+import { SEA_STATES, waterHeight } from '../sea/waves';
 import { AIM_SPEED, aim, aimOf, BOMB_FUSE, ELEVATION, FUSE_TIME, IDLE_CANNON, isBusy, lightFuse, load, LOAD_TIME, RECOIL, recoilAt, settle } from './cannon';
 import { advanceFlight, flightAt, launch, launchFrom, MUZZLE_SPEED, toShip, toWorld, type Shot, type World } from './flight';
 
@@ -88,8 +88,8 @@ describe('voo', () => {
   });
 
   it('o impacto não depende da taxa de quadros', () => {
-    const sea = mixAt(steadySea('storm'), 0);
-    const world: World = { waterAt: (x, z, t) => surfaceAt(seaMoment(sea, t), x, z).height, hullAt: () => null };
+    const sea = steadySea('storm');
+    const world: World = { waterAt: (x, z, t) => waterHeight(sea, x, z, t), hullAt: () => null };
     const shot = fire(8 * DEGREE);
     const once = land(shot, world);
     for (const fps of [13, 60, 144]) {
@@ -105,12 +105,21 @@ describe('voo', () => {
   });
 
   it.each(SEA_STATES.map((s) => s.id))('no mar %s, o impacto fica na superfície das ondas', (id) => {
-    const mix = mixAt(steadySea(id), 0);
-    const waterAt = (x: number, z: number, t: number) => surfaceAt(seaMoment(mix, t), x, z).height;
+    const sea = steadySea(id);
+    const waterAt = (x: number, z: number, t: number) => waterHeight(sea, x, z, t);
     for (const e of [-5, 0, 5, 15]) {
       const { position: p, t, kind } = land(fire(e * DEGREE, undefined, null, 4), { waterAt, hullAt: () => null });
       expect(kind).toBe('water');
       expect(Math.abs(p.y - waterAt(p.x, p.z, t))).toBeLessThan(0.05);
+    }
+  });
+
+  it('a 5 km do centro, cai no mar daquele lugar', () => {
+    for (const [x, z] of [[4900, -4900], [-4900, 4900]]) {
+      const start = fire(5 * DEGREE, undefined, null, 4);
+      const shot = { ...start, t: 31_000_000, position: { x, y: 4, z } };
+      const { position: p, t } = advanceFlight(launch(shot), 31_000_060, { waterAt: (x, z, t) => waterHeight(LIVE_SEA, x, z, t), hullAt: () => null }).impact!;
+      expect(Math.abs(p.y - waterHeight(LIVE_SEA, p.x, p.z, t))).toBeLessThan(0.05);
     }
   });
 
@@ -137,7 +146,7 @@ describe('voo', () => {
 });
 
 describe('pose do navio', () => {
-  const pose = shipPose({ length: 22, beam: 6, lag: 0.4 }, { x: 5, z: -9, heading: 1.1 }, mixAt(steadySea('storm'), 0), 33);
+  const pose = shipPose({ length: 22, beam: 6, lag: 0.4 }, { x: 5, z: -9, heading: 1.1 }, steadySea('storm'), 33);
 
   it('usa o mesmo giro do modelo desenhado, e volta', () => {
     const p = new Vector3(2, 1, -4);

@@ -131,6 +131,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Mesa de navegação**: fica junto à popa, longe de portas e escadas, com o meio a até 6 m da porta da sala (alcance
   da luminária). As folgas são testadas em `interior.test.ts`. O mapa sobre o tampo (`viewer/chart-view.ts`) tem
   textura e densidade próprias, fora do catálogo.
+- **Vista de longe**: a câmera vai a 6.000 m com o perto em 0,1 m. A 2 km, superfícies a menos de 2,5 m uma da outra brigam.
 - **Convés ou telhado novo**: precisa entrar em `rainCover` (`src/ships/rain-cover.ts`), ou chove embaixo dele.
 - **Material novo**: passe por `applyAtmosphere()`, ou ele fica sem névoa e fora do céu da hora.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de

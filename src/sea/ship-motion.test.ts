@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { SHIPS } from '../ships';
 import { HullShape } from '../ships/hull-shape';
 import type { ShipConfig } from '../ships/types';
-import { changeSea, mixAt, steadySea } from './sea-state';
-import { MAX_TILT, changeSpeed, changeTurn, courseAt, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
-import { seaMoment, surfaceAt, type SeaMix } from './waves';
+import { LIVE_SEA, changeSea, steadySea, type SeaState } from './sea-state';
+import { MAX_TILT, changeSpeed, changeTurn, courseAt, poseOver, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
+import { seaMoment, surfaceAt, waterHeight } from './waves';
 
-const STORM: SeaMix = { coast: 0, open: 0, storm: 1 };
-const FLAT: SeaMix = { coast: 0, open: 0, storm: 0 };
+const STORM = steadySea('storm');
+/** O navio em água lisa: só a rolagem própria. */
+const onFlat = (hull: FloatingHull, place: ShipPlace, t: number) => poseOver(() => 0, hull, place, t);
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
 const floating = ({ hull, motion }: ShipConfig): FloatingHull => ({ length: hull.length, beam: hull.beam, lag: motion.lag });
@@ -15,21 +16,21 @@ const sailing = (config: ShipConfig): ShipCourse => ({ x: 0, z: 0, heading: 0, f
 const [sloop, , galleon] = SHIPS;
 
 /** Poses em 5 minutos, a cada 1/20 s. */
-function* voyage(config: ShipConfig, course: ShipCourse, mix: SeaMix) {
+function* voyage(config: ShipConfig, course: ShipCourse, sea: SeaState) {
   for (let i = 0; i < 6000; i++) {
     const t = i / 20;
-    yield { t, pose: shipPose(floating(config), courseAt(course, t), mix, t) };
+    yield { t, pose: shipPose(floating(config), courseAt(course, t), sea, t) };
   }
 }
 
-const largest = (config: ShipConfig, course: ShipCourse, mix: SeaMix) => {
-  let pitch = 0;
-  let roll = 0;
-  for (const { pose } of voyage(config, course, mix)) {
-    pitch = Math.max(pitch, Math.abs(pose.pitch));
-    roll = Math.max(roll, Math.abs(pose.roll));
+/** Arfagem e rolagem típicas (média quadrática): na Tempestade, os picos de todos encostam no mesmo limite. */
+const typical = (config: ShipConfig, course: ShipCourse, sea: SeaState) => {
+  let [pitch, roll] = [0, 0];
+  for (const { pose } of voyage(config, course, sea)) {
+    pitch += pose.pitch ** 2;
+    roll += pose.roll ** 2;
   }
-  return { pitch, roll };
+  return { pitch: Math.sqrt(pitch), roll: Math.sqrt(roll) };
 };
 
 describe('shipPose', () => {
@@ -41,7 +42,7 @@ describe('shipPose', () => {
 
   it('em água lisa sobra só a leve rolagem própria', () => {
     for (let t = 0; t < 30; t += 0.7) {
-      const pose = shipPose(floating(sloop), { x: 10, z: 20, heading: 1 }, FLAT, t);
+      const pose = onFlat(floating(sloop), { x: 10, z: 20, heading: 1 }, t);
       expect(pose.y).toBeCloseTo(0, 9);
       expect(Math.abs(deg(pose.roll))).toBeLessThan(3);
       expect(Math.abs(deg(pose.pitch))).toBeLessThan(1);
@@ -50,7 +51,7 @@ describe('shipPose', () => {
 
   it('girar meia-volta inverte arfagem e rolagem e mantém a altura', () => {
     for (let t = 0; t < 40; t += 1.9) {
-      const own = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 }, FLAT, t);
+      const own = onFlat(floating(galleon), { x: 7, z: -3, heading: 0.4 }, t);
       const a = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 }, STORM, t);
       const b = shipPose(floating(galleon), { x: 7, z: -3, heading: 0.4 + Math.PI }, STORM, t);
       expect(b.y).toBeCloseTo(a.y, 9);
@@ -66,7 +67,7 @@ describe('shipPose', () => {
         const water = seaMoment(STORM, t);
         const at = (side: number, fore: number) =>
           surfaceAt(water, side * Math.cos(heading) + fore * Math.sin(heading), side * Math.sin(heading) - fore * Math.cos(heading)).height;
-        const own = shipPose(hull, { x: 0, z: 0, heading }, FLAT, t);
+        const own = onFlat(hull, { x: 0, z: 0, heading }, t);
         const pose = shipPose(hull, { x: 0, z: 0, heading }, STORM, t);
         expect(Math.abs(Math.tan(pose.pitch - own.pitch) - (at(0, 2) - at(0, -2)) / 4)).toBeLessThan(0.06);
         expect(Math.abs(Math.tan(pose.roll - own.roll) - (at(0.8, 0) - at(-0.8, 0)) / 1.6)).toBeLessThan(0.06);
@@ -77,22 +78,52 @@ describe('shipPose', () => {
   it('responde à água de um instante atrás', () => {
     const place = { x: 5, z: 5, heading: 0 };
     const hull = floating(galleon);
-    expect(shipPose(hull, place, STORM, 50).y).toBeCloseTo(shipPose({ ...hull, lag: 0 }, place, STORM, 50 - hull.lag).y, 9);
+    let largest = 0;
+    for (let t = 50; t < 60; t++) {
+      const { y } = shipPose(hull, place, STORM, t);
+      const prompt = (at: number) => shipPose({ ...hull, lag: 0 }, place, STORM, at).y;
+      // Sobra só o que o vento, que é o de agora, girou nesse tempo.
+      expect(Math.abs(y - prompt(t - hull.lag))).toBeLessThan(0.02);
+      largest = Math.max(largest, Math.abs(y - prompt(t)));
+    }
+    expect(largest).toBeGreaterThan(0.1);
+  });
+
+  it('dois navios em mares diferentes balançam cada um conforme o próprio lugar', () => {
+    const now = 31_000_000;
+    const swing = (x: number, z: number) => {
+      let [low, high] = [Infinity, -Infinity];
+      for (let t = now; t < now + 120; t += 0.5) {
+        const { y } = shipPose(floating(sloop), { x, z, heading: 0 }, LIVE_SEA, t);
+        [low, high] = [Math.min(low, y), Math.max(high, y)];
+      }
+      return high - low;
+    };
+    // Palmeiras, mar manso, e Rochedos, mar aberto.
+    expect(swing(100, -4000)).toBeGreaterThan(1.5 * swing(-3464, 2000));
+  });
+
+  it('a pose não depende do lugar do mapa em que se conta: a 5 km, segue a água de lá', () => {
+    const now = 31_000_000;
+    for (const [x, z] of [[4900, -4900], [-4900, 4900]]) {
+      const hull = { length: 1, beam: 1, lag: 0 };
+      for (let t = now; t < now + 20; t += 1.7) expect(Math.abs(shipPose(hull, { x, z, heading: 1 }, LIVE_SEA, t).y - waterHeight(LIVE_SEA, x, z, t))).toBeLessThan(0.05);
+    }
   });
 
   it('não salta quando o mar muda no meio de uma transição', () => {
     const first = changeSea(steadySea('coast'), 'storm', 100);
     const second = changeSea(first, 'coast', 104);
     const place = { x: 0, z: 0, heading: 0 };
-    const before = shipPose(floating(galleon), place, mixAt(first, 104), 104);
-    const after = shipPose(floating(galleon), place, mixAt(second, 104), 104);
+    const before = shipPose(floating(galleon), place, first, 104);
+    const after = shipPose(floating(galleon), place, second, 104);
     expect(after).toEqual(before);
   });
 
   it('o Galeão arfa e rola menos que a Chalupa no mesmo mar', () => {
-    for (const mix of [STORM, { coast: 0, open: 1, storm: 0 }]) {
-      const small = largest(sloop, sailing(sloop), mix);
-      const big = largest(galleon, sailing(galleon), mix);
+    for (const sea of [STORM, steadySea('open')]) {
+      const small = typical(sloop, sailing(sloop), sea);
+      const big = typical(galleon, sailing(galleon), sea);
       expect(big.pitch).toBeLessThan(small.pitch);
       expect(big.roll).toBeLessThan(small.roll);
     }
@@ -101,7 +132,8 @@ describe('shipPose', () => {
   it('a inclinação se acomoda em 20°, sem degrau', () => {
     expect(deg(MAX_TILT)).toBeCloseTo(20);
     // Casco minúsculo numa onda exagerada: a encosta passa de 20°.
-    const steep = { coast: 0, open: 1.4, storm: 0 };
+    const blend = { live: 0, coast: 0, open: 1.4, storm: 0 };
+    const steep: SeaState = { ...STORM, from: blend, to: blend };
     const hull = { length: 1, beam: 1, lag: 0 };
     let previous: number | null = null;
     let top = 0;
@@ -121,7 +153,7 @@ describe('shipPose', () => {
     for (const course of [sailing(config), { ...sailing(config), fromSpeed: 0, speed: 0 }]) {
       for (const { t, pose } of voyage(config, course, STORM)) {
         const bow = shipPoint(pose, 0, rail, shape.zAt(1, rail));
-        expect(surfaceAt(seaMoment(STORM, t), bow.x, bow.z).height).toBeLessThan(bow.y);
+        expect(waterHeight(STORM, bow.x, bow.z, t)).toBeLessThan(bow.y);
       }
     }
   });

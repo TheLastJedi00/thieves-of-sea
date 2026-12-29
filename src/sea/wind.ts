@@ -1,4 +1,6 @@
-import { WAVES, type SeaMix } from './waves';
+import { windAt } from '../climate/climate';
+import type { ShipPlace } from './ship-motion';
+import type { SeaMix } from './waves';
 
 /**
  * Vento: de onde o leem a chuva, a bandeira, a fumaça, os riscos e as velas. Puro, como as ondas.
@@ -10,14 +12,11 @@ export interface Wind {
   readonly dirZ: number;
 }
 
-const longest = WAVES.reduce((a, b) => (b.length > a.length ? b : a));
-const STEADY: Wind = { dirX: longest.dirX, dirZ: longest.dirZ };
-
-/** Vento num ponto do mapa. Por enquanto é um só, e vai para onde vão as ondas mais longas. */
-export const windAt = (_x: number, _z: number): Wind => STEADY;
-
 /** Rumo para onde o vento vai. */
 export const windHeading = ({ dirX, dirZ }: Wind): number => Math.atan2(dirX, -dirZ);
+
+/** Velocidade, em X e Z, do que anda a `speed` m/s no rumo `heading`. */
+export const velocityTo = (heading: number, speed: number): { x: number; z: number } => ({ x: Math.sin(heading) * speed, z: -Math.cos(heading) * speed });
 
 /** Força de cada mar, de 0 a 1. Só muda a aparência: a velocidade do navio não depende dela. */
 const STRENGTH: SeaMix = { coast: 0.35, open: 0.65, storm: 1 };
@@ -31,5 +30,5 @@ export function wrapAngle(angle: number): number {
   return wrapped === -Math.PI ? Math.PI : wrapped;
 }
 
-/** Para onde o vento vai em relação à proa: 0 é vento de popa, ±π é vento de frente, positivo vai para estibordo. */
-export const relativeWind = ({ x, z, heading }: { x: number; z: number; heading: number }): number => wrapAngle(windHeading(windAt(x, z)) - heading);
+/** Para onde o vento vai em relação à proa, no lugar do navio e no instante `t`: 0 é vento de popa, ±π é vento de frente, positivo vai para estibordo. */
+export const relativeWind = ({ x, z, heading }: ShipPlace, t: number): number => wrapAngle(windHeading(windAt(x, z, t)) - heading);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { stormsAt } from '../climate/storms';
 import { borderAt } from './border';
-import { DESTINATIONS } from './destinations';
+import { DESTINATIONS, stormPlace } from './destinations';
 import { ISLANDS } from './islands';
 import { MAP_HALF } from './map';
 import { heightAt } from './terrain';
@@ -23,6 +24,18 @@ describe('destinos de desenvolvimento', () => {
       expect(Math.min(Math.abs(x), Math.abs(z))).toBeGreaterThan(MAP_HALF - 200);
       const ahead = 2000;
       expect(borderAt(x + Math.sin(heading) * ahead, z - Math.cos(heading) * ahead)).toBe(1);
+    }
+  });
+
+  it('a tempestade é sempre a formada mais próxima, vista da beirada e de proa para ela', () => {
+    for (let t = 31_000_000; t < 31_006_000; t += 97) {
+      const from = { x: 3000, z: -1000 };
+      const { x, z, heading } = stormPlace(from, t);
+      expect(borderAt(x, z)).toBe(0);
+      const storms = stormsAt(t).filter(({ strength }) => strength === 1);
+      const near = storms.sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z))[0];
+      expect(x + Math.sin(heading) * near.radius).toBeCloseTo(near.x, 6);
+      expect(z - Math.cos(heading) * near.radius).toBeCloseTo(near.z, 6);
     }
   });
 

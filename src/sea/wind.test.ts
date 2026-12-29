@@ -1,27 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { RAIN_VELOCITIES, TUFT_VELOCITY } from '../weather/rain';
+import { weatherAt, windAt } from '../climate/climate';
 import { fullnessLabel, fullnessOf, trimOf, yieldOf, type SailCut } from './sail-trim';
-import { WAVES } from './waves';
-import { relativeWind, windAt, windHeading, windStrength, wrapAngle } from './wind';
+import { relativeWind, velocityTo, windHeading, windStrength, wrapAngle } from './wind';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 const CUTS: [SailCut, number][] = [['square', deg(45)], ['gaff', deg(60)], ['lateen', deg(50)]];
 
 describe('vento', () => {
-  it('vai para onde vão as ondas mais longas, e a chuva com ele', () => {
-    const { dirX, dirZ } = windAt(300, -80);
-    const longest = [...WAVES].sort((a, b) => b.length - a.length)[0];
-    expect([dirX, dirZ]).toEqual([longest.dirX, longest.dirZ]);
-    for (const v of [...RAIN_VELOCITIES, TUFT_VELOCITY]) {
-      const speed = Math.hypot(v.x, v.z);
-      expect([v.x / speed, v.z / speed]).toEqual([expect.closeTo(dirX, 9), expect.closeTo(dirZ, 9)]);
+
+  it('o que o vento leva anda no rumo dele', () => {
+    for (const [x, z, t] of [[0, 0, 0], [3464, 2000, 31_000_000]]) {
+      const { dirX, dirZ } = windAt(x, z, t);
+      const v = velocityTo(weatherAt(x, z, t).heading, 5);
+      expect([v.x, v.z]).toEqual([expect.closeTo(5 * dirX, 9), expect.closeTo(5 * dirZ, 9)]);
     }
   });
 
-  it('com rumo 180°, chega por trás, a 30° da quilha; com rumo 0, quase de frente', () => {
-    expect(relativeWind({ x: 0, z: 0, heading: Math.PI })).toBeCloseTo(deg(30));
-    expect(Math.abs(relativeWind({ x: 0, z: 0, heading: 0 }))).toBeCloseTo(deg(150));
-    expect(relativeWind({ x: 0, z: 0, heading: windHeading(windAt(0, 0)) + 6 * Math.PI })).toBeCloseTo(0);
+  it('em relação à proa, é o do lugar e do instante: 0 de popa, positivo para estibordo', () => {
+    const now = 31_000_000;
+    for (const [x, z] of [[0, 0], [3464, 2000], [-4900, -4900]]) {
+      for (const t of [now, now + 600]) {
+        const to = weatherAt(x, z, t).heading;
+        expect(relativeWind({ x, z, heading: to - deg(30) }, t)).toBeCloseTo(deg(30));
+        expect(relativeWind({ x, z, heading: to + deg(150) }, t)).toBeCloseTo(deg(-150));
+        expect(relativeWind({ x, z, heading: windHeading(windAt(x, z, t)) + 6 * Math.PI }, t)).toBeCloseTo(0);
+      }
+    }
     expect(wrapAngle(-Math.PI)).toBe(Math.PI);
   });
 

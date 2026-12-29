@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { atmosphereAt, fogAt } from '../atmosphere/atmosphere';
-import { HOURS, dayAt, steadyHour } from '../atmosphere/day';
+import { HOURS, shownDay, steadyHour } from '../atmosphere/day';
 import { SEA_STATES, WAVES, type SeaMix } from '../sea/waves';
-import { CENTER_STEP, FULL_FOG, INNER_REACH, OCEAN_REACH, createOceanGrid, outerRingHidden, waveReach } from './ocean-grid';
+import { CENTER_STEP, FULL_FOG, INNER_REACH, OCEAN_REACH, WAVES_REACH, createOceanGrid, drawnIndices, waveReach } from './ocean-grid';
 
-/** Orçamento da malha do oceano (spec 005). */
+/** Orçamento da malha do oceano (spec 005), já com a saia. */
 const TRIANGLE_BUDGET = 26_000;
 
-const { geometry, innerCount } = createOceanGrid();
+const grid = createOceanGrid();
+const { geometry, innerCount, wavesCount } = grid;
 const position = geometry.getAttribute('position');
 const index = [...geometry.index!.array];
 
@@ -17,8 +18,9 @@ describe('malha do oceano', () => {
     console.info(`Oceano: ${index.length / 3} triângulos, ${position.count} vértices`);
   });
 
-  it('passa do fim da névoa (420 m) mesmo com o centro deslocado', () => {
-    expect(OCEAN_REACH - CENTER_STEP / 2).toBeGreaterThanOrEqual(420);
+  it('passa do fim da névoa em qualquer hora, com o centro deslocado e a câmera a 100 m do navio', () => {
+    const farthest = Math.max(...HOURS.map(({ id }) => atmosphereAt(shownDay(steadyHour(id), 0), { coast: 1, open: 0, storm: 0 }).fogEnd));
+    expect(OCEAN_REACH - CENTER_STEP / 2 - 100).toBeGreaterThanOrEqual(farthest);
   });
 
   it('não tem frestas entre os anéis: toda aresta interna é de dois triângulos', () => {
@@ -51,6 +53,13 @@ describe('malha do oceano', () => {
     expect(area).toBeCloseTo((2 * OCEAN_REACH) ** 2, 3);
   });
 
+  it('toda onda some antes da emenda com a saia, que é plana, onde quer que o navio esteja na célula central', () => {
+    let nearest = Infinity;
+    for (const v of index.slice(wavesCount)) nearest = Math.min(nearest, Math.max(Math.abs(position.getX(v)), Math.abs(position.getZ(v))));
+    expect(nearest).toBe(WAVES_REACH);
+    for (const { length } of WAVES) expect(waveReach(length), `${length} m`).toBeLessThanOrEqual(WAVES_REACH - CENTER_STEP / 2);
+  });
+
   it('cada onda some antes de a célula passar de 1/4 do comprimento, com folga para o passo do centro', () => {
     const cellAt = (distance: number) => {
       let cell = 1;
@@ -58,54 +67,64 @@ describe('malha do oceano', () => {
       return cell;
     };
     for (const w of WAVES) {
-      const end = Math.min(waveReach(w.length) + CENTER_STEP / 2, OCEAN_REACH);
+      const end = waveReach(w.length) + CENTER_STEP / 2;
       expect(cellAt(end), `${w.length} m`).toBeLessThanOrEqual(Math.max(1, w.length / 4));
     }
   });
 });
 
-describe('corte do anel externo', () => {
-  const NOON = dayAt(steadyHour('noon'), 0);
+describe('cortes pela névoa', () => {
+  const NOON = shownDay(steadyHour('noon'), 0);
   const mixOf = (storm: number): SeaMix => ({ coast: 0, open: 1 - storm, storm });
 
-  it('os índices finais são exatamente os do anel externo', () => {
-    expect(innerCount % 3).toBe(0);
+  it('os índices vêm do centro para fora: anéis de dentro, anel externo e saia', () => {
+    expect([innerCount % 3, wavesCount % 3]).toEqual([0, 0]);
     const reach = (from: number, to: number) => index.slice(from, to).map((v) => Math.max(Math.abs(position.getX(v)), Math.abs(position.getZ(v))));
     expect(reach(0, innerCount).reduce((a, b) => Math.max(a, b))).toBe(INNER_REACH);
-    expect(reach(innerCount, index.length).reduce((a, b) => Math.min(a, b))).toBe(INNER_REACH);
-    console.info(`Oceano sem o anel externo: ${innerCount / 3} triângulos`);
+    expect(reach(innerCount, wavesCount).reduce((a, b) => Math.min(a, b))).toBe(INNER_REACH);
+    expect(reach(innerCount, wavesCount).reduce((a, b) => Math.max(a, b))).toBe(WAVES_REACH);
+    console.info(`Oceano: ${innerCount / 3} triângulos sem o anel externo, ${wavesCount / 3} sem a saia`);
   });
 
   it('a soma das ondas cabe na folga da borda', () => {
-    for (const { amplitudes } of SEA_STATES) expect(amplitudes.reduce((a, b) => a + b)).toBeLessThanOrEqual(6);
+    // Os dois trens de cada onda somam até √2 da amplitude dela.
+    for (const { amplitudes } of SEA_STATES) expect(Math.SQRT2 * amplitudes.reduce((a, b) => a + b)).toBeLessThanOrEqual(8);
   });
 
-  it('corta na Tempestade, a qualquer hora, com a câmera perto do navio', () => {
-    for (const { id } of HOURS) expect(outerRingHidden(atmosphereAt(dayAt(steadyHour(id), 0), mixOf(1)), 20, -20, 5), id).toBe(true);
+  it('na Tempestade, tira a saia e o anel externo, a qualquer hora, com a câmera perto do navio', () => {
+    for (const { id } of HOURS) expect(drawnIndices(grid, atmosphereAt(shownDay(steadyHour(id), 0), mixOf(1)), 20, -20, 5), id).toBe(innerCount);
+  });
+
+  it('com alcance intermediário, tira só a saia', () => {
+    const fog = atmosphereAt(NOON, mixOf(0.8));
+    expect(fog.visibility).toBeGreaterThan(300);
+    expect(drawnIndices(grid, fog, 20, -20, 5)).toBe(wavesCount);
   });
 
   it('não corta no Litoral nem no Alto mar', () => {
-    expect(outerRingHidden(atmosphereAt(NOON, { coast: 1, open: 0, storm: 0 }), 0, 0, 2)).toBe(false);
-    expect(outerRingHidden(atmosphereAt(NOON, mixOf(0)), 0, 0, 2)).toBe(false);
+    expect(drawnIndices(grid, atmosphereAt(NOON, { coast: 1, open: 0, storm: 0 }), 0, 0, 2)).toBe(index.length);
+    expect(drawnIndices(grid, atmosphereAt(NOON, mixOf(0)), 0, 0, 2)).toBe(index.length);
   });
 
-  it('nunca corta com névoa insuficiente, em nenhum ponto do anel, contando a distância da câmera', () => {
-    let cuts = 0;
+  it('nunca corta com névoa insuficiente, em nenhum ponto do que sai, contando a distância da câmera', () => {
+    const cuts = new Set<number>();
     for (let storm = 0; storm <= 1; storm += 0.05) {
       const fog = atmosphereAt(NOON, mixOf(storm));
       for (const offset of [0, 10, 30, 50, 80, 150, 300]) {
         for (const eyeY of [1, 5, 20, 60]) {
-          if (!outerRingHidden(fog, offset, offset / 2, eyeY)) continue;
-          cuts++;
+          const drawn = drawnIndices(grid, fog, offset, offset / 2, eyeY);
+          if (drawn === index.length) continue;
+          cuts.add(drawn);
+          const start = drawn === innerCount ? INNER_REACH : WAVES_REACH;
           for (const beyond of [0, 5, 50, 200]) {
-            for (const y of [-5, 0, 5]) expect(fogAt(fog, INNER_REACH - 6 - offset + beyond, eyeY, y)).toBeGreaterThanOrEqual(FULL_FOG);
+            for (const y of [-7, 0, 7]) expect(fogAt(fog, start - 8 - offset + beyond, eyeY, y)).toBeGreaterThanOrEqual(FULL_FOG);
           }
         }
       }
     }
-    expect(cuts).toBeGreaterThan(0);
+    expect(cuts).toEqual(new Set([innerCount, wavesCount]));
     const storm = atmosphereAt(NOON, mixOf(1));
-    expect(outerRingHidden(storm, 100, 0, 5)).toBe(false);
-    expect(outerRingHidden(storm, 0, -100, 5)).toBe(false);
+    expect(drawnIndices(grid, storm, 100, 0, 5)).toBe(wavesCount);
+    expect(drawnIndices(grid, storm, 0, -100, 5)).toBe(wavesCount);
   });
 });

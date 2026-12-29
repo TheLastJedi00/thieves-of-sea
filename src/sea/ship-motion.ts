@@ -1,5 +1,6 @@
 import { clamp, lerp } from '../core/math';
-import { seaMoment, surfaceAt, type SeaMix } from './waves';
+import type { SeaState } from './sea-state';
+import { seaMoment, surfaceAt } from './waves';
 
 /**
  * Movimento do navio como função pura do relógio: nada é acumulado entre quadros, então todos
@@ -152,14 +153,19 @@ function rebase(course: ShipCourse, t: number): ShipCourse {
   return { ...courseAt(course, t), fromSpeed: speed.from, speed: speed.to, speedAt: speed.at, fromTurn: turn.from, turn: turn.to, turnAt: turn.at, startedAt: t };
 }
 
+/** Altura e inclinações do navio no mar do lugar dele. */
+export function shipPose(hull: FloatingHull, place: ShipPlace, sea: SeaState, t: number): ShipPose {
+  // Só as ondas andam para trás no tempo: com o clima de agora, trocar o mar no meio de uma
+  // transição não faz o navio saltar.
+  const water = seaMoment(sea, t, { originX: place.x, originZ: place.z, lag: hull.lag });
+  return poseOver((dx, dz) => surfaceAt(water, dx, dz).height, hull, place, t);
+}
+
 /**
- * Altura e inclinações do navio: o plano que melhor se ajusta à água sob o casco (as ondas
- * menores que ele se cancelam), mais uma leve rolagem própria.
+ * Navio sobre a água de altura `heightAt`, em metros a partir dele: o plano que melhor se ajusta a ela
+ * sob o casco (as ondas menores que ele se cancelam), mais uma leve rolagem própria.
  */
-export function shipPose({ length, beam, lag }: FloatingHull, place: ShipPlace, mix: SeaMix, t: number): ShipPose {
-  // Só as ondas andam para trás no tempo: com as amplitudes de agora, trocar o mar no meio de
-  // uma transição não faz o navio saltar.
-  const water = seaMoment(mix, t - lag);
+export function poseOver(heightAt: (dx: number, dz: number) => number, { length, beam }: Pick<FloatingHull, 'length' | 'beam'>, place: ShipPlace, t: number): ShipPose {
   const sin = Math.sin(place.heading);
   const cos = Math.cos(place.heading);
   let sum = 0;
@@ -169,7 +175,7 @@ export function shipPose({ length, beam, lag }: FloatingHull, place: ShipPlace, 
     for (const s of SIDE_SAMPLES) {
       const fore = f * length;
       const side = s * beam;
-      const { height } = surfaceAt(water, place.x + side * cos + fore * sin, place.z + side * sin - fore * cos);
+      const height = heightAt(side * cos + fore * sin, side * sin - fore * cos);
       sum += height;
       foreSum += height * fore;
       foreSquares += fore * fore;

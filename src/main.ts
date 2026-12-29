@@ -2,7 +2,9 @@ import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
-import { HOURS, changeHour, dayAt, steadyHour, type HourId } from './atmosphere/day';
+import { stormSkyAt } from './atmosphere/storm-sky';
+import { stormsAt } from './climate/storms';
+import { changeHour, shownDay, steadyHour } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
 import type { Airborne } from './combat/projectiles';
@@ -29,11 +31,11 @@ import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
 import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
-import { advance, startVoyage, type Voyage } from './controls/voyage';
+import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { changeSea, mixAt, steadySea } from './sea/sea-state';
+import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
-import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
+import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -56,6 +58,7 @@ import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
+import { stormPlace } from './world/destinations';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -101,9 +104,9 @@ const hullSpray = new HullSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
-let sea = steadySea(SEA_STATES[0].id);
-const FIRST_HOUR: HourId = 'noon';
-let day = steadyHour(FIRST_HOUR);
+// O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
+let sea = LIVE_SEA;
+let day = steadyHour('clock');
 /** O navio do jogador. */
 interface Vessel {
   readonly object: Object3D;
@@ -175,10 +178,23 @@ const dev =
           letGo(vessel);
           firstPerson.start(vessel.object, view);
         },
-        travel: (place) => {
+        travel: (to) => {
           if (!vessel) return;
+          const now = clock.now();
           battle.reset();
-          vessel.voyage = startVoyage(place, clock.now());
+          vessel.voyage = startVoyage(to === 'storm' ? stormPlace(courseAt(vessel.voyage.course, now), now) : to, now);
+        },
+        changeSea: (id) => {
+          sea = changeSea(sea, id, clock.now());
+        },
+        changeHour: (id) => {
+          day = changeHour(day, id, clock.now());
+        },
+        advanceClock: (minutes) => {
+          const now = clock.now();
+          battle.reset();
+          for (const ship of [vessel, other]) if (ship) ship.voyage = postpone(advance(ship.voyage, ship.controls, ship.data, now), minutes * 60);
+          clock.offsetMs += minutes * 60_000;
         },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
         testLights: lightOther,
@@ -213,14 +229,14 @@ function floatShip(ship: Vessel, t: number): void {
 }
 
 const poseAt = ({ data: { length, beam, motion }, voyage }: Vessel, t: number): ShipPose =>
-  shipPose({ length, beam, lag: motion.lag }, courseAt(voyage.course, t), mixAt(sea, t), t);
+  shipPose({ length, beam, lag: motion.lag }, courseAt(voyage.course, t), sea, t);
 
 const shipKey = (ship: Vessel): string => (ship === other ? 'other' : ship.data.id);
 
 /** O que um projétil encontra: a água de verdade e os cascos. */
 function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
   return {
-    waterAt: (x, z, t) => surfaceAt(seaMoment(mixAt(sea, t), t), x, z).height,
+    waterAt: (x, z, t) => waterHeight(sea, x, z, t),
     hullAt: (point, t) => {
       for (const ship of [vessel, other]) {
         if (!ship) continue;
@@ -300,28 +316,31 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  const mix = mixAt(sea, now);
-  ocean.update(mix, now, ship.position);
-  const atmosphere = atmosphereAt(dayAt(day, now), mix, borderAt(ship.position.x, ship.position.z));
-  stage.lighting.update(atmosphere);
+  ocean.update(sea, now, ship.position);
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
-  rain.update(mix, now, atmosphere.rain);
 
   touch.pinching = operator.reading;
   const actions = input.read();
   if (dev?.orbiting) {
-    const water = seaMoment(mix, now);
-    dev.orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
+    dev.orbit.update(ship, (x, z) => waterHeight(sea, x, z, now));
   } else {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     firstPerson.update(dt, { move: holdsBody(operator) || grip.gun !== null ? NO_MOVE : actions.move, look: reading ? NO_LOOK : actions.look });
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
+  // Luz, céu, névoa e chuva são os do lugar de quem olha.
+  const eye = stage.camera.position;
+  const weather = seaWeather(sea, now, eye.x, eye.z);
+  const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
+  const storms = stormsAt(now);
+  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share: liveShare(sea, now) });
+  stage.lighting.update(atmosphere, sky);
+  rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;
@@ -354,8 +373,8 @@ stage.onUpdate((dt) => {
   // Fora da sala, a mesa mostra a carta pintada no tampo.
   chartView!.visible = room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
-  if (chartView!.visible) chartView!.update(own.chart, place);
-  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
+  if (chartView!.visible) chartView!.update(own.chart, place, storms);
+  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
@@ -418,24 +437,6 @@ hud.createSelector(
     firstPerson.start(ship, 'captain');
     dev?.setShip(ship);
   },
-);
-
-hud.createSelector(
-  'Mar',
-  SEA_STATES.map(({ id, label }) => ({ id, label })),
-  (id) => {
-    sea = changeSea(sea, id as SeaStateId, clock.now());
-  },
-);
-
-hud.createSelector(
-  'Hora',
-  HOURS.map(({ id, label }) => ({ id, label })),
-  (id) => {
-    day = changeHour(day, id as HourId, clock.now());
-  },
-  hud.top,
-  FIRST_HOUR,
 );
 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);

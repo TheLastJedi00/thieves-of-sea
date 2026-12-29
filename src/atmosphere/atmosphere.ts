@@ -5,6 +5,7 @@
 import { lerp, smoothstep } from '../core/math';
 import type { SeaMix, SeaStateId } from '../sea/waves';
 import { astroAt, type DayMoment, type Direction, type HourId } from './day';
+import { fogOf, visibilityAt } from './visibility';
 
 /** Cor linear, com cada canal a partir de 0. */
 export type LinearRGB = readonly [number, number, number];
@@ -27,11 +28,13 @@ export interface Atmosphere {
   readonly sunDisc: number;
   readonly moonDisc: number;
   readonly stars: number;
+  /** Alcance da visão, em metros: onde a névoa rente à água chega a 98% (ver `visibilityAt`). */
+  readonly visibility: number;
   /** Densidade da névoa por metro, rente à água. */
   readonly fogDensity: number;
   /** Altura, em metros, em que a densidade cai a 37%. */
   readonly fogHeight: number;
-  /** Distâncias em que a névoa passa a crescer até cobrir tudo, para esconder a borda do mar. */
+  /** Distâncias em que a névoa passa a crescer até cobrir tudo. Além de `fogEnd`, nada precisa existir. */
   readonly fogStart: number;
   readonly fogEnd: number;
   /** Chuva e maresia, de 0 a 1. */
@@ -73,18 +76,14 @@ interface Climate {
   ambient: number;
   /** Céu encoberto: 1 = cinza uniforme, sem astro nem estrelas. */
   cover: number;
-  /** Distância, em metros, em que a névoa chega a 98% rente à água. */
-  visibility: number;
   fogHeight: number;
-  fogStart: number;
-  fogEnd: number;
   rain: number;
 }
 
 const CLIMATES: Record<SeaStateId, Climate> = {
-  coast: { light: 1, ambient: 1, cover: 0, visibility: 420, fogHeight: 45, fogStart: 260, fogEnd: 430, rain: 0 },
-  open: { light: 1, ambient: 1, cover: 0, visibility: 360, fogHeight: 70, fogStart: 240, fogEnd: 420, rain: 0 },
-  storm: { light: 0.2, ambient: 0.9, cover: 1, visibility: 180, fogHeight: 250, fogStart: 150, fogEnd: 185, rain: 1 },
+  coast: { light: 1, ambient: 1, cover: 0, fogHeight: 45, rain: 0 },
+  open: { light: 1, ambient: 1, cover: 0, fogHeight: 70, rain: 0 },
+  storm: { light: 0.2, ambient: 0.9, cover: 1, fogHeight: 250, rain: 1 },
 };
 /** Cinza das nuvens em relação à claridade do céu limpo da mesma hora. */
 const CLOUD_TINT: LinearRGB = [0.86, 0.95, 1.06];
@@ -94,25 +93,51 @@ const CLOUD_BLEACH = 0.75;
 const CLOUD_LIGHT = 0.6;
 /** Quanto as nuvens clareiam a mais à noite: sem isso, a névoa da Tempestade seria preta. */
 const NIGHT_CLOUD = 0.6;
-/** Raiz de -ln(0,02): leva a visibilidade à densidade de uma névoa exponencial quadrática. */
-const VEIL = Math.sqrt(-Math.log(0.02));
 
-/** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu e até onde se vê, em metros. */
-const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, visibility: 105, fogHeight: 250, fogStart: 80, fogEnd: 115 };
+/** Cor do ar com cinza, em relação à claridade, e quanto ela toma do céu e da luz. */
+const ASH_TINT: LinearRGB = [1.2, 0.97, 0.66];
+const ASH_SHARE = { sky: 0.85, light: 0.5 };
+/** Quanto da luz direta a cinza cheia segura. */
+const ASH_SHADE = 0.15;
+/** Quanto da cinza a chuva da Tempestade tira do ar. */
+const ASH_WASHED = 0.6;
+
+/** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu, e a altura da névoa. */
+const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, fogHeight: 250 };
 
 const HOUR_IDS = Object.keys(LOOKS) as HourId[];
 const SEA_IDS = Object.keys(CLIMATES) as SeaStateId[];
-const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+export const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-/** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa. */
-export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0): Atmosphere {
-  const inside = insideMap(day, sea);
-  return border > 0 ? blackened(inside, border) : inside;
+/** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa e com `ash` (0 a 1) de cinza no ar. */
+export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0, ash = 0): Atmosphere {
+  const clean = insideMap(day, sea);
+  const inside = ash > 0 ? ashen(clean, ash * (1 - ASH_WASHED * sea.storm)) : clean;
+  const visibility = visibilityAt({ mix: sea, ash }, day, border);
+  return { ...(border > 0 ? blackened(inside, border) : inside), visibility, ...fogOf(visibility) };
 }
 
-/** Águas Negras: o céu apaga, e a névoa, já escura, fecha em volta do navio. */
-function blackened(a: Atmosphere, border: number): Atmosphere {
-  const { light, ambient, sky, visibility, fogHeight, fogStart, fogEnd } = BLACK_WATERS;
+/** O que não depende do alcance da visão. */
+type Look = Omit<Atmosphere, 'visibility' | 'fogDensity' | 'fogStart' | 'fogEnd'>;
+
+/** Cinza no ar: céu e luz pardos, e um pouco menos de sol. */
+function ashen(a: Look, ash: number): Look {
+  const tint = (color: LinearRGB, share: number): LinearRGB => [0, 1, 2].map((i) => lerp(color[i], luma(color) * ASH_TINT[i], share * ash)) as unknown as LinearRGB;
+  const { sky, light } = ASH_SHARE;
+  return {
+    ...a,
+    lightColor: tint(a.lightColor, light),
+    lightIntensity: a.lightIntensity * (1 - ASH_SHADE * ash),
+    skyColor: tint(a.skyColor, light),
+    zenith: tint(a.zenith, sky),
+    horizon: tint(a.horizon, sky),
+    glow: tint(a.glow, light),
+  };
+}
+
+/** Águas Negras: o céu e a névoa apagam. */
+function blackened(a: Look, border: number): Look {
+  const { light, ambient, sky, fogHeight } = BLACK_WATERS;
   const dim = (color: LinearRGB): LinearRGB => [0, 1, 2].map((i) => color[i] * lerp(1, sky, border)) as unknown as LinearRGB;
   const left = 1 - border;
   return {
@@ -125,14 +150,11 @@ function blackened(a: Atmosphere, border: number): Atmosphere {
     sunDisc: a.sunDisc * left,
     moonDisc: a.moonDisc * left,
     stars: a.stars * left,
-    fogDensity: lerp(a.fogDensity, VEIL / visibility, border),
     fogHeight: lerp(a.fogHeight, fogHeight, border),
-    fogStart: lerp(a.fogStart, fogStart, border),
-    fogEnd: lerp(a.fogEnd, fogEnd, border),
   };
 }
 
-function insideMap(day: DayMoment, sea: SeaMix): Atmosphere {
+function insideMap(day: DayMoment, sea: SeaMix): Look {
   const hour = (pick: (look: HourLook) => number): number => HOUR_IDS.reduce((sum, id) => sum + day.mix[id] * pick(LOOKS[id]), 0);
   const color = (key: 'light' | 'sky' | 'ground' | 'zenith' | 'horizon' | 'glow'): LinearRGB => [hour((l) => l[key][0]), hour((l) => l[key][1]), hour((l) => l[key][2])];
   const climate = (key: keyof Climate): number => SEA_IDS.reduce((sum, id) => sum + sea[id] * CLIMATES[id][key], 0);
@@ -165,10 +187,7 @@ function insideMap(day: DayMoment, sea: SeaMix): Atmosphere {
     sunDisc: astro.body === 'sun' ? visible : 0,
     moonDisc: astro.body === 'moon' ? visible : 0,
     stars: smoothstep(0.5, 1, day.mix.night) * clear,
-    fogDensity: SEA_IDS.reduce((sum, id) => sum + (sea[id] * VEIL) / CLIMATES[id].visibility, 0),
     fogHeight: climate('fogHeight'),
-    fogStart: climate('fogStart'),
-    fogEnd: climate('fogEnd'),
     rain: climate('rain'),
     night: day.mix.night,
   };

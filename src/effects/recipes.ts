@@ -1,5 +1,6 @@
+import { weatherAt } from '../climate/climate';
 import type { Vec3 } from '../player/nav';
-import { windAt } from '../sea/wind';
+import { velocityTo } from '../sea/wind';
 import type { EffectSprite } from '../textures/effects-art';
 import { Rng } from '../textures/pixel-art';
 
@@ -30,9 +31,11 @@ export const FULL_REACH = 60;
 export const FEW_REACH = 200;
 export const detailAt = (distance: number): Detail => (distance <= FULL_REACH ? 'full' : distance <= FEW_REACH ? 'few' : 'single');
 
-/** Vento que leva a fumaça: o mesmo da chuva e das velas. */
-const { dirX, dirZ } = windAt(0, 0);
-export const WIND = { x: dirX * 3, y: 0, z: dirZ * 3 } as const;
+/** Rapidez com que o vento leva a fumaça, em m/s. */
+const SMOKE_SPEED = 3;
+/** Velocidade que o vento dá à partícula: o do lugar e do instante em que ela nasce, para todo cliente ver a mesma fumaça. */
+export const windOn = ({ position: { x, z }, birth, wind }: Particle): { x: number; z: number } =>
+  wind === 0 ? { x: 0, z: 0 } : velocityTo(weatherAt(x, z, birth).heading, SMOKE_SPEED * wind);
 
 /** Alcance das palavras, em metros, e quantas aparecem juntas. */
 export const WORD_REACH = 120;

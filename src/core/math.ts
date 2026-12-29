@@ -1,5 +1,8 @@
 export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
+/** Resto da divisão, sempre de 0 a `period`. */
+export const mod = (v: number, period: number): number => ((v % period) + period) % period;
+
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Mapeia `v` de [a, b] para [0, 1], limitado ao intervalo. */
