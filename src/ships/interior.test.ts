@@ -8,6 +8,7 @@ import { SHIPS, buildShip } from './index';
 import { HullShape } from './hull-shape';
 import { buildHull } from './parts/hull';
 import { boxesOverlap, PROP_SIZE, ShipLayout, type Box2, type PropSpot } from './layout';
+import { LAMP_REACH } from './lamps';
 import { shipNav } from './nav';
 
 /** Pé-direito mínimo dos cômodos onde a tripulação anda em pé. */
@@ -171,11 +172,20 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Mesa do capitão: %s', (_
     }
   });
 
-  it('fica perto das janelas de popa, com a luminária da sala sobre ela', () => {
+  it('fica perto das janelas de popa ou, em sala comprida, a 6 m da porta', () => {
     const stern = shape.transomZ(0, layout.cabinFloorY(0));
-    expect(stern - table.z1).toBeLessThan(1);
+    const fromDoor = prop('mapTable').position.z - doorZ;
+    expect(fromDoor).toBeLessThanOrEqual(6 + 1e-9);
+    if (fromDoor < 6 - 1e-9) expect(stern - table.z1).toBeLessThan(1);
+  });
+
+  it('a luminária da sala fica sobre ela e alcança a porta, do piso ao alto, com folga', () => {
     const lamp = layout.lamps.find((l) => l.room === 'cabin')!.position;
     expect(gapBetween(table, pointBox(lamp.x, lamp.z))).toBe(0);
+    const door = layout.wallOpenings.find((o) => o.kind === 'door' && o.name === 'cabin')!;
+    for (const y of [-door.height / 2, door.height / 2]) {
+      expect(lamp.distanceTo(door.center.clone().add(new Vector3(0, y, 0)))).toBeLessThan(LAMP_REACH.inside - 0.5);
+    }
   });
 
   it('o caminho entre a porta e a chegada do porão é livre em linha reta', () => {
