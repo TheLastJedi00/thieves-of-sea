@@ -49,6 +49,7 @@ import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/qu
 import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
+import { borderAt } from './world/border';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -281,7 +282,7 @@ stage.onUpdate((dt) => {
   floatShip(own, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
-  const atmosphere = atmosphereAt(dayAt(day, now), mix);
+  const atmosphere = atmosphereAt(dayAt(day, now), mix, borderAt(ship.position.x, ship.position.z));
   stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
