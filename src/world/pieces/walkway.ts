@@ -1,4 +1,5 @@
 import type { NavBlock, NavRamp } from '../../player/nav';
+import { isOver, massifsOf } from '../cliffs';
 import type { Island } from '../islands';
 import type { Land } from '../land';
 import type { RegionId } from '../map';
@@ -39,6 +40,8 @@ export interface WalkwayPlan {
   /** Base da rocha, no mundo, quando ela desce até o chão. */
   readonly bottom: number;
   readonly parts: readonly WalkwayPart[];
+  /** Lado encostado numa parede, no eixo X da peça: ali o desenho entra na rocha. Zero se nenhum. */
+  readonly against: -1 | 0 | 1;
 }
 
 export interface WalkwayPiece extends SolidPiece {
@@ -49,6 +52,8 @@ export interface WalkwayPiece extends SolidPiece {
 const SLICE = 0.4;
 const ROOT = 1.5;
 const PROBE = 2;
+/** Onde se procura a parede em que a passagem encosta, a partir do meio dela. */
+const BEYOND = 2.6;
 
 /** Lances e patamares de um trecho: meio patamar em cada quina, e outro a cada 12 m de escada. */
 export function walkwayParts(length: number, y0: number, y1: number): WalkwayPart[] {
@@ -69,7 +74,9 @@ export function walkwayParts(length: number, y0: number, y1: number): WalkwayPar
 
 /** As passagens de uma ilha, uma peça por trecho reto. */
 export function walkwayPieces(island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): WalkwayPiece[] {
-  return (island.walkways ?? []).flatMap(({ path, width = WALKWAY.width, thick }, n) =>
+  if (!island.walkways) return [];
+  const masses = massifsOf(island).flatMap(({ masses }) => masses);
+  return island.walkways.flatMap(({ path, width = WALKWAY.width, thick }, n) =>
     path.slice(1).map((to, m): WalkwayPiece => {
       const from = path[m];
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -101,12 +108,19 @@ export function walkwayPieces(island: Island, { terrainAt }: Pick<Land, 'terrain
           block(a, b, Math.min(ya, yb));
         }
       }
+      // Do meio do piso, a linha da parede fica a 2,2 m.
+      const against = ([-1, 1] as const).find((side) =>
+        [0.25, 0.5, 0.75].every((t) => {
+          const [px, pz] = [from[0] + ux * t * length - uz * side * BEYOND, from[1] + uz * t * length + ux * side * BEYOND];
+          return masses.some((mass) => mass.height > from[2] + t * (to[2] - from[2]) + 0.5 && isOver(mass, px, pz));
+        }),
+      );
       const soil = { kind: island.region === 'crags' ? 'slab' : 'rock', heat: 0 } as const;
       return {
         id: `${island.id}.passagem.${n + 1}.${m + 1}`, island: island.id, kind: 'rock', x, y, z, heading: Math.atan2(ux, -uz),
         nav: { floors: [], ramps, walls: [], blocks },
         obstacles: [], holes: [], soil: () => soil,
-        rock: { kind: 'walkway', region: island.region, length, width, thick: thick ?? null, bottom, parts },
+        rock: { kind: 'walkway', region: island.region, length, width, thick: thick ?? null, bottom, parts, against: against ?? 0 },
       };
     }),
   );

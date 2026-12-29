@@ -264,7 +264,7 @@ const bush = buildModel('small', (b) => {
 });
 
 /** Pedra de cinco lados: saia enterrada, cintura e tampo quase plano, em que se sobe. */
-function stone(seed: number, waist: number, height: number, top: number, name: SkinName = 'rock'): Model {
+function stone(seed: number, waist: number, height: number, top: number, skin: SkinName = 'rock'): Model {
   return buildModel('small', (b) => {
     const rng = new Rng(seed);
     const loop = (radius: number, y: number, turn: number): Vector3[] =>
@@ -275,7 +275,7 @@ function stone(seed: number, waist: number, height: number, top: number, name: S
       if (isDegenerate(points[0], points[1], points[2])) return;
       const [u, v] = [new Vector3(), new Vector3()];
       planarBasis(normal, u, v);
-      b.quad(name, points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
+      b.quad(skin, points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
     };
     for (let i = 0; i < 5; i++) {
       const j = (i + 1) % 5;
@@ -287,6 +287,25 @@ function stone(seed: number, waist: number, height: number, top: number, name: S
     face([cap[4], cap[3], cap[0], cap[0]], [1, 1, 1, 1]);
   });
 }
+
+/** Marco de caminho: três pedras chatas, cada uma menor e girada sobre a de baixo. */
+const cairn = buildModel('small', (b) => {
+  const tiers = [
+    { y0: -0.15, y1: 0.42, low: 0.44, high: 0.4, sides: 4, turn: 0.2, x: 0 },
+    { y0: 0.38, y1: 0.76, low: 0.33, high: 0.35, sides: 4, turn: 0.95, x: 0.04 },
+    { y0: 0.72, y1: 1.08, low: 0.27, high: 0.17, sides: 3, turn: 0.5, x: -0.03 },
+  ];
+  for (const { y0, y1, low, high, sides, turn, x } of tiers) {
+    const ring = (radius: number, y: number): Vector3[] => Array.from({ length: sides }, (_, i) => around(turn + (i / sides) * 2 * Math.PI).multiplyScalar(radius).add(v3(x, y, 0)));
+    const [foot, cap] = [ring(low, y0), ring(high, y1)];
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      const width = foot[i].distanceTo(foot[j]) * PX;
+      b.quad('cliff', [foot[j], foot[i], cap[i], cap[j]], { uvs: [[0, y0 * PX], [width, y0 * PX], [width, y1 * PX], [0, y1 * PX]], shade: [0.6, 0.6, 1, 1] });
+    }
+    if (sides === 3) b.quad('cliff', [cap[2], cap[1], cap[0], cap[0]], { uvs: [[0, 0], [20, 0], [10, 18], [10, 18]] });
+  }
+});
 
 const coral = buildModel('small', (b) => crossed(b, 'coral', 3, 0.95, 0.8, 0.05));
 
@@ -459,6 +478,7 @@ export const PLANT_MODELS = {
   mangroveNear, mangroveMiddle, mangroveFar: card('mangroveFar', 6.4, 5.9, { sway: 0.22, sink: 0.5, shade: 0.66 }),
   fern, bush, coral,
   boulder: stone(51, 1, 0.95, 0.72), flatRock: stone(52, 1.2, 0.5, 0.82), crag: stone(57, 0.95, 1.7, 0.55),
+  block: stone(61, 0.98, 1.2, 0.93, 'cliff'), slate: stone(63, 1.2, 0.38, 0.95, 'cliff'), shard: stone(68, 0.74, 1.85, 0.5, 'cliff'), cairn,
   grass: card('grassTuft', 0.95, 0.85, { sway: 0.2, sink: 0.04 }), flowers: card('flowers', 0.42, 0.75, { sway: 0.16, sink: 0.04 }),
   burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur, pumice: stone(66, 1, 0.8, 0.8, 'pumice'),
   windTreeNear, windTreeMiddle, windTreeFar,
@@ -489,6 +509,10 @@ export const PLANT_FORMS: Readonly<Record<PlantKind, Form>> = {
   flatRock: { models: ['flatRock'], seen: 220 },
   crag: { models: ['crag'], seen: 400 },
   coral: { models: ['coral'], seen: 90 },
+  block: { models: ['block'], seen: 400 },
+  slate: { models: ['slate'], seen: 220 },
+  shard: { models: ['shard'], seen: 400 },
+  cairn: { models: ['cairn'], seen: 260 },
   burntGrass: { models: ['burntGrass'], seen: 110 },
   redFern: { models: ['redFern'], seen: 130 },
   heather: { models: ['heather'], seen: 130 },

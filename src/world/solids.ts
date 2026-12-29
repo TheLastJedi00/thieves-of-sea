@@ -3,11 +3,11 @@ import type { FindKind, Island, Point } from './islands';
 import { LAND, type Land } from './land';
 import { lavaPieces } from './lava';
 import { kitPieces } from './pieces';
-import { rockPieces } from './pieces/rock';
-import { needleObstacles } from './needles';
+import { eachRock } from './pieces/rock';
 import { trunksOf } from './plants';
 import type { Soil } from './soil';
 import { RELIEF, type Relief } from './terrain';
+import { finish, type Work } from './work-queue';
 
 /** Cilindro a prumo, no mundo: tronco, pedra, coluna, estaca. Peça comprida é uma fila deles. */
 export interface Obstacle {
@@ -67,7 +67,8 @@ export interface SolidPiece {
 
 /** O que há de sólido em cada ilha, dito uma vez por ilha, quando alguém chega perto dela. */
 export interface SolidSources {
-  readonly pieces: readonly ((island: Island, land: Land) => readonly SolidPiece[])[];
+  /** Uma lista ou, se são muitas, um gerador, que as faz uma a uma. */
+  readonly pieces: readonly ((island: Island, land: Land) => Iterable<SolidPiece>)[];
   readonly obstacles: readonly ((island: Island, land: Land) => readonly Obstacle[])[];
 }
 
@@ -75,7 +76,7 @@ export interface SolidSources {
  * De onde vêm as peças e os obstáculos do mapa. Cada spec acrescenta aqui os seus. Tudo fica no círculo de
  * raio mais baixio da ilha, porque fora dele `clearanceAt` promete que não há nada.
  */
-export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces, lavaPieces, rockPieces], obstacles: [(island) => trunksOf(island), needleObstacles] };
+export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces, lavaPieces, eachRock], obstacles: [(island) => trunksOf(island)] };
 
 /** Uma peça posta no mundo. */
 export interface PlacedPiece {
@@ -102,6 +103,8 @@ export interface Solids {
   /** Cilindros a até `radius` metros do ponto, na horizontal: pedras, troncos e o que é sólido nas peças. */
   obstaclesNear(x: number, z: number, radius: number): readonly Obstacle[];
   piecesOf(island: Island): readonly SolidPiece[];
+  /** O mesmo que `piecesOf`, uma peça por fatia. */
+  gather(island: Island): Work<readonly SolidPiece[]>;
   obstaclesOf(island: Island): readonly Obstacle[];
 }
 
@@ -179,11 +182,19 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
   const cells = new Map<number, NearSolids>();
 
   /** Só as peças: quem as desenha ao longe não precisa dos milhares de troncos. */
-  const piecesOf = (island: Island): readonly SolidPiece[] => {
-    let own = pieces.get(island);
-    if (!own) pieces.set(island, (own = sources.pieces.flatMap((source) => source(island, land))));
-    return own;
-  };
+  function* gather(island: Island): Work<readonly SolidPiece[]> {
+    const own: SolidPiece[] = [];
+    for (const source of pieces.has(island) ? [] : sources.pieces) {
+      for (const piece of source(island, land)) {
+        own.push(piece);
+        yield;
+      }
+    }
+    // Outro pode ter feito a lista entre uma fatia e outra: fica a primeira.
+    if (!pieces.has(island)) pieces.set(island, own);
+    return pieces.get(island)!;
+  }
+  const piecesOf = (island: Island): readonly SolidPiece[] => pieces.get(island) ?? finish(gather(island));
 
   const solidsOn = (island: Island): IslandSolids => {
     let solids = known.get(island);
@@ -221,6 +232,7 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
 
   return {
     obstaclesNear,
+    gather,
     near(x, z) {
       const islands = around(x, z);
       if (islands.length === 0) return NOTHING;

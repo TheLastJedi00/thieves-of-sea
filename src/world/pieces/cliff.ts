@@ -1,11 +1,12 @@
 import type { NavFloor, NavWall } from '../../player/nav';
 import { coastDistance } from '../coast';
-import { JUT, ledgeOf, LIFT, wallsOf, type WallLine } from '../cliffs';
+import { isOver, JUT, ledgeOf, LIFT, wallsOf, type Mass, type WallLine } from '../cliffs';
 import type { Island } from '../islands';
 import type { Land } from '../land';
 import type { RegionId } from '../map';
 import { stepOf } from '../sheet';
 import type { SolidPiece } from '../solids';
+import type { Arch } from './arch';
 import type { GrottoData } from './grotto';
 
 /** Vão na face da parede, do pé até `top` metros acima do mar: a boca de uma gruta, que a gola dela contorna. */
@@ -30,10 +31,12 @@ export interface CliffPlan {
   readonly foot: number;
   readonly bottom: number;
   readonly openings: readonly CliffOpening[];
+  /** Parede de um maciço que sustenta um arco de navio: vista de tão longe quanto ele. */
+  readonly pillar: boolean;
   /** Pontos em que a largura da beirada muda de rumo, com as pontas que fecham as quinas. */
   readonly stations: readonly number[];
-  /** Largura da beirada, da linha para dentro. Para fora, ela tem sempre `JUT`. */
-  depthAt(along: number): number;
+  /** Largura da beirada, da linha para dentro. Para fora, ela tem sempre `JUT`. Com `reach`, a do topo inteiro, até ali. */
+  depthAt(along: number, reach?: number): number;
 }
 
 export interface CliffPiece extends SolidPiece {
@@ -51,9 +54,10 @@ const NUDGE = 1e-3;
 const MOUTH = { side: 1.2, over: 0.7, reach: 4 };
 
 /** As paredes de uma ilha, uma peça por trecho reto: a face é uma parede e a beirada, um piso. */
-export function cliffPieces(island: Island, land: Pick<Land, 'terrainAt'>): CliffPiece[] {
-  return wallsOf(island).map((line, i) => cliffPiece(line, `${island.id}.parede.${i + 1}`, island, land));
+export function* eachCliff(island: Island, land: Pick<Land, 'terrainAt'>): Generator<CliffPiece, void> {
+  for (const [i, line] of wallsOf(island).entries()) yield cliffPiece(line, `${island.id}.parede.${i + 1}`, island, land);
 }
+export const cliffPieces = (island: Island, land: Pick<Land, 'terrainAt'>): CliffPiece[] => [...eachCliff(island, land)];
 
 function cliffPiece(line: WallLine, id: string, island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): CliffPiece {
   const { a, b, mass, sea } = line;
@@ -99,6 +103,7 @@ function cliffPiece(line: WallLine, id: string, island: Island, { terrainAt }: P
   }
   wall(from, length + line.face[1], bottom);
 
+  const pillar = (island.arches ?? []).some((arch) => arch.ship && bears(mass, arch));
   const [x, z] = point(length / 2, 0);
   const soil = { kind: island.region === 'crags' ? 'slab' : 'rock', heat: 0 } as const;
   return {
@@ -106,8 +111,15 @@ function cliffPiece(line: WallLine, id: string, island: Island, { terrainAt }: P
     nav: { floors: [floor], ramps: [], walls, blocks: [] },
     obstacles: [], holes: [], soil: () => soil,
     deck: { y: top, covers: (px, pz) => pz >= floor.z0 && pz <= floor.z1 && px >= -JUT && px <= depthAt(length / 2 - pz) },
-    rock: { kind: 'cliff', region: island.region, line, length, top, foot, bottom, openings, stations, depthAt },
+    rock: { kind: 'cliff', region: island.region, line, length, top, foot, bottom, openings, pillar, stations, depthAt },
   };
+}
+
+/** Se uma das pontas do arco assenta no maciço: meio metro além dela já é rocha. */
+function bears(mass: Mass, { from, to }: Arch): boolean {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const [ux, uz] = [(to[0] - from[0]) / length / 2, (to[1] - from[1]) / length / 2];
+  return isOver(mass, from[0] - ux, from[1] - uz) || isOver(mass, to[0] + ux, to[1] + uz);
 }
 
 /** Largura da beirada em cada ponto da parede: a inteira ou, num maciço estreito, até o outro lado dele. */
@@ -136,12 +148,12 @@ function ledgeAcross({ mass, ledge }: WallLine, length: number, full: number, po
   const spans = stations.slice(1).map((to, i) => [across(stations[i] + NUDGE), across(to - NUDGE)] as const);
   return {
     stations,
-    depthAt(along) {
+    depthAt(along, reach = full) {
       let i = 0;
       while (i < spans.length - 1 && along > stations[i + 1]) i++;
       const [near, far] = spans[i];
       const t = Math.min(1, Math.max(0, (along - stations[i]) / (stations[i + 1] - stations[i])));
-      return Math.min(full, near + (far - near) * t);
+      return Math.min(reach, near + (far - near) * t);
     },
   };
 }

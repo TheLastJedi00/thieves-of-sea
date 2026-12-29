@@ -4,6 +4,7 @@ import { invLerp } from '../../core/math';
 import { SUBMERGED_LAYER } from '../../ocean/water-passes';
 import type { IslandUniforms } from '../../textures/island-textures';
 import type { Island } from '../../world/islands';
+import type { Land } from '../../world/land';
 import { stepOf } from '../../world/sheet';
 import { placed, type HoleBox, type PlacedPiece, type Solids } from '../../world/solids';
 import { finish, WorkQueue, type Work } from '../../world/work-queue';
@@ -11,13 +12,15 @@ import { pulseSlot } from '../heat-glow';
 import { MORPH } from '../levels';
 import type { Seen } from '../loader';
 import { reachOf } from '../sight';
+import { WALL_REACH } from './cliff-mesh';
 import { drawnPiece } from './drawn-piece';
+import { openSky } from './open-sky';
 import { packPiece, type PackedMesh, VERTEX_BYTES } from './packed-mesh';
 import { createPieceMaterial, createPieceUniforms, MAX_PIECES } from './piece-material';
-import type { IslandPiece, PieceLevel } from './piece';
+import { isFar, type IslandPiece, type PieceLevel } from './piece';
 import { Slab } from './slab';
 
-/** Alcance dos níveis 0 e 1, em metros. Além do segundo, só o que muda a silhueta da ilha. */
+/** Alcance dos níveis 0 e 1, em metros. Além do segundo, só paredões e o que muda a silhueta da ilha. */
 export const PIECE_RANGES = [150, 400] as const;
 /** Um nível mais fino só entra a esta parte do alcance dele, para não ficar alternando. */
 const ENTER = 0.95;
@@ -77,12 +80,13 @@ export function awayFrom({ area: { x0, x1, z0, z1 }, localX, localZ }: PlacedPie
  */
 export class Pieces extends Group {
   /** Triângulos por quadro. Passando disso, as mais distantes descem de nível. */
-  budget = 16_000;
+  budget = 18_000;
   /** Chamado com os furos a abrir e a água na sombra, dos mais próximos para os mais distantes, quando mudam. */
   onHoles: (holes: readonly HoleBox[], caves: readonly CaveWater[]) => void = () => {};
   /** Quantas vezes o índice foi refeito. */
   rebuilt = 0;
   private readonly uniforms = createPieceUniforms();
+  private readonly origins = this.uniforms.pieceOrigins.value;
   private readonly surface: Mesh<BufferGeometry, MeshLambertMaterial>;
   private readonly bed: Mesh<BufferGeometry, MeshLambertMaterial>;
   private readonly slab = new Slab(VERTICES);
@@ -95,9 +99,10 @@ export class Pieces extends Group {
 
   constructor(
     private readonly islands: readonly Seen[],
-    private readonly solids: Pick<Solids, 'piecesOf'>,
+    private readonly solids: Pick<Solids, 'piecesOf'> & Partial<Pick<Solids, 'gather'>>,
     textures: IslandUniforms,
     now: () => number,
+    private readonly land?: Pick<Land, 'terrainAt'>,
   ) {
     super();
     this.name = 'pieces';
@@ -113,6 +118,8 @@ export class Pieces extends Group {
     const meshOf = (name: string, triangles: number): Mesh<BufferGeometry, MeshLambertMaterial> => {
       const geometry = new BufferGeometry();
       for (const [key, attribute] of Object.entries(shared)) geometry.setAttribute(key, attribute);
+      // `position` chega ao shader com três números: o mesmo buffer, com outro nome, traz o quarto.
+      geometry.setAttribute('piecePoint', shared.position);
       geometry.setIndex(new BufferAttribute(new Uint32Array(3 * triangles), 1));
       geometry.setDrawRange(0, 0);
       const mesh = new Mesh(geometry, material);
@@ -167,7 +174,7 @@ export class Pieces extends Group {
     const levels: (PieceLevel | -1)[] = [];
     this.shown.length = 0;
     for (const seen of this.islands) {
-      const sight = seen.away < Math.max(PIECE_RANGES[1], Math.min(reachOf(seen.island), view.farthest)) ? view.sightOf(seen.island) : 0;
+      const sight = seen.away < Math.max(WALL_REACH, Math.min(reachOf(seen.island), view.farthest)) ? view.sightOf(seen.island) : 0;
       const held = this.pieces.get(seen);
       if (!held) {
         if (sight > 0 && !this.queue.has(seen)) this.queue.add(seen, this.hold(seen), seen.away, (pieces) => this.pieces.set(seen, pieces));
@@ -176,6 +183,7 @@ export class Pieces extends Group {
       for (const one of held) this.look(one, view, sight, origin, dt, levels);
     }
     this.snap = false;
+    if (this.shown.length > 0) this.origins.needsUpdate = true;
     this.spare(levels);
 
     let changed = false;
@@ -197,6 +205,7 @@ export class Pieces extends Group {
     this.surface.geometry.dispose();
     this.bed.geometry.dispose();
     this.surface.material.dispose();
+    this.origins.dispose();
   }
 
   /** Uma peça que estava no quadro saiu dele. */
@@ -204,11 +213,13 @@ export class Pieces extends Group {
 
   private *hold(seen: Seen): Work<Held[]> {
     const { island } = seen;
-    return this.solids.piecesOf(island).flatMap((solid): Held[] => {
-      const piece = drawnPiece(solid);
+    const sky = this.land && openSky(island, this.land);
+    const solids = this.solids.gather ? yield* this.solids.gather(island) : this.solids.piecesOf(island);
+    return solids.flatMap((solid): Held[] => {
+      const piece = drawnPiece(solid, sky);
       if (!piece) return [];
       const opening = piece.holes.length > 0 ? MORPH[0] * stepOf(island) : 0;
-      const farthest = piece.skyline ? reachOf(island) : PIECE_RANGES[1];
+      const farthest = piece.skyline ? reachOf(island) : (piece.reach ?? PIECE_RANGES[1]);
       return [{ piece, at: placed(piece), seen, opening, farthest, away: Infinity, mesh: null, slot: -1, start: -1, level: -1, emerged: 0 }];
     });
   }
@@ -218,7 +229,7 @@ export class Pieces extends Group {
     const { piece, at, seen } = one;
     const { eye } = view;
     // Longe da ilha, a distância exata não importa.
-    one.away = seen.away > 2 * PIECE_RANGES[1] ? seen.away : awayFrom(at, eye.x, eye.z);
+    one.away = seen.away > 2 * WALL_REACH ? seen.away : awayFrom(at, eye.x, eye.z);
     const farthest = Math.min(one.farthest, view.farthest);
     const visible = sight * (1 - invLerp(1 - FADE, 1, one.away / farthest));
     if (!one.mesh) {
@@ -237,7 +248,8 @@ export class Pieces extends Group {
       return;
     }
     one.emerged = this.snap ? 1 : Math.min(1, one.emerged + EMERGE * dt);
-    this.uniforms.pieceOrigins.value[one.slot].set(piece.x - origin.x, piece.y - origin.y, piece.z - origin.z, visible * one.emerged);
+    const { image } = this.origins;
+    image.data!.set([piece.x - origin.x, piece.y - origin.y, piece.z - origin.z, visible * one.emerged], 4 * one.slot);
     this.shown.push(one);
     levels.push(levelAt(one, view.detail));
   }
@@ -252,7 +264,7 @@ export class Pieces extends Group {
         const [one, level] = [this.shown[i], levels[i]];
         if (total <= this.budget) break;
         if (one.away === 0 || level < 0 || (pass === 0 && level > 0)) continue;
-        const next = level === 0 ? 1 : level === 1 && one.piece.skyline ? 2 : -1;
+        const next = level === 0 ? 1 : level === 1 && isFar(one.piece) ? 2 : -1;
         total -= cost(one, level) - cost(one, next);
         levels[i] = next;
       }
@@ -272,7 +284,7 @@ export class Pieces extends Group {
     one.slot = this.slots.pop()!;
     one.emerged = 0;
     const place = one.slot + MAX_PIECES * pulseSlot(one.seen.island);
-    for (let i = 0; i < mesh.vertices; i++) mesh.look[4 * i + 3] = place;
+    for (let i = 0; i < mesh.vertices; i++) mesh.position[4 * i + 3] = place;
     const { attributes } = this.surface.geometry;
     const put = (name: string, from: ArrayLike<number>, width: number): void => {
       const attribute = attributes[name] as BufferAttribute;
@@ -332,6 +344,6 @@ function levelAt({ piece, opening, away, level }: Held, detail: number): PieceLe
   const near = opening > 0 ? Math.min(PIECE_RANGES[0], opening * detail) : PIECE_RANGES[0];
   const within = (range: number, finest: PieceLevel): boolean => away < range * (level >= 0 && level <= finest ? 1 : ENTER);
   if (within(near, 0)) return 0;
-  if (!piece.skyline || within(PIECE_RANGES[1], 1)) return away < PIECE_RANGES[1] ? 1 : -1;
+  if (!isFar(piece) || within(PIECE_RANGES[1], 1)) return away < PIECE_RANGES[1] ? 1 : -1;
   return 2;
 }
