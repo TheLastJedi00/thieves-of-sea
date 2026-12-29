@@ -14,7 +14,7 @@ export interface NavRect {
   readonly z1: number;
 }
 
-/** Piso: sustenta em `|x| <= halfWidth(z)`, com `z0 <= z <= z1`, fora dos `holes`. */
+/** Piso: sustenta em `|x - center(z)| <= halfWidth(z)`, com `z0 <= z <= z1`, fora dos `holes`. */
 export interface NavFloor {
   /** Ex.: `main`, `hold`, `cabin`, `castle_0`. */
   readonly id: string;
@@ -23,6 +23,8 @@ export interface NavFloor {
   /** Altura do piso, que acompanha o tosado. */
   height(z: number): number;
   halfWidth(z: number): number;
+  /** Meio do piso; sem ele, o eixo da peça. Dá curvas a uma gruta. */
+  center?(z: number): number;
   /** Aberturas de escada e escotilha. */
   readonly holes: readonly NavRect[];
 }
@@ -154,7 +156,7 @@ const inRect = (r: NavRect, x: number, z: number): boolean => x >= r.x0 && x <= 
 const inHole = (r: NavRect, x: number, z: number): boolean => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 
 const onFloor = (f: NavFloor, x: number, z: number): boolean =>
-  z >= f.z0 && z <= f.z1 && !f.holes.some((hole) => inHole(hole, x, z)) && Math.abs(x) <= f.halfWidth(z);
+  z >= f.z0 && z <= f.z1 && !f.holes.some((hole) => inHole(hole, x, z)) && Math.abs(x - (f.center?.(z) ?? 0)) <= f.halfWidth(z);
 
 function rampHeight(r: NavRamp, x: number, z: number): number {
   const t = r.axis === 'x' ? (x - r.x0) / (r.x1 - r.x0) : (z - r.z0) / (r.z1 - r.z0);

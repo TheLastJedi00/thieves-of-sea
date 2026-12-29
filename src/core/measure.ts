@@ -7,7 +7,9 @@ export interface RenderCost {
 
 function triangleCount(geometry: BufferGeometry): number {
   const count = geometry.index ? geometry.index.count : geometry.getAttribute('position')?.count ?? 0;
-  return Math.floor(count / 3);
+  // Um buffer de tamanho fixo pode estar só em parte em uso.
+  const { start, count: drawn } = geometry.drawRange;
+  return Math.floor(Math.max(0, Math.min(count - start, drawn)) / 3);
 }
 
 /** Quantas vezes a malha é desenhada no mesmo draw call. */

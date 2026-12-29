@@ -160,16 +160,7 @@ function injectPose(vertexShader: string, kind: Posed): string {
   return source;
 }
 
-const FRAGMENT_PARS = /* glsl */ `
-uniform highp sampler2DArray surfaceColorMap;
-uniform highp sampler2DArray surfaceNormalMap;
-uniform float surfaceNormalScale;
-uniform float surfaceTranslucency;
-uniform float surfaceSunOcclusion;
-varying vec2 vSurfaceUv;
-flat varying float vSurfaceLayer;
-varying vec2 vSurfaceAo;
-
+export const TANGENT_FRAME_GLSL = /* glsl */ `
 // Base tangente pelas derivadas de tela (sem atributo de tangente na geometria).
 mat3 surfaceTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 uv) {
   vec3 q0 = dFdx(eyePos);
@@ -185,6 +176,18 @@ mat3 surfaceTangentFrame(vec3 eyePos, vec3 surfNorm, vec2 uv) {
   return mat3(T * scale, B * scale, surfNorm);
 }
 `;
+
+const FRAGMENT_PARS = /* glsl */ `
+uniform highp sampler2DArray surfaceColorMap;
+uniform highp sampler2DArray surfaceNormalMap;
+uniform float surfaceNormalScale;
+uniform float surfaceTranslucency;
+uniform float surfaceSunOcclusion;
+varying vec2 vSurfaceUv;
+flat varying float vSurfaceLayer;
+varying vec2 vSurfaceAo;
+
+${TANGENT_FRAME_GLSL}`;
 
 const FRAGMENT_MAP = /* glsl */ `
 diffuseColor *= texture(surfaceColorMap, vec3(vSurfaceUv, vSurfaceLayer));

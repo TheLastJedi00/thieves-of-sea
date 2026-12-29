@@ -1,5 +1,6 @@
 import { MeshLambertMaterial, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Weather } from '../climate/climate';
+import { CAVE_SHADE_GLSL, CAVE_UNIFORMS } from './cave-shade';
 import { regionWeights } from '../climate/regions';
 import { mod } from '../core/math';
 import { SEA_STATES, type SeaStateId } from '../sea/waves';
@@ -329,6 +330,8 @@ if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
 }
 // Águas Negras: a mesma conta de borderAt, no ponto da água, para a borda se ver de longe.
 outgoingLight *= 1.0 - ${BLACKNESS} * min(length(max(abs(waterCenter + waterPoint.xz) - ${MAP_HALF}.0, 0.0)) / ${BORDER_WIDTH}.0, 1.0);
+// Dentro de uma gruta marinha.
+outgoingLight *= caveLight(waterCenter + waterPoint.xz);
 #include <opaque_fragment>
 `;
 
@@ -342,7 +345,7 @@ const inject = (source: string, chunk: string, code: string): string => {
 export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLambertMaterial {
   const material = new MeshLambertMaterial();
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, CAVE_UNIFORMS);
     let vertex = shader.vertexShader;
     vertex = inject(vertex, 'common', `#include <common>\n${VERTEX_PARS}`);
     vertex = inject(vertex, 'beginnormal_vertex', VERTEX_NORMAL);
@@ -350,7 +353,7 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     vertex = inject(vertex, 'project_vertex', '#include <project_vertex>\nvOceanPoint = transformed;');
     shader.vertexShader = vertex;
     let fragment = shader.fragmentShader;
-    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}`);
+    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}${CAVE_SHADE_GLSL}`);
     fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
     fragment = inject(fragment, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);');
     fragment = inject(fragment, 'opaque_fragment', FRAGMENT_SURFACE);

@@ -159,6 +159,16 @@ vTerrainPlace = vec3(terrainPlace.xy, terrainPatch.z);
 
 const VERTEX_POSITION = 'vec3 transformed = vec3(terrainPlace.x + vTerrainPoint.x, vTerrainPoint.y, terrainPlace.y + vTerrainPoint.z);';
 
+export const DITHER_GLSL = /* glsl */ `
+/** Pontilhado de Bayer 4 × 4, o mesmo dos navios ao longe. */
+bool terrainHidden(float sight) {
+  ivec2 cell = ivec2(gl_FragCoord.xy / 2.0) & 3;
+  int m = cell.x ^ cell.y;
+  int order = ((m & 1) << 3) | ((cell.y & 1) << 2) | (m & 2) | ((cell.y & 2) >> 1);
+  return (float(order) + 0.5) / 16.0 > sight;
+}
+`;
+
 const fragmentPars = (surfaces: number): string => /* glsl */ `
 varying vec3 vTerrainPoint;
 varying vec3 vTerrainNormal;
@@ -194,14 +204,7 @@ float terrainNoise(vec2 p) {
   return mix(mix(terrainHash(c), terrainHash(c + ivec2(1, 0)), f.x), mix(terrainHash(c + ivec2(0, 1)), terrainHash(c + ivec2(1, 1)), f.x), f.y);
 }
 
-/** Pontilhado de Bayer 4 × 4, o mesmo dos navios ao longe. */
-bool terrainHidden(float sight) {
-  ivec2 cell = ivec2(gl_FragCoord.xy / 2.0) & 3;
-  int m = cell.x ^ cell.y;
-  int order = ((m & 1) << 3) | ((cell.y & 1) << 2) | (m & 2) | ((cell.y & 2) >> 1);
-  return (float(order) + 0.5) / 16.0 > sight;
-}
-
+${DITHER_GLSL}
 /** Se o ponto cai num dos furos das grutas. */
 bool terrainHollow(vec3 point) {
   for (int i = 0; i < ${MAX_HOLES}; i++) {

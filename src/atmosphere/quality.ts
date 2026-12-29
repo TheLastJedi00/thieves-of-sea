@@ -26,12 +26,14 @@ export interface QualitySettings {
   readonly plants: InstanceLimits;
   /** Até onde uma árvore é a de perto e até onde é a média, em metros, se couberem. */
   readonly plantReach: { readonly large: number; readonly small: number };
+  /** Triângulos das peças das ilhas (grutas, ruínas, naufrágios) num quadro. */
+  readonly pieceTriangles: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 } },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 } },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 } },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 }, pieceTriangles: 6_000 },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 }, pieceTriangles: 10_000 },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 16_000 },
 };
 
 const MIN_FPS = 30;
