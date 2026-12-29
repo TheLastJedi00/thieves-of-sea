@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BORDER_WIDTH, borderAt } from './border';
+import { BORDER_WIDTH, borderAt, isBeyond } from './border';
 import { ISLANDS } from './islands';
 import { MAP_HALF } from './map';
 
@@ -37,5 +37,24 @@ describe('borda', () => {
         if (Math.abs(a - b) > 1.001 / BORDER_WIDTH) throw new Error(`salto a ${radius} m, no passo ${i}`);
       }
     }
+  });
+});
+
+describe('travessia da borda', () => {
+  it('sai ao cruzar a linha e só volta 20 m para dentro, nos quatro lados', () => {
+    for (const [x, z] of SIDES) {
+      const at = (was: boolean, out: number) => isBeyond(was, x * (MAP_HALF + out), z * (MAP_HALF + out));
+      expect([at(false, 0), at(false, 0.1), at(true, -19), at(true, -21)]).toEqual([false, true, true, false]);
+    }
+  });
+
+  it('em cima da linha, avisa uma vez só', () => {
+    let [beyond, crossings] = [false, 0];
+    for (let i = 0; i < 1000; i++) {
+      const now = isBeyond(beyond, 5 * Math.sin(i), -MAP_HALF + 8 * Math.sin(i * 0.3));
+      if (now !== beyond) crossings++;
+      beyond = now;
+    }
+    expect(crossings).toBe(1);
   });
 });

@@ -139,11 +139,11 @@ export class InteractionHud {
     );
   }
 
-  /** Aviso curto no alto, por dois segundos. `t` em segundos. */
-  announce(text: string, t: number): void {
+  /** Aviso curto no alto. `t` e `duration` em segundos. */
+  announce(text: string, t: number, duration = 2): void {
     this.toast.textContent = text;
     this.toast.hidden = false;
-    this.toastUntil = t + 2;
+    this.toastUntil = t + duration;
   }
 
   update(t: number): void {

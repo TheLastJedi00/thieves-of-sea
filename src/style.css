@@ -335,10 +335,12 @@ body {
   left: 50%;
   top: 30%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
   padding: 8px 18px;
   font-size: 20px;
   font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
   color: var(--ink);
   background: var(--parchment);
   border: 3px solid var(--ink);

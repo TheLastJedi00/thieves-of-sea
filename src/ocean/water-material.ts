@@ -9,6 +9,8 @@ import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FULL_FOG } from './ocean-grid';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
+import { BORDER_WIDTH } from '../world/border';
+import { MAP_HALF } from '../world/map';
 
 /** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
 export const WATER_PERIOD = 64;
@@ -25,6 +27,8 @@ const OPAQUE_DEPTH: Record<SeaStateId, number> = { coast: 5, open: 4, storm: 3 }
 const SIDE_ABSORPTION = 0.35;
 /** Força do reflexo do navio por estado: com ondas altas, um plano só já não representa a água. */
 const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.5, storm: 0.3 };
+/** Quanto a água perde de cor e de brilho nas Águas Negras: o que sobra deixa ver a espuma e as ondas. */
+const BLACKNESS = 0.96;
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 
@@ -258,6 +262,8 @@ if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
     outgoingLight = mix(outgoingLight, ship.rgb, ship.a * (0.3 + 0.55 * grazing) * mirrorStrength * waterDetailLeft * (1.0 - foamCover));
   }
 }
+// Águas Negras: a mesma conta de borderAt, no ponto da água, para a borda se ver de longe.
+outgoingLight *= 1.0 - ${BLACKNESS} * min(length(max(abs(waterWorld.xz) - ${MAP_HALF}.0, 0.0)) / ${BORDER_WIDTH}.0, 1.0);
 #include <opaque_fragment>
 `;
 
