@@ -1,5 +1,6 @@
 import type { ShipPlace } from '../sea/ship-motion';
 import type { AnimalGroup } from './animals';
+import type { Bluff, Valley } from './cliffs';
 import type { RegionId } from './map';
 import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
@@ -114,6 +115,7 @@ export interface Islet {
   /** Como a da ilha, também a partir do centro dela. */
   readonly coast: readonly Point[];
   readonly forms?: readonly Form[];
+  readonly bluffs?: readonly Bluff[];
   /** Sem eles, os da ilha. */
   readonly rise?: number;
   readonly ground?: number;
@@ -143,6 +145,10 @@ export interface IslandData {
   readonly forms: readonly Form[];
   /** Até cinco contornos extras. Vale a maior altura entre todos. */
   readonly islets?: readonly Islet[];
+  /** Maciços a prumo, por cima das formas e das escavações. */
+  readonly bluffs?: readonly Bluff[];
+  /** Vales em rampa que cortam os maciços. */
+  readonly valleys?: readonly Valley[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
   readonly reach?: number;
   /** Só nos postos avançados. */

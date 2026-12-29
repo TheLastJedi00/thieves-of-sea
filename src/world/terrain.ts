@@ -1,8 +1,10 @@
 import { clamp, lerp, smoothstep } from '../core/math';
+import { footing, graded, massifsOf, seabedBy, shelfOf, withMasses, type Massif } from './cliffs';
 import { coastDistance } from './coast';
 import { ISLANDS, type Channel, type Form, type Island, type Islet, type Plaza, type Point, type Trail } from './islands';
 import { MAP_HALF } from './map';
 import { pathDistance } from './path';
+import { stepOf } from './sheet';
 
 /** Profundidade no fim do baixio, em metros. */
 const SHOAL_DEPTH = 3;
@@ -49,6 +51,8 @@ interface Terrain {
   readonly coast: readonly Point[];
   readonly rise: number;
   readonly ground: number;
+  readonly massif: Massif;
+  readonly step: number;
   /** Os contornos extras. */
   readonly islets: readonly Terrain[];
   readonly raised: readonly Shape[];
@@ -80,6 +84,8 @@ const terrainOf = (island: Island, islet: Islet = island): Terrain => {
     coast,
     rise,
     ground,
+    massif: massifsOf(island)[islet === island ? 0 : island.islets!.indexOf(islet) + 1],
+    step: stepOf(island),
     islets: islet === island ? (island.islets ?? []).map((extra) => terrainOf(island, extra)) : [],
     raised: forms.filter((form) => !isDug(form)).map(shapeOf),
     dug: forms.filter(isDug).map(shapeOf),
@@ -172,7 +178,9 @@ function islandHeight(terrain: Terrain, x: number, z: number): number {
 /** Altura como se só este contorno existisse, a partir do centro da ilha. */
 function contourHeight(terrain: Terrain, x: number, z: number): number {
   const shore = coastDistance(terrain.coast, x, z);
-  return shore >= 0 ? landHeight(terrain, x, z, shore) : carved(terrain, seabed(terrain.island.shoal, -shore), x, z, -shore, false);
+  if (shore >= 0) return landHeight(terrain, x, z, shore);
+  const { massif, step, island } = terrain;
+  return carved(terrain, seabedBy(massif, shelfOf(step), x, z, -shore, seabed(island.shoal, -shore)), x, z, -shore, false);
 }
 
 /** Fundo a `away` metros da costa, mar adentro. */
@@ -180,14 +188,16 @@ const seabed = (shoal: number, away: number): number => (away < shoal ? (-SHOAL_
 
 /** Altura a `shore` metros da costa, terra adentro. */
 function landHeight(terrain: Terrain, x: number, z: number, shore: number): number {
-  const { rise, ground, raised, dug, plaza } = terrain;
+  const { island, massif, step, rise, ground, raised, dug, plaza } = terrain;
   let height = ground;
   for (const shape of raised) height = Math.max(height, shape.form.height * profile(shape, x, z));
   if (shore < rise) height *= 1 - (1 - shore / rise) ** 2;
-  height += roughness(terrain, x, z, shore);
+  const bump = roughness(terrain, x, z, shore);
+  height = (height + bump) * footing(massif, step, x, z);
   for (const shape of dug) height = lerp(height, shape.form.height, profile(shape, x, z));
   if (plaza) height = levelled(plaza, terrain.facing, height, x, z, shore);
-  return carved(terrain, height, x, z, shore, true);
+  if (island.valleys) height = graded(island.valleys, step, x, z, height, shore);
+  return withMasses(massif, step, x, z, carved(terrain, height, x, z, shore, true), bump);
 }
 
 /** Ondulação do chão, em metros: some na costa e nas trilhas. */

@@ -2,6 +2,7 @@ import { shipSpace, type NavRect, type NavSpace, type ShipNav } from '../player/
 import type { FindKind, Island, Point } from './islands';
 import { LAND, type Land } from './land';
 import { kitPieces } from './pieces';
+import { rockPieces } from './pieces/rock';
 import { trunksOf } from './plants';
 import type { Soil } from './soil';
 import { RELIEF, type Relief } from './terrain';
@@ -51,6 +52,11 @@ export interface SolidPiece {
   /** O que nela barra também o casco, no mundo. */
   readonly obstacles: readonly Obstacle[];
   readonly holes: readonly HoleBox[];
+  /**
+   * Piso largo, plano e a céu aberto que cobre a peça: `y` no mundo e a área no espaço dela. Os testes de circulação
+   * o percorrem como terreno, e não a cada 0,3 m.
+   */
+  readonly deck?: { readonly y: number; covers(x: number, z: number): boolean };
   /** Solo próprio, no mundo: o dos pisos dela e, em `soilArea`, o do terreno. */
   readonly soil?: (x: number, z: number) => Soil | null;
   /** Onde `soil` vale também para o terreno, no espaço da peça: poça, fenda, derrame. */
@@ -67,7 +73,7 @@ export interface SolidSources {
  * De onde vêm as peças e os obstáculos do mapa. Cada spec acrescenta aqui os seus. Tudo fica no círculo de
  * raio mais baixio da ilha, porque fora dele `clearanceAt` promete que não há nada.
  */
-export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces], obstacles: [(island) => trunksOf(island)] };
+export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces, rockPieces], obstacles: [(island) => trunksOf(island)] };
 
 /** Uma peça posta no mundo. */
 export interface PlacedPiece {
