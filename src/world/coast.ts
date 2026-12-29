@@ -1,4 +1,4 @@
-import type { Point } from './islands';
+import type { IslandData, Point } from './islands';
 
 /** Distância à costa em metros: positiva em terra, negativa na água. */
 export function coastDistance(coast: readonly Point[], x: number, z: number): number {
@@ -23,4 +23,11 @@ export function coastDistance(coast: readonly Point[], x: number, z: number): nu
     from = to;
   }
   return inside ? Math.sqrt(nearest) : -Math.sqrt(nearest);
+}
+
+/** O mesmo para a ilha inteira, com os contornos extras: a distância à costa mais próxima, a partir do centro dela. */
+export function landDistance({ coast, islets }: Pick<IslandData, 'coast' | 'islets'>, x: number, z: number): number {
+  let distance = coastDistance(coast, x, z);
+  if (islets) for (const islet of islets) distance = Math.max(distance, coastDistance(islet.coast, x, z));
+  return distance;
 }

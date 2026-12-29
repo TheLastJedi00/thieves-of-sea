@@ -1,5 +1,5 @@
 import { clamp } from '../core/math';
-import { coastDistance } from './coast';
+import { coastDistance, landDistance } from './coast';
 import { ISLANDS, type Island, type Point } from './islands';
 import { LAND, type Land } from './land';
 import { RELIEF, type Relief } from './terrain';
@@ -36,7 +36,7 @@ export function shoreOf(islands: readonly Island[], { around, heightOf }: Relief
         const dx = x - island.x;
         const dz = z - island.z;
         if (dx * dx + dz * dz > (island.radius + SHORE_REACH) ** 2) continue;
-        let own = -coastDistance(island.coast, dx, dz);
+        let own = -landDistance(island, dx, dz);
         if (own < 0) for (const pool of poolsOf(island)) own = Math.max(own, coastDistance(pool, dx, dz));
         distance = Math.min(distance, own);
       }

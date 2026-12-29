@@ -1,7 +1,7 @@
 import { MAX_SLOPE, PLAYER_RADIUS, blocksBody, isFooting, overlaps, type NavRect, type Vec3 } from '../player/nav';
 import { MOVE_SPEED } from '../player/player';
 import { drop, walk } from '../player/reach';
-import { coastDistance } from './coast';
+import { landDistance } from './coast';
 import type { Island } from './islands';
 import type { Land } from './land';
 import { landSpaceOf, type LandSpace } from './land-space';
@@ -177,7 +177,7 @@ export class LandReach {
       }
       heights[id] = land.terrainAt(x, z);
       // Na boca de uma gruta marinha, o fundo que vale é o dela.
-      if (heights[id] <= SWIM && coastDistance(island.coast, x - island.x, z - island.z) < 0 && !holes.some((hole) => inHole(hole, x, heights[id], z))) flags[id] = SEA;
+      if (heights[id] <= SWIM && landDistance(island, x - island.x, z - island.z) < 0 && !holes.some((hole) => inHole(hole, x, heights[id], z))) flags[id] = SEA;
       else if (land.slopeAt(x, z) > MAX_SLOPE) flags[id] = STEEP;
     }
   }

@@ -109,6 +109,16 @@ export interface FindData {
   readonly heading: number;
 }
 
+/** Contorno extra: rochedo ao lado, pilar de um arco. Fica dentro do raio da ilha, com o baixio dela. */
+export interface Islet {
+  /** Como a da ilha, também a partir do centro dela. */
+  readonly coast: readonly Point[];
+  readonly forms?: readonly Form[];
+  /** Sem eles, os da ilha. */
+  readonly rise?: number;
+  readonly ground?: number;
+}
+
 /** Uma ilha, como está escrita no arquivo da sua região. */
 export interface IslandData {
   /** Nunca muda depois de publicado: outros dados se referem a ele. */
@@ -131,6 +141,8 @@ export interface IslandData {
   /** Polígono da costa, em sentido horário no mapa. */
   readonly coast: readonly Point[];
   readonly forms: readonly Form[];
+  /** Até cinco contornos extras. Vale a maior altura entre todos. */
+  readonly islets?: readonly Islet[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
   readonly reach?: number;
   /** Só nos postos avançados. */

@@ -2,9 +2,20 @@ import { describe, expect, it } from 'vitest';
 import catalog from '../../.specs/011-mapa-mundo/ilhas.md?raw';
 import { coastDistance } from './coast';
 import { berthOf, ISLANDS, type Island, type IslandKind, type Point } from './islands';
+import { SAMPLE } from './sample-island';
 import { MAP_HALF, quadrantAt, REGIONS, regionAt } from './map';
 
 const KINDS: Record<string, IslandKind> = { 'Posto avançado': 'outpost', Grande: 'large', Média: 'medium', Pequena: 'small' };
+
+/** Ilha de exemplo com um rochedo dentro da baía e outro ao largo. */
+const WITH_ISLETS: Island = {
+  ...SAMPLE,
+  radius: 230,
+  islets: [
+    { coast: [[-20, 90], [10, 80], [20, 110], [-10, 115]], forms: [{ kind: 'plateau', x: 0, z: 98, radius: 14, top: 0.6, height: 12 }], rise: 4 },
+    { coast: [[205, -20], [225, -5], [205, 15]] },
+  ],
+};
 
 /** Mar entre duas costas, pelos raios. */
 const gap = (a: Island, b: Island): number => Math.hypot(a.x - b.x, a.z - b.z) - a.radius - b.radius;
@@ -88,6 +99,23 @@ describe('contorno', () => {
           if ((j + 1) % coast.length !== i) expect(crosses(a, b, coast[j], next(coast, j)), `${name}, lados ${i} e ${j}`).toBe(false);
         }
       });
+    }
+  });
+});
+
+describe('contornos extras', () => {
+  it('são até cinco, de 3 a 24 pontos em sentido horário, dentro do raio e fora dos outros', () => {
+    for (const island of [...ISLANDS, WITH_ISLETS]) {
+      const { name, coast, islets = [], radius } = island;
+      expect(islets.length, name).toBeLessThanOrEqual(5);
+      const coasts = [coast, ...islets.map((islet) => islet.coast)];
+      for (const own of coasts.slice(1)) {
+        expect(own.length, name).toBeGreaterThanOrEqual(3);
+        expect(own.length, name).toBeLessThanOrEqual(24);
+        for (const [x, z] of own) expect(Math.hypot(x, z), name).toBeLessThanOrEqual(radius);
+        expect(own.reduce((sum, [x, z], i) => sum + x * next(own, i)[1] - next(own, i)[0] * z, 0), name).toBeGreaterThan(0);
+        for (const other of coasts) if (other !== own) for (const [x, z] of own) expect(coastDistance(other, x, z), name).toBeLessThan(0);
+      }
     }
   });
 });

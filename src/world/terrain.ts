@@ -1,6 +1,6 @@
 import { clamp, lerp, smoothstep } from '../core/math';
 import { coastDistance } from './coast';
-import { ISLANDS, type Channel, type Form, type Island, type Plaza, type Trail } from './islands';
+import { ISLANDS, type Channel, type Form, type Island, type Islet, type Plaza, type Point, type Trail } from './islands';
 import { MAP_HALF } from './map';
 import { pathDistance } from './path';
 
@@ -43,9 +43,14 @@ interface Dig extends Channel {
   readonly fromSea: boolean;
 }
 
-/** Uma ilha pronta para a conta. */
+/** Uma ilha pronta para a conta, ou um dos contornos extras dela. */
 interface Terrain {
   readonly island: Island;
+  readonly coast: readonly Point[];
+  readonly rise: number;
+  readonly ground: number;
+  /** Os contornos extras. */
+  readonly islets: readonly Terrain[];
   readonly raised: readonly Shape[];
   readonly dug: readonly Shape[];
   readonly plaza: Plaza | undefined;
@@ -66,16 +71,21 @@ function shapeOf(form: Form): Shape {
 
 const isDug = ({ kind }: Form): boolean => kind === 'crater' || kind === 'lagoon';
 
-const terrainOf = (island: Island): Terrain => {
-  const { forms, plaza, channels = [], trails = [], height, radius, shoal } = island;
+const terrainOf = (island: Island, islet: Islet = island): Terrain => {
+  const { plaza, channels = [], trails = [], height, radius, shoal } = island;
+  const { coast, forms = [], rise = island.rise, ground = island.ground } = islet;
   const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
   return {
     island,
+    coast,
+    rise,
+    ground,
+    islets: islet === island ? (island.islets ?? []).map((extra) => terrainOf(island, extra)) : [],
     raised: forms.filter((form) => !isDug(form)).map(shapeOf),
     dug: forms.filter(isDug).map(shapeOf),
     plaza,
     facing: [Math.sin(facing), Math.cos(facing)],
-    channels: channels.map((channel) => ({ ...channel, fromSea: channel.path.some(([x, z]) => coastDistance(island.coast, x, z) <= 0) })),
+    channels: channels.map((channel) => ({ ...channel, fromSea: channel.path.some(([x, z]) => coastDistance(coast, x, z) <= 0) })),
     trails,
     roughness: Math.min(ROUGHNESS * height, MAX_ROUGHNESS),
     reach: radius + shoal + (-SEA_FLOOR - SHOAL_DEPTH) * SLOPE_RUN,
@@ -101,7 +111,7 @@ export interface Relief {
 const NONE: readonly never[] = [];
 
 export function reliefOf(islands: readonly Island[]): Relief {
-  const terrains = islands.map(terrainOf);
+  const terrains = islands.map((island) => terrainOf(island));
   /** Ilhas que alcançam cada célula. */
   const index = Array.from({ length: SIDE * SIDE }, (_, i) => {
     const west = (i % SIDE) * CELL - MAP_HALF;
@@ -154,8 +164,15 @@ function islandHeight(terrain: Terrain, x: number, z: number): number {
   const dx = x - island.x;
   const dz = z - island.z;
   if (dx * dx + dz * dz >= reach * reach) return SEA_FLOOR;
-  const shore = coastDistance(island.coast, dx, dz);
-  return shore >= 0 ? landHeight(terrain, dx, dz, shore) : Math.max(SEA_FLOOR, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore, false));
+  let height = Math.max(SEA_FLOOR, contourHeight(terrain, dx, dz));
+  for (const islet of terrain.islets) height = Math.max(height, contourHeight(islet, dx, dz));
+  return height;
+}
+
+/** Altura como se só este contorno existisse, a partir do centro da ilha. */
+function contourHeight(terrain: Terrain, x: number, z: number): number {
+  const shore = coastDistance(terrain.coast, x, z);
+  return shore >= 0 ? landHeight(terrain, x, z, shore) : carved(terrain, seabed(terrain.island.shoal, -shore), x, z, -shore, false);
 }
 
 /** Fundo a `away` metros da costa, mar adentro. */
@@ -163,8 +180,7 @@ const seabed = (shoal: number, away: number): number => (away < shoal ? (-SHOAL_
 
 /** Altura a `shore` metros da costa, terra adentro. */
 function landHeight(terrain: Terrain, x: number, z: number, shore: number): number {
-  const { island, raised, dug, plaza } = terrain;
-  const { rise, ground } = island;
+  const { rise, ground, raised, dug, plaza } = terrain;
   let height = ground;
   for (const shape of raised) height = Math.max(height, shape.form.height * profile(shape, x, z));
   if (shore < rise) height *= 1 - (1 - shore / rise) ** 2;
@@ -175,8 +191,8 @@ function landHeight(terrain: Terrain, x: number, z: number, shore: number): numb
 }
 
 /** Ondulação do chão, em metros: some na costa e nas trilhas. */
-function roughness({ island, trails, roughness }: Terrain, x: number, z: number, shore: number): number {
-  let amount = shore < island.rise ? shore / island.rise : 1;
+function roughness({ rise, trails, roughness }: Terrain, x: number, z: number, shore: number): number {
+  let amount = shore < rise ? shore / rise : 1;
   for (const { path, width } of trails) amount = Math.min(amount, Math.max(0, pathDistance(path, x, z) - width / 2) / TRAIL_EDGE);
   if (amount === 0 || roughness === 0) return 0;
   return roughness * amount * (0.7 * noise(x / 32, z / 32) + 0.3 * noise(x / 13, z / 13));
