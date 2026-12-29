@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { REGION_LOOKS } from '../islands/soil-looks';
 import { CLIFF_BEDS } from './crag-art';
-import { CRAG_SURFACES } from './crag-surfaces';
-import { cutAlpha } from './foliage-art';
-import { ISLAND_SURFACES } from './island-surfaces';
+import { CRAG_DECALS, CRAG_SURFACES } from './crag-surfaces';
+import { CUTOUT, coverage, cutAlpha, cutoutLevels } from './foliage-art';
+import { ISLAND_DECALS, ISLAND_SURFACES } from './island-surfaces';
 import { IslandTextures, islandLayer } from './island-textures';
 import type { PixelArt, Rect } from './pixel-art';
 import { arrayTextureBytes, generateSurfaceData } from './surface-textures';
@@ -43,11 +43,12 @@ describe('superfícies dos Rochedos', () => {
     expect([hash(color), hash(normal)]).toEqual(['495174f', '150483ba']);
   });
 
-  it('somam até 0,75 MiB e entram e saem com a região', () => {
+  it('são quatro, somam até 0,75 MiB e entram e saem com a região', () => {
+    expect(CRAG_SURFACES.map((s) => s.name)).toEqual(['cliffRock', 'rockTop', 'heath', 'northAtlas']);
     const textures = new IslandTextures();
     const base = textures.bytes;
     textures.setRegions(['crags']);
-    expect(textures.bytes - base).toBe(arrayTextureBytes(LAYER_SIZE, CRAG_SURFACES.length) * 2);
+    expect(textures.bytes - base).toBe(arrayTextureBytes(LAYER_SIZE, 4) * 2);
     expect(textures.bytes - base).toBeLessThanOrEqual(0.75 * 1024 * 1024);
     for (const { name } of CRAG_SURFACES) expect(textures.surfaces[textures.uniforms.islandLayers.value[islandLayer(name)].w]).toBe(name);
     textures.setRegions(['palms']);
@@ -90,4 +91,43 @@ describe('superfícies dos Rochedos', () => {
     expect(g).toBeGreaterThanOrEqual(b);
     expect(r - b).toBeLessThan(20);
   });
+});
+
+describe('recortes do norte', () => {
+  const decals = Object.entries(CRAG_DECALS) as [keyof typeof CRAG_DECALS, Rect][];
+  const atlas = arts.northAtlas;
+  const cutouts = decals.filter(([, d]) => cutAlpha(atlas, d).some((a) => a < 1));
+
+  it('estão em ISLAND_DECALS, em múltiplos de 16 px e sem se sobrepor', () => {
+    expect(ISLAND_DECALS).toMatchObject(CRAG_DECALS);
+    for (const [i, [nameA, a]] of decals.entries()) {
+      for (const side of [a.x, a.y, a.w, a.h]) expect(side % 16, nameA).toBe(0);
+      expect(Math.max(a.x + a.w, a.y + a.h), nameA).toBeLessThanOrEqual(LAYER_SIZE);
+      for (const [nameB, b] of decals.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${nameA} × ${nameB}`).toBe(true);
+    }
+  });
+
+  it('plantas, asa e nadadeira são vazadas, com alfa nítido; as peles e a casca, inteiras', () => {
+    expect(cutouts.map(([name]) => name).sort()).toEqual(['pineBranch', 'pineCrown', 'pineFar', 'heather', 'heathTuft', 'kelp', 'cormorantWing', 'sealFlipper'].sort());
+    for (const [name, d] of cutouts) {
+      const alpha = cutAlpha(atlas, d);
+      expect(alpha.every((a) => a === 1 || a <= CUTOUT - 0.03), name).toBe(true);
+      const shown = coverage(alpha, d.w, d.h, 0);
+      expect(shown, name).toBeGreaterThan(0.2);
+      expect(shown, name).toBeLessThan(0.9);
+    }
+  });
+
+  it('nos mipmaps, nada some nem vira um retângulo cheio', () => {
+    for (const [name, d] of cutouts) {
+      const alpha = cutAlpha(atlas, d);
+      for (const level of cutoutLevels(d)) {
+        const far = coverage(alpha, d.w, d.h, level) / coverage(alpha, d.w, d.h, 0);
+        expect(far, `${name}, nível ${level}`).toBeGreaterThan(0.7);
+        expect(far, `${name}, nível ${level}`).toBeLessThan(1.45);
+      }
+    }
+  });
+
+  it('a casca do pinheiro casa na emenda', () => expectSeamless(atlas, CRAG_DECALS.pineBark, 'pineBark', 1.25));
 });

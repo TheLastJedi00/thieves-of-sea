@@ -1,12 +1,12 @@
-import { tint } from './foliage-art';
+import { Sprite, drawBlade, tint } from './foliage-art';
 import { blurred, scatter } from './ground-art';
-import { PALETTE } from './palette';
-import { mixRGB, organicField, shiftRGB, type PixelArt, type Rng } from './pixel-art';
+import { PALETTE, VOID } from './palette';
+import { mixRGB, organicField, shiftRGB, type PixelArt, type Rect, type RGB, type Rng } from './pixel-art';
 import { quantize } from './structure-art';
 
-/** Superfícies do Mar dos Rochedos: paredão, laje e urze. */
+/** Superfícies do Mar dos Rochedos: paredão, laje, urze e o atlas de plantas e animais do norte. */
 
-const { cragRock, moss, lichen, heather, heathGrass } = PALETTE;
+const { cragRock, moss, lichen, heather, heathGrass, pine, bark, kelp, cormorant, seal, beak } = PALETTE;
 
 // ---------------------------------------------------------------------------
 // Rochas e chão
@@ -210,4 +210,223 @@ export function drawHeath(art: PixelArt, rng: Rng): void {
       if (rng.chance(0.6)) art.pixel(x, y + 1, { color: tint(heather, bloom + 0.1 + front * 0.5), height: 0.95 });
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Atlas do norte: plantas
+// ---------------------------------------------------------------------------
+
+/** Tufo de agulhas: um leque de riscos curtos em volta de `angle`, escuro no pé e claro na ponta. */
+function drawNeedles(sprite: Sprite, rng: Rng, x: number, y: number, angle: number, o: { length: number; count: number; spread: number; level: number; height: number }): void {
+  for (let n = 0; n < o.count; n++) {
+    const a = angle + ((n + 0.5) / o.count - 0.5) * o.spread + rng.range(-0.12, 0.12);
+    const length = o.length * rng.range(0.75, 1.1);
+    sprite.line(x, y, x + Math.cos(a) * length, y + Math.sin(a) * length, 1, (t) => ({ color: tint(pine, o.level - 0.3 + t * 0.5 + Math.sin(a) * 0.12), height: o.height + t * 0.15 }));
+  }
+}
+
+/** Ramo de pinheiro deitado: o pé em u = 0, a haste no meio e os raminhos abertos para a ponta. */
+export function drawPineBranch(art: PixelArt, rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  const middle = cut.h / 2;
+  const twigs: { x: number; side: number; reach: number }[] = [];
+  for (let x = 5; x < cut.w - 10; x += 5) {
+    const t = x / cut.w;
+    for (const side of [1, -1]) twigs.push({ x: x + (side > 0 ? 0 : 2), side, reach: (middle - 4) * Math.min(1, 0.55 + t * 2) * (1 - t ** 2 * 0.75) * rng.range(0.85, 1.05) });
+  }
+  for (const { x, side, reach } of twigs) {
+    const own = side * 0.1 + rng.range(-0.1, 0.1);
+    for (let k = 0; k <= reach; k += 2.6) {
+      const t = k / reach;
+      drawNeedles(sprite, rng, x + k * 0.75, middle + side * k, side * (0.92 - t * 0.2), { length: 5, count: 5, spread: 2.5, level: own - 0.3 + t * 0.55, height: 0.35 + t * 0.3 });
+    }
+    sprite.line(x, middle, x + reach * 0.35, middle + side * reach * 0.5, 1, () => ({ color: tint(bark, -0.6), height: 0.8 }));
+  }
+  for (const y of [-2, 0, 2]) drawNeedles(sprite, rng, cut.w - 9, middle + y, y * 0.2, { length: 7, count: 5, spread: 1.6, level: 0.25, height: 0.6 });
+  sprite.line(0, middle - 0.5, cut.w - 8, middle - 0.5, 2, (t) => ({ color: tint(bark, 0.05 - t * 0.4), height: 1 }));
+}
+
+/** Almofada de agulhas, achatada pelo vento: as de trás escuras, as do alto claras. */
+function drawPad(sprite: Sprite, rng: Rng, o: { cx: number; cy: number; rx: number; ry: number; count: number; length: number }): void {
+  for (let n = 0; n < o.count; n++) {
+    const front = n / o.count;
+    const angle = rng.range(0, Math.PI * 2);
+    const far = Math.sqrt(rng.next()) * (1 - front * 0.15);
+    const [x, y] = [Math.cos(angle) * far, Math.sin(angle) * far];
+    drawNeedles(sprite, rng, o.cx + x * o.rx, o.cy + y * o.ry, Math.PI / 2 - x * 0.9, {
+      length: o.length,
+      count: 5,
+      spread: 1.9,
+      level: -0.55 + front * 0.5 + y * 0.42 + rng.range(-0.1, 0.1),
+      height: 0.2 + front * 0.55,
+    });
+  }
+}
+
+/** Tufo da copa do pinheiro: vários, em andares, fazem a árvore. */
+export function drawPineCrown(art: PixelArt, rng: Rng, cut: Rect): void {
+  drawPad(new Sprite(art, cut), rng, { cx: cut.w / 2, cy: cut.h * 0.4, rx: cut.w / 2 - 5, ry: cut.h * 0.36, count: 150, length: 6 });
+}
+
+/** Pinheiro inteiro, para o cartão de longe: tronco torto e andares levados pelo vento, para u alto. */
+export function drawPineFar(art: PixelArt, rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  const trunk = (y: number): number => 13 + 13 * (y / cut.h) ** 1.4;
+  for (let y = 0; y < cut.h - 9; y++) for (let n = 0; n < 4; n++) sprite.dot(trunk(y) + n, y, tint(bark, n * 0.2 - 0.45), 0.5);
+  for (const [cx, cy, rx, ry] of [[12, 17, 7, 2.5], [31, 20, 12, 3], [19, 27, 9, 3], [34, 31, 9, 3], [27, 38, 11, 4]]) {
+    drawPad(sprite, rng, { cx, cy, rx, ry, count: 44, length: 4.5 });
+  }
+}
+
+/** Casca de pinheiro em placas compridas, parda e cinza. Repete em u e em v. */
+export function drawPineBark(art: PixelArt, rng: Rng, cut: Rect): void {
+  const rough = organicField(rng, cut.h, 3, 4);
+  // Duas colunas de placas de 8 × 16 px, desencontradas.
+  const tones = Array.from({ length: 4 }, () => rng.range(-0.12, 0.2));
+  new Sprite(art, cut).fill((x, y) => {
+    const column = Math.floor(x / 8);
+    const v = (y + column * 7 + Math.round(1.2 * Math.sin((x / cut.w) * Math.PI * 4))) % cut.h;
+    const edge = Math.min(x % 8, v % 16) - (rough(x * 2, y) > 0.5 ? 1 : 0);
+    if (edge < 1) return { color: tint(bark, -0.75), height: 0.1 };
+    const own = tones[column * 2 + Math.floor(v / 16)];
+    return { color: mixRGB(tint(bark, own + rough(x * 2, y) * 0.3 + (v % 16 > 13 ? 0.25 : 0)), cragRock.base, 0.15), height: 0.65 + rough(x * 2, y) * 0.2 };
+  });
+}
+
+/** Moita de urze: hastes finas e, na metade de cima, espigas de flor. O pé fica embaixo. */
+export function drawHeather(art: PixelArt, rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  const count = 46;
+  for (let n = 0; n < count; n++) {
+    const front = n / count;
+    // Ângulo áureo: as hastes cobrem a cúpula por igual.
+    const side = ((n * 0.618) % 1) * 2 - 1;
+    const top = (cut.h - 3) * (1 - front * 0.5) * Math.sqrt(1 - side * side * 0.6) * rng.range(0.85, 1);
+    const [foot, lean] = [cut.w / 2 + side * 8, side * 6 + rng.range(-1, 1)];
+    const own = -0.35 + front * 0.4 + rng.range(-0.12, 0.12);
+    for (let k = 0; k < top; k++) {
+      const t = k / top;
+      const x = foot + lean * t ** 1.5;
+      const flower = t > 0.5 + rng.range(-0.08, 0.08);
+      for (let w = 0; w < (t < 0.88 ? 2 : 1); w++) {
+        if (flower) sprite.dot(x + w, k, tint(heather, own - 0.15 + t * 0.55 + rng.range(-0.25, 0.25) - w * 0.15), 0.5 + t * 0.4);
+        else sprite.dot(x + w, k, tint(moss, own - 0.45 + t * 0.8 + w * 0.12), 0.3);
+      }
+    }
+  }
+}
+
+/** Tufo de capim seco do alto das ilhas, deitado pelo vento para u alto. */
+export function drawHeathTuft(art: PixelArt, rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  const count = 26;
+  for (let n = 0; n < count; n++) {
+    const front = n / count;
+    const x = cut.w * 0.42 + rng.range(-0.27, 0.27) * cut.w;
+    drawBlade(sprite, x, (cut.h - 6) * (1 - front * 0.45) * rng.range(0.7, 1), ((x - cut.w * 0.42) / cut.w) * 16 + rng.range(0, 7), 2, heathGrass, -0.22 + front * 0.36 + (n % 3) * 0.1);
+  }
+}
+
+/** Alga de beira de laje: fitas largas e onduladas, com o pé embaixo. */
+export function drawKelp(art: PixelArt, rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  const count = 9;
+  for (let n = 0; n < count; n++) {
+    const front = n / count;
+    const side = ((n * 4) % count) / (count - 1) - 0.5;
+    const top = (cut.h - 2) * (1 - front * 0.5) * rng.range(0.8, 1);
+    const phase = rng.range(0, Math.PI * 2);
+    for (let k = 0; k < top; k++) {
+      const t = k / top;
+      const x = cut.w / 2 + side * (12 + t * 13) + Math.sin(phase + k * 0.45) * (0.5 + t * 1.6);
+      const width = t < 0.2 || t > 0.9 ? 2 : 3;
+      for (let w = 0; w < width; w++) {
+        const rib = w === 1 && width > 2;
+        sprite.dot(x + w - width / 2, k, tint(kelp, -0.45 + front * 0.4 + t * 0.4 + (rib ? -0.22 : w === width - 1 ? 0.22 : 0)), 0.35 + front * 0.4 - (rib ? 0.1 : 0));
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Atlas do norte: animais, com a cabeça em u alto e o dorso em v alto
+// ---------------------------------------------------------------------------
+
+/** Corpo do corvo-marinho: penas em escama, quase pretas, com brilho verde no dorso. */
+export function drawCormorantBody(art: PixelArt, _rng: Rng, cut: Rect): void {
+  new Sprite(art, cut).fill((x, y) => {
+    const row = Math.floor(y / 3);
+    const scale = (x + (row % 2) * 2) % 4;
+    const quill = y % 3 === 0 ? scale !== 2 : y % 3 === 1 && scale === 0;
+    return { color: tint(cormorant, (quill ? -0.4 : 0.12) + (y > 10 ? 0.2 : 0) - (x < 6 ? 0.25 : 0)), height: quill ? 0.35 : 0.7 };
+  });
+}
+
+/** Cabeça de lado: olho verde, garganta amarela e a base clara do bico em u = 1. */
+export function drawCormorantHead(art: PixelArt, rng: Rng, cut: Rect): void {
+  const down = organicField(rng, art.size, 4, 2);
+  new Sprite(art, cut).fill((x, y) => {
+    if (x === 10 && y === 10) return { color: VOID, height: 0.4 };
+    if (Math.abs(x - 10) + Math.abs(y - 10) === 1) return { color: tint(pine, 0.95), height: 0.6 };
+    if (x > 12) return { color: y > 8 ? tint(cormorant, 0.7) : tint(beak, y > 5 ? 0 : -0.3), height: 0.8 };
+    if (x > 8 && y > 3 && y < 8) return { color: tint(beak, (y - 6) * 0.15), height: 0.6 };
+    return { color: tint(cormorant, down(x, y) * 0.25 + (y - 8) * 0.04), height: 0.5 + down(x, y) * 0.2 };
+  });
+}
+
+/** Asa aberta a secar: a raiz em u = 0, a borda da frente no alto e as penas soltas embaixo. */
+export function drawCormorantWing(art: PixelArt, _rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  for (let x = 0; x < cut.w; x++) {
+    const t = x / (cut.w - 1);
+    const top = cut.h - 1 - Math.round(2.5 * (2 * t - 0.8) ** 2);
+    const feather = x % 4;
+    const chord = (t < 0.5 ? 10 + t * 6 : 13 - (t - 0.5) * 8) - (feather === 3 ? 4 : feather === 0 ? 1 : 0);
+    for (let k = 0; k < chord && top - k >= 0; k++) {
+      const covert = k < 5;
+      const level = covert ? 0.35 - k * 0.1 + (x % 3 === 0 ? -0.15 : 0) : (feather === 3 ? -0.6 : feather === 1 ? 0.2 : -0.12) - (k === 5 ? 0.35 : 0);
+      sprite.dot(x, top - k, tint(cormorant, level), covert ? 0.85 : 0.6 - (feather === 3 ? 0.25 : 0));
+    }
+  }
+}
+
+/** Couro da foca: dorso escuro, barriga clara e malhas redondas. */
+const sealHide = (y: number, h: number, blotch: number, sheen: number): RGB => {
+  const v = y / (h - 1);
+  return tint(seal, 0.42 - v * 0.75 + sheen * 0.14 - (blotch > 0.32 ? 0.38 : 0) + (v > 0.55 && v < 0.75 ? 0.16 : 0));
+};
+
+export function drawSealBody(art: PixelArt, rng: Rng, cut: Rect): void {
+  const [blotch, sheen] = [organicField(rng, art.size, 5, 4), organicField(rng, art.size, 7, 2)];
+  new Sprite(art, cut).fill((x, y) => ({ color: sealHide(y, cut.h, blotch(x, y), sheen(x, y)), height: 0.55 + sheen(x, y) * 0.12 - (blotch(x, y) > 0.32 ? 0.04 : 0) }));
+}
+
+/** Cabeça da foca de lado: olho grande, focinho claro com bigodes e o nariz em u = 1. */
+export function drawSealHead(art: PixelArt, rng: Rng, cut: Rect): void {
+  const [blotch, sheen] = [organicField(rng, art.size, 4, 3), organicField(rng, art.size, 7, 2)];
+  new Sprite(art, cut).fill((x, y) => {
+    if (x === 9 && y === 11) return { color: tint(seal, 1), height: 0.6 };
+    if (x > 7 && x < 11 && y > 8 && y < 12) return { color: VOID, height: 0.7 };
+    if (x > 13 && y > 6 && y < 10) return { color: VOID, height: 0.8 };
+    if (x > 9 && y === 4) return { color: tint(seal, -0.85), height: 0.2 };
+    if (x > 10 && y < 9) return { color: tint(seal, (x + y * 2) % 5 === 0 ? -0.35 : 0.5), height: 0.8 };
+    return { color: sealHide(y, cut.h, blotch(x, y), sheen(x, y)), height: 0.55 + sheen(x, y) * 0.12 };
+  });
+}
+
+/** Nadadeira: a raiz em u = 0 e os cinco dedos em u = 1. */
+export function drawSealFlipper(art: PixelArt, _rng: Rng, cut: Rect): void {
+  const sprite = new Sprite(art, cut);
+  for (let x = 0; x < cut.w; x++) {
+    const t = x / (cut.w - 1);
+    const half = 3.5 + 4.4 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5);
+    for (let y = 0; y < cut.h; y++) {
+      const v = (y + 0.5 - cut.h / 2) / half;
+      if (Math.abs(v) > 1) continue;
+      const finger = ((v + 1) * 2.5) % 1;
+      const groove = t > 0.35 && (finger < 0.2 || finger > 0.85);
+      if (x > cut.w - 2 - (groove ? 3 : 0) - Math.abs(v) * 3) continue;
+      sprite.dot(x, y, tint(seal, -0.35 + v * 0.15 + (groove ? -0.35 : 0.12) - t * 0.1), groove ? 0.35 : 0.7);
+    }
+  }
 }
