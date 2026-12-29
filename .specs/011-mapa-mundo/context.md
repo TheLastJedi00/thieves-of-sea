@@ -25,7 +25,7 @@ Limitações de hoje, conferidas no código:
 | Ações | Aproximar e arrastar, marcar destinos, ver a ilha, rumo e distância | Escolha do usuário |
 | Borda | **Mar que destrói o navio**. Nesta spec, só o aviso visual | Escolha do usuário. O dano ao casco ainda não existe |
 | Origem dos dados | Ilhas escritas em arquivo, sem sorteio durante o jogo | Pedido do usuário: mapa fixo e não procedural |
-| Postos avançados | Dez, os "outposts" do pedido: três por região e um no centro | Nenhum ponto navegável fica a mais de 3,5 km de um posto |
+| Postos avançados | Dez, os "outposts" do pedido: três por região e um no centro | Até 4.500 m do centro em cada eixo, nenhum ponto fica a mais de 3,5 km da costa de um posto |
 | Mesa | Muda de lugar, sem sair da sala | Ela passa a ser um posto de uso |
 
 ## Mundo (`src/world/`)
@@ -151,7 +151,7 @@ Vista (centro e aproximação) e marcadores ficam no navio, em estado serializá
 ## Borda: Águas Negras
 
 - O limite do mapa é a linha dos 5.000 m. Dali para fora, ao longo de **300 m**, a água escurece até o preto, e a névoa fecha.
-- Um aviso curto aparece ao cruzar a linha: "Águas Negras! O casco não vai aguentar". Outro aparece ao voltar.
+- Um aviso curto aparece ao cruzar a linha: "Águas Negras! O casco não vai aguentar". Outro aparece ao voltar: "De volta às águas do mapa".
 - **Nesta spec, o navio não sofre dano** e pode seguir em frente. No mapa, ele fica preso à borda, apontando seu rumo real.
 - `borderAt(x, z)` devolve de 0 a 1 o quanto se está fora. O dano da spec futura usará o mesmo valor.
 - A passagem é contínua, e o aviso se distingue à noite e na Tempestade.
