@@ -44,9 +44,9 @@ export const EMBER_LARGE: readonly IslandData[] = [
     channels: [
       THUNDER.cut,
       RIM.cut,
-      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, a 181 m, e chega a ele.
+      // O lado baixo da borda, e a rampa de pedra que sai do lago, passa pela sacada da gruta, 10 m acima dele, e chega a ele.
       { path: [[8, -58, 195], [14, -86, 195]], width: 11, bank: 0.45 },
-      { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [28, -3, 175.1], [34, -12, 178.8], [36, -17, 180.9], [35, -27, 180.9], [33, -37, 183.9], [29, -46, 187.5], [22, -54, 191.1], [14, -59, 194.8]], width: 12, bank: 4, ramp: true },
+      { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [26, -1, 174.0], [31, -10, 174.0], [35, -19, 176.9], [35, -29, 180.6], [33, -39, 184.2], [28, -48, 187.9], [21, -55, 191.5], [12, -60, 195.0]], width: 12, bank: 4, ramp: true },
       // Boca da Garganta do Trovão, no quarto patamar, rumo 270.
       { path: [[112, -46, 150], [100, -46, 150]], width: 11, bank: 3 },
       // Boca do Tubo do Sal, no espigão da praia do sul, rumo 0.

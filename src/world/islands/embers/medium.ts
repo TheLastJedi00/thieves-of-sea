@@ -47,7 +47,7 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     channels: [
       EMBER.cut,
       // Boca do Tubo da Brasa, rumo 90.
-      { path: [[-98, -24, 2.8], [-66, -24, 3.4]], width: 10, bank: 3 },
+      { path: [[-130, 48, 2.8], [-112, 48, 3.4]], width: 10, bank: 3 },
       // Corredores de cinza entre as línguas do campo. As fendas atravessam os três e barram a passagem.
       { path: [[25, -14, 3.2], [100, -104, 3.2]], width: 8, bank: 1.4 },
       { path: [[2, -30, 3.2], [73, -115, 3.2]], width: 8, bank: 1.4 },
@@ -56,7 +56,7 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
     ],
     trails: [
       EMBER.trail,
-      { path: [[-120, -28], [-98, -24], [-68, -24]], width: 3 },
+      { path: [[-138, 44], [-128, 48], [-113, 48]], width: 3 },
       { path: [[2, -30], [48, 2]], width: 3 },
     ],
     lava: [
