@@ -30,4 +30,8 @@ export const SAMPLE: Island = {
     { path: [[-110, -40, -5]], width: 10, bank: 0.5 },
   ],
   trails: [{ path: [[0, 0], [20, -85]], width: 3 }],
+  soils: [
+    { kind: 'forest', x: 20, z: -85, radius: 60 },
+    { kind: 'mud', x: -110, z: -40, radius: 45 },
+  ],
 };

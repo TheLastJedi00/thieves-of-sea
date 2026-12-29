@@ -61,7 +61,7 @@ Cada ilha é uma **folha** de 257 × 257 nós alinhados ao mundo:
 | Ilha | Passo | Lado |
 |---|---|---|
 | Raio + baixio + 25 m até 256 m | 2 m | 512 m |
-| As demais (as 12 grandes, no catálogo de hoje) | 4 m | 1.024 m |
+| As demais (todas as grandes e algumas médias) | 4 m | 1.024 m |
 
 - Os 25 m a mais levam o fundo até 8 m, onde a água já é opaca.
 - A altura é guardada em 16 bits inteiros, em passos de 5 mm, de -60 a 267 m. Lógica e desenho usam o valor já arredondado.

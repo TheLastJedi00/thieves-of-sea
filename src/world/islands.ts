@@ -4,6 +4,7 @@ import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
 import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
+import type { SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
@@ -11,21 +12,25 @@ export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
 /** Ponto em metros, a partir do centro da ilha. */
 export type Point = readonly [x: number, z: number];
 
-/**
- * Forma de relevo, numa elipse. Onde duas se cruzam, vale a mais alta. `crater` e `lagoon` são
- * cavadas depois, até a altura delas.
- */
-export interface Form {
-  readonly kind: 'hill' | 'cone' | 'crater' | 'plateau' | 'ridge' | 'spire' | 'lagoon';
+/** Elipse no chão. */
+export interface Area {
   /** Centro, a partir do centro da ilha. */
   readonly x: number;
   readonly z: number;
   /** Meio comprimento no eixo do rumo `turn`. */
   readonly radius: number;
-  /** Meia largura; sem ela, a forma é redonda. */
+  /** Meia largura; sem ela, é redonda. */
   readonly across?: number;
   /** Rumo do eixo, em graus de bússola. */
   readonly turn?: number;
+}
+
+/**
+ * Forma de relevo. Onde duas se cruzam, vale a mais alta. `crater` e `lagoon` são cavadas depois, até a
+ * altura delas.
+ */
+export interface Form extends Area {
+  readonly kind: 'hill' | 'cone' | 'crater' | 'plateau' | 'ridge' | 'spire' | 'lagoon';
   /** Altura do topo, ou do fundo nas cavadas, em metros acima do mar. */
   readonly height: number;
   /** Parte plana no meio, de 0 a 1 do raio. Dela até a beira, a forma desce. */
@@ -67,6 +72,13 @@ export interface Trail {
   readonly width: number;
 }
 
+/** Solo escrito à mão, por cima do que sai do relevo. Vale a última mancha da lista. */
+export interface SoilPatch extends Area {
+  readonly kind: SoilKind;
+  /** Só na classe `lava`, de 0 a 1. */
+  readonly heat?: number;
+}
+
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
 export interface Berth {
   /** A partir do centro da ilha. */
@@ -103,6 +115,7 @@ export interface IslandData {
   readonly plaza?: Plaza;
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
+  readonly soils?: readonly SoilPatch[];
 }
 
 export interface Island extends IslandData {

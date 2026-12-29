@@ -83,6 +83,8 @@ const INDEX_MARGIN = 10;
 export interface Relief {
   /** Altura do terreno em metros: positiva em terra, zero na costa e negativa no fundo do mar e das lagoas. */
   heightAt(x: number, z: number): number;
+  /** A mesma altura, como se só esta ilha existisse. */
+  heightOf(island: Island, x: number, z: number): number;
   /** Ilhas cujo fundo pode chegar ao ponto: quase sempre uma ou nenhuma. */
   around(x: number, z: number): readonly Island[];
 }
@@ -102,22 +104,16 @@ export function reliefOf(islands: readonly Island[]): Relief {
   const cellAt = (x: number, z: number): number =>
     Math.abs(x) >= MAP_HALF || Math.abs(z) >= MAP_HALF ? -1 : Math.floor((z + MAP_HALF) / CELL) * SIDE + Math.floor((x + MAP_HALF) / CELL);
 
+  const terrainFor = new Map(terrains.map((terrain) => [terrain.island, terrain]));
+
   return {
     heightAt(x, z) {
       const cell = cellAt(x, z);
       let height = SEA_FLOOR;
-      if (cell < 0) return height;
-      for (const terrain of index[cell]) {
-        const { island, reach } = terrain;
-        const dx = x - island.x;
-        const dz = z - island.z;
-        if (dx * dx + dz * dz >= reach * reach) continue;
-        const shore = coastDistance(island.coast, dx, dz);
-        if (shore >= 0) return landHeight(terrain, dx, dz, shore);
-        height = Math.max(height, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore));
-      }
+      if (cell >= 0) for (const terrain of index[cell]) height = Math.max(height, islandHeight(terrain, x, z));
       return height;
     },
+    heightOf: (island, x, z) => islandHeight(terrainFor.get(island)!, x, z),
     around(x, z) {
       const cell = cellAt(x, z);
       return cell < 0 ? NONE : owners[cell];
@@ -142,6 +138,15 @@ export function islandAt(x: number, z: number, margin = 0): Island | null {
     found = island;
   }
   return found;
+}
+
+function islandHeight(terrain: Terrain, x: number, z: number): number {
+  const { island, reach } = terrain;
+  const dx = x - island.x;
+  const dz = z - island.z;
+  if (dx * dx + dz * dz >= reach * reach) return SEA_FLOOR;
+  const shore = coastDistance(island.coast, dx, dz);
+  return shore >= 0 ? landHeight(terrain, dx, dz, shore) : Math.max(SEA_FLOOR, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore));
 }
 
 /** Fundo a `away` metros da costa, mar adentro. */
