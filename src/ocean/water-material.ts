@@ -1,5 +1,8 @@
 import { Color, MeshLambertMaterial, SRGBColorSpace, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
-import { SEA_STATES, type SeaMix, type SeaStateId } from '../sea/waves';
+import type { Weather } from '../climate/climate';
+import { mod } from '../core/math';
+import { SEA_STATES, type SeaStateId } from '../sea/waves';
+import { velocityTo } from '../sea/wind';
 import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
@@ -14,10 +17,10 @@ import { MAP_HALF } from '../world/map';
 
 /** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
 export const WATER_PERIOD = 64;
-/** Velocidade, em m/s, de cada uma das duas leituras das marolas. */
+/** Velocidade, em m/s, de cada uma das duas leituras das marolas, e quanto se desvia do vento, em radianos. */
 const RIPPLE_DRIFT = [
-  [-0.22, 0.46],
-  [-0.35, 0.29],
+  { speed: 0.51, turn: -0.08 },
+  { speed: 0.45, turn: 0.36 },
 ] as const;
 /** Até esta profundidade, em metros, a água é transparente em qualquer estado; dali em diante, começa a ficar opaca. */
 const CLEAR_DEPTH = 1.5;
@@ -32,7 +35,6 @@ const BLACKNESS = 0.96;
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 
-const mod = (value: number, period: number): number => ((value % period) + period) % period;
 const linear = ([r, g, b]: RGB): Color => new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
 
 const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : value.toPrecision(7));
@@ -61,12 +63,17 @@ export function createWaterUniforms() {
 }
 export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
 
-/** `mix` é o mar de quem olha: transparência e reflexo não mudam de um ponto da água para outro. */
-export function updateWaterUniforms(uniforms: WaterUniforms, mix: SeaMix, t: number, originX: number, originZ: number): void {
+/**
+ * Leva a água `dt` segundos adiante. O clima é o de quem olha: transparência, reflexo e rumo das marolas
+ * não mudam de um ponto da água para outro. A deriva se soma quadro a quadro: multiplicada pelo relógio,
+ * ela saltaria quilômetros a cada giro do vento.
+ */
+export function updateWaterUniforms(uniforms: WaterUniforms, { heading, mix }: Weather, dt: number, originX: number, originZ: number): void {
   uniforms.waterOrigin.value.set(mod(originX, WATER_PERIOD), mod(originZ, WATER_PERIOD));
   uniforms.waterCenter.value.set(originX, originZ);
-  const [a, b] = RIPPLE_DRIFT;
-  uniforms.waterDrift.value.set(mod(a[0] * t, WATER_PERIOD), mod(a[1] * t, WATER_PERIOD), mod(b[0] * t, WATER_PERIOD), mod(b[1] * t, WATER_PERIOD));
+  const drift = uniforms.waterDrift.value;
+  const [a, b] = RIPPLE_DRIFT.map(({ speed, turn }) => velocityTo(heading + turn, speed * dt));
+  drift.set(mod(drift.x + a.x, WATER_PERIOD), mod(drift.y + a.z, WATER_PERIOD), mod(drift.z + b.x, WATER_PERIOD), mod(drift.w + b.z, WATER_PERIOD));
   uniforms.waterOpaqueDepth.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * OPAQUE_DEPTH[id], 0);
   uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
 }
@@ -128,7 +135,7 @@ const mat3x2 FOAM_RANGES = mat3x2(${floats(SEA_STATES.flatMap(({ id }) => [FOAM_
 /** Camada da água na densidade pedida; a deriva anda em texels inteiros, para o desenho não borrar. */
 vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec2 dy) {
   float scale = density / ${WATER_SIZE}.0;
-  vec2 uv = meters * scale + floor(drift * density) / ${WATER_SIZE}.0;
+  vec2 uv = meters * scale - floor(drift * density) / ${WATER_SIZE}.0;
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
 

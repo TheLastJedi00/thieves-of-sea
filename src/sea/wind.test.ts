@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { weatherAt, windAt } from '../climate/climate';
-import { RAIN_VELOCITIES, TUFT_VELOCITY } from '../weather/rain';
 import { fullnessLabel, fullnessOf, trimOf, yieldOf, type SailCut } from './sail-trim';
-import { relativeWind, fixedWindAt, windHeading, windStrength, wrapAngle } from './wind';
+import { relativeWind, fixedWindAt, velocityTo, windHeading, windStrength, wrapAngle } from './wind';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 const CUTS: [SailCut, number][] = [['square', deg(45)], ['gaff', deg(60)], ['lateen', deg(50)]];
 
 describe('vento', () => {
-  it('o vento fixo, que a chuva ainda segue, vai para 210°', () => {
-    const { dirX, dirZ } = fixedWindAt(300, -80);
-    expect(wrapAngle(windHeading({ dirX, dirZ }) - deg(210))).toBeCloseTo(0, 9);
-    for (const v of [...RAIN_VELOCITIES, TUFT_VELOCITY]) {
-      const speed = Math.hypot(v.x, v.z);
-      expect([v.x / speed, v.z / speed]).toEqual([expect.closeTo(dirX, 9), expect.closeTo(dirZ, 9)]);
+  it('o vento fixo, que a fumaça ainda segue, vai para 210°', () => {
+    expect(wrapAngle(windHeading(fixedWindAt(300, -80)) - deg(210))).toBeCloseTo(0, 9);
+  });
+
+  it('o que o vento leva anda no rumo dele', () => {
+    for (const [x, z, t] of [[0, 0, 0], [3464, 2000, 31_000_000]]) {
+      const { dirX, dirZ } = windAt(x, z, t);
+      const v = velocityTo(weatherAt(x, z, t).heading, 5);
+      expect([v.x, v.z]).toEqual([expect.closeTo(5 * dirX, 9), expect.closeTo(5 * dirZ, 9)]);
     }
   });
 

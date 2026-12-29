@@ -321,7 +321,7 @@ stage.onUpdate((dt) => {
   const weather = seaWeather(sea, now, eyeX, eyeZ);
   const atmosphere = atmosphereAt(shownDay(day, now), weather.mix, borderAt(eyeX, eyeZ), weather.ash);
   stage.lighting.update(atmosphere);
-  rain.update(sea, weather.mix, now, atmosphere.rain);
+  rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;

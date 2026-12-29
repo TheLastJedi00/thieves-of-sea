@@ -14,11 +14,14 @@ export interface Wind {
 
 const STEADY: Wind = { dirX: -Math.sin(Math.PI / 6), dirZ: Math.cos(Math.PI / 6) };
 
-/** Vento fixo, para 210°. Só a chuva e a fumaça ainda o leem: todo o resto usa o `windAt` de `src/climate/`. */
+/** Vento fixo, para 210°. Só a fumaça ainda o lê: todo o resto usa o `windAt` de `src/climate/`. */
 export const fixedWindAt = (_x: number, _z: number): Wind => STEADY;
 
 /** Rumo para onde o vento vai. */
 export const windHeading = ({ dirX, dirZ }: Wind): number => Math.atan2(dirX, -dirZ);
+
+/** Velocidade, em X e Z, do que anda a `speed` m/s no rumo `heading`. */
+export const velocityTo = (heading: number, speed: number): { x: number; z: number } => ({ x: Math.sin(heading) * speed, z: -Math.cos(heading) * speed });
 
 /** Força de cada mar, de 0 a 1. Só muda a aparência: a velocidade do navio não depende dela. */
 const STRENGTH: SeaMix = { coast: 0.35, open: 0.65, storm: 1 };

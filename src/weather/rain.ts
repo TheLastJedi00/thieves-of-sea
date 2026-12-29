@@ -17,11 +17,13 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three';
+import type { Weather } from '../climate/climate';
+import { mod } from '../core/math';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { WAVES_GLSL, createWaveUniforms, setWaveUniforms } from '../ocean/wave-glsl';
 import { LIVE_SEA, type SeaState } from '../sea/sea-state';
 import { seaMoment, type SeaMix } from '../sea/waves';
-import { fixedWindAt, windStrength } from '../sea/wind';
+import { velocityTo, windStrength } from '../sea/wind';
 import { MAX_COVER_SPANS, sheltered, type CoverSpan } from '../ships/rain-cover';
 import { PALETTE } from '../textures/palette';
 import { Rng, type RGB } from '../textures/pixel-art';
@@ -49,23 +51,36 @@ const GUST_LIFE = 1.8;
 /** Duração de um tufo, em segundos. */
 const TUFT_LIFE = 3.2;
 
-/** O vento sopra para onde vão as ondas mais longas do mar. */
-const { dirX, dirZ } = fixedWindAt(0, 0);
-const windward = (speed: number, fall: number): Vector3 => new Vector3(dirX * speed, -fall, dirZ * speed);
-/** Três camadas de gotas, cada uma com a sua velocidade em m/s: a chuva não cai em bloco. */
-export const RAIN_VELOCITIES: readonly Vector3[] = [windward(5, 10), windward(6.2, 11.2), windward(4.4, 8.8)];
-export const TUFT_VELOCITY = windward(8, 0);
-export const GUST_VELOCITY = windward(11, 0);
+/** O que o vento leva: rapidez no rumo dele e queda, em m/s, num volume de lado `box` que se repete. */
+export interface Drifting {
+  readonly speed: number;
+  readonly fall: number;
+  readonly box: number;
+}
+/** Três camadas de gotas, cada uma com a sua velocidade: a chuva não cai em bloco. */
+export const RAIN_LAYERS: readonly Drifting[] = [
+  { speed: 5, fall: 10, box: RAIN_BOX },
+  { speed: 6.2, fall: 11.2, box: RAIN_BOX },
+  { speed: 4.4, fall: 8.8, box: RAIN_BOX },
+];
+export const TUFTS: Drifting = { speed: 8, fall: 0, box: TUFT_BOX };
+export const GUSTS: Drifting = { speed: 11, fall: 0, box: GUST_BOX };
 
-const mod = (value: number, period: number): number => ((value % period) + period) % period;
+const wrap = (v: Vector3, box: number): Vector3 => v.set(mod(v.x, box), mod(v.y, box), mod(v.z, box));
+
+export function velocityOf({ speed, fall }: Drifting, heading: number): Vector3 {
+  const { x, z } = velocityTo(heading, speed);
+  return new Vector3(x, -fall, z);
+}
 
 /**
- * Deslocamento de uma camada em relação à câmera, módulo `box`. A conta é feita em precisão dupla:
- * nem o relógio absoluto nem as posições distantes cabem nos 32 bits da GPU.
+ * Soma a `drift` o avanço de `dt` segundos com o vento de agora, módulo o lado do volume. Multiplicado
+ * pelo relógio absoluto, um giro mínimo do vento levaria as gotas a quilômetros dali.
  */
-export function wrapOffset(out: Vector3, velocity: Vector3, t: number, center: Vector3, box: number): Vector3 {
-  return out.set(mod(velocity.x * t - center.x, box), mod(velocity.y * t - center.y, box), mod(velocity.z * t - center.z, box));
-}
+export const blow = (drift: Vector3, what: Drifting, heading: number, dt: number): Vector3 => wrap(drift.addScaledVector(velocityOf(what, heading), dt), what.box);
+
+/** Deslocamento de uma camada em relação à câmera, módulo `box`, em precisão dupla: as posições distantes não cabem nos 32 bits da GPU. */
+export const wrapOffset = (out: Vector3, drift: Vector3, center: Vector3, box: number): Vector3 => wrap(out.subVectors(drift, center), box);
 
 /** Tufos e gotas desenhados com a chuva em `rain` (0 a 1) e o limite de gotas do nível de qualidade. */
 export function rainCounts(rain: number, dropLimit: number): { tufts: number; drops: number } {
@@ -95,7 +110,6 @@ bool sheltered(vec3 ray, float margin) {
 }
 `;
 
-const vec3 = ({ x, y, z }: Vector3): string => `vec3(${[x, y, z].map((v) => v.toFixed(6)).join(', ')})`;
 const ATLAS = `${RAIN_ATLAS}.0`;
 
 const VERTEX = /* glsl */ `
@@ -103,7 +117,8 @@ const VERTEX = /* glsl */ `
 ${WAVES_GLSL}
 ${RAIN_COVER_GLSL}
 attribute vec4 seed; // posição no volume (0 a 1) e sorteio
-uniform vec3 rainOffsets[${RAIN_VELOCITIES.length}];
+uniform vec3 rainOffsets[${RAIN_LAYERS.length}];
+uniform vec3 rainAxes[${RAIN_LAYERS.length}]; // para onde cada camada cai
 uniform vec3 rainCenter; // centro do volume, a partir da câmera
 uniform vec3 tuftOffset;
 uniform vec3 tuftCenter;
@@ -111,14 +126,13 @@ uniform float tuftPulse;
 uniform int tuftCount;
 uniform vec3 gustOffset;
 uniform vec3 gustCenter;
+uniform vec3 gustAxis;
 uniform float gustPulse;
 uniform int gustCount;
 varying vec3 vAtmosphereRay;
 varying vec2 vRainUv;
 flat varying float vWear;
 flat varying float vMist;
-
-const vec3 RAIN_AXES[${RAIN_VELOCITIES.length}] = vec3[${RAIN_VELOCITIES.length}](${RAIN_VELOCITIES.map((v) => vec3(v.clone().normalize())).join(', ')});
 
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // fora da tela
@@ -160,7 +174,7 @@ void main() {
     if (reach < ${GUST_REACH[0]}.0 || reach > ${GUST_REACH[1]}.0) return;
     float grow = sin(3.14159265 * fract(seed.y + gustPulse));
     // Quatro vezes maior que a gota: de longe, um traço de um pixel de textura sumiria.
-    along = -${vec3(GUST_VELOCITY.clone().normalize())} * ${(STREAK.width / 32).toFixed(1)} * grow;
+    along = -gustAxis * ${(STREAK.width / 32).toFixed(1)} * grow;
     across = normalize(cross(along, ray) + vec3(0.0, 1e-4, 0.0)) * ${(1.5 / 32).toFixed(5)};
     // Longe do convés: perto dele, o risco pareceria um objeto caindo.
     margin = 3.0;
@@ -170,10 +184,10 @@ void main() {
     vec2 cell = vec2(mod(sprite, ${STREAK.columns}.0), floor(sprite / ${STREAK.columns}.0));
     vRainUv = (cell + vec2(position.x + 0.5, (position.y + 1.5) / ${STREAK.height}.0)) * vec2(${STREAK.width}.0, ${STREAK.height}.0) / ${ATLAS};
   } else {
-    int layer = gl_InstanceID % ${RAIN_VELOCITIES.length};
+    int layer = gl_InstanceID % ${RAIN_LAYERS.length};
     vec3 at = mod(seed.xyz * ${RAIN_BOX}.0 + rainOffsets[layer], ${RAIN_BOX}.0) - ${RAIN_BOX / 2}.0;
     ray = rainCenter + at;
-    vec3 axis = RAIN_AXES[layer];
+    vec3 axis = rainAxes[layer];
     vec3 side = cross(axis, ray);
     // Perto demais, um risco viraria uma barra na tela.
     if (length(ray) < 1.8 || dot(side, side) < 0.04) return;
@@ -229,16 +243,19 @@ export interface RainShip {
 }
 
 /**
- * Riscos de vento, em qualquer mar, e chuva e maresia da Tempestade em um só draw call. Sem estado: a posição de cada gota sai do
- * relógio do mar no vertex shader, presa ao mundo e repetida em volta da câmera. Os pixels são
- * opacos ou descartados, como nos jatos: nada a ordenar nem a misturar.
+ * Riscos de vento, em qualquer mar, e chuva e maresia da Tempestade em um só draw call. Cada camada só
+ * guarda quanto o vento já a levou; a posição de cada gota sai disso no vertex shader, presa ao mundo e
+ * repetida em volta da câmera. Só aparência: não precisa ser igual entre jogadores. Os pixels são opacos
+ * ou descartados, como nos jatos: nada a ordenar nem a misturar.
  */
 export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   /** Limite de gotas do nível de qualidade. */
   dropLimit = MAX_DROPS;
   private ship: RainShip | null = null;
   private sea: SeaState = LIVE_SEA;
-  private time = 0;
+  private time: number | null = null;
+  /** Quanto cada camada já andou, módulo o volume dela. */
+  private readonly drifts = { rain: RAIN_LAYERS.map(() => new Vector3()), tufts: new Vector3(), gusts: new Vector3() };
   private readonly center = new Vector3();
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
@@ -248,7 +265,8 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     coverSpans: { value: Array.from({ length: MAX_COVER_SPANS }, () => new Vector4()) },
     coverWidths: { value: new Array<number>(MAX_COVER_SPANS).fill(0) },
     rayToShip: { value: new Matrix4() },
-    rainOffsets: { value: RAIN_VELOCITIES.map(() => new Vector3()) },
+    rainOffsets: { value: RAIN_LAYERS.map(() => new Vector3()) },
+    rainAxes: { value: RAIN_LAYERS.map(() => new Vector3()) },
     rainCenter: { value: new Vector3() },
     tuftOffset: { value: new Vector3() },
     tuftCenter: { value: new Vector3() },
@@ -256,6 +274,7 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     tuftCount: { value: 0 },
     gustOffset: { value: new Vector3() },
     gustCenter: { value: new Vector3() },
+    gustAxis: { value: new Vector3() },
     gustPulse: { value: 0 },
     gustCount: { value: 0 },
   };
@@ -297,20 +316,30 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     });
   }
 
-  /** Leva a chuva ao instante `t` do relógio do mar, com a mistura `mix` de quem olha e a intensidade `amount` da atmosfera. */
-  update(sea: SeaState, mix: SeaMix, t: number, amount: number): void {
+  /** Leva a chuva ao instante `t` do relógio do mar, com o clima de quem olha e a intensidade `amount` da atmosfera. */
+  update(sea: SeaState, { heading, mix }: Weather, t: number, amount: number): void {
+    const { drifts, weather } = this;
+    const dt = t - (this.time ?? t);
+    RAIN_LAYERS.forEach((layer, i) => {
+      blow(drifts.rain[i], layer, heading, dt);
+      weather.rainAxes.value[i].copy(velocityOf(layer, heading)).normalize();
+    });
+    blow(drifts.tufts, TUFTS, heading, dt);
+    blow(drifts.gusts, GUSTS, heading, dt);
+    weather.gustAxis.value.copy(velocityOf(GUSTS, heading)).normalize();
     const { tufts, drops } = rainCounts(amount, this.dropLimit);
     this.visible = true;
     this.geometry.instanceCount = MAX_TUFTS + MAX_GUSTS + drops;
-    this.weather.gustCount.value = gustCount(mix);
-    this.weather.tuftCount.value = tufts;
+    weather.gustCount.value = gustCount(mix);
+    weather.tuftCount.value = tufts;
     this.sea = sea;
     this.time = t;
   }
 
   /** Põe os volumes diante da câmera. */
   place(camera: Camera): void {
-    const { weather, time, center, eye, look } = this;
+    const { weather, drifts, center, eye, look } = this;
+    const time = this.time ?? 0;
     eye.setFromMatrixPosition(camera.matrixWorld);
     camera.getWorldDirection(look);
     let indoors = false;
@@ -323,15 +352,15 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     }
     center.copy(eye).addScaledVector(look, indoors ? INDOOR_LEAD : RAIN_LEAD);
     weather.rainCenter.value.subVectors(center, eye);
-    RAIN_VELOCITIES.forEach((velocity, i) => wrapOffset(weather.rainOffsets.value[i], velocity, time, center, RAIN_BOX));
+    drifts.rain.forEach((drift, i) => wrapOffset(weather.rainOffsets.value[i], drift, center, RAIN_BOX));
 
     center.set(eye.x + look.x * TUFT_LEAD, 0, eye.z + look.z * TUFT_LEAD);
     weather.tuftCenter.value.subVectors(center, eye);
-    wrapOffset(weather.tuftOffset.value, TUFT_VELOCITY, time, center, TUFT_BOX);
+    wrapOffset(weather.tuftOffset.value, drifts.tufts, center, TUFT_BOX);
     weather.tuftPulse.value = mod(time / TUFT_LIFE, 1);
     center.set(eye.x + look.x * GUST_LEAD, 0, eye.z + look.z * GUST_LEAD);
     weather.gustCenter.value.subVectors(center, eye);
-    wrapOffset(weather.gustOffset.value, GUST_VELOCITY, time, center, GUST_BOX);
+    wrapOffset(weather.gustOffset.value, drifts.gusts, center, GUST_BOX);
     weather.gustPulse.value = mod(time / GUST_LIFE, 1);
     setWaveUniforms(weather, seaMoment(this.sea, time, { originX: center.x, originZ: center.z }));
   }
