@@ -1,5 +1,5 @@
 import { invLerp } from '../core/math';
-import { mixAt, type SeaState } from './sea-state';
+import type { SeaState } from './sea-state';
 import { courseAt, shipPoint, shipPose, type FloatingHull, type ShipCourse } from './ship-motion';
 import { seaMoment, surfaceAt } from './waves';
 
@@ -47,12 +47,11 @@ export const slamScale = (length: number): number => Math.sqrt(length / REFERENC
 
 /** Quanto cada ponto está abaixo da água (negativo = acima) no instante `t`. */
 function immersions({ hull, course, points }: SlamShip, sea: SeaState, t: number): number[] {
-  const mix = mixAt(sea, t);
-  const pose = shipPose(hull, courseAt(course, t), mix, t);
-  const water = seaMoment(mix, t);
+  const pose = shipPose(hull, courseAt(course, t), sea, t);
+  const water = seaMoment(sea, t, { originX: pose.x, originZ: pose.z });
   return points.map((p) => {
     const { x, y, z } = shipPoint(pose, p.x, p.y, p.z);
-    return surfaceAt(water, x, z).height - y;
+    return surfaceAt(water, x - pose.x, z - pose.z).height - y;
   });
 }
 
