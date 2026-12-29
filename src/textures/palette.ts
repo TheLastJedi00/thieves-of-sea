@@ -51,6 +51,22 @@ export const PALETTE = {
   soil: material('#2c211a', '#7d674b', '#b89d76'),
   /** Folhas secas no chão da mata. */
   litter: material('#3a261a', '#8d683f', '#c4a06a'),
+  /** Folhas da mata e troncos. */
+  forest: material('#17301f', '#3b6b38', '#86a84e'),
+  palmTrunk: material('#3d2c20', '#8f7350', '#cbb184'),
+  bark: material('#2b211c', '#6b5442', '#a68c6c'),
+  coral: material('#7a2740', '#d8705f', '#fbc9a4'),
+  /** Pedra talhada clara, de onde a tinta tira a alvenaria de cada região. */
+  masonry: material('#544b43', '#c3b9a8', '#f3ecde'),
+  /** Penas, couros e escamas. */
+  plumage: material('#7f8a96', '#dfe1de', '#ffffff'),
+  gullWing: material('#474e59', '#8d97a3', '#c9d1d8'),
+  pigHide: material('#33201c', '#8a5c4a', '#c99a80'),
+  hen: material('#4a1f12', '#a9562a', '#e3a256'),
+  crab: material('#5e1a12', '#c9482a', '#f7a263'),
+  beak: material('#8a4714', '#e0962c', '#fbd36a'),
+  reefFish: material('#9a5a12', '#ecb62c', '#fff08e'),
+  slimFish: material('#173c66', '#3a86c4', '#b4e6f2'),
 } satisfies Record<string, Material>;
 
 /** Rampa da água de cada estado de mar. */

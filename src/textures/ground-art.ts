@@ -156,15 +156,24 @@ function facets(rng: Rng, size: number, cells: number): (x: number, y: number) =
     for (let j = cy - 2; j <= cy + 2; j++) {
       for (let i = cx - 2; i <= cx + 2; i++) {
         const stone = stones[(((j % cells) + cells) % cells) * cells + (((i % cells) + cells) % cells)];
-        const [rx, ry] = [px - i - stone.x, py - j - stone.y];
-        let [drop, face] = [-Infinity, stone.faces[0]];
+        const rx = px - i - stone.x;
+        const ry = py - j - stone.y;
+        let drop = -Infinity;
+        let face = stone.faces[0];
         for (const f of stone.faces) {
           const d = f[0] * rx + f[1] * ry;
-          if (d > drop) [drop, face] = [d, f];
+          if (d <= drop) continue;
+          drop = d;
+          face = f;
+          // Já está abaixo das duas mais altas: as outras faces só a baixam mais.
+          if (stone.lift - d < next) break;
         }
         const h = stone.lift - drop;
-        if (h > height) [next, height, light] = [height, h, face[1] - face[0]];
-        else if (h > next) next = h;
+        if (h > height) {
+          next = height;
+          height = h;
+          light = face[1] - face[0];
+        } else if (h > next) next = h;
       }
     }
     return { height, light, gap: height - next };

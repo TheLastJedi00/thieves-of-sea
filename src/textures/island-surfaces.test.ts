@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ISLAND_SURFACES } from './island-surfaces';
+import { CUTOUT, cutoutLevels, coverage, cutAlpha } from './foliage-art';
+import { ISLAND_DECALS, ISLAND_SURFACES, type IslandDecalDef } from './island-surfaces';
+import type { PixelArt, Rect } from './pixel-art';
 import { generateSurfaceData } from './surface-textures';
 import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
 
@@ -12,6 +14,27 @@ const hash = (bytes: Uint8Array): string => {
   let h = 0x811c9dc5;
   for (const byte of bytes) h = Math.imul(h ^ byte, 0x01000193) >>> 0;
   return h.toString(16);
+};
+
+/** Diferença média de cor entre a linha (ou coluna) k do recorte e a seguinte, dando a volta nele. */
+const step = (art: PixelArt, cut: Rect, k: number, alongU: boolean): number => {
+  const at = (along: number, i: number) =>
+    alongU ? art.getColor(cut.x + (along % cut.w), cut.y + i) : art.getColor(cut.x + i, cut.y + (along % cut.h));
+  return mean(
+    Array.from({ length: alongU ? cut.h : cut.w }, (_, i) => {
+      const [a, b] = [at(k, i), at(k + 1, i)];
+      return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+    }),
+  );
+};
+
+/** A emenda não muda mais que a maior troca de dentro do desenho. */
+const expectSeamless = (art: PixelArt, cut: Rect, name: string, slack = 1.1): void => {
+  for (const alongU of [true, false]) {
+    const last = (alongU ? cut.w : cut.h) - 1;
+    const inner = Array.from({ length: last }, (_, k) => step(art, cut, k, alongU));
+    expect(step(art, cut, last, alongU), `${name} em ${alongU ? 'u' : 'v'}`).toBeLessThanOrEqual(Math.max(...inner) * slack);
+  }
 };
 
 const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
@@ -43,19 +66,7 @@ describe('superfícies das ilhas', () => {
     for (const name of GROUNDS) {
       const art = drawSurface(surfaceNamed(name));
       for (let i = 3; i < art.color.length; i += 4) if (art.color[i] !== 255) throw new Error(`${name} tem pixel transparente`);
-      /** Diferença média de cor entre a linha (ou coluna) k e a seguinte. */
-      const step = (k: number, alongU: boolean) =>
-        mean(
-          Array.from({ length: LAYER_SIZE }, (_, i) => {
-            const a = alongU ? art.getColor(k, i) : art.getColor(i, k);
-            const b = alongU ? art.getColor(k + 1, i) : art.getColor(i, k + 1);
-            return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-          }),
-        );
-      for (const alongU of [true, false]) {
-        const inner = Array.from({ length: LAYER_SIZE - 1 }, (_, k) => step(k, alongU));
-        expect(step(LAYER_SIZE - 1, alongU), `${name} em ${alongU ? 'u' : 'v'}`).toBeLessThanOrEqual(Math.max(...inner) * 1.1);
-      }
+      expectSeamless(art, { x: 0, y: 0, w: LAYER_SIZE, h: LAYER_SIZE }, name);
     }
   });
 
@@ -73,8 +84,8 @@ describe('superfícies das ilhas', () => {
     }
   });
 
-  it('areia e rocha são claras e neutro-quentes, para aceitar a tinta da região', () => {
-    for (const name of ['sand', 'islandRock']) {
+  it('areia, rocha e alvenaria são claras e neutro-quentes, para aceitar a tinta da região', () => {
+    for (const name of ['sand', 'islandRock', 'masonry']) {
       const art = drawSurface(surfaceNamed(name));
       const [r, g, b] = [0, 1, 2].map((channel) => mean(Array.from({ length: LAYER_SIZE ** 2 }, (_, i) => art.color[i * 4 + channel])));
       expect(b, name).toBeGreaterThan(135);
@@ -82,5 +93,72 @@ describe('superfícies das ilhas', () => {
       expect(g, name).toBeGreaterThanOrEqual(b);
       expect(r - b, name).toBeLessThan(40);
     }
+  });
+});
+
+describe('recortes das ilhas', () => {
+  const decals = Object.entries(ISLAND_DECALS) as [string, IslandDecalDef][];
+  const foliage = drawSurface(surfaceNamed('foliage'));
+  const masonry = drawSurface(surfaceNamed('masonry'));
+  const artOf = (decal: IslandDecalDef) => (decal.surface === 'foliage' ? foliage : masonry);
+  /** Recortes vazados: os demais são opacos. */
+  const cutouts = decals.filter(([, d]) => cutAlpha(artOf(d), d).some((a) => a < 1));
+
+  it('cabem na camada e não se sobrepõem', () => {
+    for (const [i, [nameA, a]] of decals.entries()) {
+      expect(Math.min(a.x, a.y), nameA).toBeGreaterThanOrEqual(0);
+      expect(Math.max(a.x + a.w, a.y + a.h), nameA).toBeLessThanOrEqual(LAYER_SIZE);
+      for (const [nameB, b] of decals.slice(i + 1)) {
+        if (a.surface !== b.surface) continue;
+        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${nameA} × ${nameB}`).toBe(true);
+      }
+    }
+  });
+
+  it('têm desenho e relevo próprios', () => {
+    for (const [name, d] of decals) {
+      const art = artOf(d);
+      const colors = new Set<string>();
+      const heights = new Set<number>();
+      for (let y = d.y; y < d.y + d.h; y++) {
+        for (let x = d.x; x < d.x + d.w; x++) {
+          colors.add(art.getColor(x, y).join());
+          heights.add(art.getHeight(x, y));
+        }
+      }
+      expect(colors.size, name).toBeGreaterThan(name === 'comb' || name === 'beak' ? 3 : 5);
+      expect(heights.size, name).toBeGreaterThan(2);
+    }
+  });
+
+  it('só as plantas, a asa e os peixes são vazados', () => {
+    expect(cutouts.map(([name]) => name).sort()).toEqual(
+      ['palmFrond', 'palmFar', 'treeCrown', 'bush', 'fern', 'treeFar', 'coral', 'mangroveFar', 'grassTuft', 'flowers', 'gullWing', 'reefFish', 'slimFish'].sort(),
+    );
+    for (const [name, d] of cutouts) {
+      const shown = coverage(cutAlpha(foliage, d), d.w, d.h, 0);
+      expect(shown, name).toBeGreaterThan(0.2);
+      expect(shown, name).toBeLessThan(0.9);
+    }
+  });
+
+  it('o alfa é nítido de perto: desenhado inteiro ou bem abaixo do limite', () => {
+    for (const [name, d] of cutouts) for (const a of cutAlpha(foliage, d)) if (a !== 1 && a > CUTOUT - 0.03) throw new Error(`${name}: alfa ${a}`);
+  });
+
+  it('nos mipmaps, a planta não some nem vira um retângulo cheio', () => {
+    for (const [name, d] of cutouts) {
+      const alpha = cutAlpha(foliage, d);
+      const near = coverage(alpha, d.w, d.h, 0);
+      for (const level of cutoutLevels(d)) {
+        const far = coverage(alpha, d.w, d.h, level) / near;
+        expect(far, `${name}, nível ${level}`).toBeGreaterThan(0.7);
+        expect(far, `${name}, nível ${level}`).toBeLessThan(1.45);
+      }
+    }
+  });
+
+  it('o que se repete casa na emenda', () => {
+    for (const name of ['palmTrunk', 'bark', 'blocks', 'column'] as const) expectSeamless(artOf(ISLAND_DECALS[name]), ISLAND_DECALS[name], name, 1.25);
   });
 });
