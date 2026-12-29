@@ -29,7 +29,7 @@ import { createControls, helmAt, type ShipControls } from './controls/ship-contr
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
-import { courseAt, shipPose, type ShipPlace, type ShipPose } from './sea/ship-motion';
+import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
 import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -49,6 +49,7 @@ import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/qu
 import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
+import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const stage = new Stage(app);
@@ -104,8 +105,6 @@ interface Vessel {
   /** Baús, fogão e canhões. */
   gear: Gear;
 }
-/** De popa para o vento, a 30° da quilha: o navio já anda, e girar as velas traz ganho visível. */
-const START: ShipPlace = { x: 0, z: 0, heading: Math.PI };
 let vessel: Vessel | null = null;
 let grip: Grip = EMPTY_GRIP;
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
