@@ -4,6 +4,7 @@ import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
 import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
+import type { PlantPatch, PlantSpot } from './plants';
 import type { SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
@@ -143,6 +144,8 @@ export interface IslandData {
   readonly finds?: readonly FindData[];
   /** Lugares de cavar, no terreno. O número de cada um é a ordem aqui: os novos vão no fim. */
   readonly digs?: readonly Point[];
+  /** Plantas e pedras: manchas preenchidas com semente fixa e as postas à mão. */
+  readonly plants?: { readonly patches?: readonly PlantPatch[]; readonly spots?: readonly PlantSpot[] };
 }
 
 export interface Island extends IslandData {
