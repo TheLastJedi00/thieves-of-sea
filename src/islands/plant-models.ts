@@ -385,6 +385,69 @@ const windTreeFar = buildModel('card', (b) => {
 });
 
 // ---------------------------------------------------------------------------
+// Mar dos Rochedos
+// ---------------------------------------------------------------------------
+
+/** Metros por pixel do cartão do pinheiro. O pé dele está no pixel 14,5 de 48, e a copa vai para o rumo da planta. */
+const PINE_SCALE = 0.069;
+const PINE_FOOT = 14.5;
+/** Tronco que o vento entortou: a mesma curva do cartão. */
+const pineTrunk = (y: number): Vector3 => v3(0, y, -0.9 * (y / 3) ** 1.4);
+/** Andares de agulhas, nas alturas dos do cartão: lado, altura, avanço, meia largura e meia altura. */
+const PINE_PADS = [
+  { x: -0.35, y: 1.15, z: 0.12, half: 0.62, thick: 0.2 },
+  { x: 0.4, y: 1.4, z: -1.1, half: 0.82, thick: 0.22 },
+  { x: -0.62, y: 1.85, z: -0.35, half: 0.78, thick: 0.24 },
+  { x: 0.55, y: 2.15, z: -1.35, half: 0.85, thick: 0.24 },
+  { x: -0.12, y: 2.62, z: -0.95, half: 0.95, thick: 0.34 },
+] as const;
+const PINE_SWAY = 0.16;
+const padSwing = (y: number): number => (PINE_SWAY * y) / 3;
+
+/** Almofada em pé, com normais que saem do meio do andar: a luz a mostra redonda. */
+function pineTuft(b: ModelBuilder, { x, y, z, half, thick }: (typeof PINE_PADS)[number], angle: number, tilt: number, grow = 1): void {
+  const center = v3(x, y, z);
+  const side = around(angle);
+  const top = UP.clone().applyAxisAngle(side, tilt);
+  const point = (u: number, v: number): Vector3 => center.clone().addScaledVector(side, u * half * grow).addScaledVector(top, v * thick * 1.75 * grow + 0.05);
+  const points = [point(-1, -1), point(1, -1), point(1, 1), point(-1, 1)] as const;
+  b.quad('pineCrown', points, { normals: points.map((p) => p.clone().sub(center).multiplyScalar(0.7).addScaledVector(UP, 0.6)), sway: points.map((p) => padSwing(p.y)), shade: [0.62, 0.62, 1, 1] });
+}
+const pineNear = buildModel('large', (b) => {
+  const ring = (y: number, radius: number, shade = 1) => ({ at: y < 0 ? v3(0, y, 0.02) : pineTrunk(y), radius, v: y * PX, sway: y < 0 ? 0 : padSwing(y) * (y / 3), shade });
+  b.tube('pineBark', [ring(-0.3, 0.24), ring(0.9, 0.13), ring(2.65, 0.05, 0.7)], 4, 3);
+  for (const [n, pad] of PINE_PADS.entries()) {
+    // O galho sai do tronco um pouco abaixo do andar.
+    const [from, to] = [pineTrunk(pad.y - 0.35), v3(pad.x, pad.y - 0.08, pad.z)];
+    const thick = v3(0, 0.035, 0);
+    b.quad('pineBark', [from.clone().sub(thick), to.clone().sub(thick), to.clone().add(thick), from.clone().add(thick)], { uvs: [[0, 0], [0, 50], [6, 50], [6, 0]], normals: v3(-to.z, 0.5, to.x).add(v3(0.01, 0, 0)), sway: [padSwing(from.y) * 0.5, padSwing(to.y), padSwing(to.y), padSwing(from.y) * 0.5], shade: 0.75 });
+    for (let i = 0; i < 3; i++) pineTuft(b, pad, n * 0.7 + (i / 3) * Math.PI, i % 2 ? 0.35 : -0.35);
+    // Ramos abertos em volta, que fecham o andar visto de cima e de baixo.
+    for (let i = 0; i < 4; i++) {
+      const angle = n * 1.1 + (i / 4) * 2 * Math.PI;
+      const [out, across] = [around(angle), around(angle + Math.PI / 2).multiplyScalar(pad.half * 0.42)];
+      const [root, tip] = [v3(pad.x, pad.y + 0.03, pad.z).addScaledVector(out, -0.08), v3(pad.x, pad.y + (i % 2 ? 0.02 : 0.14), pad.z).addScaledVector(out, pad.half * 1.12)];
+      const { w, h } = SKINS.pineBranch;
+      b.quad('pineBranch', [root.clone().add(across), tip.clone().add(across), tip.clone().sub(across), root.clone().sub(across)], { uvs: [[0, 0], [w, 0], [w, h], [0, h]], normals: out.clone().multiplyScalar(0.35).add(UP), sway: [root, tip, tip, root].map((p) => padSwing(p.y)), shade: [0.6, 1, 1, 0.6] });
+    }
+  }
+});
+const pineMiddle = buildModel('small', (b) => {
+  crossedTrunk(b, 'pineBark', [v3(0, -0.3, 0), pineTrunk(1.2), pineTrunk(2.6)], 0.24, [0, 0.03, 0.12]);
+  for (const [n, pad] of PINE_PADS.entries()) {
+    pineTuft(b, pad, n * 0.9 + 0.2, 0.2, 1.08);
+    if (n === 1 || n >= 3) pineTuft(b, pad, n * 0.9 + 0.2 + Math.PI / 2, -0.2, 1.08);
+  }
+});
+/** Cartão inclinado: o pé está em `foot` pixels, e o alto do desenho pende para o rumo da planta. */
+const leaningCard = (name: SkinName, foot: number, scale: number, o: { sway: number; sink: number; shade: number }): Model =>
+  buildModel('card', (b) => {
+    const { w, h } = SKINS[name];
+    const [left, right, low, high] = [-foot * scale, (w - foot) * scale, -o.sink, h * scale - o.sink];
+    b.quad(name, [v3(left, low, 0), v3(right, low, 0), v3(right, high, 0), v3(left, high, 0)], { normals: v3(0, 1, 0.55), sway: [0, 0, o.sway, o.sway], shade: [o.shade * 0.8, o.shade * 0.8, o.shade, o.shade] });
+  });
+
+// ---------------------------------------------------------------------------
 // Catálogo
 // ---------------------------------------------------------------------------
 
@@ -399,6 +462,9 @@ export const PLANT_MODELS = {
   grass: card('grassTuft', 0.95, 0.85, { sway: 0.2, sink: 0.04 }), flowers: card('flowers', 0.42, 0.75, { sway: 0.16, sink: 0.04 }),
   burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur, pumice: stone(66, 1, 0.8, 0.8, 'pumice'),
   windTreeNear, windTreeMiddle, windTreeFar,
+  pineNear, pineMiddle, pineFar: leaningCard('pineFar', PINE_FOOT, PINE_SCALE, { sway: PINE_SWAY, sink: 0.05, shade: 0.9 }),
+  moorHeather: card('moorHeather', 0.85, 0.72, { sway: 0.08, sink: 0.05 }), heathGrass: leaningCard('heathTuft', 13.5, 0.026, { sway: 0.14, sink: 0.04, shade: 1 }),
+  kelp: card('kelp', 0.62, 0.5, { sink: 0.06 }),
 } as const satisfies Record<string, Model>;
 export type PlantModelName = keyof typeof PLANT_MODELS;
 
@@ -433,4 +499,8 @@ export const PLANT_FORMS: Readonly<Record<PlantKind, Form>> = {
   shards: { models: ['shards'], seen: 200 },
   sulfur: { models: ['sulfur'], seen: 120 },
   pumice: { models: ['pumice'], seen: 400 },
+  pine: { models: ['pineNear', 'pineMiddle', 'pineFar'] },
+  moorHeather: { models: ['moorHeather'], seen: 110 },
+  heathGrass: { models: ['heathGrass'], seen: 100 },
+  kelp: { models: ['kelp'], seen: 90 },
 };
