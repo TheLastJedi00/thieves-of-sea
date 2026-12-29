@@ -44,6 +44,7 @@ function under(sky: SkyAt, piece: IslandPiece): IslandPiece {
   const toWorld = (from: Vector3, to: Vector3): Vector3 => to.set(from.x * cos - from.z * sin, from.y, from.x * sin + from.z * cos);
   return {
     ...piece,
+    closed: true,
     sky: (p, n) => {
       toWorld(p, at);
       return sky(piece.x + at.x, piece.y + at.y, piece.z + at.z, toWorld(n, facing));

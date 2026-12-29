@@ -17,6 +17,8 @@ export interface IslandPiece extends SolidPiece {
   build(b: MeshBuilder, level: PieceLevel): void;
   /** Quanto céu se vê do ponto, de 0 a 1, para quem olha na direção `n`. Sem ela, a peça está a céu aberto. */
   sky?(p: Vector3, n: Vector3): number;
+  /** Ninguém vê o verso das faces: o céu dele não se calcula. */
+  readonly closed?: boolean;
   /** Água que a peça cobre: gruta marinha. */
   readonly cave?: CaveWater;
   /** Muda a silhueta da ilha: continua à vista além de 400 m, no nível 2. */

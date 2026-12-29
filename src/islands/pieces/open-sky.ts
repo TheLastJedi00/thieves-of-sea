@@ -11,8 +11,10 @@ export type SkyAt = (x: number, y: number, z: number, n: Readonly<Vector3>) => n
 /** Rumos e distâncias em que se procura o que tapa o céu, em metros. */
 const AZIMUTHS = 8;
 const FAR = [2.5, 6, 14, 32] as const;
-/** Lado das casas em que os pontos dividem o mesmo horizonte. */
+/** Lado das casas em que os pontos dividem o mesmo horizonte, e das que dividem a mesma altura do terreno. */
 const CELL = 2;
+const GROUND = 4;
+const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x8000);
 /** Céu de um teto, que só recebe a luz devolvida pelo chão. */
 const BELOW = 0.55;
 /** Luz que sobra no canto entre a parede e o chão, e até que altura ele escurece. */
@@ -38,9 +40,18 @@ const lightAbove = (a: number, up: number, from: number): number => Math.max(0, 
 export function openSky(island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): SkyAt {
   const arches = archPieces(island).map(({ x, z, heading, rock }) => ({ x, z, sin: Math.sin(heading), cos: Math.cos(heading), rock }));
   const known = new Map<number, Around>();
+  const heights = new Map<number, number>();
+  /** Altura da casa do ponto. Sem a folha da ilha na memória, cada leitura refaz a conta do relevo. */
+  const heightAt = (x: number, z: number, side: number): number => {
+    const [i, j] = [(Math.round(x / side) * side) / 2, (Math.round(z / side) * side) / 2];
+    const key = keyOf(i, j);
+    let height = heights.get(key);
+    if (height === undefined) heights.set(key, (height = terrainAt(2 * i, 2 * j)));
+    return height;
+  };
   const around = (x: number, z: number): Around => {
     const [i, j] = [Math.round(x / CELL), Math.round(z / CELL)];
-    const key = (i + 0x8000) * 0x10000 + (j + 0x8000);
+    const key = keyOf(i, j);
     let found = known.get(key);
     if (found) return found;
     const size = AZIMUTHS * FAR.length;
@@ -49,7 +60,7 @@ export function openSky(island: Island, { terrainAt }: Pick<Land, 'terrainAt'>):
       const [dx, dz] = DIRECTIONS[Math.floor(k / FAR.length)];
       const far = FAR[k % FAR.length];
       const [px, pz] = [i * CELL + dx * far, j * CELL + dz * far];
-      found.ground[k] = terrainAt(px, pz);
+      found.ground[k] = heightAt(px, pz, far < 2 * GROUND ? GROUND / 2 : GROUND);
       for (const { x: ax, z: az, sin, cos, rock } of arches) {
         const [across, u] = [(px - ax) * cos + (pz - az) * sin, (px - ax) * sin - (pz - az) * cos];
         if (Math.abs(across) > rock.depth / 2 || Math.abs(u) > rock.length / 2) continue;
@@ -70,18 +81,21 @@ export function openSky(island: Island, { terrainAt }: Pick<Land, 'terrainAt'>):
       const [dx, dz] = DIRECTIONS[k];
       const a = ceiling ? 1 : dx * n.x + dz * n.z;
       const up = ceiling ? 0 : Math.max(0, n.y);
+      const whole = lightAbove(a, up, 0);
+      if (a > 0.5) floor = Math.max(floor, ground[k * FAR.length]);
+      if (whole === 0) continue;
+      // Tangentes das elevações: o terreno mais alto, e de onde a onde o arco tapa.
       let [horizon, low, high] = [0, Infinity, 0];
       for (let m = 0; m < FAR.length; m++) {
         const at = k * FAR.length + m;
-        horizon = Math.max(horizon, Math.atan2(ground[at] - y, FAR[m]));
+        horizon = Math.max(horizon, (ground[at] - y) / FAR[m]);
         if (y >= soffit[at]) continue;
-        low = Math.min(low, Math.atan2(soffit[at] - y, FAR[m]));
-        high = Math.max(high, Math.atan2(top[at] - y, FAR[m]));
+        low = Math.min(low, (soffit[at] - y) / FAR[m]);
+        high = Math.max(high, (top[at] - y) / FAR[m]);
       }
-      if (a > 0.5) floor = Math.max(floor, ground[k * FAR.length]);
-      all += lightAbove(a, up, 0);
-      let light = lightAbove(a, up, horizon);
-      if (high > horizon && low < high) light -= Math.max(0, lightAbove(a, up, Math.max(horizon, low)) - lightAbove(a, up, high));
+      all += whole;
+      let light = horizon === 0 ? whole : lightAbove(a, up, Math.atan(horizon));
+      if (high > horizon && low < high) light -= Math.max(0, lightAbove(a, up, Math.atan(Math.max(horizon, low))) - lightAbove(a, up, Math.atan(high)));
       seen += Math.max(0, light);
     }
     const open = all > 0 ? BOUNCE + ((1 - BOUNCE) * seen) / all : 1;
