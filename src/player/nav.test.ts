@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_RADIUS, STEP_HEIGHT, ceilingAt, fall, move, overlaps, resolve, shipSpace, spaceOf, supportAt, type NavSpace, type ShipNav } from './nav';
+import { PLAYER_RADIUS, STEP_HEIGHT, ceilingAt, fall, move, overlaps, resolve, rise, shipSpace, spaceOf, supportAt, type NavSpace, type ShipNav } from './nav';
 import { createPlayer, stepPlayer, type PlayerState } from './player';
 import { reachable } from './reach';
 import { TEST_SHIP, doorway, floor, room, wall } from './test-ship';
@@ -95,6 +95,19 @@ describe('move', () => {
     const nav = room({ blocks: [{ x0: -5, x1: 5, z0: -5, z1: 0, y0: 0, y1: 0.3 }] });
     expect(move(shipSpace(nav), { x: 0, y: 0, z: 0.02 }, 0, -0.02, true)).toMatchObject({ y: 0.3, ground: { kind: 'block' } });
     expect(move(shipSpace(nav), { x: 0, y: 0.3, z: -0.02 }, 0, 0.02, true)).toMatchObject({ y: 0, ground: { kind: 'floor' } });
+  });
+});
+
+describe('rise', () => {
+  it('sobe até a cabeça tocar o teto, e não entra debaixo do que está acima', () => {
+    const nav = room({ blocks: [{ x0: 0, x1: 2, z0: -2, z1: 2, y0: 2.2, y1: 2.4 }] });
+    const space = shipSpace(nav);
+    expect(rise(space, { x: -3, y: 0, z: 0 }, 0.07)).toMatchObject({ y: 0.07, ground: null });
+    const top = rise(space, { x: 1, y: 0.38, z: 0 }, 0.07)!;
+    expect(top.y).toBeCloseTo(0.4);
+    expect(rise(space, top, 0.07)).toBeNull();
+    // Ao lado da viga, a cabeça a empurra para o lado livre.
+    expect(rise(space, { x: -0.2, y: 0.38, z: 0 }, 0.07)).toMatchObject({ x: -PLAYER_RADIUS, y: 0.45 });
   });
 });
 

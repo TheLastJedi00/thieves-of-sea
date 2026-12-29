@@ -338,6 +338,12 @@ export function move(space: NavSpace, from: Vec3, x: number, z: number, grounded
   return settle(space, from, first[0], first[1], snapDown) ?? settle(space, from, second[0], second[1], snapDown);
 }
 
+/** Sobe `distance` metros num salto, ou menos, se a cabeça tocar o teto. `null` quando não há para onde subir. */
+export function rise(space: NavSpace, from: Vec3, distance: number): Moved | null {
+  const y = Math.min(from.y + distance, space.ceilingAt(from.x, from.z, from.y, STEP_HEIGHT) - PLAYER_HEIGHT);
+  return y > from.y + EPSILON ? settle(space, { x: from.x, y, z: from.z }, from.x, from.z, 0) : null;
+}
+
 /**
  * Cai `distance` metros. Pousa na primeira superfície do trajeto, sem atravessá-la. Entre
  * obstáculos apertados demais para o corpo, devolve `null`: ele fica apoiado nas quinas.

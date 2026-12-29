@@ -1,5 +1,5 @@
 import { shipSpace, type NavRect, type NavSpace, type ShipNav } from '../player/nav';
-import type { FindKind, Island } from './islands';
+import type { FindKind, Island, Point } from './islands';
 import { LAND, type Land } from './land';
 import type { Soil } from './soil';
 import { RELIEF, type Relief } from './terrain';
@@ -141,6 +141,10 @@ export function placed(piece: SolidPiece): PlacedPiece {
     worldZ: (x, z) => pz + x * sin + z * cos,
   };
 }
+
+/** Quinas da área da peça, no mundo. */
+export const cornersOf = ({ area: { x0, x1, z0, z1 }, worldX, worldZ }: PlacedPiece): Point[] =>
+  [[x0, z0], [x0, z1], [x1, z1], [x1, z0]].map(([x, z]): Point => [worldX(x, z), worldZ(x, z)]);
 
 interface IslandSolids {
   readonly pieces: readonly SolidPiece[];

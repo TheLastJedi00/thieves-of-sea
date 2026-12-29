@@ -82,7 +82,7 @@ export function reachable(place: Place, start: Vec3, cell = 0.15, { allowFall = 
 }
 
 /** Anda em passos curtos rumo a (x, z), até chegar, travar ou perder o chão. */
-function walk(space: NavSpace, from: Vec3, x: number, z: number): Vec3 & { ground: unknown } {
+export function walk(space: NavSpace, from: Vec3, x: number, z: number): Vec3 & { ground: unknown } {
   let at: Vec3 & { ground: unknown } = { ...from, ground: true };
   // Um passo além do necessário, para compensar os empurrões das paredes.
   for (let left = Math.ceil(Math.hypot(x - from.x, z - from.z) / MAX_MOVE) + 1; left > 0 && at.ground; left--) {
@@ -97,7 +97,7 @@ function walk(space: NavSpace, from: Vec3, x: number, z: number): Vec3 & { groun
 }
 
 /** Cai na vertical até pousar (ou ficar apoiado em quinas); `null` se não houver nada embaixo. */
-function drop(space: NavSpace, from: Vec3): Vec3 | null {
+export function drop(space: NavSpace, from: Vec3): Vec3 | null {
   let at = from;
   while (at.y > from.y - LOST_DEPTH || space.supportAt(at.x, at.z, at.y, 0)) {
     const next = fall(space, at, FALL_STEP);

@@ -1,9 +1,11 @@
 import { AIR_CONTROL, ACCELERATION_TIME, GRAVITY, MOVE_SPEED, STEP_TIME } from '../player/player';
-import { MAX_MOVE, fall, isFooting, move, type Moved, type NavSpace, type Vec3 } from '../player/nav';
+import { MAX_MOVE, fall, isFooting, move, rise, type Moved, type NavSpace, type Vec3 } from '../player/nav';
 
-/** Corpo que anda e corre nos testes de circulação, com as medidas da spec 016. */
+/** Corpo que anda, corre e salta nos testes de circulação, com as medidas da spec 016. */
 
 export const RUN_SPEED = 5;
+/** Para cima, em m/s: um salto de 0,90 m. */
+export const JUMP_SPEED = 4.2;
 
 export interface Walker extends Moved {
   readonly vx: number;
@@ -15,7 +17,12 @@ export interface Walker extends Moved {
 export interface Stride {
   readonly heading: number;
   readonly speed: number;
+  /** Salta, se houver chão. */
+  readonly jump?: boolean;
 }
+
+/** Passos em que se segue um salto: 10 s. */
+const MAX_LEAP = 600;
 
 /** Corpo parado sobre o que houver a até um degrau de `at`. */
 export const walkerAt = (space: NavSpace, { x, y, z }: Vec3, step = 0.3): Walker => {
@@ -24,7 +31,7 @@ export const walkerAt = (space: NavSpace, { x, y, z }: Vec3, step = 0.3): Walker
 };
 
 /** Avança 1/60 s. No chão, a velocidade muda na hora: é o caso mais difícil para a colisão. */
-export function stride(space: NavSpace, walker: Walker, { heading, speed }: Stride): Walker {
+export function stride(space: NavSpace, walker: Walker, { heading, speed, jump = false }: Stride): Walker {
   if (walker.ground && !isFooting(walker.ground)) return slide(space, walker);
   let [vx, vz] = [Math.sin(heading) * speed, -Math.cos(heading) * speed];
   if (!walker.ground) {
@@ -34,6 +41,12 @@ export function stride(space: NavSpace, walker: Walker, { heading, speed }: Stri
   }
 
   let at: Moved = walker;
+  let vy = walker.ground && jump ? JUMP_SPEED : walker.vy;
+  if (vy > 0) {
+    const higher = rise(space, at, vy * STEP_TIME);
+    if (!higher || higher.y < at.y + vy * STEP_TIME - 1e-6) vy = 0;
+    at = higher ?? { ...at, ground: null };
+  }
   const parts = Math.max(1, Math.ceil((Math.hypot(vx, vz) * STEP_TIME) / MAX_MOVE - 1e-9));
   const dt = STEP_TIME / parts;
   for (let i = 0; i < parts; i++) {
@@ -43,11 +56,33 @@ export function stride(space: NavSpace, walker: Walker, { heading, speed }: Stri
   }
   const flat = { vx: (at.x - walker.x) / STEP_TIME, vz: (at.z - walker.z) / STEP_TIME };
   if (at.ground) return { ...at, ...flat, vy: 0 };
-  const vy = walker.vy - GRAVITY * STEP_TIME;
+  vy -= GRAVITY * STEP_TIME;
+  if (vy > 0) return { ...at, ...flat, vy };
   const next = fall(space, at, -vy * STEP_TIME);
   // Apoiado em quinas, o corpo para e continua livre para andar.
   if (!next) return { ...at, ...flat, vy: 0 };
   return { ...next, ...flat, vy: next.ground ? 0 : vy };
+}
+
+/**
+ * Salta de `from`, já na velocidade dada, e devolve onde o corpo para, depois de escorregar se cair numa
+ * encosta. Com `run`, antes corre até tantos metros e salta na beira, se houver uma.
+ */
+export function leap(space: NavSpace, from: Vec3, heading: number, speed: number, run = 0): Walker {
+  const start = walkerAt(space, from, 0.05);
+  let edge = start;
+  for (let away = 0; away < run; away += speed * STEP_TIME) {
+    const next = stride(space, edge, { heading, speed });
+    if (!next.ground || next.y < edge.y - 0.1) break;
+    edge = next;
+  }
+  let walker = stride(space, edge, { heading, speed, jump: true });
+  for (let i = 0; i < MAX_LEAP && !(walker.ground && isFooting(walker.ground)); i++) {
+    const next = stride(space, walker, { heading, speed });
+    if (walker.ground && next.x === walker.x && next.z === walker.z) return next;
+    walker = next;
+  }
+  return walker;
 }
 
 /** Escorrega encosta abaixo, pelo lado que mais desce. */

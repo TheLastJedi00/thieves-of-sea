@@ -59,7 +59,7 @@ function sampleObstacles({ terrainAt }: Pick<Land, 'terrainAt'>): Obstacle[] {
   };
   const trunks: Obstacle[] = [];
   for (let dx = 40; dx <= 110; dx += 7) for (let dz = -120; dz <= -40; dz += 8) trunks.push(at(dx + (dz % 3), dz, 0.2, 5));
-  return [...trunks, at(80, 100, 0.8, 1), at(84, 103, 1.2, 0.7), at(-60, -110, 1, 2.5)];
+  return [...trunks, at(60, 100, 0.8, 1), at(64, 103, 1.2, 0.7), at(-60, -110, 1, 2.5)];
 }
 
 export const SAMPLE_SOLIDS: SolidSources = {
