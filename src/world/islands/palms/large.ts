@@ -325,10 +325,77 @@ export const PALM_LARGE: readonly IslandData[] = [
     coast: [[1, -271], [65, -282], [143, -199], [193, -182], [248, -121], [259, -30], [222, 39], [198, 82], [175, 139], [122, 197], [71, 290], [9, 274], [-72, 273], [-147, 227], [-203, 166], [-247, 111], [-264, 30], [-274, -25], [-213, -103], [-209, -168], [-120, -209], [-63, -227]],
     forms: [
       { kind: 'hill', x: 70, z: -80, radius: 135, across: 115, turn: 20, height: 45 },
-      { kind: 'hill', x: -70, z: 150, radius: 105, across: 70, turn: 70, height: 24 },
+      // Campo de dunas: os vales são cavados por `channels`, e sobram cristas de 10 a 14 m.
+      { kind: 'hill', x: -70, z: 150, radius: 130, across: 98, turn: 70, top: 0.4, height: 15 },
       { kind: 'lagoon', x: -100, z: -95, radius: 62, across: 48, turn: 15, top: 0.5, height: -1.8 },
       { kind: 'lagoon', x: -70, z: 30, radius: 55, across: 42, turn: 80, top: 0.5, height: -1.5 },
       { kind: 'lagoon', x: 95, z: 95, radius: 60, across: 45, turn: 130, top: 0.5, height: -2 },
+    ],
+    channels: [
+      { path: [[-200, 158, 4], [-150, 146, 5], [-80, 108, 5], [30, 78, 4]], width: 6, bank: 0.5 },
+      { path: [[-190, 200, 4], [-120, 172, 5], [-70, 151, 5], [-10, 122, 5], [60, 120, 4]], width: 13, bank: 0.5 },
+      { path: [[-150, 226, 4], [-60, 196, 5], [20, 164, 4], [80, 158, 4]], width: 6, bank: 0.5 },
+    ],
+    trails: [
+      { path: [[246, -4], [180, 14], [120, 34], [60, 24], [22, -8], [16, -50], [40, -78], [70, -80]], width: 4 },
+      { path: [[70, -80], [78, -74]], width: 14 },
+      { path: [[60, 24], [8, 60], [20, 108], [-10, 122], [-48, 140]], width: 4 },
+    ],
+    pieces: [
+      {
+        // O Bergantim que uma onda antiga deixou entre as dunas, a mais de 100 m da água.
+        kind: 'wreck', id: 'naufragio', x: -72, z: 152, heading: 66, skyline: true,
+        hull: { ship: 'brigantine', from: 0.3, to: 1, buried: 1.8, roll: 14, pitch: 3, deck: [0.72, 1], gaps: 3 },
+        parts: [
+          { part: 'spar', at: [-6, 7], turn: 35, length: 9, radius: 0.24 },
+          { part: 'planks', at: [1, 14], turn: 20, width: 1.8, length: 3 },
+          { part: 'crate', at: [-2.5, 13] },
+          { part: 'crate', at: [3.5, 12], turn: 90 },
+          { part: 'anchor', at: [2, 18], turn: 150 },
+        ],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 238, z: -14, heading: 90 },
+      { id: 'praia.2', kind: 'beach', x: -232, z: 110, heading: 250 },
+      { id: 'naufragio.1', kind: 'wreck', x: -76, z: 154, heading: 66 },
+      { id: 'naufragio.2', kind: 'wreck', x: -90, z: 163, heading: 246 },
+      { id: 'lagoa.1', kind: 'landmark', x: -100, z: -38, heading: 0 },
+      { id: 'lagoa.2', kind: 'landmark', x: 58, z: 62, heading: 130 },
+    ],
+    digs: [[-120, 173], [20, 163], [-246, 40], [30, -245], [215, -110], [40, 250], [150, 70], [-20, 10]],
+    soils: [
+      { kind: 'forest', x: 70, z: -80, radius: 110, across: 92, turn: 20 },
+      { kind: 'sand', x: -70, z: 150, radius: 150, across: 88, turn: 70 },
+      { kind: 'mud', x: -70, z: 30, radius: 55, across: 43, turn: 80 },
+    ],
+    plants: {
+      patches: [
+        { kinds: 'mangrove', x: -70, z: 30, radius: 58, across: 46, turn: 80, every: 30 },
+        { kinds: 'tree', x: 70, z: -80, radius: 108, across: 90, turn: 20, every: 60 },
+        { kinds: { palm: 2, bentPalm: 3 }, x: -100, z: -95, radius: 78, across: 62, turn: 15, every: 80 },
+        { kinds: { palm: 2, bentPalm: 3 }, x: 95, z: 95, radius: 74, across: 58, turn: 130, every: 110 },
+        { kinds: { palm: 3, uprightPalm: 1, bentPalm: 2 }, x: 40, z: -60, radius: 260, across: 200, turn: 20, every: 230 },
+        { kinds: { palm: 1, bentPalm: 2 }, x: -70, z: 150, radius: 175, across: 130, turn: 70, every: 900 },
+        { kinds: { fern: 3, bush: 1 }, x: 70, z: -80, radius: 105, across: 88, turn: 20, every: 22 },
+        { kinds: { grass: 6, flowers: 1 }, x: -110, z: -100, radius: 110, across: 85, turn: 15, every: 9 },
+        { kinds: { grass: 3, flowers: 2 }, x: 110, z: 90, radius: 95, across: 70, turn: 130, every: 8 },
+        { kinds: { grass: 6, flowers: 1 }, x: 190, z: -80, radius: 80, across: 40, turn: 10, every: 9 },
+        // Tufos ralos nas dunas.
+        { kinds: { grass: 5, bush: 1 }, x: -70, z: 150, radius: 150, across: 95, turn: 70, every: 60 },
+        { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 55, z: -270, radius: 38, every: 70 },
+        { kinds: { boulder: 2, flatRock: 1 }, x: 70, z: -80, radius: 30, every: 150 },
+        { kinds: 'coral', x: 0, z: 0, radius: 380, every: 260 },
+      ],
+    },
+    animals: [
+      { kind: 'gull', x: -110, z: 250, radius: 40, count: 6 },
+      { kind: 'gull', x: 210, z: 0, radius: 50, count: 6 },
+      { kind: 'crab', x: 236, z: -10, radius: 45, count: 6 },
+      { kind: 'crab', x: -225, z: 120, radius: 45, count: 6 },
+      { kind: 'fish', x: -100, z: -95, radius: 10, count: 8 },
+      { kind: 'fish', x: 95, z: 95, radius: 10, count: 8 },
+      { kind: 'fish', x: 320, z: 0, radius: 14, count: 8 },
     ],
   },
 ];
