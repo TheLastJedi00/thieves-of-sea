@@ -54,7 +54,7 @@ const point = new Vector3();
 const normal = new Vector3();
 
 /** Vértices por fatia: o céu de cada um pode custar caro numa gruta. */
-const SLICE = 24;
+const SLICE = 6;
 
 function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Work<Uint32Array> {
   const [positions, normals, colors, uvs, layers] = ['position', 'normal', 'color', SURFACE_UV_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE].map((name) => geometry.getAttribute(name).array);

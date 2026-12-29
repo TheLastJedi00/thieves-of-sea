@@ -139,7 +139,7 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
   const { trails = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
-  const pieces = sources.pieces.flatMap((source) => source(island, bare)).map(placed);
+  const pieces = sources.pieces.flatMap((source) => [...source(island, bare)]).map(placed);
   const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
   const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
   // Uma gruta está debaixo da terra: só a boca precisa de espaço.

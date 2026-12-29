@@ -54,9 +54,10 @@ const NUDGE = 1e-3;
 const MOUTH = { side: 1.2, over: 0.7, reach: 4 };
 
 /** As paredes de uma ilha, uma peça por trecho reto: a face é uma parede e a beirada, um piso. */
-export function cliffPieces(island: Island, land: Pick<Land, 'terrainAt'>): CliffPiece[] {
-  return wallsOf(island).map((line, i) => cliffPiece(line, `${island.id}.parede.${i + 1}`, island, land));
+export function* eachCliff(island: Island, land: Pick<Land, 'terrainAt'>): Generator<CliffPiece, void> {
+  for (const [i, line] of wallsOf(island).entries()) yield cliffPiece(line, `${island.id}.parede.${i + 1}`, island, land);
 }
+export const cliffPieces = (island: Island, land: Pick<Land, 'terrainAt'>): CliffPiece[] => [...eachCliff(island, land)];
 
 function cliffPiece(line: WallLine, id: string, island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): CliffPiece {
   const { a, b, mass, sea } = line;

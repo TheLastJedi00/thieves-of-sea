@@ -99,7 +99,7 @@ export class Pieces extends Group {
 
   constructor(
     private readonly islands: readonly Seen[],
-    private readonly solids: Pick<Solids, 'piecesOf'>,
+    private readonly solids: Pick<Solids, 'piecesOf'> & Partial<Pick<Solids, 'gather'>>,
     textures: IslandUniforms,
     now: () => number,
     private readonly land?: Pick<Land, 'terrainAt'>,
@@ -214,7 +214,8 @@ export class Pieces extends Group {
   private *hold(seen: Seen): Work<Held[]> {
     const { island } = seen;
     const sky = this.land && openSky(island, this.land);
-    return this.solids.piecesOf(island).flatMap((solid): Held[] => {
+    const solids = this.solids.gather ? yield* this.solids.gather(island) : this.solids.piecesOf(island);
+    return solids.flatMap((solid): Held[] => {
       const piece = drawnPiece(solid, sky);
       if (!piece) return [];
       const opening = piece.holes.length > 0 ? MORPH[0] * stepOf(island) : 0;
