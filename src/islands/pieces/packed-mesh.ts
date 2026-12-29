@@ -44,7 +44,7 @@ export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
     const b = new MeshBuilder();
     piece.build(b, level);
     yield;
-    levels.push(addLevel(rows, b.toGeometry(), piece, sin, cos));
+    levels.push(yield* addLevel(rows, b.toGeometry(), piece, sin, cos));
     yield;
   }
   return { ...rows.split(), levels, low: piece.y + rows.low, high: piece.y + rows.high };
@@ -53,7 +53,10 @@ export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
 const point = new Vector3();
 const normal = new Vector3();
 
-function addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Uint32Array {
+/** Vértices por fatia: o céu de cada um pode custar caro numa gruta. */
+const SLICE = 192;
+
+function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Work<Uint32Array> {
   const [positions, normals, colors, uvs, layers] = ['position', 'normal', 'color', SURFACE_UV_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE].map((name) => geometry.getAttribute(name).array);
   const index = new Uint32Array(layers.length);
   const skyAt = (side: number): number => {
@@ -66,6 +69,7 @@ function addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiec
   };
   let [shiftU, shiftV] = [0, 0];
   for (let i = 0; i < index.length; i++) {
+    if (i % SLICE === SLICE - 1) yield;
     const [x, y, z] = [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
     const [nx, ny, nz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
     // A textura repete a cada 2 m: cada triângulo cabe perto do zero, seja qual for o comprimento da peça.

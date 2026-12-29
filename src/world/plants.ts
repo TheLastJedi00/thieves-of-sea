@@ -150,6 +150,8 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
     // Só esta ilha: a conta não depende de vizinha nem de folha carregada.
     const land = landWith([island]);
     const isClear = clearanceIn(island, land, sources);
+    // Pôr as peças no lugar já é uma fatia.
+    yield;
     const seed = seedOf(island.id);
     const trunks = new Map<number, { x: number; z: number; radius: number }[]>();
 
