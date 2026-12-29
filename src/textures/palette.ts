@@ -43,6 +43,14 @@ export const PALETTE = {
   seaStorm: material('#14222d', '#2b4351', '#61808a'),
   /** Espuma: sombra azulada entre as bolhas e branco levemente quente. */
   foam: material('#8fb5c0', '#d3e6e4', '#f6faf4'),
+  /** Areia e rocha das ilhas, claras e neutro-quentes: a cor da praia e da região vem da tinta. */
+  sand: material('#a08c70', '#ded3bd', '#fbf5e8'),
+  rock: material('#474039', '#aba294', '#e6dfd0'),
+  grass: material('#2c4a24', '#6d9440', '#bcc968'),
+  /** Terra batida e úmida, sob folhas caídas. */
+  soil: material('#2c211a', '#7d674b', '#b89d76'),
+  /** Folhas secas no chão da mata. */
+  litter: material('#3a261a', '#8d683f', '#c4a06a'),
 } satisfies Record<string, Material>;
 
 /** Rampa da água de cada estado de mar. */

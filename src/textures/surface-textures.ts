@@ -48,7 +48,8 @@ export function arrayTextureBytes(size: number, layers: number): number {
   return texels * 4 * layers;
 }
 
-function createArrayTexture(data: Uint8Array, size: number, layers: number, srgb: boolean): DataArrayTexture {
+/** Texture array de pixel art, nítida de perto e com mipmaps ao longe. */
+export function createArrayTexture(data: Uint8Array, size: number, layers: number, srgb: boolean): DataArrayTexture {
   const texture = new DataArrayTexture(data, size, size, layers);
   texture.format = RGBAFormat;
   texture.type = UnsignedByteType;
