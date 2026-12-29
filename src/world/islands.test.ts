@@ -117,8 +117,8 @@ describe('relevo', () => {
 
 describe('portos', () => {
   it('só os dez postos têm', () => {
-    for (const island of ISLANDS) expect(island.harbor !== undefined, island.name).toBe(island.kind === 'outpost');
-    expect(ISLANDS.filter(({ harbor }) => harbor)).toHaveLength(10);
+    for (const island of ISLANDS) expect(island.berth !== undefined, island.name).toBe(island.kind === 'outpost');
+    expect(ISLANDS.filter(({ berth }) => berth)).toHaveLength(10);
     expect(berthOf(ISLANDS.find(({ kind }) => kind !== 'outpost')!)).toBeNull();
   });
 

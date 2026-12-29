@@ -11,6 +11,6 @@ export const MIDDLE: readonly IslandData[] = [
       { kind: 'hill', x: -95, z: 5, radius: 63, across: 51, turn: 9, height: 14 },
       { kind: 'hill', x: 95, z: 10, radius: 57, across: 47, turn: 80, height: 11 },
     ],
-    harbor: { x: 0, z: 125, heading: 0 },
+    berth: { x: 0, z: 125, heading: 0 },
   },
 ];

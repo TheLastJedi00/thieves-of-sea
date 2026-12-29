@@ -32,8 +32,8 @@ export interface Form {
   readonly top?: number;
 }
 
-/** Onde o navio para e com que rumo chega. */
-export interface Harbor {
+/** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
+export interface Berth {
   /** A partir do centro da ilha. */
   readonly x: number;
   readonly z: number;
@@ -64,7 +64,7 @@ export interface IslandData {
   readonly coast: readonly Point[];
   readonly forms: readonly Form[];
   /** Só nos postos avançados. */
-  readonly harbor?: Harbor;
+  readonly berth?: Berth;
 }
 
 export interface Island extends IslandData {
@@ -77,6 +77,6 @@ const inRegion = (region: RegionId, islands: readonly IslandData[]): Island[] =>
 export const ISLANDS: readonly Island[] = [...inRegion('middle', MIDDLE), ...inRegion('palms', PALMS), ...inRegion('embers', EMBERS), ...inRegion('crags', CRAGS)];
 
 /** Lugar de chegada do navio num posto avançado, no espaço do mar. */
-export function berthOf({ x, z, harbor }: Island): ShipPlace | null {
-  return harbor ? { x: x + harbor.x, z: z + harbor.z, heading: (harbor.heading * Math.PI) / 180 } : null;
+export function berthOf({ x, z, berth }: Island): ShipPlace | null {
+  return berth ? { x: x + berth.x, z: z + berth.z, heading: (berth.heading * Math.PI) / 180 } : null;
 }

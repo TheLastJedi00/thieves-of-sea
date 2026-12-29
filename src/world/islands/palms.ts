@@ -11,7 +11,7 @@ export const PALMS: readonly IslandData[] = [
       { kind: 'hill', x: 50, z: -95, radius: 57, across: 47, turn: 56, height: 12 },
       { kind: 'hill', x: -65, z: 75, radius: 68, across: 56, turn: 127, height: 14 },
     ],
-    harbor: { x: 103, z: 86, heading: 310 },
+    berth: { x: 103, z: 86, heading: 310 },
   },
   {
     id: 'ancoradouro-da-garca', name: 'Ancoradouro da Garça', kind: 'outpost', x: -3500, z: 3300, radius: 160, height: 25,
@@ -22,7 +22,7 @@ export const PALMS: readonly IslandData[] = [
       { kind: 'hill', x: -118, z: 20, radius: 55, across: 32, turn: 10, height: 11 },
       { kind: 'hill', x: 118, z: 15, radius: 50, across: 30, turn: 170, height: 8 },
     ],
-    harbor: { x: 0, z: 16, heading: 0 },
+    berth: { x: 0, z: 16, heading: 0 },
   },
   {
     id: 'porto-mare-alta', name: 'Porto Maré Alta', kind: 'outpost', x: -4150, z: -900, radius: 160, height: 25,
@@ -32,7 +32,7 @@ export const PALMS: readonly IslandData[] = [
       { kind: 'hill', x: -35, z: -55, radius: 75, across: 58, turn: 5, height: 25 },
       { kind: 'hill', x: -25, z: 75, radius: 60, across: 42, turn: 10, height: 12 },
     ],
-    harbor: { x: 150, z: 13, heading: 275 },
+    berth: { x: 150, z: 13, heading: 275 },
   },
   {
     id: 'papagaio-rei', name: 'Ilha do Papagaio-Rei', kind: 'large', x: -3500, z: 1200, radius: 340, height: 60,
