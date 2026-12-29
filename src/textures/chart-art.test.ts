@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CHART, toChart, ZOOMS, type ChartView } from '../controls/chart';
 import { ISLANDS } from '../world/islands';
 import { MAP_HALF, REGIONS } from '../world/map';
-import { CHART_TEXTURE, CHART_TEXTURE_BYTES, createChartPixels, drawChart, SPRITES } from './chart-art';
+import { heightAt } from '../world/terrain';
+import { CHART_TEXTURE, CHART_TEXTURE_BYTES, createChartPixels, drawChart, SEA_NAME_LAYOUT, SEA_NAMES, SPRITES } from './chart-art';
 import { drawText, textWidth } from './pixel-font';
 
 const { width: W, height: H } = CHART;
@@ -47,6 +48,19 @@ describe('o que o mapa mostra', () => {
       let coast = 0;
       for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (light(pixels[Math.min(H - 1, Math.max(0, H / 2 + dy)) * W + W / 2 + dx]) < 60) coast++;
       expect(coast, id).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it.each(ZOOMS)('nenhuma ilha cobre o nome de um mar em %i×', (zoom) => {
+    const { top, line: step, gap } = SEA_NAME_LAYOUT;
+    const meters = (2 * MAP_HALF) / H / zoom;
+    expect(SEA_NAMES.map(({ lines }) => lines.join(' ')).sort()).toEqual(Object.values(REGIONS).sort());
+    for (const { region, x, z, lines } of SEA_NAMES) {
+      let covered = 0;
+      lines.forEach((line, i) => drawText(line, -Math.round(textWidth(line, gap) / 2), top + i * step, (px, py) => {
+        if (heightAt(x + px * meters, z + py * meters) > 0) covered++;
+      }, gap));
+      expect(covered, region).toBe(0);
     }
   });
 

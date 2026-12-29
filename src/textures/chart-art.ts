@@ -1,7 +1,7 @@
 import { CHART, metersPerPixel, snapView, toChart, ZOOMS, type ChartView, type Zoom } from '../controls/chart';
 import { invLerp } from '../core/math';
 import { ISLANDS, type Island } from '../world/islands';
-import { MAP_HALF, QUADRANT, quadrantAt, regionAt, REGIONS, type RegionId } from '../world/map';
+import { MAP_HALF, QUADRANT, quadrantAt, regionAt, type RegionId } from '../world/map';
 import { heightAt } from '../world/terrain';
 import { PALETTE } from './palette';
 import { hex, mixRGB, organicField, Rng, shiftRGB, type RGB } from './pixel-art';
@@ -295,13 +295,15 @@ export const SPRITES = { ship: spriteOf(SHIP, 0), marker: spriteOf(CROSS, 16) } 
 
 // ---- Vista ----
 
-/** Nome de cada mar, em uma ou duas linhas, onde ele menos esbarra nas ilhas em 1×. */
-const SEA_NAMES: readonly { readonly region: RegionId; readonly x: number; readonly z: number; readonly lines: 1 | 2 }[] = [
-  { region: 'crags', x: 1850, z: -2800, lines: 2 },
-  { region: 'palms', x: -1340, z: 1950, lines: 2 },
-  { region: 'embers', x: 1200, z: 2500, lines: 2 },
-  { region: 'middle', x: 0, z: -400, lines: 1 },
+/** Nome de cada mar, em linhas, onde nenhuma ilha o cobre em nenhuma aproximação. */
+export const SEA_NAMES: readonly { readonly region: RegionId; readonly x: number; readonly z: number; readonly lines: readonly string[] }[] = [
+  { region: 'crags', x: 1875, z: -2865, lines: ['Mar dos', 'Rochedos'] },
+  { region: 'palms', x: -2520, z: 1172, lines: ['Mar', 'das', 'Palmeiras'] },
+  { region: 'embers', x: 2368, z: 1692, lines: ['Mar das', 'Brasas'] },
+  { region: 'middle', x: 0, z: -400, lines: ['Mar do Meio'] },
 ];
+/** Entre o meio do nome e a primeira linha, entre linhas e entre letras, em pixels. */
+export const SEA_NAME_LAYOUT = { top: -7, line: 9, gap: 2 } as const;
 
 /** Manchas presas ao mundo, que se repetem a cada 128 pixels: a beira das aguadas e do preto, e o óleo nele. */
 const GRAIN = 128;
@@ -356,9 +358,8 @@ export function drawChart(view: ChartView, out: Uint32Array): void {
   // Antes das ilhas: nenhuma some atrás de uma letra.
   for (const { region, x: wx, z: wz, lines } of SEA_NAMES) {
     const p = at(wx, wz);
-    const [first, second, last] = REGIONS[region].split(' ');
-    const text = lines === 1 ? [REGIONS[region]] : [`${first} ${second}`, last];
-    text.forEach((line, i) => write(line, p.x, p.y - 7 + i * 9, SEA_INKS[region].name, 2));
+    const { top, line: step, gap } = SEA_NAME_LAYOUT;
+    lines.forEach((line, i) => write(line, p.x, p.y + top + i * step, SEA_INKS[region].name, gap));
   }
   ISLANDS.forEach((island, index) => {
     const reach = (island.radius + island.shoal) / meters + 3;
