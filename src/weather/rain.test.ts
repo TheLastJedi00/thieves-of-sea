@@ -1,7 +1,7 @@
 import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { QUALITY } from '../atmosphere/quality';
-import { windAt } from '../sea/wind';
+import { fixedWindAt } from '../sea/wind';
 import { RAIN_ATLAS, RAIN_TEXTURE_BYTES, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textures/rain-art';
 import { GUST_VELOCITY, MAX_DROPS, MAX_GUSTS, MAX_TUFTS, RAIN_BOX, RAIN_VELOCITIES, Rain, TUFT_VELOCITY, gustCount, rainCounts, wrapOffset } from './rain';
 
@@ -71,7 +71,7 @@ describe('chuva', () => {
     expect(open).toBeLessThan(storm);
     expect(storm).toBe(MAX_GUSTS);
     expect(MAX_GUSTS).toBe(24);
-    const { dirX, dirZ } = windAt(0, 0);
+    const { dirX, dirZ } = fixedWindAt(0, 0);
     expect(GUST_VELOCITY.clone().normalize().dot(new Vector3(dirX, 0, dirZ))).toBeCloseTo(1);
     // A conta de abrigo da chuva, igual à do teste de `rain-cover`, tira os que caem num cômodo.
     expect(new Rain().material.vertexShader).toMatch(/gustCount\) return;[\s\S]*sheltered\(ray, margin\)/);

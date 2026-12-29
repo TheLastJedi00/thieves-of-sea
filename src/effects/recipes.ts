@@ -1,5 +1,5 @@
 import type { Vec3 } from '../player/nav';
-import { windAt } from '../sea/wind';
+import { fixedWindAt } from '../sea/wind';
 import type { EffectSprite } from '../textures/effects-art';
 import { Rng } from '../textures/pixel-art';
 
@@ -31,7 +31,7 @@ export const FEW_REACH = 200;
 export const detailAt = (distance: number): Detail => (distance <= FULL_REACH ? 'full' : distance <= FEW_REACH ? 'few' : 'single');
 
 /** Vento que leva a fumaça: o mesmo da chuva e das velas. */
-const { dirX, dirZ } = windAt(0, 0);
+const { dirX, dirZ } = fixedWindAt(0, 0);
 export const WIND = { x: dirX * 3, y: 0, z: dirZ * 3 } as const;
 
 /** Alcance das palavras, em metros, e quantas aparecem juntas. */

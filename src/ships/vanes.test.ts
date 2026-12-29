@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { WIND } from '../effects/recipes';
-import { relativeWind, windAt } from '../sea/wind';
+import { relativeWind, fixedWindAt } from '../sea/wind';
 import { SHIPS } from './index';
 import { HullShape } from './hull-shape';
 import { ShipLayout } from './layout';
@@ -14,7 +14,7 @@ describe('bandeira e fitas', () => {
     const vanes = windVanes(config, shape, new ShipLayout(config, shape));
     expect(vanes).toHaveLength(1 + 2 * config.masts.length);
     const poses = new PartPoses(vanes.map(({ part }) => part));
-    const { dirX, dirZ } = windAt(0, 0);
+    const { dirX, dirZ } = fixedWindAt(0, 0);
     expect(new Vector3(WIND.x, WIND.y, WIND.z).normalize().dot(new Vector3(dirX, 0, dirZ))).toBeCloseTo(1);
     for (let heading = -3; heading <= 3; heading += 0.5) {
       poseVanes(poses, vanes, relativeWind({ x: 0, z: 0, heading }), 5);

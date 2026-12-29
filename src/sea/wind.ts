@@ -13,8 +13,8 @@ export interface Wind {
 const longest = WAVES.reduce((a, b) => (b.length > a.length ? b : a));
 const STEADY: Wind = { dirX: longest.dirX, dirZ: longest.dirZ };
 
-/** Vento num ponto do mapa. Por enquanto é um só, e vai para onde vão as ondas mais longas. */
-export const windAt = (_x: number, _z: number): Wind => STEADY;
+/** Vento único, na direção das ondas mais longas. O jogo troca este pelo `windAt` de `src/climate/` quando as ondas seguirem o vento. */
+export const fixedWindAt = (_x: number, _z: number): Wind => STEADY;
 
 /** Rumo para onde o vento vai. */
 export const windHeading = ({ dirX, dirZ }: Wind): number => Math.atan2(dirX, -dirZ);
@@ -32,4 +32,4 @@ export function wrapAngle(angle: number): number {
 }
 
 /** Para onde o vento vai em relação à proa: 0 é vento de popa, ±π é vento de frente, positivo vai para estibordo. */
-export const relativeWind = ({ x, z, heading }: { x: number; z: number; heading: number }): number => wrapAngle(windHeading(windAt(x, z)) - heading);
+export const relativeWind = ({ x, z, heading }: { x: number; z: number; heading: number }): number => wrapAngle(windHeading(fixedWindAt(x, z)) - heading);
