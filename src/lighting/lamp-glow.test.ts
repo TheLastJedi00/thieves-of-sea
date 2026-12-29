@@ -1,14 +1,14 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { atmosphereAt } from '../atmosphere/atmosphere';
-import { dayAt, steadyHour, type HourId } from '../atmosphere/day';
+import { shownDay, steadyHour, type HourId } from '../atmosphere/day';
 import { mixAt, steadySea } from '../sea/sea-state';
 import type { SeaStateId } from '../sea/waves';
 import type { ShipUserData } from '../ships/build-ship';
 import { SHIPS, buildShip } from '../ships';
 import { LampGlow, MAX_GLOWS } from './lamp-glow';
 
-const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(dayAt(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
+const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 
 describe.each(SHIPS.map((config) => ({ name: config.name, config })))('luzes de longe: $name', ({ config }) => {
   const object = buildShip(config, { foreign: true });

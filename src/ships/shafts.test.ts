@@ -1,12 +1,12 @@
 import { Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { HOURS, astroAt, dayAt, steadyHour } from '../atmosphere/day';
+import { HOURS, astroAt, shownDay, steadyHour } from '../atmosphere/day';
 import { measure } from '../core/measure';
 import { SHIPS, buildShip } from '.';
 import { SHAFT_REACH, shaftEntry, shaftLength } from './parts/shafts';
 
 const lights = HOURS.map(({ id }) => {
-  const { x, y, z } = astroAt(dayAt(steadyHour(id), 0)).direction;
+  const { x, y, z } = astroAt(shownDay(steadyHour(id), 0)).direction;
   return new Vector3(-x, -y, -z);
 });
 

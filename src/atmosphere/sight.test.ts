@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { mixAt, steadySea } from '../sea/sea-state';
 import { SEA_STATES, type SeaStateId } from '../sea/waves';
 import { atmosphereAt } from './atmosphere';
-import { HOURS, changeHour, dayAt, steadyHour, type HourId } from './day';
+import { HOURS, changeHour, shownDay, steadyHour, type HourId } from './day';
 import { hullSight, lightSight } from './sight';
 
-const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(dayAt(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
+const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 
 describe('navio visto de longe', () => {
   it('à noite, o casco é inteiro até 80 m e some aos 160 m, em qualquer mar', () => {
@@ -44,7 +44,7 @@ describe('navio visto de longe', () => {
     for (const sight of [hullSight, lightSight]) {
       for (let d = 0; d < 440; d += 1) expect(Math.abs(sight(at('night', 'coast'), d + 1) - sight(at('night', 'coast'), d))).toBeLessThan(0.03);
       for (let t = 0; t < 9; t += 0.02) {
-        const [a, b] = [t, t + 0.02].map((x) => sight(atmosphereAt(dayAt(day, x), mixAt(steadySea('coast'), 0)), 150));
+        const [a, b] = [t, t + 0.02].map((x) => sight(atmosphereAt(shownDay(day, x), mixAt(steadySea('coast'), 0)), 150));
         expect(Math.abs(a - b)).toBeLessThan(0.02);
       }
     }
