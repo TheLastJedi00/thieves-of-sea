@@ -3,7 +3,7 @@ import { climateAt } from '../climate/climate';
 import { LIVE_SEA } from '../sea/sea-state';
 import { FAN, FAN_STEP, SEA_STATES, TRAINS, WAVES, seaMoment, surfaceAt } from '../sea/waves';
 import { FOAM_TRAIL } from './foam';
-import { OCEAN_REACH } from './ocean-grid';
+import { WAVES_REACH } from './ocean-grid';
 import { WAVES_GLSL, createWaveUniforms, setWaveUniforms } from './wave-glsl';
 
 /** Números de cada item de uma tabela do shader. */
@@ -49,7 +49,7 @@ describe('GLSL das ondas', () => {
     for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504]]) {
       const sea = seaMoment(LIVE_SEA, 31_000_000, { originX, originZ });
       for (let n = 0; n < 400; n++) {
-        const [px, pz] = [(n * 37.3) % OCEAN_REACH, ((n * 91.7) % (2 * OCEAN_REACH)) - OCEAN_REACH];
+        const [px, pz] = [(n * 37.3) % WAVES_REACH, ((n * 91.7) % (2 * WAVES_REACH)) - WAVES_REACH];
         // A conta de `oceanWave`, com cada passo arredondado.
         const { heading, mix } = climateAt(sea.nodes, f(px), f(pz));
         let [x, y, z] = [f(px), 0, f(pz)];

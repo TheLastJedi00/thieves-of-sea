@@ -3,7 +3,7 @@ import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { mixAt, type SeaState } from '../sea/sea-state';
 import { seaMoment, surfaceAt, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
-import { CENTER_STEP, createOceanGrid, outerRingHidden } from './ocean-grid';
+import { CENTER_STEP, createOceanGrid, drawnIndices } from './ocean-grid';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
 import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -18,7 +18,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
   private focusShip: OceanShip | null = null;
-  private readonly innerCount: number;
+  private readonly grid = createOceanGrid();
   private readonly uniforms = {
     ...this.cutouts.uniforms,
     ...this.passes.uniforms,
@@ -29,9 +29,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   };
 
   constructor() {
-    const { geometry, innerCount } = createOceanGrid();
-    super(geometry);
-    this.innerCount = innerCount;
+    super();
+    this.geometry = this.grid.geometry;
     this.name = 'ocean';
     // O deslocamento só existe na GPU, e a malha cerca sempre o navio em foco.
     this.frustumCulled = false;
@@ -65,9 +64,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   override onBeforeRender = (_renderer: WebGLRenderer, _scene: Scene, camera: Camera): void => {
     const [x, y, z] = camera.matrixWorld.elements.slice(12, 15);
     const { x: fogDensity, y: fogHeight, z: fogStart, w: fogEnd } = ATMOSPHERE_UNIFORMS.atmosphereFog.value;
-    const hidden = outerRingHidden({ fogDensity, fogHeight, fogStart, fogEnd }, x - this.position.x, z - this.position.z, y);
     this.uniforms.waterEye.value.set(x, y, z).sub(this.position);
-    this.geometry.setDrawRange(0, hidden ? this.innerCount : Infinity);
+    this.geometry.setDrawRange(0, drawnIndices(this.grid, { fogDensity, fogHeight, fogStart, fogEnd }, x - this.position.x, z - this.position.z, y));
   };
 
   /** Altura média da água ao longo do navio em foco. */
