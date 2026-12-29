@@ -7,6 +7,7 @@ import { LAND } from '../world/land';
 import type { RegionId } from '../world/map';
 import { RANGES } from './levels';
 import { FORMS, IslandLoader, type SheetStore } from './loader';
+import { Skyline } from './skyline';
 import { Terrain } from './terrain';
 
 /** Tempo da fila de carga em cada quadro, em milissegundos. */
@@ -17,6 +18,7 @@ export class Archipelago {
   readonly textures = new IslandTextures();
   readonly loader: IslandLoader;
   readonly terrain: Terrain;
+  private readonly skyline = new Skyline(LAND.terrainAt);
   /** Tempo do último quadro na fila de carga e no resto, em milissegundos. */
   readonly spent = { loading: 0, picking: 0 };
   private readonly near = new Set<RegionId>();
@@ -38,6 +40,11 @@ export class Archipelago {
     const { loader, terrain, spent } = this;
     const [sheets, first, second] = FORMS.map((_, size) => loader.held(size));
     return `Ilhas ${terrain.count} · folhas ${sheets} · formas ${first} + ${second} · fila ${loader.pending} · CPU ${spent.loading.toFixed(1)} + ${spent.picking.toFixed(1)} ms`;
+  }
+
+  /** Quanto do astro está atrás do relevo, visto do olho, de 0 a 1. */
+  get sunCover(): number {
+    return this.skyline.cover;
   }
 
   /** O olho saltou para outro lugar: a ilha mais próxima é montada de uma vez. */
@@ -63,6 +70,7 @@ export class Archipelago {
     // Em mar aberto, ficam as da última região.
     if (this.near.size > 0) this.textures.setRegions(this.near);
     terrain.update(camera, atmosphere, t, dt);
+    this.skyline.update(camera.position, atmosphere.lightDirection, dt);
     this.spent.loading = loaded - looked;
     this.spent.picking = looked - start + performance.now() - loaded;
   }

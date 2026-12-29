@@ -409,6 +409,7 @@ stage.onUpdate((dt) => {
   ocean.passes.enabled = !indoors;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && !indoors;
+  stage.lighting.rays.covered = islands.sunCover;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, data.parts.lamps.litIn(room), dt);
 });
 
