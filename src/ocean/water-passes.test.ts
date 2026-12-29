@@ -39,7 +39,7 @@ describe('renders extras da água', () => {
     const [first, second] = [ship(), ship()];
     scene.add(first, second, mesh('ocean'));
     passes.setShips([first, second]);
-    camera = new PerspectiveCamera(50, 16 / 9, 0.1, 1000);
+    camera = new PerspectiveCamera(50, 16 / 9, 0.1, 6000);
     camera.position.set(20, 6, 9);
     camera.lookAt(0, 2, 0);
   });

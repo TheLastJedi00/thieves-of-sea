@@ -12,13 +12,19 @@ export type RenderScale = (typeof RENDER_SCALES)[number];
 /** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
 export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
+/**
+ * Do ponto mais próximo ao mais distante que a câmera desenha, em metros: passa do fim da névoa em qualquer
+ * clima. A precisão da profundidade depende do perto: a 2 km, superfícies a menos de 2,5 m se confundem.
+ */
+export const VIEW_RANGE = { near: 0.1, far: 6000 } as const;
+
 /** Renderer, cena, câmera, iluminação e loop de animação do visualizador. */
 export class Stage {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly lighting = new Lighting();
   readonly gpu: GpuTimer;
-  readonly camera = new PerspectiveCamera(50, 1, 0.1, 1000);
+  readonly camera = new PerspectiveCamera(50, 1, VIEW_RANGE.near, VIEW_RANGE.far);
   readonly canvas: HTMLCanvasElement;
 
   private readonly updaters: UpdateFn[] = [];

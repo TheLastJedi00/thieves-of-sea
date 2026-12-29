@@ -2,7 +2,7 @@ import { Vector2 } from 'three';
 import { NODE_STEP } from '../climate/climate';
 import { FAN, FAN_SHIFTS, FAN_STEP, SEA_STATES, TRAINS, WAVES, type SeaMoment } from '../sea/waves';
 import { FOAM_TRAIL } from './foam';
-import { OCEAN_REACH, waveReach } from './ocean-grid';
+import { waveReach } from './ocean-grid';
 
 const float = (value: number): string => {
   const text = value.toPrecision(9);
@@ -48,8 +48,7 @@ uniform vec2 waveNodesAt;
 const vec4 OCEAN_WAVES[${N}] = vec4[${N}](
 ${WAVES.map((w, i) => {
   const { dirX, dirZ } = TRAINS[i * FAN];
-  const reach = Math.min(waveReach(w.length), 100 * OCEAN_REACH);
-  return `  vec4(${float(dirX)}, ${float(dirZ)}, ${float(w.k)}, ${float(reach)})`;
+  return `  vec4(${float(dirX)}, ${float(dirZ)}, ${float(w.k)}, ${float(waveReach(w.length))})`;
 }).join(',\n')}
 );
 // xyz: amplitude no Litoral, no Alto mar e na Tempestade, w: onde o vento cai no leque, em passos.

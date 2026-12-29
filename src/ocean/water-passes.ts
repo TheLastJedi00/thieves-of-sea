@@ -67,7 +67,8 @@ export class WaterPasses {
     /** 1 com os renders extras em dia; 0 sem eles. */
     waterPasses: { value: 0 },
     waterViewProjection: { value: new Matrix4() },
-    waterDepthRange: { value: new Vector2(0.1, 1000) },
+    /** Perto e longe da câmera do quadro. */
+    waterDepthRange: { value: new Vector2() },
   };
 
   /** Navios na água; o primeiro é o que aparece no reflexo. O cordame fica fora dos dois renders. */

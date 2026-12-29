@@ -9,7 +9,7 @@ import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
 import { FOAM_LEVELS, FOAM_TRAIL } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
-import { FULL_FOG } from './ocean-grid';
+import { FULL_FOG, WAVES_REACH } from './ocean-grid';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
@@ -90,7 +90,8 @@ varying vec3 vOceanSeas; // peso de cada mar
 
 const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
-vec4 climate = oceanClimate(position.xz);
+// A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
+vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
 vec3 oceanOffset = oceanWave(position.xz, climate, length(position.xz - waveFocus), objectNormal, vOceanCompression);
 vOceanSeas = oceanMix(climate);
 vOceanRest = position.xz;
@@ -233,7 +234,8 @@ if (foamAmount > 0.0) {
 
 /** Depois da luz: o que se vê através da superfície. */
 const FRAGMENT_SURFACE = /* glsl */ `
-if (waterPasses > 0.0) {
+// Na faixa mais distante dos cascos, o olhar entra na água longe demais para alcançar um deles.
+if (waterPasses > 0.0 && !waterFar) {
   vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
   vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;

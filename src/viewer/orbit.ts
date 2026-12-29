@@ -42,8 +42,6 @@ export class OrbitCamera {
     this.camera.position.copy(target).addScaledVector(VIEW_DIRECTION, distance);
     this.controls.minDistance = radius * 0.35;
     this.controls.maxDistance = radius * 4;
-    this.camera.far = Math.max(1000, distance * 6);
-    this.camera.updateProjectionMatrix();
     this.controls.update();
   }
 

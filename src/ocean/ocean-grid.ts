@@ -10,46 +10,59 @@ const RINGS = 4;
 
 /** O centro da malha anda em passos da célula mais grossa: os vértices nunca deslizam sobre as ondas. */
 export const CENTER_STEP = CELL * 2 ** RINGS;
-/** Distância do centro à borda da malha, em metros. */
-export const OCEAN_REACH = (CELLS / 2) * CENTER_STEP;
-
+/** Do centro à borda do último anel, em metros: até aqui a malha tem ondas. */
+export const WAVES_REACH = (CELLS / 2) * CENTER_STEP;
 /** Do centro à borda do penúltimo anel: até onde a malha vai sem o anel externo. */
-export const INNER_REACH = OCEAN_REACH / 2;
+export const INNER_REACH = WAVES_REACH / 2;
+/** Saia plana dali até depois do fim da névoa: contornos, do centro para fora, e em quantas partes cada lado deles se divide. */
+const SKIRT = [
+  { reach: WAVES_REACH, parts: CELLS },
+  { reach: 1600, parts: 10 },
+  { reach: 5300, parts: 10 },
+] as const;
+/** Do centro à borda da malha. */
+export const OCEAN_REACH = SKIRT[2].reach;
 /** Névoa a partir da qual a água já não se distingue do céu. O shader da água para aqui também. */
 export const FULL_FOG = 0.995;
-/** Quanto as ondas podem puxar a borda da malha para dentro, em metros (soma das amplitudes da Tempestade). */
-const EDGE_SWAY = 6;
+/** Quanto as ondas podem puxar a borda da malha para dentro, em metros (maior soma das amplitudes na Tempestade). */
+const EDGE_SWAY = 8;
 
 /**
- * Se a névoa cobre toda a água do anel externo, vista de uma câmera a (`dx`, `dz`) metros do centro
- * da malha e na altura `eyeY`. Vale o ponto mais próximo do anel, que é o menos encoberto.
+ * Até que índice desenhar a malha, vista de uma câmera a (`dx`, `dz`) metros do centro dela e na altura
+ * `eyeY`: saem a saia e o anel externo quando a névoa os cobre por inteiro. Vale o ponto mais próximo
+ * de cada um, que é o menos encoberto.
  */
-export function outerRingHidden(fog: Pick<Atmosphere, 'fogDensity' | 'fogHeight' | 'fogStart' | 'fogEnd'>, dx: number, dz: number, eyeY: number): boolean {
-  const nearest = INNER_REACH - EDGE_SWAY - Math.max(Math.abs(dx), Math.abs(dz));
-  // Com as ondas na altura dos olhos ou abaixo, o topo delas é onde a névoa é mais rala.
-  return nearest > 0 && fogAt(fog, nearest, eyeY, EDGE_SWAY) >= FULL_FOG;
+export function drawnIndices({ innerCount, wavesCount, geometry }: OceanGrid, fog: Pick<Atmosphere, 'fogDensity' | 'fogHeight' | 'fogStart' | 'fogEnd'>, dx: number, dz: number, eyeY: number): number {
+  const hidden = (start: number): boolean => {
+    const nearest = start - EDGE_SWAY - Math.max(Math.abs(dx), Math.abs(dz));
+    // Com as ondas na altura dos olhos ou abaixo, o topo delas é onde a névoa é mais rala.
+    return nearest > 0 && fogAt(fog, nearest, eyeY, EDGE_SWAY) >= FULL_FOG;
+  };
+  if (hidden(INNER_REACH)) return innerCount;
+  return hidden(WAVES_REACH) ? wavesCount : geometry.index!.count;
 }
 
 /**
  * Distância do navio em foco até onde uma onda é desenhada: depois dela, a célula passaria de
- * 1/4 do comprimento. Infinita para as ondas que cabem no anel mais grosso.
+ * 1/4 do comprimento. As que cabem até no anel mais grosso somem na borda dele, onde a saia plana começa.
  */
 export function waveReach(length: number): number {
   let cell = CELL;
-  while (cell * 2 <= length / 4) cell *= 2;
-  return cell >= CENTER_STEP ? Infinity : (CELLS / 2) * cell - CENTER_STEP / 2;
+  while (cell < CENTER_STEP && cell * 2 <= length / 4) cell *= 2;
+  return (CELLS / 2) * cell - CENTER_STEP / 2;
 }
 
 export interface OceanGrid {
   geometry: BufferGeometry;
-  /** Índices antes do anel externo, que é o último da malha. */
+  /** Índices antes do anel externo e antes da saia, que vêm por último. */
   innerCount: number;
+  wavesCount: number;
 }
 
 /**
  * Plano em anéis concêntricos no plano y = 0: fino junto ao navio e cada vez mais grosso.
  * As células grossas que encostam em um anel mais fino incluem o vértice do meio da aresta,
- * então não há frestas quando as ondas deslocam a malha.
+ * então não há frestas quando as ondas deslocam a malha. Em volta, a saia plana usa os mesmos vértices da borda.
  */
 export function createOceanGrid(): OceanGrid {
   const positions: number[] = [];
@@ -89,13 +102,35 @@ export function createOceanGrid(): OceanGrid {
     }
   }
 
+  const wavesCount = index.length;
+  for (let i = 1; i < SKIRT.length; i++) {
+    const [inner, outer] = [SKIRT[i - 1], SKIRT[i]].map(({ reach, parts }) => rim(reach, parts).map(([x, z]) => vertex(x, z)));
+    stitch(index, inner, outer);
+  }
+
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setIndex(index);
-  return { geometry, innerCount };
+  return { geometry, innerCount, wavesCount };
 }
 
 /** Triangula um polígono convexo em leque a partir do primeiro vértice. */
 function fan(index: number[], polygon: number[]): void {
   for (let i = 1; i < polygon.length - 1; i++) index.push(polygon[0], polygon[i], polygon[i + 1]);
+}
+
+/** Contorno de um quadrado, no sentido anti-horário visto de cima, com cada lado em `parts` partes. */
+function rim(half: number, parts: number): [x: number, z: number][] {
+  const along = Array.from({ length: parts }, (_, i) => -half + (2 * half * i) / parts);
+  return [...along.map((t) => [-half, t]), ...along.map((t) => [t, half]), ...along.map((t) => [half, -t]), ...along.map((t) => [-t, -half])] as [number, number][];
+}
+
+/** Liga dois contornos, vértice a vértice, avançando sempre no que está mais atrás. */
+function stitch(index: number[], inner: number[], outer: number[]): void {
+  let [i, o] = [0, 0];
+  while (i < inner.length || o < outer.length) {
+    const [a, b] = [inner[i % inner.length], outer[o % outer.length]];
+    if ((i + 1) / inner.length <= (o + 1) / outer.length) index.push(a, b, inner[++i % inner.length]);
+    else index.push(a, b, outer[++o % outer.length]);
+  }
 }

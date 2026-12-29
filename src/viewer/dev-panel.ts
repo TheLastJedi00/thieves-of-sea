@@ -9,6 +9,7 @@ import { SEA_STATES } from '../sea/waves';
 import { DESTINATIONS } from '../world/destinations';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
+import { Silhouettes } from './silhouettes';
 import type { Stage } from './stage';
 
 const ORBIT_FOV = 50;
@@ -94,7 +95,7 @@ export class DevPanel {
     );
     const other = hud.createSelector(
       'Navio de teste',
-      [{ id: '', label: 'Sem navio' }, ...[60, 250, 400].map((m) => ({ id: String(m), label: `${m} m` }))],
+      [{ id: '', label: 'Sem navio' }, ...[60, 250, 400, 1000, 2300].map((m) => ({ id: String(m), label: `${m} m` }))],
       (id) => hooks.testShip(id === '' ? null : Number(id)),
       hud.dev,
       '',
@@ -105,6 +106,15 @@ export class DevPanel {
       (id) => hooks.testLights(id === 'on'),
       hud.dev,
       'on',
+    );
+    const silhouettes = new Silhouettes();
+    stage.scene.add(silhouettes);
+    hud.createSelector(
+      'Silhuetas',
+      [{ id: 'off', label: 'Sem silhuetas' }, { id: 'on', label: 'Silhuetas a 1 e 2 km' }],
+      (id) => silhouettes.show(id === 'on' ? this.ship : null),
+      hud.dev,
+      'off',
     );
     hud.dev.append(
       createTravelList((to) => {
