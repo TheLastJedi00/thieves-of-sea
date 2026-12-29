@@ -1,7 +1,7 @@
 import { Box3 } from 'three';
 import type { Island } from '../world/islands';
 import { PLANT_KINDS, plantsOf, type PlantKind } from '../world/plants';
-import { PLANT_FORMS } from './plant-models';
+import { PLANT_FORMS, PLANT_MODELS } from './plant-models';
 
 /** Lado das células em que as plantas são descartadas fora da vista, em metros. */
 export const CELL = 32;
@@ -11,7 +11,10 @@ const REACH = { side: 6, up: 12, down: 1 } as const;
 /** Que malhas uma planta usa: as três, só a média ou só o cartão. */
 export type Role = 'tree' | 'low' | 'blade';
 export const ROLES = ['tree', 'low', 'blade'] as const satisfies readonly Role[];
-export const roleOf = (kind: PlantKind): Role => (PLANT_FORMS[kind].models.length > 1 ? 'tree' : kind === 'grass' || kind === 'flowers' ? 'blade' : 'low');
+export function roleOf(kind: PlantKind): Role {
+  const { models } = PLANT_FORMS[kind];
+  return models.length > 1 ? 'tree' : PLANT_MODELS[models[0]].size === 'card' ? 'blade' : 'low';
+}
 
 export interface PlantCell {
   readonly box: Box3;

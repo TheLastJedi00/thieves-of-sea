@@ -9,7 +9,7 @@ import { HABITS, PLANT_KINDS, plantsOf } from '../world/plants';
 import { SAMPLE } from '../world/sample-island';
 import { Flora, packTint, type Instances } from './flora';
 import { SWAP } from './flora-material';
-import { MODEL_QUADS, SKINS, type Model } from './models';
+import { MODEL_QUADS, SKINS, type Model, type SkinName } from './models';
 import { PLANT_FORMS, PLANT_MODELS, type PlantModelName } from './plant-models';
 
 const TRIANGLES = { large: 96, small: 24, card: 2 } as const;
@@ -88,6 +88,14 @@ describe('modelos', () => {
       // O tronco que barra o corpo não passa do que se vê.
       expect(HABITS[kind].trunk!.height).toBeLessThan(near.max.y);
     }
+  });
+
+  it('a pele tingida guarda recorte, comportamento e tinta no mesmo lugar', () => {
+    const { data } = new Flora(uniforms).book.texture.image as { data: Int16Array };
+    const at = (name: SkinName): number => data[4 * (Object.keys(SKINS) as SkinName[]).indexOf(name) + 3] & 0xffff;
+    expect(at('treeCrown')).toBe(0x8880);
+    expect(at('windTreeFar')).toBe(0x8883);
+    expect(at('scrubCrown')).toBe(0x77f0);
   });
 
   it('a tinta cabe num número só', () => {

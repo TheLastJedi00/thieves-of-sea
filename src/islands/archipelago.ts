@@ -11,9 +11,9 @@ import { growing } from '../world/plants';
 import { Fauna } from './fauna';
 import { Flora } from './flora';
 import { SOLIDS, type Solids } from '../world/solids';
-import { RANGES } from './levels';
 import { FORMS, IslandLoader, type SheetStore } from './loader';
 import { setCaves } from '../ocean/cave-shade';
+import { CANOPY_RANGE } from './patches';
 import { Pieces } from './pieces/pieces';
 import { Skyline } from './skyline';
 import { Terrain } from './terrain';
@@ -104,7 +104,8 @@ export class Archipelago {
     if (loader.pending === 0) pieces.run(LOAD_BUDGET);
     const loaded = performance.now();
     this.near.clear();
-    for (const { island, away } of loader.seen) if (away < RANGES.sheet) this.near.add(island.region);
+    // Os cartões das árvores vão até onde a copa passa ao terreno, e sem a camada deles não teriam contorno.
+    for (const { island, away } of loader.seen) if (away < CANOPY_RANGE[1]) this.near.add(island.region);
     // Em mar aberto, ficam as da última região.
     if (this.near.size > 0) this.textures.setRegions(this.near);
     terrain.update(camera, atmosphere, t, dt);

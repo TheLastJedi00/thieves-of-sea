@@ -51,6 +51,7 @@ export const SAMPLE: Island = {
       { kinds: 'mangrove', x: -110, z: -40, radius: 45, every: 30 },
       { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 150, z: -60, radius: 45, across: 25, every: 90 },
       { kinds: 'coral', x: 0, z: 0, radius: 215, every: 220 },
+      { kinds: { burntGrass: 4, redFern: 2, heather: 2, succulent: 2, snag: 1, log: 1, windTree: 1, shards: 1, sulfur: 1 }, x: -120, z: 60, radius: 34, every: 14, lean: 60 },
     ],
     // Cinco palmeiras em roda, inclinadas para fora.
     spots: [0, 72, 144, 216, 288].map((turn) => ({ kind: 'bentPalm', x: -100 + 5 * Math.sin((turn * Math.PI) / 180), z: 100 - 5 * Math.cos((turn * Math.PI) / 180), turn })),

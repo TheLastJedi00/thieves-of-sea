@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ISLANDS, type Island } from './islands';
 import { landWith, type Land } from './land';
 import { describeLandNav, summitOf } from './land-suite';
+import { lavaEdge } from './lava';
 import { describePlants, plantProblems } from './plant-suite';
-import { canopyShade, HABITS, PASSAGE, PLANT_KINDS, plantsAmong, plantsOf, trunksOf, type PlantKind, type Plants } from './plants';
+import { canopyShade, CLEAR, HABITS, PASSAGE, PLANT_KINDS, plantsAmong, plantsOf, trunksOf, type PlantKind, type Plants } from './plants';
 import { SAMPLE } from './sample-island';
 import { GROTTO, inGrotto, SAMPLE_GROTTO, SAMPLE_SOLIDS } from './sample-solids';
 import { soilNode } from './soil';
@@ -91,7 +92,7 @@ describe('plantas', () => {
   it('troncos e pedras barram; folhagem e coral, não', () => {
     const plants = plantsOf(SAMPLE);
     const trunks = trunksOf(SAMPLE);
-    expect(trunks).toHaveLength(plants.count - count(plants, 'fern', 'bush', 'grass', 'flowers', 'coral'));
+    expect(trunks).toHaveLength(plants.count - count(plants, 'fern', 'bush', 'grass', 'flowers', 'coral', 'burntGrass', 'redFern', 'heather', 'succulent', 'sulfur'));
     for (const { x, z, y0, y1, radius } of trunks) {
       const ground = land.terrainAt(x, z);
       expect(y0).toBeLessThan(ground);
@@ -99,6 +100,23 @@ describe('plantas', () => {
       expect(radius > 0.5 || y1 - ground > 1.3).toBe(true);
     }
     expect(PASSAGE).toBeGreaterThan(0.5);
+  });
+
+  it('nada nasce a menos de 4 m da lava viva', () => {
+    const lava = [{ points: [[30, -120], [50, -80]], width: 3 }, { points: [[0, -60]], width: 8 }] as const;
+    const wild: Island = { ...SAMPLE, id: 'em-brasa', region: 'embers', soils: [], lava, plants: { patches: [{ kinds: { snag: 1, windTree: 1, heather: 3 }, x: 20, z: -85, radius: 60, every: 5 }] } };
+    const plants = plantsAmong(wild, ALONE);
+    let nearby = Infinity;
+    plants.x.forEach((x, i) => (nearby = Math.min(nearby, lavaEdge(lava, x, plants.z[i]))));
+    expect(nearby).toBeGreaterThanOrEqual(CLEAR.lava);
+    expect(nearby).toBeLessThan(CLEAR.lava + 2);
+  });
+
+  it('o vento de sempre entorta uma mancha inteira para o mesmo lado', () => {
+    const blown: Island = { ...SAMPLE, id: 'ventosa', plants: { patches: [{ kinds: 'windTree', x: 20, z: -85, radius: 60, every: 40, lean: 90 }] } };
+    const { turn } = plantsAmong(blown, ALONE);
+    expect(turn.length).toBeGreaterThan(50);
+    for (const one of turn) expect(Math.abs(one - Math.PI / 2)).toBeLessThan(0.36);
   });
 
   it('as copas escurecem o solo embaixo delas, e só ele', () => {
