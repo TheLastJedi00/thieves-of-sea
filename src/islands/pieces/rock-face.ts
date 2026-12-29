@@ -43,7 +43,7 @@ export interface FaceOptions {
 
 /** Saliência da rocha macia e da base. */
 const SOFT = 0.6;
-const BASE = 1.35;
+export const BASE = 1.35;
 /** Camada que sai tanto assim forma bancada na malha; as outras são só pintura. */
 const HARD = 1.3;
 /** Espessura da laje do topo e da garganta debaixo de uma bancada. */
@@ -165,12 +165,12 @@ export const STEADY: Pick<FaceColumn, 'gully' | 'edge' | 'steady'> = { gully: 0,
 
 /**
  * Face plana na altura `y` do mundo, com a textura presa ao mundo: a beirada, o forro, a escada e a ponte na mesma
- * altura mostram o mesmo desenho onde se cobrem. Pontos no espaço da peça.
+ * altura mostram o mesmo desenho onde se cobrem. Pontos no espaço da peça; `sinks` desce cada um.
  */
-export function topFace(b: MeshBuilder, { x: px, y: py, z: pz, heading }: SolidPiece, points: readonly (readonly [x: number, z: number])[], y: number, paint: Paint): void {
+export function topFace(b: MeshBuilder, { x: px, y: py, z: pz, heading }: SolidPiece, points: readonly (readonly [x: number, z: number])[], y: number, paint: Paint, sinks?: readonly number[]): void {
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const [mx, mz] = [2 * Math.round(px / 2), 2 * Math.round(pz / 2)];
-  const at = points.map(([x, z]): [Vector3, UV] => [v3(x, y - py, z), [px + x * cos - z * sin - mx, mz - (pz + x * sin + z * cos)]]);
+  const at = points.map(([x, z], i): [Vector3, UV] => [v3(x, y - py - (sinks?.[i] ?? 0), z), [px + x * cos - z * sin - mx, mz - (pz + x * sin + z * cos)]]);
   for (let k = 1; k + 1 < at.length; k++) {
     const [p, q, r] = [at[0], at[k], at[k + 1]];
     if (areaOf(p[0], q[0], r[0]) < 5e-4) continue;

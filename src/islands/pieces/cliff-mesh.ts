@@ -15,12 +15,12 @@ import { columnCuts, gullyAt, rockFace, STEADY, topFace, type FaceColumn } from 
  */
 export const WALL_REACH = RETREAT_RANGE[1];
 /**
- * Forro do topo: uma laje debaixo do platô, da beirada até tantos metros para dentro em cada nível. Só aparece onde
+ * Forro do topo: uma laje rente ao platô, que desce com a ondulação dele para nunca aparecer por cima, da beirada até tantos metros para dentro em cada nível. Só aparece onde
  * a malha grossa do terreno se recolheu para trás da parede (`terrain-material.ts`).
  */
-const LINING = { reach: [32, 52, 95], sink: 1.15, under: 1.5 } as const;
+const LINING = { reach: [32, 52, 95], sink: 1.15, rise: 1, slope: 6, under: 1.5 } as const;
 /** Quanto a beirada sobe com a distância, para o terreno não disputar o lugar com ela. */
-const RAISE = [0, 0.12, 0.35] as const;
+export const RAISE = [0, 0.12, 0.35] as const;
 /** Raio que as posições de 16 bits alcançam, com folga. */
 const SPAN = 122;
 
@@ -80,26 +80,40 @@ export function drawnCliff(piece: CliffPiece): IslandPiece {
     const [from, to] = [a, c].map((at) => column(at, bottom).edge);
     return from + ((to - from) * (along - a)) / (c - a);
   };
-  const flat = (b: MeshBuilder, points: readonly (readonly [x: number, along: number])[], y: number, paint: Paint): void =>
-    topFace(b, piece, points.map(([x, along]) => [x, length / 2 - along]), y, paint);
+  const flat = (b: MeshBuilder, points: readonly (readonly [x: number, along: number])[], y: number, paint: Paint, sinks?: readonly number[]): void =>
+    topFace(b, piece, points.map(([x, along]) => [x, length / 2 - along]), y, paint, sinks);
 
+  /** Além da ponta, numa quina para fora, a beirada acaba na linha da quina: do outro lado, é a do trecho vizinho. */
+  const innerAt = (along: number, depth: number): number => (along < 0 && faceA > 0 ? along / faceA : along > length && faceB > 0 ? (length - along) / faceB : depth);
   const ledge = (b: MeshBuilder, level: PieceLevel, cuts: readonly number[]): void => {
     const reach = reachWithin(level);
     const [start, end] = [stations[0], stations[stations.length - 1]];
-    const spans = [...new Set([start, end, ...stations, ...cuts, ...bends(depthAt, stations, undefined), ...bends(depthAt, stations, reach)])].filter((at) => at >= start && at <= end).sort((p, q) => p - q);
-    for (let i = 1; i < spans.length; i++) {
-      const [a, c] = [spans[i - 1], spans[i]];
-      if (c - a < 1e-3) continue;
-      const [da, dc] = [depthAt(a + 1e-4), depthAt(c - 1e-4)];
-      flat(b, [[-edgeAt(a, cuts), a], [da, a], [dc, c], [-edgeAt(c, cuts), c]], top + RAISE[level], paints.top);
+    const turns = [start, end, ...stations, ...bends(depthAt, stations, undefined)];
+    for (const [a, c] of spansOf([...turns, ...cuts], start, end)) {
+      flat(b, [[-edgeAt(a, cuts), a], [innerAt(a, depthAt(a + 1e-4)), a], [innerAt(c, depthAt(c - 1e-4)), c], [-edgeAt(c, cuts), c]], top + RAISE[level], paints.top);
+    }
+    for (const [a, c] of spansOf([...turns, ...bends(depthAt, stations, reach)], start, end)) {
+      const [da, dc] = [innerAt(a, depthAt(a + 1e-4)), innerAt(c, depthAt(c - 1e-4))];
       const [fa, fc] = [depthAt(a + 1e-4, reach), depthAt(c - 1e-4, reach)];
       if (fa - da < 0.1 && fc - dc < 0.1) continue;
-      const under = (depth: number): number => Math.max(0, depth - LINING.under);
-      flat(b, [[under(da), a], [fa, a - shear(0, reach) * (i === 1 ? 1 : 0)], [fc, c + shear(1, reach) * (i === spans.length - 1 ? 1 : 0)], [under(dc), c]], top - LINING.sink, paints.lining);
+      const [openA, openC] = [a === start ? shear(0, reach) : 0, c === end ? shear(1, reach) : 0];
+      // Ao longe, uma laje só; de perto, ela desce onde a ondulação do platô começa.
+      const rows = (level === 2 ? [-LINING.under, Infinity] : [-LINING.under, calm, calm + LINING.slope, Infinity]).map((beyond) => {
+        const at = (from: number, to: number): number => Math.min(to, Math.max(0, from + beyond));
+        const [p, q] = [at(da, fa), at(dc, fc)];
+        const fan = (depth: number, from: number, to: number): number => (to > from ? Math.max(0, depth - from) / (to - from) : 0);
+        const sink = (depth: number, from: number): number => LINING.sink - (level === 2 ? 0 : LINING.rise * (1 - Math.min(1, Math.max(0, (depth - from - calm) / LINING.slope))));
+        return { p: [p, a - openA * fan(p, da, fa)], q: [q, c + openC * fan(q, dc, fc)], sinks: [sink(p, da), sink(q, dc)] } as const;
+      });
+      for (let k = 1; k < rows.length; k++) {
+        const [near, far] = [rows[k - 1], rows[k]];
+        flat(b, [near.p, far.p, far.q, near.q], top, paints.lining, [near.sinks[0], far.sinks[0], far.sinks[1], near.sinks[1]]);
+      }
     }
   };
 
-  /** Quanto do forro cabe no alcance das posições. */
+  /** Largura lisa do platô além da beirada. */
+  const calm = Math.max(...stations.slice(1).map((to, i) => depthAt((stations[i] + to) / 2))) / 2;
   const reachWithin = (level: PieceLevel): number => Math.min(LINING.reach[level], Math.sqrt(Math.max(0, SPAN ** 2 - (length / 2 + 2 * line.ledge[0] + 2 * line.ledge[1]) ** 2 - ((top - bottom) / 2) ** 2)));
 
   /** Numa quina para dentro, o forro abre em leque até o do trecho vizinho, sem sair do maciço. */
@@ -116,7 +130,13 @@ export function drawnCliff(piece: CliffPiece): IslandPiece {
     }
     return 0;
   };
-  return { ...piece, build, reach: WALL_REACH };
+  return { ...piece, build, reach: WALL_REACH, skyline: plan.pillar };
+}
+
+/** Os trechos entre pontos da parede, em ordem e sem repetição. */
+function spansOf(points: readonly number[], start: number, end: number): (readonly [number, number])[] {
+  const sorted = [...new Set(points)].filter((at) => at >= start && at <= end).sort((p, q) => p - q);
+  return sorted.slice(1).map((to, i) => [sorted[i], to] as const).filter(([from, to]) => to - from > 1e-3);
 }
 
 /** Onde a largura do topo passa do alcance: ali a beira de dentro dobra. */

@@ -87,10 +87,22 @@ describe('paredões desenhados', () => {
     }
   });
 
-  it('o forro do topo não sai do maciço', () => {
+  it('a beirada acaba na face do trecho vizinho, sem sobrar aba nas quinas', () => {
+    for (const wall of walls) {
+      const { top, line } = wall.rock;
+      for (const p of pointsOf(meshOf(wall, 0)).filter((p) => Math.abs(p.y + wall.y - top) < 1e-3)) {
+        const { x, z } = toIsle(wall, p);
+        if (isOver(line.mass, x, z)) continue;
+        const away = Math.min(...line.mass.sides.map(({ ax, az, bx, bz }) => Math.abs(((x - ax) * (bz - az) - (z - az) * (bx - ax)) / Math.hypot(bx - ax, bz - az))));
+        expect(away, wall.id).toBeLessThan(JUT + 1e-3);
+      }
+    }
+  });
+
+  it('o forro do topo não sai do maciço nem aparece por cima do platô', () => {
     for (const wall of walls) {
       for (const level of PIECE_LEVELS) {
-        const lining = pointsOf(meshOf(wall, level)).filter((p) => Math.abs(p.y + wall.y - (wall.rock.top - 1.15)) < 1e-3 && p.x > 0.1);
+        const lining = pointsOf(meshOf(wall, level)).filter((p) => p.x > 0.1 && p.y + wall.y < wall.rock.top - 0.1);
         for (const p of lining) {
           const { x, z } = toIsle(wall, p);
           const away = Math.min(...wall.rock.line.mass.sides.map(({ ax, az, bx, bz }) => {
@@ -98,6 +110,8 @@ describe('paredões desenhados', () => {
             return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t);
           }));
           expect(isOver(wall.rock.line.mass, x, z) || away < 0.2, `${wall.id}: ${x}, ${z}`).toBe(true);
+          // Sempre debaixo do platô, com a ondulação toda para baixo.
+          expect(p.y + wall.y, wall.id).toBeLessThan(land.terrainAt(CRAG_ISLE.x + x, CRAG_ISLE.z + z) + (away < 6.5 || !isOver(wall.rock.line.mass, x, z) ? 100 : 0));
         }
       }
     }

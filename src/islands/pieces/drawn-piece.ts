@@ -1,4 +1,5 @@
 import { isKitPiece } from '../../world/pieces';
+import type { ArchPiece } from '../../world/pieces/arch';
 import { isRockPiece, type RockPiece } from '../../world/pieces/rock';
 import type { CliffPiece } from '../../world/pieces/cliff';
 import type { GrottoPiece } from '../../world/pieces/grotto';
@@ -7,6 +8,7 @@ import type { WalkwayPiece } from '../../world/pieces/walkway';
 import type { RuinPiece } from '../../world/pieces/ruin';
 import type { WreckPiece } from '../../world/pieces/wreck';
 import type { SolidPiece } from '../../world/solids';
+import { drawnArch } from './arch-mesh';
 import { drawnCliff } from './cliff-mesh';
 import { drawnGrotto } from './grotto-mesh';
 import type { IslandPiece } from './piece';
@@ -30,8 +32,8 @@ export function drawnPiece(piece: SolidPiece): IslandPiece | null {
   }
 }
 
-/** Paredão, passagem ou agulha. */
-function drawnRock(piece: RockPiece): IslandPiece | null {
+/** Paredão, passagem, arco ou agulha. */
+function drawnRock(piece: RockPiece): IslandPiece {
   switch (piece.rock.kind) {
     case 'cliff':
       return drawnCliff(piece as CliffPiece);
@@ -39,7 +41,7 @@ function drawnRock(piece: RockPiece): IslandPiece | null {
       return drawnWalkway(piece as WalkwayPiece);
     case 'needle':
       return drawnNeedle(piece as NeedlePiece);
-    default:
-      return null;
+    case 'arch':
+      return drawnArch(piece as ArchPiece);
   }
 }
