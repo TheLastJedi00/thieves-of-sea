@@ -149,6 +149,9 @@ const palmFar = (form: PalmForm): Model => {
 // ---------------------------------------------------------------------------
 
 interface Crown {
+  readonly skin?: SkinName;
+  /** Luz que chega ao fundo da copa, de 0 a 1. */
+  readonly depth?: number;
   readonly center: Vector3;
   readonly radius: Vector3;
   readonly count: number;
@@ -158,7 +161,7 @@ interface Crown {
 }
 
 /** Copa em tufos espalhados por uma casca achatada, com normais que saem do meio dela: a luz a mostra redonda. */
-function crown(b: ModelBuilder, { center, radius, count, tuft, seed, sway }: Crown): void {
+function crown(b: ModelBuilder, { skin = 'treeCrown', depth = 0.42, center, radius, count, tuft, seed, sway }: Crown): void {
   const rng = new Rng(seed);
   for (let i = 0; i < count; i++) {
     // Espiral de Fibonacci, sem o fundo da copa.
@@ -174,11 +177,11 @@ function crown(b: ModelBuilder, { center, radius, count, tuft, seed, sway }: Cro
     const half = (tuft * rng.range(0.85, 1.12)) / 2;
     const point = (u: number, v: number): Vector3 => at.clone().addScaledVector(side, u * half).addScaledVector(top, v * half);
     const points = [point(-1, -1), point(1, -1), point(1, 1), point(-1, 1)] as const;
-    b.quad('treeCrown', points, {
+    b.quad(skin, points, {
       normals: points.map((p) => p.clone().sub(center).divide(radius).normalize().addScaledVector(UP, 0.35)),
       // O que encosta no chão não se move.
       sway: points.map((p) => sway * Math.min(1, Math.max(0, p.y))),
-      shade: points.map((p) => lerp(0.42, 1, Math.min(1, Math.max(0, 0.5 + (0.62 * (p.y - center.y)) / radius.y)))),
+      shade: points.map((p) => lerp(depth, 1, Math.min(1, Math.max(0, 0.5 + (0.62 * (p.y - center.y)) / radius.y)))),
     });
   }
 }
@@ -261,7 +264,7 @@ const bush = buildModel('small', (b) => {
 });
 
 /** Pedra de cinco lados: saia enterrada, cintura e tampo quase plano, em que se sobe. */
-function stone(seed: number, waist: number, height: number, top: number): Model {
+function stone(seed: number, waist: number, height: number, top: number, name: SkinName = 'rock'): Model {
   return buildModel('small', (b) => {
     const rng = new Rng(seed);
     const loop = (radius: number, y: number, turn: number): Vector3[] =>
@@ -272,7 +275,7 @@ function stone(seed: number, waist: number, height: number, top: number): Model 
       if (isDegenerate(points[0], points[1], points[2])) return;
       const [u, v] = [new Vector3(), new Vector3()];
       planarBasis(normal, u, v);
-      b.quad('rock', points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
+      b.quad(name, points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
     };
     for (let i = 0; i < 5; i++) {
       const j = (i + 1) % 5;
@@ -288,6 +291,100 @@ function stone(seed: number, waist: number, height: number, top: number): Model 
 const coral = buildModel('small', (b) => crossed(b, 'coral', 3, 0.95, 0.8, 0.05));
 
 // ---------------------------------------------------------------------------
+// Mar das Brasas
+// ---------------------------------------------------------------------------
+
+/** Tábuas em pé e, no meio delas, outras deitadas para fora, que enchem a moita vista do alto. */
+const clump = (name: SkinName, width: number, height: number, sway: number): Model =>
+  buildModel('small', (b) => {
+    crossed(b, name, 3, width, height, sway);
+    for (let i = 0; i < 3; i++) {
+      const angle = ((i + 0.5) / 3) * 2 * Math.PI;
+      const [out, side] = [around(angle), around(angle + Math.PI / 2).multiplyScalar(width * 0.42)];
+      const [low, high] = [out.clone().multiplyScalar(width * 0.04).setY(height * 0.1), out.clone().multiplyScalar(width * 0.55).setY(height * 0.62)];
+      b.quad(name, [low.clone().sub(side), low.clone().add(side), high.clone().add(side), high.clone().sub(side)], { normals: out.clone().multiplyScalar(0.5).add(UP), sway: [0, 0, sway, sway].map((v) => v * 0.6), shade: [0.6, 0.6, 1, 1] });
+    }
+  });
+const heather = clump('heather', 1.3, 0.95, 0.12);
+const succulent = clump('succulent', 0.8, 0.5, 0);
+
+/** Samambaia rubra: oito frondes retas em roda, umas quase em pé e outras abertas. */
+const redFern = buildModel('small', (b) => {
+  const { w, h } = SKINS.redFern;
+  for (let i = 0; i < 8; i++) {
+    const high = i % 2 === 0;
+    const angle = (i / 8) * 2 * Math.PI + (i % 3) * 0.16;
+    const [out, side] = [around(angle), around(angle + Math.PI / 2).multiplyScalar(high ? 0.15 : 0.18)];
+    const [low, tip] = [out.clone().multiplyScalar(0.03).setY(0.02), out.clone().multiplyScalar(high ? 0.5 : 0.82).setY(high ? 0.72 : 0.36)];
+    b.quad('redFern', [low.clone().add(side), tip.clone().add(side), tip.clone().sub(side), low.clone().sub(side)], { uvs: [[0, 0], [w, 0], [w, h], [0, h]], normals: out.clone().multiplyScalar(high ? 0.7 : 0.4).add(UP), sway: [0, 0.14, 0.14, 0], shade: [0.45, high ? 1 : 0.85, high ? 1 : 0.85, 0.45] });
+  }
+});
+
+/** Farpas de vidro: três tábuas que se abrem do pé, cada uma com o seu tombo. */
+const shards = buildModel('small', (b) => {
+  for (const [angle, tilt, width, height] of [[0.2, 0.05, 1, 1.6], [1.3, 0.24, 0.9, 1.3], [2.4, -0.2, 0.85, 1.15], [3.6, 0.42, 0.6, 0.85]]) {
+    const [side, out] = [around(angle).multiplyScalar(width / 2), around(angle + Math.PI / 2)];
+    const [low, high] = [out.clone().multiplyScalar(-0.05).setY(-0.08), out.clone().multiplyScalar(height * Math.sin(tilt)).setY(height * Math.cos(tilt))];
+    // Quase de frente para o lado: o vidro brilha numa face só.
+    b.quad('obsidianBlades', [low.clone().sub(side), low.clone().add(side), high.clone().add(side), high.clone().sub(side)], { normals: out.clone().addScaledVector(UP, 0.5), shade: [0.7, 0.7, 1, 1] });
+  }
+});
+const sulfur = buildModel('small', (b) => crossed(b, 'sulfurCrystals', 3, 0.7, 0.55, 0));
+
+/** Tronco morto em pé, partido no alto, com dois tocos de galho. */
+const snag = buildModel('small', (b) => {
+  const ring = (x: number, y: number, z: number, radius: number, shade = 1) => ({ at: v3(x, y, z), radius, v: y * PX, shade });
+  b.tube('charredBark', [ring(0, -0.3, 0, 0.27, 0.8), ring(0.14, 1.35, -0.05, 0.16), ring(-0.04, 2.75, -0.38, 0.06)], 4, 4);
+  for (const [y, angle, reach, rise] of [[1.45, 0.9, 0.85, 0.6], [2, 3.7, 0.6, 0.55]]) {
+    const [from, out] = [v3(0.03, y, -0.12), around(angle)];
+    const to = from.clone().addScaledVector(out, reach).addScaledVector(UP, rise);
+    // Duas tiras em cruz, finas na ponta.
+    for (const across of [UP, around(angle + Math.PI / 2)]) {
+      const edge = (at: Vector3, k: number): Vector3 => at.clone().addScaledVector(across, k);
+      b.quad('charredBark', [edge(from, -0.07), edge(from, 0.07), edge(to, 0.02), edge(to, -0.02)], { uvs: [[0, 0], [9, 0], [7, 64], [2, 64]], normals: out.clone().cross(across).addScaledVector(UP, 0.6), shade: 0.85 });
+    }
+  }
+});
+
+/** Tronco caído, ao longo do rumo, meio enterrado, com a madeira à mostra nas duas pontas. */
+const log = buildModel('small', (b) => {
+  const [foot, tip] = [{ at: v3(0.1, 0.16, 1.2), radius: 0.24 }, { at: v3(-0.12, 0.13, -1.25), radius: 0.17 }];
+  const middle = { at: v3(0.02, 0.17, 0), radius: 0.21 };
+  b.tube('charredBark', [{ ...foot, v: 0 }, { ...middle, v: 77 }, { ...tip, v: 157 }], 4, 4);
+  for (const { at, radius } of [foot, tip]) {
+    const out = Math.sign(at.z);
+    b.quad('charredEnd', [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([x, y]) => at.clone().add(v3(x * radius * out, y * radius, 0.01 * out))) as unknown as readonly [Vector3, Vector3, Vector3, Vector3], { uvs: [[2, 2], [14, 2], [14, 14], [2, 14]], normals: v3(0, 0.3, out) });
+  }
+  // Um galho partido, em pé.
+  for (const across of [v3(1, 0, 0), v3(0, 0, 1)]) {
+    const [from, to] = [v3(0, 0.28, -0.35), v3(0.3, 0.85, -0.6)];
+    b.quad('charredBark', [from.clone().addScaledVector(across, -0.06), from.clone().addScaledVector(across, 0.06), to.clone().addScaledVector(across, 0.02), to.clone().addScaledVector(across, -0.02)], { uvs: [[0, 0], [8, 0], [6, 44], [2, 44]], normals: across.clone().cross(UP).add(UP) });
+  }
+});
+
+/** Árvore que o vento entortou: o tronco sai a prumo e se deita para a frente, e a copa é uma cunha, baixa do lado do vento. */
+const WIND_TREE = { skin: 'scrubCrown', depth: 0.6, center: v3(0, 3.55, -1.75), radius: v3(1.75, 0.95, 2.3), sway: 0.22 } as const;
+const windTreeNear = buildModel('large', (b) => {
+  const ring = (y: number, z: number, radius: number, sway = 0) => ({ at: v3(0, y, z), radius, v: y * PX * 1.1, sway, shade: y > 2.5 ? 0.6 : 1 });
+  b.tube('bark', [ring(-0.35, 0.05, 0.36), ring(0.7, 0, 0.22), ring(2, -0.45, 0.17, 0.04), ring(3.1, -1.5, 0.1, 0.12)], 4, 4);
+  for (const [x, z, y] of [[1.1, -1.6, 3.2], [-1.05, -2, 3.3], [0.2, -3.1, 3.5]]) {
+    const [from, to, up] = [v3(0, 2, -0.45), v3(x, y, z), v3(0, 0.07, 0)];
+    b.quad('bark', [from.clone().sub(up), to.clone().sub(up), to.clone().add(up), from.clone().add(up)], { uvs: [[0, 0], [0, 110], [12, 110], [12, 0]], normals: v3(z, 0.6, -x), sway: [0.04, 0.12, 0.12, 0.04], shade: 0.7 });
+  }
+  crown(b, { ...WIND_TREE, count: 29, tuft: 1.75, seed: 61 });
+});
+const windTreeMiddle = buildModel('small', (b) => {
+  crossedTrunk(b, 'bark', [v3(0, -0.35, 0), v3(0, 1.7, -0.3), v3(0, 3.2, -1.5)], 0.42, [0, 0.03, 0.12]);
+  crown(b, { ...WIND_TREE, count: 8, tuft: 3, seed: 62 });
+});
+/** O pé do desenho está no pixel 8 de 32, e a copa vai para o rumo da planta: `leaning` o espelha. */
+const windTreeFar = buildModel('card', (b) => {
+  const scale = 5 / 30;
+  const [left, right, low, high] = [-8 * scale, 24 * scale, -0.2, 32 * scale - 0.2];
+  b.quad('windTreeFar', [v3(left, low, 0), v3(right, low, 0), v3(right, high, 0), v3(left, high, 0)], { normals: v3(0, 1, 0.55), sway: [0, 0, 0.2, 0.2], shade: [0.8, 0.8, 1, 1] });
+});
+
+// ---------------------------------------------------------------------------
 // Catálogo
 // ---------------------------------------------------------------------------
 
@@ -300,6 +397,8 @@ export const PLANT_MODELS = {
   fern, bush, coral,
   boulder: stone(51, 1, 0.95, 0.72), flatRock: stone(52, 1.2, 0.5, 0.82), crag: stone(57, 0.95, 1.7, 0.55),
   grass: card('grassTuft', 0.95, 0.85, { sway: 0.2, sink: 0.04 }), flowers: card('flowers', 0.42, 0.75, { sway: 0.16, sink: 0.04 }),
+  burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur, pumice: stone(66, 1, 0.8, 0.8, 'pumice'),
+  windTreeNear, windTreeMiddle, windTreeFar,
 } as const satisfies Record<string, Model>;
 export type PlantModelName = keyof typeof PLANT_MODELS;
 
@@ -324,4 +423,14 @@ export const PLANT_FORMS: Readonly<Record<PlantKind, Form>> = {
   flatRock: { models: ['flatRock'], seen: 220 },
   crag: { models: ['crag'], seen: 400 },
   coral: { models: ['coral'], seen: 90 },
+  burntGrass: { models: ['burntGrass'], seen: 110 },
+  redFern: { models: ['redFern'], seen: 130 },
+  heather: { models: ['heather'], seen: 130 },
+  succulent: { models: ['succulent'], seen: 80 },
+  snag: { models: ['snag'], seen: 260 },
+  log: { models: ['log'], seen: 160 },
+  windTree: { models: ['windTreeNear', 'windTreeMiddle', 'windTreeFar'] },
+  shards: { models: ['shards'], seen: 200 },
+  sulfur: { models: ['sulfur'], seen: 120 },
+  pumice: { models: ['pumice'], seen: 400 },
 };

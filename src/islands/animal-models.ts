@@ -146,7 +146,71 @@ const fish = (name: 'reefFish' | 'slimFish', length: number): Model =>
     strip(b, name, v3(0, 0.12 * length, half - 0.35 * length), v3(0, 0.08 * length, -half + 0.05 * length), [0.06 * length, 0.12 * length], X);
   });
 
+// ---------------------------------------------------------------------------
+// Mar das Brasas
+// ---------------------------------------------------------------------------
+
+/** Pata aberta para o lado: do quadril sobe ao joelho e desce ao pé, um pouco atrás. */
+function sprawled(b: ModelBuilder, side: number, z: number, joint: 'sweepA' | 'sweepB'): void {
+  b.jointed(joint, v3(side * 0.08, 0.12, z), () => {
+    const knee = v3(side * 0.25, 0.17, z + 0.03);
+    b.quad('lizardSkin', [v3(side * 0.08, 0.09, z - 0.04), knee, v3(side * 0.31, 0, z - 0.09), v3(side * 0.17, 0.06, z + 0.07)], { uvs: [[14, 3], [18, 8], [24, 3], [18, 2]], normals: v3(side * 0.4, 1, 0), shade: 0.8 });
+  });
+}
+
+const lizardNear = buildModel('large', (b) => {
+  // Tronco baixo e largo, ombros cheios e a barriga quase no chão.
+  loft(b, 'lizardSkin', [[0.34, 0.07, 0.06, 0.17, 6], [0.08, 0.135, 0.02, 0.215, 15], [-0.18, 0.12, 0.03, 0.23, 24], [-0.33, 0.07, 0.09, 0.225, 31]], 6);
+  b.jointed('head', v3(0, 0.16, -0.3), () => {
+    // Focinho rombudo, de iguana-marinha.
+    loft(b, 'lizardHead', [[-0.29, 0.075, 0.09, 0.235, 0], [-0.42, 0.075, 0.09, 0.25, 9], [-0.53, 0.05, 0.1, 0.205, 16]], 4);
+    b.quad('lizardHead', [v3(-0.05, 0.1525, -0.53), v3(0, 0.1, -0.53), v3(0.05, 0.1525, -0.53), v3(0, 0.205, -0.53)], { uvs: [[14, 5], [15, 2], [16, 5], [15, 9]], normals: v3(0, 0.2, -1) });
+  });
+  // Cauda comprida, achatada de lado.
+  b.jointed('tail', v3(0, 0.11, 0.32), () => loft(b, 'lizardSkin', [[0.32, 0.065, 0.06, 0.17, 6], [0.62, 0.035, 0.02, 0.11, 3], [1.02, 0.008, 0.01, 0.04, 0]], 3));
+  // Crista de espinhos na linha do dorso.
+  for (const [z0, z1, y0, y1] of [[0.34, 0.04, 0.165, 0.215], [0.04, -0.33, 0.215, 0.22]]) b.quad('lizardSkin', [v3(0, y0, z0), v3(0, y1, z1), v3(0, y1 + 0.045, z1), v3(0, y0 + 0.045, z0)], { uvs: [[0, 13], [16, 13], [16, 16], [0, 16]], normals: v3(1, 0.6, 0) });
+  for (const side of [-1, 1]) {
+    sprawled(b, side, -0.2, 'sweepA');
+    sprawled(b, side, 0.2, 'sweepB');
+  }
+});
+
+const lizardMiddle = buildModel('small', (b) => {
+  loft(b, 'lizardSkin', [[0.36, 0.07, 0.04, 0.17, 4], [-0.06, 0.13, 0.02, 0.23, 20], [-0.53, 0.05, 0.09, 0.22, 32]], 4);
+  b.jointed('tail', v3(0, 0.11, 0.32), () => strip(b, 'lizardSkin', v3(0, 0.12, 0.32), v3(0, 0.015, 1.02), [0.13, 0.02], X, 0.9));
+  for (const z of [-0.2, 0.2]) b.jointed(z < 0 ? 'sweepA' : 'sweepB', v3(0, 0.1, z), () => b.quad('lizardSkin', [v3(-0.3, 0, z - 0.08), v3(0, 0.15, z - 0.03), v3(0.3, 0, z - 0.08), v3(0, 0.12, z + 0.06)], { uvs: [[8, 2], [16, 8], [24, 2], [16, 4]], normals: v3(0, 1, 0), shade: 0.75 }));
+});
+
+/** Morcego: três faces de corpo, a cara, e uma asa de cada lado, de uma tábua só. O recorte faz os dedos. */
+const bat = buildModel('small', (b) => {
+  loft(b, 'batBody', [[0.1, 0.02, 0.03, 0.07, 1], [-0.09, 0.045, 0, 0.1, 15]], 3);
+  b.quad('batBody', [v3(-0.04, 0.03, -0.09), v3(0.04, 0.03, -0.09), v3(0.045, 0.15, -0.085), v3(-0.045, 0.15, -0.085)], { uvs: [[9, 5], [16, 5], [16, 16], [9, 16]], normals: v3(0, 0.3, -1) });
+  for (const side of [-1, 1]) {
+    b.jointed(side > 0 ? 'wingRight' : 'wingLeft', v3(side * 0.03, 0.07, 0), () =>
+      b.quad('batWing', [v3(side * 0.02, 0.06, 0.16), v3(side * 0.52, 0.09, 0.16), v3(side * 0.52, 0.1, -0.1), v3(side * 0.02, 0.07, -0.1)], { normals: v3(0, 1, 0) }),
+    );
+  }
+});
+
+/** Fragata: asa comprida e quebrada no cotovelo, bico de gancho e a cauda em forquilha. */
+const frigate = buildModel('small', (b) => {
+  loft(b, 'frigateBody', [[0.36, 0.03, 0.06, 0.12, 0], [-0.04, 0.085, 0, 0.16, 8], [-0.34, 0.04, 0.09, 0.17, 16]], 3);
+  // Um quad côncavo, dobrado no meio: são as duas pontas da cauda.
+  b.quad('frigateBody', [v3(0, 0.1, 0.24), v3(-0.13, 0.09, 0.78), v3(0, 0.1, 0.48), v3(0.13, 0.09, 0.78)], { uvs: [[2, 13], [0, 11], [3, 12], [6, 11]], normals: v3(0, 1, 0) });
+  b.quad('beak', [v3(-0.02, 0.13, -0.33), v3(0.02, 0.13, -0.33), v3(0, 0.12, -0.52), v3(0, 0.09, -0.5)], { normals: v3(0, 1, 0), shade: 0.8 });
+  for (const side of [-1, 1]) {
+    b.jointed(side > 0 ? 'wingRight' : 'wingLeft', v3(side * 0.06, 0.14, -0.05), () => {
+      const wing = (x0: number, x1: number, y0: number, y1: number, u0: number, u1: number): void =>
+        b.quad('frigateWing', [v3(side * x0, y0, 0.24), v3(side * x1, y1, 0.24), v3(side * x1, y1, -0.24), v3(side * x0, y0, -0.24)], { uvs: [[u0, 0], [u1, 0], [u1, 16], [u0, 16]], normals: v3(0, 1, 0) });
+      wing(0.03, 0.46, 0.13, 0.23, 0, 13);
+      wing(0.46, 1.12, 0.23, 0.11, 13, 32);
+    });
+  }
+});
+
 export const ANIMAL_MODELS = {
   pigNear, pigMiddle, henNear, henMiddle, gull, crab, reefFish: fish('reefFish', 0.5), slimFish: fish('slimFish', 0.42),
+  lizardNear, lizardMiddle, bat, frigate,
 } as const satisfies Record<string, Model>;
 export type AnimalModelName = keyof typeof ANIMAL_MODELS;
