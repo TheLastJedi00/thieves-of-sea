@@ -26,6 +26,8 @@ export class InteractionHud {
   readonly buttons: Readonly<Record<Action, HTMLButtonElement>>;
   private readonly crosshair: HTMLElement;
   private readonly title: HTMLElement;
+  /** Rumo, distância e quadrante do ponto na mira do mapa. */
+  private readonly route: HTMLElement;
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
@@ -45,8 +47,10 @@ export class InteractionHud {
     container.append(this.root);
     this.crosshair = div('crosshair', this.root);
     this.crosshair.setAttribute('aria-hidden', 'true');
-    this.title = div('prompt-title', this.root);
+    const text = div('prompt-text', this.root);
+    this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
+    this.route = div('prompt-route', text);
     const row = div('prompt-actions', this.root);
     const button = (action: Action) => {
       const element = document.createElement('button');
@@ -125,12 +129,14 @@ export class InteractionHud {
     if (text !== null && this.gun.textContent !== text) this.gun.textContent = text;
   }
 
-  /** Mapa aberto, na aproximação `zoom`, ou `null` fora da mesa. */
-  showChart(state: { readonly zoom: number } | null): void {
+  /** Mapa aberto, com o caminho até o ponto na mira e a aproximação, ou `null` fora da mesa. */
+  showChart(state: { readonly route: string; readonly zoom: number } | null): void {
     this.root.classList.toggle('reading', state !== null);
-    this.zoom.hidden = !state;
-    const text = state ? `${state.zoom}×` : '';
-    if (this.level.textContent !== text) this.level.textContent = text;
+    this.zoom.hidden = this.route.hidden = !state;
+    if (!state) return;
+    const level = `${state.zoom}×`;
+    if (this.level.textContent !== level) this.level.textContent = level;
+    if (this.route.textContent !== state.route) this.route.textContent = state.route;
   }
 
   /** Itens do baú aberto, com a linha escolhida. */

@@ -22,6 +22,8 @@ import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
+import { aimInfo, routeLabel } from './controls/chart-info';
+import { MAX_MARKERS } from './controls/chart-markers';
 import { chartPrompt, EMPTY_CHART, handleChart, type Chart, type ChartHands } from './controls/chart-table';
 import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
@@ -262,7 +264,9 @@ function handle(own: Vessel, hands: Omit<Hands, 'moveX'> & ChartHands, t: number
   const was = operator;
   ({ operator, controls: own.controls } = operate(was, own.controls, own.data.handling, { ...hands, moveX: hands.move.x }, t));
   if (operator.steering && !was.steering) firstPerson.stand(own.object.getObjectByName('helm')!.position);
-  ({ chart: own.chart } = handleChart(own.chart, was, operator, hands, courseAt(own.voyage.course, t), dt));
+  const { chart, outcome } = handleChart(own.chart, was, operator, hands, courseAt(own.voyage.course, t), dt);
+  own.chart = chart;
+  if (outcome === 'full') interaction.announce(`Só cabem ${MAX_MARKERS} marcadores`, t);
 }
 
 /** Larga tudo: o trabalho em curso para onde está. */
@@ -344,7 +348,7 @@ stage.onUpdate((dt) => {
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place);
   interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
-  interaction.showChart(operator.reading ? own.chart.view : null);
+  interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   interaction.update(now);
