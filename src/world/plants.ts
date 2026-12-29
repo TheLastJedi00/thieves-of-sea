@@ -104,7 +104,7 @@ const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x
 
 /** Diz se um círculo, a partir do centro da ilha, está fora de tudo o que precisa ficar livre. */
 function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: number, z: number, radius: number) => boolean {
-  const { trails = [], plaza, digs = [], finds = [], radius: reach, shoal } = island;
+  const { trails = [], plaza, digs = [], finds = [], needles = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
   const pieces = sources.pieces.flatMap((source) => source(island, bare)).map(placed);
@@ -125,6 +125,7 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
     }
     if (digs.some(([dx, dz]) => near(x, z, dx, dz, CLEAR.dig + radius))) return false;
     if (finds.some((find) => near(x, z, find.x, find.z, CLEAR.find + radius))) return false;
+    if (needles.some((needle) => near(x, z, needle.x, needle.z, needle.radius + CLEAR.piece + radius))) return false;
     const [wx, wz] = [island.x + x, island.z + z];
     for (const { piece: { area, localX, localZ }, x: cx, z: cz, radius: around } of buildings) {
       const margin = CLEAR.piece + radius;

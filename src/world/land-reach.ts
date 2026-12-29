@@ -1,11 +1,11 @@
-import { MAX_SLOPE, PLAYER_RADIUS, blocksBody, isFooting, overlaps, type NavRect, type Vec3 } from '../player/nav';
+import { MAX_SLOPE, PLAYER_RADIUS, STEP_HEIGHT, blocksBody, isFooting, overlaps, type NavRect, type Vec3 } from '../player/nav';
 import { MOVE_SPEED } from '../player/player';
 import { drop, walk } from '../player/reach';
-import { coastDistance } from './coast';
+import { landDistance } from './coast';
 import type { Island } from './islands';
 import type { Land } from './land';
 import { landSpaceOf, type LandSpace } from './land-space';
-import { inHole, placed, type Obstacle, type SolidPiece, type Solids } from './solids';
+import { cornersOf, inHole, placed, type Obstacle, type SolidPiece, type Solids } from './solids';
 import { leap, RUN_SPEED } from './test-walker';
 
 /**
@@ -33,6 +33,8 @@ const LEAP_HEIGHT = 1.25;
 /** Pedra em que se pode subir: raio e altura máxima sobre o chão. */
 const CLIMB_RADIUS = 0.5;
 const CLIMB_HEIGHT = 2.5;
+/** Piso de rocha mais alto que isto, em metros, também conta sobre a água funda. */
+const SPAN = 1;
 /** Quantos nós sem volta procuram uma saída, por rodada. */
 const SECOND_LOOK = 150;
 
@@ -45,6 +47,10 @@ const ZONE = 8;
 const NEAR = 16;
 /** Dali se pode saltar para uma peça. */
 const TEMPTING = 32;
+/** Sobre o piso largo de uma peça: a altura do nó é a dele, e não a do terreno. */
+const DECK = 64;
+/** Ao pé da face de um piso largo: dali, cada passagem é andada de verdade. */
+const FACE = 128;
 
 /** Rumos em que se tenta saltar de cada nó. */
 const HEADINGS = Array.from({ length: 16 }, (_, i) => (Math.PI * i) / 8);
@@ -96,7 +102,14 @@ export class LandReach {
     this.heights = new Float32Array(this.open);
     this.flags = new Uint8Array(this.open);
     this.survey(reach);
-    for (const piece of solids.piecesOf(island)) this.stampPiece(piece);
+    // Os pisos largos antes: o que as outras peças têm debaixo deles não chega à superfície.
+    const faced = solids.piecesOf(island).flatMap((piece) => this.stampDeck(piece));
+    for (const { id, y, away } of faced) {
+      if (this.flags[id] & SEA) continue;
+      if (this.heights[id] >= y - LEAP_HEIGHT) this.flags[id] |= TEMPTING;
+      if (this.heights[id] < y - STEP_HEIGHT && away < PLAYER_RADIUS + COARSE) this.flags[id] |= FACE;
+    }
+    for (const piece of solids.piecesOf(island)) if (!piece.deck) this.stampPiece(piece);
     for (const obstacle of solids.obstaclesOf(island)) this.stampObstacle(obstacle);
 
     const walked = this.flood(this.shores());
@@ -109,6 +122,11 @@ export class LandReach {
   /** Quantos nós se alcançam. */
   get count(): number {
     return this.from.size;
+  }
+
+  /** Todo lugar em terra a que se chega. */
+  *reached(): Iterable<Vec3> {
+    for (const id of this.from.keys()) if (!this.isSea(id)) yield this.at(id);
   }
 
   /** Alguns lugares alcançados, espalhados, com os de perto das peças em primeiro lugar em cada par. */
@@ -177,9 +195,30 @@ export class LandReach {
       }
       heights[id] = land.terrainAt(x, z);
       // Na boca de uma gruta marinha, o fundo que vale é o dela.
-      if (heights[id] <= SWIM && coastDistance(island.coast, x - island.x, z - island.z) < 0 && !holes.some((hole) => inHole(hole, x, heights[id], z))) flags[id] = SEA;
+      if (heights[id] <= SWIM && landDistance(island, x - island.x, z - island.z) < 0 && !holes.some((hole) => inHole(hole, x, heights[id], z))) flags[id] = SEA;
       else if (land.slopeAt(x, z) > MAX_SLOPE) flags[id] = STEEP;
     }
+  }
+
+  /** Põe na grade de 1 m o piso largo de uma peça, como se fosse terreno, e devolve os nós em volta dele. */
+  private stampDeck(piece: SolidPiece): { id: number; y: number; away: number }[] {
+    const { deck } = piece;
+    if (!deck) return [];
+    const faced: { id: number; y: number; away: number }[] = [];
+    const at = placed(piece);
+    const [xs, zs] = [0, 1].map((k) => cornersOf(at).map((corner) => corner[k]));
+    const { x0, x1, z0, z1 } = at.area;
+    this.cells(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), LEAP_REACH, (id, x, z) => {
+      const [px, pz] = [at.localX(x, z), at.localZ(x, z)];
+      const inside = this.flags[id] & SEA ? -Infinity : this.heights[id];
+      if (deck.covers(px, pz)) {
+        if (inside > deck.y + STEP_HEIGHT) return;
+        this.heights[id] = deck.y;
+        this.flags[id] = (this.flags[id] & ~(STEEP | SEA)) | DECK;
+        // Do lado de dentro, o platô continua no mesmo nível.
+      } else if (px < x0 || Math.abs(inside - deck.y) > STEP_HEIGHT) faced.push({ id, y: deck.y, away: Math.max(x0 - px, px - x1, z0 - pz, pz - z1) });
+    }, true);
+    return faced;
   }
 
   /** Marca o que da peça chega à superfície. O que fica fundo não mexe com quem anda por cima. */
@@ -193,9 +232,11 @@ export class LandReach {
         if (top < this.heights[id] - 0.5) return;
         const [px, pz] = [at.localX(x, z), at.localZ(x, z)];
         const away = Math.max(x0 - px, px - x1, z0 - pz, pz - z1);
-        if (away <= ZONE_MARGIN) this.flags[id] |= ZONE;
+        // Sobre a água funda, só o que passa por cima dela interessa: uma ponte.
+        if (away > ZONE_MARGIN && this.flags[id] & SEA) return;
+        if (away <= ZONE_MARGIN) this.flags[id] = (this.flags[id] & ~SEA) | ZONE;
         else if (away <= LEAP_REACH + ZONE_MARGIN) this.flags[id] |= TEMPTING;
-      });
+      }, piece.kind === 'rock' && top > SPAN);
     };
     for (const { z0, z1, height, halfWidth, center = () => 0 } of floors) {
       const parts = Math.max(1, Math.ceil((z1 - z0) / 4));
@@ -227,7 +268,7 @@ export class LandReach {
   }
 
   /** Passa pelos nós de 1 m de um retângulo do mundo, com `margin` metros em volta. */
-  private cells(x0: number, x1: number, z0: number, z1: number, margin: number, visit: (id: number, x: number, z: number) => void): void {
+  private cells(x0: number, x1: number, z0: number, z1: number, margin: number, visit: (id: number, x: number, z: number) => void, sea = false): void {
     const span = (from: number, to: number, start: number): [number, number] => [
       Math.max(0, Math.floor((from - margin) / COARSE) - start),
       Math.min(this.side - 1, Math.floor((to + margin) / COARSE) - start),
@@ -237,7 +278,7 @@ export class LandReach {
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const id = j * this.side + i;
-        if (this.flags[id] & SEA) continue;
+        if (this.flags[id] & SEA && !sea) continue;
         const { x, z } = this.centre(id);
         visit(id, x, z);
       }
@@ -328,6 +369,8 @@ export class LandReach {
     const [a, b] = [heights[from], heights[to]];
     if ((flags[from] | flags[to]) & NEAR && this.obstructed(from, to)) return false;
     if (b <= a || b <= SWIM) return true;
+    // De um piso largo ou para ele, só no mesmo nível: entre os dois há uma parede.
+    if ((flags[from] | flags[to]) & DECK) return b - a <= STEP_HEIGHT;
     if ((flags[from] | flags[to]) & STEEP) return false;
     const [p, q] = [this.centre(from), this.centre(to)];
     return [0.25, 0.5, 0.75].every((t) => this.land.slopeAt(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t) <= MAX_SLOPE);
@@ -370,12 +413,18 @@ export class LandReach {
         if (to >= 0 && this.flags[to] & SEA) found.push(to);
         continue;
       }
-      if (this.flags[to] & ZONE) {
+      if (this.isWalked(id, to)) {
         const { x, z } = this.centre(to);
         real(x, z);
       } else if (this.passes(id, to)) found.push(to);
     }
     return found;
+  }
+
+  /** Se a passagem entre dois nós de 1 m é andada de verdade, em vez de sair da conta da grade. */
+  private isWalked(from: number, to: number): boolean {
+    const both = this.flags[from] | this.flags[to];
+    return (this.flags[to] & ZONE) !== 0 || ((both & FACE) !== 0 && (both & DECK) === 0);
   }
 
   private note(edges: Map<number, number[]>, from: number, to: number): void {
@@ -461,6 +510,8 @@ export class LandReach {
   private isKnown(p: Vec3): boolean {
     const id = this.nodeInGrid(p.x, p.z);
     if (id < 0 || this.flags[id] & SEA) return true;
+    // Debaixo de um piso largo, atrás da face dele: ninguém entra.
+    if (this.flags[id] & DECK && !(this.flags[id] & ZONE) && p.y < this.heights[id] - SAME_GROUND) return true;
     if (!(this.flags[id] & (ZONE | BLOCKED)) && Math.abs(p.y - this.heights[id]) <= SAME_GROUND) return this.from.has(id);
     for (const [di, dj] of [[0, 0], ...NEIGHBOURS]) {
       const near = this.fineAt({ x: p.x + di * FINE, y: p.y, z: p.z + dj * FINE }, 2 * SAME_LEVEL);
@@ -522,7 +573,7 @@ export class LandReach {
       for (const [di, dj] of NEIGHBOURS) {
         const id = this.beside(to, di, dj);
         if (id < 0 || this.back.has(id) || this.flags[id] & (ZONE | BLOCKED | SEA)) continue;
-        if (this.flags[to] & SEA || this.passes(id, to)) free(id, to);
+        if (this.flags[to] & SEA || (!this.isWalked(id, to) && this.passes(id, to))) free(id, to);
       }
     }
   }
