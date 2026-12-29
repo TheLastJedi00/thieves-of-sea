@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { expectSeamless, hash, mean } from './art-suite';
-import { EMBER_SURFACES } from './ember-surfaces';
-import { ISLAND_SURFACES } from './island-surfaces';
-import { generateSurfaceData } from './surface-textures';
+import { EMBER_DECALS, EMBER_SURFACES } from './ember-surfaces';
+import { CUTOUT, coverage, cutAlpha, cutoutLevels } from './foliage-art';
+import { ISLAND_DECALS, ISLAND_SURFACES, type IslandDecalDef } from './island-surfaces';
+import { islandLayer, regionSurfaces } from './island-textures';
+import { arrayTextureBytes, generateSurfaceData } from './surface-textures';
 import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
 
 type EmberName = (typeof EMBER_SURFACES)[number]['name'];
@@ -72,5 +74,57 @@ describe('máscara de brilho', () => {
     const crest = mean(heights.filter((_, i) => dull[i] === 255));
     expect(mean(lit.map((i) => heights[i]))).toBeLessThan(crest * 0.65);
     for (const i of lit) if (dull[i] < 128) expect(heights[i]).toBeLessThan(crest * 0.5);
+  });
+});
+
+describe('recortes de scorched', () => {
+  const decals = Object.entries(EMBER_DECALS) as [keyof typeof EMBER_DECALS, IslandDecalDef][];
+  const art = drawSurface(surfaceNamed('scorched'));
+  const cutouts = decals.filter(([, d]) => cutAlpha(art, d).some((a) => a < 1));
+
+  it('entram no catálogo comum de recortes, na camada da região', () => {
+    for (const [name, d] of decals) {
+      expect(ISLAND_DECALS[name]).toBe(d);
+      expect(regionSurfaces('embers').findIndex((s) => s.name === d.surface), name).toBe(islandLayer('scorched'));
+    }
+  });
+
+  it('ficam em múltiplos de 16 px, cabem na camada e não se sobrepõem', () => {
+    for (const [i, [nameA, a]] of decals.entries()) {
+      for (const v of [a.x, a.y, a.w, a.h]) expect(v % 16, nameA).toBe(0);
+      expect(Math.max(a.x + a.w, a.y + a.h), nameA).toBeLessThanOrEqual(LAYER_SIZE);
+      for (const [nameB, b] of decals.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${nameA} × ${nameB}`).toBe(true);
+    }
+  });
+
+  it('só peles, cascas e o topo do tronco são cheios', () => {
+    const full = decals.filter((one) => !cutouts.includes(one)).map(([name]) => name);
+    expect(full.sort()).toEqual(['lizardSkin', 'lizardHead', 'charredBark', 'charredEnd', 'batBody', 'frigateBody'].sort());
+  });
+
+  it('têm borda nítida de perto e a mesma área de longe', () => {
+    for (const [name, d] of cutouts) {
+      const alpha = cutAlpha(art, d);
+      expect(alpha.every((a) => a === 1 || a <= CUTOUT - 0.03), name).toBe(true);
+      const near = coverage(alpha, d.w, d.h, 0);
+      expect(near, name).toBeGreaterThan(0.2);
+      expect(near, name).toBeLessThan(0.9);
+      for (const level of cutoutLevels(d)) {
+        const far = coverage(alpha, d.w, d.h, level) / near;
+        expect(far, `${name}, nível ${level}`).toBeGreaterThan(0.7);
+        expect(far, `${name}, nível ${level}`).toBeLessThan(1.45);
+      }
+    }
+  });
+
+  it('a casca queimada casa na emenda', () => {
+    expectSeamless(art, EMBER_DECALS.charredBark, 'charredBark', 1.25);
+  });
+});
+
+describe('memória da região', () => {
+  it('as quatro camadas cabem em 768 KiB', () => {
+    expect(EMBER_SURFACES.map((s) => s.name)).toEqual(['basalt', 'lavaFlow', 'cinder', 'scorched']);
+    expect(arrayTextureBytes(LAYER_SIZE, EMBER_SURFACES.length) * 2).toBeLessThanOrEqual(768 * 1024);
   });
 });

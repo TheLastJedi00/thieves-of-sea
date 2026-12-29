@@ -40,6 +40,17 @@ export const PALETTE = {
   lava: material('#120f12', '#2e282b', '#5e5355'),
   /** Grão solto claro e neutro: a tinta faz cinza, escória, enxofre e pedra-pomes. */
   cinder: material('#7c746c', '#cfc9c0', '#f7f3ec'),
+  /** O que vive e queima nas Brasas. */
+  dryGrass: material('#4a3218', '#a8874a', '#e6cf8e'),
+  redFern: material('#3a1216', '#9a3a2a', '#e0835a'),
+  heather: material('#5c1420', '#c63a3a', '#ff9a78'),
+  scrub: material('#1f2418', '#5a6238', '#a5a262'),
+  succulent: material('#23342f', '#5d8270', '#b9cfa6'),
+  charred: material('#0e0c0d', '#2b2524', '#75696a'),
+  sulfur: material('#5a4416', '#c9a93a', '#f7ec9c'),
+  obsidian: material('#08080d', '#1d1c28', '#8e95b4'),
+  lizard: material('#17191a', '#454a42', '#9a9470'),
+  bat: material('#17100f', '#4a3630', '#8f6c58'),
   /** Água espirrada: branca à luz, azulada na sombra. */
   spray: material('#7da6b6', '#cfe3e8', '#ffffff'),
   /** Mar: vale, meio da onda e crista de cada estado. */
