@@ -24,7 +24,7 @@ const INTERVAL = 600;
 export const STORM_LIFE = 1800;
 const FADE = 180;
 /** Quantas estão no mapa ao mesmo tempo. */
-const ACTIVE = STORM_LIFE / INTERVAL;
+export const ACTIVE_STORMS = STORM_LIFE / INTERVAL;
 
 const route = (fromX: number, fromZ: number, toX: number, toZ: number) => {
   const [dx, dz] = [toX - fromX, toZ - fromZ];
@@ -48,7 +48,7 @@ const ROUTES = [
 export function stormsAt(t: number): Storm[] {
   const newest = Math.floor(t / INTERVAL);
   const storms: Storm[] = [];
-  for (let id = newest - ACTIVE + 1; id <= newest; id++) {
+  for (let id = newest - ACTIVE_STORMS + 1; id <= newest; id++) {
     const { fromX, fromZ, toX, toZ, heading, speed } = ROUTES[((id % ROUTES.length) + ROUTES.length) % ROUTES.length];
     const age = t - id * INTERVAL;
     const strength = smoothstep(0, FADE, Math.min(age, STORM_LIFE - age));

@@ -373,8 +373,8 @@ stage.onUpdate((dt) => {
   // Fora da sala, a mesa mostra a carta pintada no tampo.
   chartView!.visible = room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
-  if (chartView!.visible) chartView!.update(own.chart, place);
-  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
+  if (chartView!.visible) chartView!.update(own.chart, place, storms);
+  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));

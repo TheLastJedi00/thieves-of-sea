@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Storm } from '../climate/storms';
 import { ISLANDS } from '../world/islands';
 import type { ChartView } from './chart';
 import { aimInfo, aimTitle, distanceLabel, routeLabel } from './chart-info';
@@ -34,6 +35,18 @@ describe('ponto na mira', () => {
     expect(info.island).toBeNull();
     expect(aimTitle(aimInfo(at(4900, 4900), ship(0, 400)))).toBe('Mar das Brasas');
     expect(aimTitle(aimInfo(at(0, -4900), ship(0, 400)))).toBe('Mar dos Rochedos');
+  });
+
+  it('sobre uma tempestade, diz para onde ela vai, e a ilha que ela cobre', () => {
+    const storm = (x: number, z: number, heading: number, strength = 1): Storm => ({ id: 1, x, z, radius: 1000, strength, heading, speed: 3.7 });
+    const title = (view: ChartView, ...storms: Storm[]) => aimTitle(aimInfo(view, ship(0, 400), storms));
+    const southwest = storm(4300, -4900, 1.25 * Math.PI);
+    expect(title(at(4900, -4900), southwest)).toBe('Tempestade · indo para SO');
+    expect(title(at(4900, -4900), storm(4000, -4900, 0), southwest)).toBe('Tempestade · indo para SO');
+    expect(title(at(2900, -4900), southwest)).toBe('Mar dos Rochedos');
+    expect(title(at(4900, -4900), storm(4900, -4900, 0, 0))).toBe('Mar dos Rochedos');
+    const { x, z } = ISLANDS.find((island) => island.name === 'Monte Trovão')!;
+    expect(title(at(x, z), storm(x, z, 0))).toBe('Tempestade · indo para N · Monte Trovão');
   });
 
   it('rumo, distância e quadrante numa linha só', () => {
