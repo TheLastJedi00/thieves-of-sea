@@ -19,6 +19,7 @@ import type { IslandUniforms } from '../textures/island-textures';
 import type { Island } from '../world/islands';
 import { beachOf } from '../world/soil';
 import type { Ground } from './ground';
+import { pulseSlot } from './heat-glow';
 import { PATCH_CELLS, ceilingAt, floorAt, soilStage } from './levels';
 import type { Seen } from './loader';
 import { PatchList, pickPatches, riseOver, type View } from './patches';
@@ -112,7 +113,7 @@ class PatchMesh extends Mesh<InstancedBufferGeometry, MeshLambertMaterial> {
       data[at] = x[i];
       data[at + 1] = z[i];
       data[at + 2] = level[i];
-      data[at + 3] = REGION_ORDER.indexOf(island.region) + (shiftX > 0 ? 4 : 0) + (shiftZ > 0 ? 8 : 0);
+      data[at + 3] = REGION_ORDER.indexOf(island.region) + (shiftX > 0 ? 4 : 0) + (shiftZ > 0 ? 8 : 0) + 16 * pulseSlot(island);
       data[at + 4] = ground!.x - origin.x;
       data[at + 5] = ground!.z - origin.z;
       data[at + 6] = step;

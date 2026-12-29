@@ -3,6 +3,7 @@ import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../textures/surfaces';
 import type { IslandUniforms } from '../textures/island-textures';
 import { PACKED_STEP, unpackHeight } from '../world/sheet';
+import { HEAT_GLSL, PULSE_SLOTS, PULSE_UNIFORMS } from './heat-glow';
 import { MORPH, SHEET_CELLS, TOP_LEVEL } from './levels';
 import { CANOPY_LIFT, CANOPY_RANGE } from './patches';
 import { FORMS_WIDTH } from './sheet-textures';
@@ -68,7 +69,7 @@ float terrainShade(int soil, int region) {
 `;
 
 const VERTEX_PARS = /* glsl */ `
-attribute vec4 terrainPatch; // quina do retalho, em nós da folha; nível; região, com o deslocamento do nível mais alto
+attribute vec4 terrainPatch; // quina do retalho, em nós da folha; nível; região, com o deslocamento do nível mais alto e o lugar do pulso
 attribute vec4 terrainPlace; // quina da folha, a partir da origem da malha; metros por nó; olho acima do alto da ilha
 attribute vec4 terrainData; // nós da folha por nó guardado; lugar das alturas e dos solos; quanto da ilha aparece
 attribute vec4 terrainLook; // piso do nível; finura do solo; alto da praia; maior nível
@@ -76,13 +77,14 @@ uniform highp isampler2DArray terrainSheets;
 uniform highp isampler2D terrainForms;
 uniform vec3 terrainEye;
 uniform float terrainDetail;
+uniform float islandPulses[${PULSE_SLOTS}];
 ${SOIL_GLSL}
 varying vec3 vTerrainPoint; // em metros, a partir da quina da folha
 varying vec3 vTerrainNormal;
 varying vec2 vTerrainFar; // distância do olho e quanto das copas já é terreno
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook; // finura do solo; alto da praia; metros por nó; região
-flat varying vec3 vTerrainPlace; // quina da folha; nível
+flat varying vec4 vTerrainPlace; // quina da folha; nível; pulso do vulcão
 
 float terrainHeight(vec2 node) {
   float every = terrainData.x;
@@ -115,7 +117,7 @@ float terrainLod(vec2 node) {
 
 /** Vértice do nível seguinte a que este se junta. */
 vec2 terrainNext(vec2 node, int level) {
-  vec2 shift = level + 1 == ${TOP_LEVEL} ? vec2(mod(floor(terrainPatch.w / 4.0), 2.0), floor(terrainPatch.w / 8.0)) * 16.0 : vec2(0.0);
+  vec2 shift = level + 1 == ${TOP_LEVEL} ? vec2(mod(floor(terrainPatch.w / 4.0), 2.0), mod(floor(terrainPatch.w / 8.0), 2.0)) * 16.0 : vec2(0.0);
   float size = float(2 << level);
   return floor((node - shift) / size) * size + shift;
 }
@@ -160,7 +162,7 @@ vTerrainPoint = vec3(terrainXZ.x, terrainY, terrainXZ.y);
 vTerrainNormal = objectNormal;
 vTerrainData = terrainData;
 vTerrainLook = vec4(terrainLook.yz, terrainPlace.z, mod(terrainPatch.w, 4.0));
-vTerrainPlace = vec3(terrainPlace.xy, terrainPatch.z);
+vTerrainPlace = vec4(terrainPlace.xy, terrainPatch.z, islandPulses[int(terrainPatch.w / 16.0)]);
 `;
 
 const VERTEX_POSITION = 'vec3 transformed = vec3(terrainPlace.x + vTerrainPoint.x, vTerrainPoint.y, terrainPlace.y + vTerrainPoint.z);';
@@ -181,7 +183,7 @@ varying vec3 vTerrainNormal;
 varying vec2 vTerrainFar;
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook;
-flat varying vec3 vTerrainPlace;
+flat varying vec4 vTerrainPlace;
 uniform highp sampler2DArray islandColorMap;
 uniform highp sampler2DArray islandNormalMap;
 uniform vec4 islandLayers[${surfaces}];
@@ -211,6 +213,7 @@ float terrainNoise(vec2 p) {
 }
 
 ${DITHER_GLSL}
+${HEAT_GLSL}
 /** Se o ponto cai num dos furos das grutas. */
 bool terrainHollow(vec3 point) {
   for (int i = 0; i < ${MAX_HOLES}; i++) {
@@ -225,7 +228,7 @@ bool terrainHollow(vec3 point) {
 }
 
 /** Os quatro nós do solo em volta de um ponto, a cada \`stride\` nós da folha, e o peso de cada um. */
-struct SoilCorners { ivec4 kinds; vec4 weights; float shade; float tone; };
+struct SoilCorners { ivec4 kinds; vec4 weights; float shade; float tone; float heat; };
 SoilCorners terrainCorners(vec2 node, float stride) {
   vec2 cell = floor(node / stride);
   vec2 f = node / stride - cell;
@@ -234,12 +237,13 @@ SoilCorners terrainCorners(vec2 node, float stride) {
   c.weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   #define SOIL(dx, dz) terrainSoil((cell + vec2(dx, dz)) * stride, vTerrainData.x, vTerrainData.z)
   ivec4 soils = ivec4(SOIL(0.0, 0.0), SOIL(1.0, 0.0), SOIL(0.0, 1.0), SOIL(1.0, 1.0));
-  c.shade = c.tone = 0.0;
+  c.shade = c.tone = c.heat = 0.0;
   for (int i = 0; i < 4; i++) {
     c.kinds[i] = terrainKind(soils[i], region);
     c.shade += c.weights[i] * terrainShade(soils[i], region);
     // Três bits com sinal.
     if (c.kinds[i] >= ${CINDER_START}) c.tone += c.weights[i] * float(((soils[i] & 7) ^ 4) - 4);
+    else if (c.kinds[i] == ${LAVA_CODE}) c.heat += c.weights[i] * float(soils[i] & 31) / 31.0;
   }
   return c;
 }
@@ -305,11 +309,13 @@ vec3 soilColor = vec3(0.0);
 vec3 relief = vec3(0.0);
 float shade = 0.0;
 float cinderTone = 0.0;
+float heat = 0.0;
 if (soilStage < 1.0) {
   float stride = 2.0 * vTerrainData.x;
   SoilCorners corners = terrainCorners(spot / nodeSize, stride);
   shade = corners.shade;
   cinderTone = corners.tone;
+  heat = corners.heat;
   vec3 mean = blur > 0.0 ? terrainMean(corners) : vec3(0.0);
   if (blur < 1.0) {
     vec4 soil = terrainSoils[terrainPick(corners, spot, 1.0 - smoothstep(0.05, 0.2, pixel))];
@@ -337,16 +343,19 @@ if (soilStage > 0.0) {
   vec3 mean = terrainMean(corners);
   float farShade = corners.shade;
   float farTone = corners.tone;
+  float farHeat = corners.heat;
   if (soilStage > 1.0 && soilStage < 2.0) {
     corners = terrainCorners(node, 32.0);
     mean = mix(mean, terrainMean(corners), soilStage - 1.0);
     farShade = mix(farShade, corners.shade, soilStage - 1.0);
     farTone = mix(farTone, corners.tone, soilStage - 1.0);
+    farHeat = mix(farHeat, corners.heat, soilStage - 1.0);
   }
   float swap = min(soilStage, 1.0);
   soilColor = mix(soilColor, mean, swap);
   shade = mix(shade, farShade, swap);
   cinderTone = mix(cinderTone, farTone, swap);
+  heat = mix(heat, farHeat, swap);
 }
 
 // Manchas largas de tom, em degraus, para o desenho de 2 m não se repetir.
@@ -363,6 +372,8 @@ if (terrainLevels > 0.0) {
   soilColor = mix(soilColor, LEVEL_COLORS[int(vTerrainPlace.z + 0.5)], 0.6);
 }
 diffuseColor.rgb = soilColor;
+// Só o clarão: a lava viva é uma peça, e o calor de um nó não passa da pedra morna.
+if (heat > 0.0) totalEmissiveRadiance += heatGlow(soilColor, heat, vTerrainPlace.w);
 `;
 
 const FRAGMENT_NORMAL = /* glsl */ `
@@ -379,7 +390,7 @@ const inject = (source: string, chunk: string, code: string): string => {
 export function createTerrainMaterial(uniforms: Record<string, IUniform>, islands: IslandUniforms): MeshLambertMaterial {
   const material = new MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -DEPTH_STEPS });
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms, islands);
+    Object.assign(shader.uniforms, uniforms, islands, PULSE_UNIFORMS);
     let vertex = shader.vertexShader;
     vertex = inject(vertex, 'common', `#include <common>\n${VERTEX_PARS}`);
     vertex = inject(vertex, 'beginnormal_vertex', VERTEX_SHAPE);

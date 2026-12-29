@@ -38,6 +38,7 @@ export const PALETTE = {
   /** As Brasas: a rocha puxa para o violeta; a escória, para o vermelho; a brasa é a única cor viva. */
   basalt: material('#14131a', '#35333d', '#6a6670'),
   lava: material('#120f12', '#2e282b', '#5e5355'),
+  liveLava: material('#5c150c', '#e0501c', '#ffc25a'),
   /** Grão solto claro e neutro: a tinta faz cinza, escória, enxofre e pedra-pomes. */
   cinder: material('#7c746c', '#cfc9c0', '#f7f3ec'),
   /** O que vive e queima nas Brasas. */
