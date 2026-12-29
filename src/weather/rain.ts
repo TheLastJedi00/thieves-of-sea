@@ -32,6 +32,8 @@ import { RAIN_ATLAS, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textu
 /** Gotas no nível Alto e tufos de maresia, todos no mesmo draw call. */
 export const MAX_DROPS = 512;
 export const MAX_TUFTS = 64;
+/** Flocos de cinza das Brasas: usam os lugares que a maresia deixa vagos. */
+export const MAX_FLAKES = MAX_TUFTS;
 /** Riscos de vento, no mesmo draw call, em qualquer mar. */
 export const MAX_GUSTS = 24;
 /** Lado, em metros, do volume de chuva e da área de maresia, que se repetem em volta da câmera. */
@@ -50,6 +52,8 @@ const GUST_REACH = [8, 40] as const;
 const GUST_LIFE = 1.8;
 /** Duração de um tufo, em segundos. */
 const TUFT_LIFE = 3.2;
+/** Tempo de uma volta do floco que cai, em segundos. */
+const FLAKE_TURN = 5;
 
 /** O que o vento leva: rapidez no rumo dele e queda, em m/s, num volume de lado `box` que se repete. */
 export interface Drifting {
@@ -65,6 +69,7 @@ export const RAIN_LAYERS: readonly Drifting[] = [
 ];
 export const TUFTS: Drifting = { speed: 8, fall: 0, box: TUFT_BOX };
 export const GUSTS: Drifting = { speed: 11, fall: 0, box: GUST_BOX };
+export const FLAKES: Drifting = { speed: 1.5, fall: 0.45, box: RAIN_BOX };
 
 const wrap = (v: Vector3, box: number): Vector3 => v.set(mod(v.x, box), mod(v.y, box), mod(v.z, box));
 
@@ -87,6 +92,9 @@ export function rainCounts(rain: number, dropLimit: number): { tufts: number; dr
   const amount = Math.min(Math.max(rain, 0), 1);
   return { tufts: Math.round(amount * MAX_TUFTS), drops: Math.round(amount * Math.min(dropLimit, MAX_DROPS)) };
 }
+
+/** Flocos desenhados com `ash` (0 a 1) no ar. A Tempestade os lava: a maresia toma o lugar deles. */
+export const flakeCount = (ash: number, tufts: number): number => Math.min(Math.round(ash * MAX_FLAKES), MAX_TUFTS - tufts);
 
 /** Riscos de vento desenhados em cada mar. */
 export const gustCount = (mix: SeaMix): number => Math.min(Math.round(windStrength(mix) * MAX_GUSTS), MAX_GUSTS);
@@ -124,6 +132,9 @@ uniform vec3 tuftOffset;
 uniform vec3 tuftCenter;
 uniform float tuftPulse;
 uniform int tuftCount;
+uniform vec3 flakeOffset;
+uniform float flakePulse;
+uniform int flakeCount;
 uniform vec3 gustOffset;
 uniform vec3 gustCenter;
 uniform vec3 gustAxis;
@@ -133,6 +144,7 @@ varying vec3 vAtmosphereRay;
 varying vec2 vRainUv;
 flat varying float vWear;
 flat varying float vMist;
+flat varying float vAsh; // tom do floco de cinza; 0 no que é água
 
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // fora da tela
@@ -140,11 +152,27 @@ void main() {
   vRainUv = vec2(0.0);
   vWear = 0.5;
   vMist = 0.0;
+  vAsh = 0.0;
   vec3 ray;
   vec3 along; // meio comprimento da peça
   vec3 across;
   float margin;
-  if (gl_InstanceID < ${MAX_TUFTS}) {
+  if (gl_InstanceID < ${MAX_TUFTS} && gl_InstanceID >= ${MAX_TUFTS} - flakeCount) {
+    vec3 at = mod(seed.xyz * ${FLAKES.box}.0 + flakeOffset, ${FLAKES.box}.0) - ${FLAKES.box / 2}.0;
+    float turn = 6.2831853 * (seed.w + flakePulse);
+    vec3 rim = abs(at) / ${FLAKES.box / 2}.0;
+    ray = rainCenter + at + 0.3 * vec3(sin(turn), 0.0, cos(turn));
+    if (length(ray) < 1.8) return;
+    vec3 side = normalize(cross(ray, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0));
+    vec3 up = normalize(cross(side, ray));
+    // Metade de um texel, em metros; o floco são os primeiros 5 × 4 texels de um risco, a cabeça da gota.
+    float texel = mix(1.0, 2.0, fract(seed.w * 13.0)) * (1.0 - smoothstep(0.85, 1.0, max(rim.x, max(rim.y, rim.z)))) / 128.0;
+    along = (side * cos(turn) + up * sin(turn)) * 5.0 * texel;
+    across = (up * cos(turn) - side * sin(turn)) * ${STREAK.height}.0 * texel;
+    margin = 0.05;
+    vAsh = mix(0.2, 1.0, fract(seed.w * 29.0));
+    vRainUv = (vec2(0.0, floor(seed.w * ${STREAK.rows}.0)) + (position.xy + 0.5) * vec2(5.0 / ${STREAK.height}.0, 1.0)) * ${STREAK.height}.0 / ${ATLAS};
+  } else if (gl_InstanceID < ${MAX_TUFTS}) {
     if (gl_InstanceID >= tuftCount) return;
     vec2 at = mod(seed.xz * ${TUFT_BOX}.0 + tuftOffset.xz, ${TUFT_BOX}.0) - ${TUFT_BOX / 2}.0;
     vec3 waveNormal;
@@ -215,15 +243,19 @@ uniform sampler2D atlas;
 uniform vec3 rainShadow;
 uniform vec3 rainBase;
 uniform vec3 rainLight;
+uniform vec3 ashShadow;
+uniform vec3 ashLight;
 varying vec3 vAtmosphereRay;
 varying vec2 vRainUv;
 flat varying float vWear;
 flat varying float vMist;
+flat varying float vAsh;
 
 void main() {
   vec2 texel = texture2D(atlas, vRainUv).rg;
   if (texel.g < vWear) discard;
   vec3 color = texel.r < 0.5 ? mix(rainShadow, rainBase, texel.r * 2.0) : mix(rainBase, rainLight, texel.r * 2.0 - 1.0);
+  if (vAsh > 0.0) color = mix(ashShadow, ashLight, vAsh * texel.r);
   color *= atmosphereFlatLight;
   // A água deixa ver o céu atrás dela: sem isso, a gota sumiria no cinza da névoa.
   vec3 sky = atmosphereSky(normalize(vAtmosphereRay));
@@ -243,7 +275,7 @@ export interface RainShip {
 }
 
 /**
- * Riscos de vento, em qualquer mar, e chuva e maresia da Tempestade em um só draw call. Cada camada só
+ * Riscos de vento, em qualquer mar, cinza das Brasas e chuva e maresia da Tempestade em um só draw call. Cada camada só
  * guarda quanto o vento já a levou; a posição de cada gota sai disso no vertex shader, presa ao mundo e
  * repetida em volta da câmera. Só aparência: não precisa ser igual entre jogadores. Os pixels são opacos
  * ou descartados, como nos jatos: nada a ordenar nem a misturar.
@@ -255,7 +287,7 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   private sea: SeaState = LIVE_SEA;
   private time: number | null = null;
   /** Quanto cada camada já andou, módulo o volume dela. */
-  private readonly drifts = { rain: RAIN_LAYERS.map(() => new Vector3()), tufts: new Vector3(), gusts: new Vector3() };
+  private readonly drifts = { rain: RAIN_LAYERS.map(() => new Vector3()), tufts: new Vector3(), gusts: new Vector3(), flakes: new Vector3() };
   private readonly center = new Vector3();
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
@@ -272,6 +304,9 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     tuftCenter: { value: new Vector3() },
     tuftPulse: { value: 0 },
     tuftCount: { value: 0 },
+    flakeOffset: { value: new Vector3() },
+    flakePulse: { value: 0 },
+    flakeCount: { value: 0 },
     gustOffset: { value: new Vector3() },
     gustCenter: { value: new Vector3() },
     gustAxis: { value: new Vector3() },
@@ -289,7 +324,7 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
 
     const atlas = new DataTexture(generateRainAtlas(), RAIN_ATLAS, RAIN_ATLAS, RGFormat);
     atlas.needsUpdate = true;
-    const { shadow, base, light } = PALETTE.spray;
+    const { spray: { shadow, base, light }, ash } = PALETTE;
     super(geometry, new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide }));
     this.material.uniforms = {
       ...ATMOSPHERE_UNIFORMS,
@@ -298,6 +333,8 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       rainShadow: { value: linear(shadow) },
       rainBase: { value: linear(base) },
       rainLight: { value: linear(light) },
+      ashShadow: { value: linear(ash.shadow) },
+      ashLight: { value: linear(ash.light) },
     };
     this.name = 'rain';
     this.frustumCulled = false;
@@ -317,7 +354,7 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   }
 
   /** Leva a chuva ao instante `t` do relógio do mar, com o clima de quem olha e a intensidade `amount` da atmosfera. */
-  update(sea: SeaState, { heading, mix }: Weather, t: number, amount: number): void {
+  update(sea: SeaState, { heading, mix, ash }: Weather, t: number, amount: number): void {
     const { drifts, weather } = this;
     const dt = t - (this.time ?? t);
     RAIN_LAYERS.forEach((layer, i) => {
@@ -326,12 +363,14 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     });
     blow(drifts.tufts, TUFTS, heading, dt);
     blow(drifts.gusts, GUSTS, heading, dt);
+    blow(drifts.flakes, FLAKES, heading, dt);
     weather.gustAxis.value.copy(velocityOf(GUSTS, heading)).normalize();
     const { tufts, drops } = rainCounts(amount, this.dropLimit);
     this.visible = true;
     this.geometry.instanceCount = MAX_TUFTS + MAX_GUSTS + drops;
     weather.gustCount.value = gustCount(mix);
     weather.tuftCount.value = tufts;
+    weather.flakeCount.value = flakeCount(ash, tufts);
     this.sea = sea;
     this.time = t;
   }
@@ -353,6 +392,8 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     center.copy(eye).addScaledVector(look, indoors ? INDOOR_LEAD : RAIN_LEAD);
     weather.rainCenter.value.subVectors(center, eye);
     drifts.rain.forEach((drift, i) => wrapOffset(weather.rainOffsets.value[i], drift, center, RAIN_BOX));
+    wrapOffset(weather.flakeOffset.value, drifts.flakes, center, FLAKES.box);
+    weather.flakePulse.value = mod(time / FLAKE_TURN, 1);
 
     center.set(eye.x + look.x * TUFT_LEAD, 0, eye.z + look.z * TUFT_LEAD);
     weather.tuftCenter.value.subVectors(center, eye);

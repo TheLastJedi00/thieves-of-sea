@@ -4,7 +4,7 @@ import { QUALITY } from '../atmosphere/quality';
 import { steadySea } from '../sea/sea-state';
 import { velocityTo } from '../sea/wind';
 import { RAIN_ATLAS, RAIN_TEXTURE_BYTES, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textures/rain-art';
-import { GUSTS, MAX_DROPS, MAX_GUSTS, MAX_TUFTS, RAIN_BOX, RAIN_LAYERS, Rain, TUFTS, blow, gustCount, rainCounts, velocityOf, wrapOffset } from './rain';
+import { FLAKES, GUSTS, MAX_DROPS, MAX_FLAKES, MAX_GUSTS, MAX_TUFTS, RAIN_BOX, RAIN_LAYERS, Rain, TUFTS, blow, flakeCount, gustCount, rainCounts, velocityOf, wrapOffset } from './rain';
 
 const SEA = steadySea('storm');
 const HEADING = (210 * Math.PI) / 180;
@@ -84,6 +84,27 @@ describe('chuva', () => {
     expect(new Rain().material.vertexShader).toMatch(/gustCount\) return;[\s\S]*sheltered\(ray, margin\)/);
   });
 
+  it('a cinza são até 64 flocos, sem instâncias novas, e cede o lugar à maresia', () => {
+    expect(MAX_FLAKES).toBe(64);
+    expect([0, 0.5, 1].map((ash) => flakeCount(ash, 0))).toEqual([0, 32, 64]);
+    for (const ash of [0, 0.7, 1]) for (let tufts = 0; tufts <= MAX_TUFTS; tufts++) expect(flakeCount(ash, tufts) + tufts).toBeLessThanOrEqual(MAX_TUFTS);
+    const rain = new Rain();
+    rain.update(steadySea('open'), { ...CALM, ash: 1 }, 0, 0);
+    expect(rain.geometry.instanceCount).toBe(MAX_TUFTS + MAX_GUSTS);
+    expect(rain.material.uniforms.flakeCount.value).toBe(64);
+    rain.update(SEA, { ...STORM, ash: 1 }, 1, 1);
+    expect(rain.material.uniforms.flakeCount.value).toBe(0);
+  });
+
+  it('os flocos caem devagar, levados pelo vento, e nunca num cômodo', () => {
+    const v = velocityOf(FLAKES, HEADING);
+    expect(-v.y).toBeGreaterThan(0.2);
+    expect(-v.y).toBeLessThan(1);
+    expect(Math.hypot(v.x, v.z)).toBeGreaterThan(-v.y);
+    // Entre o ramo dos flocos e a conta de abrigo não há outra saída que os desenhe.
+    expect(new Rain().material.vertexShader).toMatch(/- flakeCount\) \{[\s\S]*if \(sheltered\(ray, margin\)[^\n]*return;\n\s*ray \+= /);
+  });
+
   it('os mesmos quadros dão a mesma chuva', () => {
     const t = 361 * DAY + 0.123;
     const camera = cameraAt(120, 5, -4000);
@@ -140,7 +161,7 @@ describe('chuva', () => {
   it('com o vento girando, nada salta: cada quadro só soma o próprio avanço', () => {
     const start = 361 * DAY;
     const frame = 1 / 60;
-    for (const layer of [...RAIN_LAYERS, TUFTS, GUSTS]) {
+    for (const layer of [...RAIN_LAYERS, TUFTS, GUSTS, FLAKES]) {
       const drift = new Vector3();
       for (let i = 0; i < 600; i++) {
         const before = drift.clone();

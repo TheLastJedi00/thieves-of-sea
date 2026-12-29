@@ -99,9 +99,11 @@ const VEIL = Math.sqrt(-Math.log(0.02));
 
 /** Cor do ar com cinza, em relação à claridade, e quanto ela toma do céu e da luz. */
 const ASH_TINT: LinearRGB = [1.2, 0.97, 0.66];
-const ASH_SHARE = { sky: 0.6, light: 0.4 };
+const ASH_SHARE = { sky: 0.85, light: 0.5 };
 /** Quanto da luz direta a cinza cheia segura. */
 const ASH_SHADE = 0.15;
+/** Quanto da cinza a chuva da Tempestade tira do ar. */
+const ASH_WASHED = 0.6;
 
 /** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu e até onde se vê, em metros. */
 const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, visibility: 105, fogHeight: 250, fogStart: 80, fogEnd: 115 };
@@ -113,7 +115,7 @@ const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 
 /** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa e com `ash` (0 a 1) de cinza no ar. */
 export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0, ash = 0): Atmosphere {
   const clean = insideMap(day, sea);
-  const inside = ash > 0 ? ashen(clean, ash) : clean;
+  const inside = ash > 0 ? ashen(clean, ash * (1 - ASH_WASHED * sea.storm)) : clean;
   return border > 0 ? blackened(inside, border) : inside;
 }
 
