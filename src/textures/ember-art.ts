@@ -90,6 +90,81 @@ export function drawBasalt(art: PixelArt, rng: Rng): void {
   });
 }
 
+/** Línguas de lava na camada: colunas e quantas em cada uma. */
+const FLOWS = { across: 3, along: 3 } as const;
+
+/**
+ * Lava em corda: línguas que escorreram para v menor, umas sobre as outras, com pregas de 6 a 10 px paralelas à
+ * ponta e fendas de 2 a 3 px em volta. O brilho fica nas fendas e no fundo das pregas: a crosta é escura.
+ */
+export function drawLavaFlow(art: PixelArt, rng: Rng): void {
+  const { size } = art;
+  const { lava } = PALETTE;
+  const [wx, wy] = [organicField(rng, size, 24, 24), organicField(rng, size, 20, 14)];
+  const crust = organicField(rng, size, 4, 3);
+  const grain = organicField(rng, size, 2, 2);
+  const heat = organicField(rng, size, 15, 13);
+  const pitch = size / FLOWS.across;
+  const tongues = Array.from({ length: FLOWS.across * FLOWS.along }, (_, i) => ({
+    x: ((i % FLOWS.across) + 0.5 + rng.range(-0.14, 0.14)) * pitch,
+    tip: ((Math.floor(i / FLOWS.across) + (i % 2) * 0.5 + rng.range(-0.25, 0.25)) * size) / FLOWS.along,
+    half: rng.range(29, 34),
+    arc: rng.range(12, 21),
+    /** As que escorreram por último cobrem as outras. */
+    age: rng.range(0, 45),
+    fold: rng.range(6.6, 9.4),
+    tone: rng.range(-0.08, 0.08),
+  }));
+  const near = (v: number): number => v - size * Math.round(v / size);
+  const wrap = (v: number): number => ((v % size) + size) % size;
+
+  // De quem é cada pixel e a que distância está da ponta, medida ao longo do arco dela.
+  const owner = new Uint8Array(size * size);
+  const reach = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [px, py] = [x + wx(x, y) * 3, y + wy(x, y) * 4];
+      let best = Infinity;
+      tongues.forEach(({ x: middle, tip, half, arc, age }, n) => {
+        const u = near(px - middle) / half;
+        if (Math.abs(u) > 1) return;
+        const away = wrap(py - tip - arc * u * u);
+        if (away + age >= best) return;
+        best = away + age;
+        owner[y * size + x] = n;
+        reach[y * size + x] = away;
+      });
+    }
+  }
+  const at = (x: number, y: number): number => owner[wrap(y) * size + wrap(x)];
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const n = at(x, y);
+      const { fold, tone } = tongues[n];
+      const rope = reach[y * size + x] / fold;
+      const f = rope - Math.floor(rope);
+      const round = Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2));
+      // Fios torcidos em cada corda.
+      const strand = Math.sin((x * 0.9 + f * 5 + Math.floor(rope) * 2) * 1.1);
+      const wear = crust(x, y);
+      let level = tone + (f - 0.36) * 0.8 * round + strand * 0.1 * round + wear * 0.22 + grain(x, y) * 0.12;
+      let height = 0.2 + 0.65 * round + wear * 0.08;
+      // Os fundos acendem em trechos, e não por inteiro.
+      const lit = Math.max(0, Math.min(1, 0.5 + heat(x, y) * 1.1));
+      const hollow = Math.min(f, 1 - f) * fold;
+      let glow = 0;
+      if (hollow < 0.8) [level, height, glow] = [-0.8, 0.12, 0.8 * lit];
+      else if (hollow < 1.7) [level, glow] = [level - 0.2, 0.28 * lit];
+      const edge = at(x + 1, y) !== n || at(x, y + 1) !== n;
+      if (edge) [level, height, glow] = [-0.95, 0, 1];
+      else if (at(x - 1, y) !== n || at(x, y - 1) !== n) [level, height, glow] = [-0.75, 0.06, 0.62];
+      art.pixel(x, y, { color: shiftRGB(lava.base, quantize(level), lava), height });
+      if (glow > 0) art.setGlow(x, y, glow);
+    }
+  }
+}
+
 /** Grão solto, claro e neutro: a tinta faz cinza, escória, enxofre e pedra-pomes. */
 export function drawCinder(art: PixelArt, rng: Rng): void {
   const { size } = art;

@@ -3,13 +3,13 @@ import { expectSeamless, hash, mean } from './art-suite';
 import { EMBER_SURFACES } from './ember-surfaces';
 import { ISLAND_SURFACES } from './island-surfaces';
 import { generateSurfaceData } from './surface-textures';
-import { LAYER_SIZE, drawSurface, type SurfaceDef } from './surfaces';
+import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
 
 type EmberName = (typeof EMBER_SURFACES)[number]['name'];
 const surfaceNamed = (name: EmberName): SurfaceDef => EMBER_SURFACES.find((s) => s.name === name)!;
 const WHOLE = { x: 0, y: 0, w: LAYER_SIZE, h: LAYER_SIZE };
 /** Camadas que se repetem no chão. */
-const GROUNDS: readonly EmberName[] = ['basalt', 'cinder'];
+const GROUNDS: readonly EmberName[] = ['basalt', 'lavaFlow', 'cinder'];
 
 describe('camadas das ilhas comuns', () => {
   it('continuam idênticas, byte a byte', () => {
@@ -47,5 +47,30 @@ describe('superfícies das Brasas', () => {
     const [r, g, b] = [0, 1, 2].map((channel) => mean(Array.from({ length: LAYER_SIZE ** 2 }, (_, i) => art.color[i * 4 + channel])));
     expect(b).toBeGreaterThan(170);
     expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(20);
+  });
+});
+
+describe('máscara de brilho', () => {
+  /** Quanto cada pixel de uma camada não brilha. */
+  const dullness = (def: SurfaceDef): Uint8Array => generateSurfaceData([def]).normal.filter((_, i) => i % 4 === 3);
+
+  it('só existe em lavaFlow: nas outras camadas, o alfa do normal map é 255', () => {
+    for (const def of [...SURFACES, ...ISLAND_SURFACES, ...EMBER_SURFACES] as SurfaceDef[]) {
+      if (def.name !== 'lavaFlow') expect(dullness(def).every((a) => a === 255), def.name).toBe(true);
+    }
+  });
+
+  it('acende o fundo das pregas e das fendas, e nunca o alto delas', () => {
+    const def = surfaceNamed('lavaFlow');
+    const [art, dull] = [drawSurface(def), dullness(def)];
+    const lit = Array.from(dull.keys()).filter((i) => dull[i] < 255);
+    // Crosta escura com linhas acesas: nem apagada nem uma chapa laranja.
+    expect(lit.length / dull.length).toBeGreaterThan(0.2);
+    expect(lit.length / dull.length).toBeLessThan(0.5);
+    expect(Math.min(...dull)).toBe(0);
+    const heights = Array.from(art.height);
+    const crest = mean(heights.filter((_, i) => dull[i] === 255));
+    expect(mean(lit.map((i) => heights[i]))).toBeLessThan(crest * 0.65);
+    for (const i of lit) if (dull[i] < 128) expect(heights[i]).toBeLessThan(crest * 0.5);
   });
 });

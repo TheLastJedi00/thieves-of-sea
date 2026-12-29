@@ -51,7 +51,7 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
       rock: look('islandRock', '#3f3c46'),
       mud: look('forestFloor', '#38302d'),
       basalt: look('basalt', '#35333d'),
-      lava: look('basalt', '#2e282b'),
+      lava: look('lavaFlow', '#2e282b'),
       cinder: look('cinder', CINDER_LOOKS.ash),
     },
     canopy: '#4d5a30',
