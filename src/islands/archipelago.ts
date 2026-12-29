@@ -4,10 +4,11 @@ import type { QualitySettings } from '../atmosphere/quality';
 import { windAt } from '../climate/climate';
 import type { SeaMix } from '../sea/waves';
 import { IslandTextures } from '../textures/island-textures';
-import { ISLANDS } from '../world/islands';
+import { ISLANDS, type Island } from '../world/islands';
 import { LAND } from '../world/land';
 import type { RegionId } from '../world/map';
 import { growing } from '../world/plants';
+import { Fauna } from './fauna';
 import { Flora } from './flora';
 import { RANGES } from './levels';
 import { FORMS, IslandLoader, type SheetStore } from './loader';
@@ -32,6 +33,7 @@ export class Archipelago {
   readonly loader: IslandLoader;
   readonly terrain: Terrain;
   readonly flora: Flora;
+  readonly fauna: Fauna;
   private readonly skyline = new Skyline(LAND.terrainAt);
   /** Tempo do último quadro na fila de carga e no resto, em milissegundos. */
   readonly spent = { loading: 0, picking: 0 };
@@ -43,6 +45,7 @@ export class Archipelago {
     this.loader = new IslandLoader(ISLANDS, PLANTED, store, () => performance.now());
     this.terrain = new Terrain(this.loader.seen, this.textures.uniforms);
     this.flora = new Flora(this.textures.uniforms);
+    this.fauna = new Fauna(this.flora);
   }
 
   set quality({ terrainDetail, seabedReach, plants, plantReach }: QualitySettings) {
@@ -90,7 +93,10 @@ export class Archipelago {
     terrain.update(camera, atmosphere, t, dt);
     this.flora.blow(windAt(camera.position.x, camera.position.z, t), mix, t);
     this.flora.underwater = terrain.underwater;
-    this.flora.update(camera, loader.seen, (island) => terrain.sightOf(island));
+    const sightOf = (island: Island): number => terrain.sightOf(island);
+    this.fauna.reserve(loader.seen);
+    this.flora.update(camera, loader.seen, sightOf);
+    this.fauna.update(camera, loader.seen, t, sightOf);
     this.skyline.update(camera.position, atmosphere.lightDirection, dt);
     this.spent.loading = loaded - looked;
     this.spent.picking = looked - start + performance.now() - loaded;

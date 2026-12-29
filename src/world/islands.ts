@@ -1,4 +1,5 @@
 import type { ShipPlace } from '../sea/ship-motion';
+import type { AnimalGroup } from './animals';
 import type { RegionId } from './map';
 import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
@@ -146,6 +147,7 @@ export interface IslandData {
   readonly digs?: readonly Point[];
   /** Plantas e pedras: manchas preenchidas com semente fixa e as postas à mão. */
   readonly plants?: { readonly patches?: readonly PlantPatch[]; readonly spots?: readonly PlantSpot[] };
+  readonly animals?: readonly AnimalGroup[];
 }
 
 export interface Island extends IslandData {

@@ -3,7 +3,7 @@ import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { CUTOUT } from '../textures/foliage-art';
 import type { IslandUniforms } from '../textures/island-textures';
 import { LAYER_SIZE } from '../textures/surfaces';
-import { MODELS_GLSL } from './models';
+import { JOINTS_GLSL, MODELS_GLSL } from './models';
 import { SWAY_GLSL } from './sway';
 
 /** Trecho em que um modelo dá lugar ao outro, em metros. */
@@ -22,14 +22,20 @@ export const createFloraUniforms = () => ({
 export type FloraUniforms = ReturnType<typeof createFloraUniforms>;
 
 /** Os dados de cada instância, na ordem em que ficam no buffer. */
-export const FLORA_ATTRIBUTES = ['floraPlace', 'floraShape', 'floraLook'] as const;
+export const FLORA_ATTRIBUTES = ['floraPlace', 'floraShape', 'floraLook', 'floraPose'] as const;
+/** Os cartões não têm pose. */
+export const CARD_ATTRIBUTES = 3;
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec4 floraPlace; // pé, a partir da origem da malha; rumo
 attribute vec4 floraShape; // tamanho; modelo; onde começa a aparecer e onde some, em metros do olho (negativo no último modelo)
-attribute vec4 floraLook; // tinta; quanto da ilha se vê; fase
+attribute vec4 floraLook; // tinta; quanto da ilha se vê; fase; tombo
 uniform vec3 floraEye;
 ${MODELS_GLSL}
+#ifndef FLORA_CARD
+attribute vec4 floraPose; // força da passada, cabeça, asas e inclinação
+${JOINTS_GLSL}
+#endif
 ${SWAY_GLSL}
 varying vec2 vFloraUv; // em pixels, a partir do canto do recorte
 flat varying vec4 vFloraRect;
@@ -54,6 +60,9 @@ ModelVertex m;
 // Os quads que o modelo não usa, e as instâncias já fora do alcance, encolhem num ponto.
 if (vFloraSight.x > vFloraSight.y && modelAt(floraShape.y, int(position.x), m)) {
   vec2 ahead = vec2(sin(floraPlace.w), -cos(floraPlace.w));
+  #ifndef FLORA_CARD
+    poseModel(m, floraPose, floraLook.z, floraLook.w);
+  #endif
   vec3 body = m.at * floraShape.x;
   #ifdef FLORA_CARD
     // De frente para o olho, sem sair do prumo; o z do cartão vai no rumo da planta.

@@ -55,4 +55,12 @@ export const SAMPLE: Island = {
     // Cinco palmeiras em roda, inclinadas para fora.
     spots: [0, 72, 144, 216, 288].map((turn) => ({ kind: 'bentPalm', x: -100 + 5 * Math.sin((turn * Math.PI) / 180), z: 100 - 5 * Math.cos((turn * Math.PI) / 180), turn })),
   },
+  animals: [
+    { kind: 'gull', x: 60, z: 60, radius: 60, count: 12 },
+    { kind: 'crab', x: 110, z: 90, radius: 45, count: 12 },
+    { kind: 'pig', x: 90, z: 20, radius: 50, count: 6 },
+    { kind: 'hen', x: 0, z: 14, radius: 18, count: 8 },
+    { kind: 'fish', x: -200, z: 0, radius: 15, count: 8 },
+    { kind: 'fish', x: 190, z: 60, radius: 15, count: 8 },
+  ],
 };

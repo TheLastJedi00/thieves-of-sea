@@ -37,12 +37,12 @@ export const SKINS = {
 export type SkinName = keyof typeof SKINS;
 const SKIN_NAMES = Object.keys(SKINS) as SkinName[];
 
-/** Parte do corpo que se mexe sozinha, e como. A ordem é a do shader. */
-export const JOINT_KINDS = ['none', 'body', 'legA', 'legB', 'head', 'wingLeft', 'wingRight', 'tail'] as const;
+/** Parte do corpo que se mexe sozinha: `step` são as patas que andam de lado. A ordem é a do shader (`JOINTS_GLSL`). */
+export const JOINT_KINDS = ['none', 'stepA', 'stepB', 'legA', 'legB', 'head', 'wingLeft', 'wingRight', 'tail'] as const;
 export type JointKind = (typeof JOINT_KINDS)[number];
 export interface Joint {
   readonly kind: JointKind;
-  /** Eixo em que gira. No `body`, a altura é quanto o corpo desce ao deitar. */
+  /** Ponto em volta do qual gira. */
   readonly pivot: Vector3;
 }
 
@@ -259,5 +259,43 @@ bool modelAt(float model, int vertex, out ModelVertex m) {
   m.surface = float(skin.z);
   m.wrap = skin.w;
   return true;
+}
+`;
+
+/**
+ * Pose dos animais: as partes giram em volta da articulação, e depois o corpo inteiro se inclina. `pose` traz a
+ * força da passada, quanto a cabeça desce, quanto as asas se fecham e a inclinação; nas plantas, é tudo zero.
+ */
+export const JOINTS_GLSL = /* glsl */ `
+vec3 turnX(vec3 p, float a) { float s = sin(a), c = cos(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
+vec3 turnY(vec3 p, float a) { float s = sin(a), c = cos(a); return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); }
+vec3 turnZ(vec3 p, float a) { float s = sin(a), c = cos(a); return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }
+
+void poseModel(inout ModelVertex m, vec4 pose, float beat, float roll) {
+  ivec4 joint = modelTexel(m.joint);
+  vec3 pivot = vec3(joint.xyz) / ${MODEL_SCALE.place}.0;
+  vec3 p = m.at - pivot;
+  float swing = sin(beat) * pose.x;
+  if (joint.w == ${JOINT_KINDS.indexOf('stepA')} || joint.w == ${JOINT_KINDS.indexOf('stepB')}) {
+    p = turnZ(p, joint.w == ${JOINT_KINDS.indexOf('stepA')} ? 0.4 * swing : -0.4 * swing);
+  } else if (joint.w == ${JOINT_KINDS.indexOf('legA')} || joint.w == ${JOINT_KINDS.indexOf('legB')}) {
+    p = turnX(p, joint.w == ${JOINT_KINDS.indexOf('legA')} ? 0.6 * swing : -0.6 * swing);
+  } else if (joint.w == ${JOINT_KINDS.indexOf('head')}) {
+    float down = -0.95 * pose.y + 0.06 * swing;
+    p = turnX(p, down);
+    m.normal = turnX(m.normal, down);
+  } else if (joint.w == ${JOINT_KINDS.indexOf('wingLeft')} || joint.w == ${JOINT_KINDS.indexOf('wingRight')}) {
+    float side = joint.w == ${JOINT_KINDS.indexOf('wingRight')} ? 1.0 : -1.0;
+    float lift = side * (0.12 + 0.75 * swing) * (1.0 - pose.z), fold = -side * 1.35 * pose.z;
+    // Fechada, a asa encurta e perde o cotovelo, para caber rente ao corpo.
+    p *= mix(vec3(1.0), vec3(0.6, 1.0, 0.35), pose.z);
+    p = turnY(turnZ(p, lift), fold);
+    m.normal = turnY(turnZ(m.normal, lift), fold);
+  } else if (joint.w == ${JOINT_KINDS.indexOf('tail')}) {
+    p = turnY(p, 0.55 * swing);
+    m.normal = turnY(m.normal, 0.55 * swing);
+  }
+  m.at = turnX(turnZ(p + pivot, -roll), pose.w);
+  m.normal = turnX(turnZ(m.normal, -roll), pose.w);
 }
 `;

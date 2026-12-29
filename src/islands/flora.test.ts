@@ -7,7 +7,7 @@ import { ISLAND_DATA_BYTES, IslandTextures } from '../textures/island-textures';
 import type { Island } from '../world/islands';
 import { HABITS, PLANT_KINDS, plantsOf } from '../world/plants';
 import { SAMPLE } from '../world/sample-island';
-import { Flora, FLOATS, packTint, type Instances } from './flora';
+import { Flora, packTint, type Instances } from './flora';
 import { SWAP } from './flora-material';
 import { MODEL_QUADS, SKINS, type Model } from './models';
 import { PLANT_FORMS, PLANT_MODELS, type PlantModelName } from './plant-models';
@@ -39,7 +39,7 @@ const look = (flora: Flora, dx: number, dz: number, y = 8, islands = [JUNGLE]): 
   flora.update(camera, islands.map((island) => ({ island, away: 0 })), seeAll);
 };
 /** Lugar e alcance de cada instância. */
-const listOf = ({ data, count }: Instances) => Array.from({ length: count }, (_, i) => ({ x: data[i * FLOATS], y: data[i * FLOATS + 1], z: data[i * FLOATS + 2], from: data[i * FLOATS + 6], to: data[i * FLOATS + 7] }));
+const listOf = ({ data, count, stride }: Instances) => Array.from({ length: count }, (_, i) => ({ x: data[i * stride], y: data[i * stride + 1], z: data[i * stride + 2], from: data[i * stride + 6], to: data[i * stride + 7] }));
 
 describe('modelos', () => {
   it('cabem em 64 KiB, e cada um na sua malha', () => {

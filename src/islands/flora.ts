@@ -22,7 +22,8 @@ import type { RegionId } from '../world/map';
 import { PLANT_KINDS, plantsOf, type Plants } from '../world/plants';
 import { lot, seedOf } from '../world/random';
 import { SOIL_KINDS } from '../world/soil';
-import { FLORA_ATTRIBUTES, SWAP, TINT_RANGE, createFloraMaterial, createFloraUniforms } from './flora-material';
+import { ANIMAL_MODELS } from './animal-models';
+import { CARD_ATTRIBUTES, FLORA_ATTRIBUTES, SWAP, TINT_RANGE, createFloraMaterial, createFloraUniforms } from './flora-material';
 import { MODEL_QUADS, ModelBook, type ModelSize } from './models';
 import { CANOPY_RANGE } from './patches';
 import { gridOf, roleOf } from './plant-cells';
@@ -31,10 +32,8 @@ import { swayClock } from './sway';
 import { KINDS_PER_REGION, REGION_ORDER, soilLooks } from './soil-looks';
 
 /** Todos os modelos de plantas, pedras e animais. */
-export const createModelBook = () => new ModelBook(PLANT_MODELS);
+export const createModelBook = () => new ModelBook({ ...PLANT_MODELS, ...ANIMAL_MODELS });
 
-/** Números por instância. */
-export const FLOATS = 4 * FLORA_ATTRIBUTES.length;
 /** Instâncias que o buffer de cada malha comporta: as do nível Alto. */
 const CAPACITY: InstanceLimits = { large: 250, small: 1000, card: 5000 };
 /** Parte da malha média que pode estar no render submerso. */
@@ -68,7 +67,11 @@ function createQuads(size: ModelSize): InstancedBufferGeometry {
 /** Uma malha instanciada: as plantas primeiro, refeitas de vez em quando, e os animais depois, a cada quadro. */
 export class Instances extends Mesh<InstancedBufferGeometry, MeshLambertMaterial> {
   readonly data: Float32Array;
+  /** Números por instância. */
+  readonly stride: number;
   count = 0;
+  /** As primeiras, das plantas: ficam até a próxima lista. */
+  fixed = 0;
   private readonly buffer: InstancedInterleavedBuffer;
 
   constructor(name: string, size: ModelSize, readonly capacity: number, material: MeshLambertMaterial) {
@@ -76,16 +79,19 @@ export class Instances extends Mesh<InstancedBufferGeometry, MeshLambertMaterial
     this.name = name;
     // As células já foram conferidas, e a forma só existe na placa de vídeo.
     this.frustumCulled = false;
-    this.data = new Float32Array(capacity * FLOATS);
-    this.buffer = new InstancedInterleavedBuffer(this.data, FLOATS);
-    FLORA_ATTRIBUTES.forEach((attribute, i) => this.geometry.setAttribute(attribute, new InterleavedBufferAttribute(this.buffer, 4, 4 * i)));
+    const attributes = size === 'card' ? FLORA_ATTRIBUTES.slice(0, CARD_ATTRIBUTES) : FLORA_ATTRIBUTES;
+    this.stride = 4 * attributes.length;
+    this.data = new Float32Array(capacity * this.stride);
+    this.buffer = new InstancedInterleavedBuffer(this.data, this.stride);
+    attributes.forEach((attribute, i) => this.geometry.setAttribute(attribute, new InterleavedBufferAttribute(this.buffer, 4, 4 * i)));
     this.show();
   }
 
   put(x: number, y: number, z: number, turn: number, size: number, model: number, from: number, to: number, tint: number, sight: number, phase: number): void {
     if (this.count === this.capacity) return;
-    const { data } = this;
-    let at = this.count++ * FLOATS;
+    const { data, stride } = this;
+    const end = (this.count + 1) * stride;
+    let at = this.count++ * stride;
     data[at++] = x;
     data[at++] = y;
     data[at++] = z;
@@ -97,14 +103,24 @@ export class Instances extends Mesh<InstancedBufferGeometry, MeshLambertMaterial
     data[at++] = tint;
     data[at++] = sight;
     data[at++] = phase;
-    data[at++] = 0;
+    data.fill(0, at, end);
+  }
+
+  /** Pose da última instância posta: tombo, força da passada, cabeça, asas e inclinação. */
+  pose(roll: number, effort: number, graze: number, fold: number, pitch: number): void {
+    this.data.set([roll, effort, graze, fold, pitch], this.count * this.stride - 5);
   }
 
   /** Manda à placa de vídeo o que mudou da instância `from` em diante. */
   upload(from = 0): void {
     if (this.count > from) {
-      this.buffer.addUpdateRange(from * FLOATS, (this.count - from) * FLOATS);
-      this.buffer.needsUpdate = true;
+      // Uma faixa só: a malha fora da vista não vai à placa, e as faixas se somariam a cada quadro.
+      const { buffer, stride } = this;
+      const start = Math.min(from * stride, ...buffer.updateRanges.map((range) => range.start));
+      const end = Math.max(this.count * stride, ...buffer.updateRanges.map((range) => range.start + range.count));
+      buffer.clearUpdateRanges();
+      buffer.addUpdateRange(start, end - start);
+      buffer.needsUpdate = true;
     }
     this.show();
   }
@@ -159,6 +175,8 @@ export class Flora extends Group {
   readonly shown = { large: 0, small: 0, low: 0, blade: 0 };
 
   private readonly rocks: Readonly<Record<RegionId, readonly [number, number, number]>>;
+  /** Lugar de cada modelo no livro, por espécie. */
+  private readonly places = PLANT_KINDS.map((kind) => PLANT_FORMS[kind].models.map((name) => this.book.placeOf(name)));
   private readonly looks = new WeakMap<Island, Looks>();
   private readonly eye = new Vector3(Infinity, 0, 0);
   private readonly ahead = new Vector3();
@@ -195,6 +213,11 @@ export class Flora extends Group {
         return [region, [soil.x / mean.x, soil.y / mean.y, soil.z / mean.z]];
       }),
     ) as unknown as Flora['rocks'];
+  }
+
+  /** Quantas instâncias cabem no render submerso. */
+  get wetRoom(): number {
+    return Math.floor(this.limits.small * WET_SHARE);
   }
 
   /** Com a câmera debaixo d'água, o que está nela entra também no quadro principal. */
@@ -266,7 +289,10 @@ export class Flora extends Group {
     this.soak();
     this.measureReach();
     this.fill();
-    for (const mesh of [this.large, this.small, this.card, this.wet]) mesh.upload();
+    for (const mesh of [this.large, this.small, this.card, this.wet]) {
+      mesh.fixed = mesh.count;
+      mesh.upload();
+    }
     this.snap = false;
   }
 
@@ -299,7 +325,7 @@ export class Flora extends Group {
     const counts = [trees, lows, blades];
     for (const list of counts) list.fill(0);
     this.scan((_, plants, i, away, role) => {
-      if (role === 0 || away < PLANT_FORMS[PLANT_KINDS[plants.kind[i]]].seen!) counts[role][Math.floor(away / BAND)]++;
+      if (role === 0 || away < SEEN[plants.kind[i]]) counts[role][Math.floor(away / BAND)]++;
     }, FARTHEST);
     for (const list of counts) for (let i = 1; i < BANDS; i++) list[i] += list[i - 1];
     /** Maior distância até a qual a contagem cabe em `room`. */
@@ -312,7 +338,7 @@ export class Flora extends Group {
     const grown = (from: number, to: number): number => (this.snap ? to : Math.min(to, from + GROWTH));
 
     shown.large = grown(shown.large, Math.min(reach.large, fit(trees, limits.large - reserved.large)));
-    const room = limits.small - reserved.small - this.wet.count;
+    const room = limits.small - reserved.small - reserved.wet - this.wet.count;
     shown.low = grown(shown.low, fit(lows, LOW_SHARE * room));
     const inner = within(trees, shown.large - SWAP);
     shown.small = Math.max(shown.large, grown(shown.small, Math.min(reach.small, fit(trees, inner + room - within(lows, shown.low)))));
@@ -325,26 +351,28 @@ export class Flora extends Group {
     const { shown, large, small, card, limits, reserved } = this;
     const [originX, originZ] = [this.position.x, this.position.z];
     const roomLarge = limits.large - reserved.large;
-    const roomSmall = limits.small - reserved.small - this.wet.count;
+    const roomSmall = limits.small - reserved.small - reserved.wet - this.wet.count;
+    const { places } = this;
+    // Uma função só, sem criar nada por planta: numa mata, isto roda dez mil vezes por lista.
+    let looks: Looks | null = null;
+    let of: Island | null = null;
+    const put = (mesh: Instances, room: number, plants: Plants, i: number, form: number, from: number, to: number, sight: number): void => {
+      if (mesh.count >= room) return;
+      mesh.put(of!.x - originX + plants.x[i], plants.y[i], of!.z - originZ + plants.z[i], plants.turn[i], plants.size[i], places[plants.kind[i]][form], from, to, looks!.tint[i], sight, looks!.phase[i]);
+    };
     this.scan((island, plants, i, away, role, sight) => {
-      const kind = PLANT_KINDS[plants.kind[i]];
-      const { models, seen } = PLANT_FORMS[kind];
-      const { tint, phase } = this.looksOf(island, plants);
-      const [x, y, z] = [island.x - originX + plants.x[i], plants.y[i], island.z - originZ + plants.z[i]];
-      const put = (mesh: Instances, room: number, model: number, from: number, to: number): void => {
-        if (mesh.count < room) mesh.put(x, y, z, plants.turn[i], plants.size[i], this.book.placeOf(models[model]), from, to, tint[i], sight, phase[i]);
-      };
+      if (island !== of) [of, looks] = [island, this.looksOf(island, plants)];
       if (role === 1) {
-        const end = Math.min(seen!, shown.low);
-        if (away < end) put(small, roomSmall, 0, 0, -end);
+        const end = Math.min(SEEN[plants.kind[i]], shown.low);
+        if (away < end) put(small, roomSmall, plants, i, 0, 0, -end, sight);
       } else if (role === 2) {
-        const end = Math.min(seen!, shown.blade);
-        if (away < end) put(card, limits.card, 0, 0, -end);
+        const end = Math.min(SEEN[plants.kind[i]], shown.blade);
+        if (away < end) put(card, limits.card, plants, i, 0, 0, -end, sight);
       } else {
         // Perto de uma troca, entram os dois modelos.
-        if (away < shown.large + MOVED) put(large, roomLarge, 0, 0, shown.large);
-        if (away > shown.large - SWAP - MOVED && away < shown.small + MOVED && shown.small > shown.large) put(small, roomSmall, 1, shown.large, shown.small);
-        if (away > shown.small - SWAP - MOVED) put(card, limits.card, 2, shown.small, -CANOPY_RANGE[1]);
+        if (away < shown.large + MOVED) put(large, roomLarge, plants, i, 0, 0, shown.large, sight);
+        if (away > shown.large - SWAP - MOVED && away < shown.small + MOVED && shown.small > shown.large) put(small, roomSmall, plants, i, 1, shown.large, shown.small, sight);
+        if (away > shown.small - SWAP - MOVED) put(card, limits.card, plants, i, 2, shown.small, -CANOPY_RANGE[1], sight);
       }
     }, [CANOPY_RANGE[1], shown.low, shown.blade]);
   }
@@ -353,7 +381,7 @@ export class Flora extends Group {
   private soak(): void {
     const { eye, wet, bedReach } = this;
     const [originX, originZ] = [this.position.x, this.position.z];
-    const room = Math.floor(this.limits.small * WET_SHARE) - this.reserved.wet;
+    const room = this.wetRoom - this.reserved.wet;
     for (const { island, sight } of this.listed) {
       const plants = plantsOf(island);
       const { tint, phase } = this.looksOf(island, plants);
@@ -387,6 +415,8 @@ export class Flora extends Group {
   }
 }
 
+/** Até onde se vê cada espécie, em metros. */
+const SEEN = PLANT_KINDS.map((kind) => PLANT_FORMS[kind].seen ?? CANOPY_RANGE[1]);
 /** Mais longe que cada papel pode ir, em metros. */
 const farthest = (role: 'low' | 'blade'): number => Math.max(...PLANT_KINDS.filter((kind) => roleOf(kind) === role).map((kind) => PLANT_FORMS[kind].seen!));
 const FARTHEST: readonly [number, number, number] = [CANOPY_RANGE[1], farthest('low'), farthest('blade')];
