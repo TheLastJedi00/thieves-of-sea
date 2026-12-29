@@ -1,0 +1,43 @@
+import type { Island, Point } from './islands';
+
+/** Costa redonda, em sentido horário, com `radius` metros e uma enseada quadrada ao sul, de `bay` metros de meia largura. */
+function roundCoast(radius: number, bay: number, depth: number): Point[] {
+  const half = Math.asin(bay / radius);
+  const arc = Array.from({ length: 17 }, (_, i): Point => {
+    const bearing = Math.PI + half + ((2 * Math.PI - 2 * half) * i) / 16;
+    return [radius * Math.sin(bearing), -radius * Math.cos(bearing)];
+  });
+  return [...arc, [bay, depth], [-bay, depth]];
+}
+
+/**
+ * Posto de exemplo, usado só nos testes: tem tudo o que os dados de uma ilha aceitam. A baía ao sul dá na
+ * esplanada; uma trilha sobe dali à colina, e uma lagoa funda fica a noroeste.
+ */
+export const SAMPLE: Island = {
+  id: 'ilha-de-exemplo', name: 'Ilha de Exemplo', region: 'palms', kind: 'outpost', x: 1000, z: -2000, radius: 180, height: 30,
+  rise: 25, ground: 2.5, shoal: 50,
+  coast: roundCoast(180, 60, 50),
+  forms: [
+    { kind: 'hill', x: 20, z: -85, radius: 80, height: 30 },
+    { kind: 'lagoon', x: -110, z: -40, radius: 35, top: 0.4, height: -2 },
+  ],
+  berth: { x: 0, z: 105, heading: 0 },
+  plaza: { x: 0, z: 14, turn: 180, width: 64, depth: 40, height: 2.5 },
+  channels: [
+    { path: [[0, 105, -9]], width: 100 },
+    { path: [[0, 105, -9], [0, 330, -9]], width: 50 },
+    { path: [[-110, -40, -5]], width: 10, bank: 0.5 },
+  ],
+  trails: [{ path: [[0, 0], [20, -85]], width: 3 }],
+  soils: [
+    { kind: 'forest', x: 20, z: -85, radius: 60 },
+    { kind: 'mud', x: -110, z: -40, radius: 45 },
+  ],
+  finds: [
+    { id: 'praia.1', kind: 'beach', x: 90, z: 125, heading: 150 },
+    { id: 'topo.1', kind: 'landmark', x: 20, z: -85, heading: 0 },
+    { id: 'gruta.1', kind: 'grotto', x: 10, z: -60, y: 3, heading: 180 },
+  ],
+  digs: [[100, 60], [110, 20], [-100, 60], [-120, 40], [80, 100]],
+};

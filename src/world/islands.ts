@@ -4,6 +4,7 @@ import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
 import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
+import type { SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
@@ -11,32 +12,96 @@ export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
 /** Ponto em metros, a partir do centro da ilha. */
 export type Point = readonly [x: number, z: number];
 
-/**
- * Forma de relevo, numa elipse. Onde duas se cruzam, vale a mais alta. `crater` e `lagoon` são
- * cavadas depois, até a altura delas.
- */
-export interface Form {
-  readonly kind: 'hill' | 'cone' | 'crater' | 'plateau' | 'ridge' | 'spire' | 'lagoon';
+/** Elipse no chão. */
+export interface Area {
   /** Centro, a partir do centro da ilha. */
   readonly x: number;
   readonly z: number;
   /** Meio comprimento no eixo do rumo `turn`. */
   readonly radius: number;
-  /** Meia largura; sem ela, a forma é redonda. */
+  /** Meia largura; sem ela, é redonda. */
   readonly across?: number;
   /** Rumo do eixo, em graus de bússola. */
   readonly turn?: number;
+}
+
+/**
+ * Forma de relevo. Onde duas se cruzam, vale a mais alta. `crater` e `lagoon` são cavadas depois, até a
+ * altura delas.
+ */
+export interface Form extends Area {
+  readonly kind: 'hill' | 'cone' | 'crater' | 'plateau' | 'ridge' | 'spire' | 'lagoon';
   /** Altura do topo, ou do fundo nas cavadas, em metros acima do mar. */
   readonly height: number;
   /** Parte plana no meio, de 0 a 1 do raio. Dela até a beira, a forma desce. */
   readonly top?: number;
 }
 
-/** Onde o navio para e com que rumo chega. */
-export interface Harbor {
+/**
+ * Retângulo plano, com corte e aterro em volta. `turn` é o rumo para onde ele olha: `depth` vai nesse
+ * eixo e `width`, no outro.
+ */
+export interface Plaza {
+  /** Centro, a partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Em graus de bússola. */
+  readonly turn: number;
+  readonly width: number;
+  readonly depth: number;
+  /** Acima do mar. */
+  readonly height: number;
+}
+
+/**
+ * Escavação ao longo de um caminho: rio, trilha rebaixada, entrada de porto ou, com um ponto só, bacia.
+ * Só tira terreno, nunca põe, e a costa fica em zero: água que liga ao mar está no contorno da ilha. Em
+ * terra, a que tem algum ponto no mar para numa rampa que sai da água.
+ */
+export interface Channel {
+  /** Cada ponto com a altura do fundo ali. */
+  readonly path: readonly (readonly [x: number, z: number, floor: number])[];
+  /** Largura do fundo plano. */
+  readonly width: number;
+  /** Quanto o barranco sobe por metro; sem ele, 1. */
+  readonly bank?: number;
+}
+
+/** Caminho a pé: sem rugosidade, e nada nasce nele. */
+export interface Trail {
+  readonly path: readonly Point[];
+  readonly width: number;
+}
+
+/** Solo escrito à mão, por cima do que sai do relevo. Vale a última mancha da lista. */
+export interface SoilPatch extends Area {
+  readonly kind: SoilKind;
+  /** Só na classe `lava`, de 0 a 1. */
+  readonly heat?: number;
+}
+
+/** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
+export interface Berth {
   /** A partir do centro da ilha. */
   readonly x: number;
   readonly z: number;
+  /** Em graus de bússola. */
+  readonly heading: number;
+}
+
+/** Tipo de um ponto de achado. */
+export type FindKind = 'beach' | 'grotto' | 'ruin' | 'wreck' | 'landmark';
+
+/** Ponto de achado, como está escrito nos dados. */
+export interface FindData {
+  /** Vem depois do id da ilha: `gruta.1`. Nunca muda depois de publicado, porque o progresso é gravado com ele. */
+  readonly id: string;
+  readonly kind: FindKind;
+  /** A partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Altura no mundo; sem ela, a do terreno. */
+  readonly y?: number;
   /** Em graus de bússola. */
   readonly heading: number;
 }
@@ -64,7 +129,18 @@ export interface IslandData {
   readonly coast: readonly Point[];
   readonly forms: readonly Form[];
   /** Só nos postos avançados. */
-  readonly harbor?: Harbor;
+  readonly berth?: Berth;
+  /** Raiz do cais, na linha da água, de frente para o mar; sem ela, a costa à proa do navio atracado. */
+  readonly quay?: Berth;
+  /** Entrada do canal; sem ela, o mar aberto à popa do navio atracado. */
+  readonly approach?: Berth;
+  readonly plaza?: Plaza;
+  readonly channels?: readonly Channel[];
+  readonly trails?: readonly Trail[];
+  readonly soils?: readonly SoilPatch[];
+  readonly finds?: readonly FindData[];
+  /** Lugares de cavar, no terreno. O número de cada um é a ordem aqui: os novos vão no fim. */
+  readonly digs?: readonly Point[];
 }
 
 export interface Island extends IslandData {
@@ -77,6 +153,6 @@ const inRegion = (region: RegionId, islands: readonly IslandData[]): Island[] =>
 export const ISLANDS: readonly Island[] = [...inRegion('middle', MIDDLE), ...inRegion('palms', PALMS), ...inRegion('embers', EMBERS), ...inRegion('crags', CRAGS)];
 
 /** Lugar de chegada do navio num posto avançado, no espaço do mar. */
-export function berthOf({ x, z, harbor }: Island): ShipPlace | null {
-  return harbor ? { x: x + harbor.x, z: z + harbor.z, heading: (harbor.heading * Math.PI) / 180 } : null;
+export function berthOf({ x, z, berth }: Island): ShipPlace | null {
+  return berth ? { x: x + berth.x, z: z + berth.z, heading: (berth.heading * Math.PI) / 180 } : null;
 }

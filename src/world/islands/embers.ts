@@ -11,7 +11,7 @@ export const EMBERS: readonly IslandData[] = [
       { kind: 'ridge', x: -105, z: 20, radius: 75, across: 38, turn: 15, height: 30 },
       { kind: 'ridge', x: 105, z: 15, radius: 70, across: 36, turn: -12, height: 24 },
     ],
-    harbor: { x: -11, z: 130, heading: 5 },
+    berth: { x: -11, z: 130, heading: 5 },
   },
   {
     id: 'cais-da-fuligem', name: 'Cais da Fuligem', kind: 'outpost', x: 3500, z: 3550, radius: 160, height: 55,
@@ -22,7 +22,7 @@ export const EMBERS: readonly IslandData[] = [
       { kind: 'plateau', x: 60, z: -10, radius: 95, across: 72, turn: 5, top: 0.7, height: 32 },
       { kind: 'plateau', x: 35, z: 0, radius: 125, across: 92, turn: 0, top: 0.8, height: 14 },
     ],
-    harbor: { x: -153, z: -5, heading: 92 },
+    berth: { x: -153, z: -5, heading: 92 },
   },
   {
     id: 'porto-cinabrio', name: 'Porto Cinábrio', kind: 'outpost', x: 4150, z: -900, radius: 160, height: 50,
@@ -33,7 +33,7 @@ export const EMBERS: readonly IslandData[] = [
       { kind: 'cone', x: 10, z: -95, radius: 58, top: 0.1, height: 34 },
       { kind: 'cone', x: 5, z: 98, radius: 52, top: 0.1, height: 26 },
     ],
-    harbor: { x: -125, z: 18, heading: 82 },
+    berth: { x: -125, z: 18, heading: 82 },
   },
   {
     id: 'monte-trovao', name: 'Monte Trovão', kind: 'large', x: 3700, z: 1900, radius: 350, height: 220,

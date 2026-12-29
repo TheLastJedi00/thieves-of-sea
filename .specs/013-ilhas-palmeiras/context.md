@@ -44,10 +44,12 @@ Lógica pura em `src/world/` e desenho em `src/islands/`.
 
 ### Ajustes em `heightAt`
 
-`heightAt` continua **fonte única** e ganha, nos dados de cada ilha:
+`heightAt` continua **fonte única** e ganha, nos dados de cada ilha, sempre em campos opcionais:
 
-- **Perfil do fundo**: do zero da costa a -3 m na largura do baixio, e daí 1 m a cada 5 m, até **-40 m** em mar aberto. A 011 só diz que o fundo é negativo.
-- **Esplanada** (`plaza`), **canal** (`channel`: rio, trilha rebaixada ou entrada de porto) e **bacia** (`basin`), novas formas de relevo.
+- **Perfil do fundo**: do zero da costa a -3 m na largura do baixio, e daí 1 m a cada 5 m, até **-40 m** em mar aberto. A 011 já o entrega.
+- **Esplanada** (`plaza`): um retângulo plano, uma por ilha, com corte e aterro em volta.
+- **Escavações** (`channels`): um caminho com a altura do fundo em cada ponto. É **canal** (rio, trilha rebaixada ou entrada de porto) e, com um ponto só, **bacia**. Nenhuma escavação abre a costa: água que liga ao mar está no contorno da ilha, e a escavação que vem do mar para em terra numa rampa. A partir da costa, o fundo escavado desce 25° nos 3 primeiros metros, por onde se sai da água, e 45° dali em diante.
+- **Trilhas** (`trails`): caminhos sem rugosidade, onde nada nasce.
 - **Rugosidade**: ondulação de até 2% da altura da ilha, no máximo 1 m. Ela é zero na costa, na esplanada e nas trilhas.
 
 As regras da 011 continuam valendo: costa em zero, altura do catálogo com 5% de margem e contorno dentro do raio. A água só existe no nível do mar, então rio é braço de mar e lagoa é terreno abaixo de zero.
@@ -89,7 +91,7 @@ A medida simulou, no catálogo inteiro, 32 pontos por ilha (a 15, 120 e 300 m da
 | 1.200 a 2.000 m | 33 × 33 | 512 |
 | Além de 2.000 m | 17 × 17 | 128 |
 
-- Os nós são os mesmos da folha, de 8 em 8 ou de 16 em 16, e o ponto mais alto da ilha é sempre um deles. A passagem é contínua, como entre os níveis de perto.
+- Os nós são os mesmos da folha, de 8 em 8 ou de 16 em 16, e o ponto mais alto da ilha é sempre um deles: a folha é posta no mundo de modo que ele caia num múltiplo de 16. A passagem é contínua, como entre os níveis de perto.
 - **Uma superfície só além de 1.000 m.** A profundidade confunde superfícies a menos de 0,6 m uma da outra a 1 km, 2,5 m a 2 km e 15 m a 5 km. Por isso:
   - as copas deixam de ser cartões entre 900 e 1.000 m e passam a elevar o próprio terreno, em até 8 m, pela sombra das copas no solo;
   - os nós abaixo do mar descem a -40 m, e o terreno recebe `polygonOffset` a favor dele: a linha da costa não pisca contra a água;
@@ -344,7 +346,7 @@ O contato do casco com o fundo é da 016. **Até lá, o navio atravessa as ilhas
 
 ### Postos
 
-Valem para os dez, e `harborOf(island)` os devolve:
+Valem para os dez, e `harborOf(island)` os devolve, ou `null` enquanto a esplanada não está nos dados. Sem `quay` e `approach` escritos, o cais é a costa à proa de `berth`, e a entrada, o mar aberto à popa:
 
 ```ts
 interface Harbor {
