@@ -1,4 +1,9 @@
-import type { IslandData } from '../../islands';
+import type { IslandData, Point } from '../../islands';
+import type { PlantSpot } from '../../plants';
+
+/** Coqueiros tortos, quase todos para o rumo `turn`, com tamanhos em volta de `size`. */
+const leaning = (turn: number, size: number, points: readonly Point[]): PlantSpot[] =>
+  points.map(([x, z], i) => ({ kind: 'bentPalm', x, z, turn: turn + 14 * ((i % 3) - 1), size: size * (1 - 0.08 * (i % 3)) }));
 
 /** As sete médias do Mar das Palmeiras. */
 export const PALM_MEDIUM: readonly IslandData[] = [
@@ -9,6 +14,76 @@ export const PALM_MEDIUM: readonly IslandData[] = [
     forms: [
       { kind: 'hill', x: 15, z: -10, radius: 115, across: 102, turn: 30, height: 39 },
       { kind: 'hill', x: -70, z: 60, radius: 63, across: 51, turn: 25, height: 10 },
+    ],
+    // Entrada da gruta, cortada no pé do morro.
+    channels: [{ path: [[-100, -32, 3], [-52, -26, 3.4]], width: 7, bank: 2 }],
+    pieces: [
+      {
+        kind: 'grotto', id: 'gruta', x: -52, z: -26, heading: 83,
+        path: [
+          { ahead: 0, half: 1.3, roof: 3 },
+          { ahead: 10, half: 1.3, roof: 2.8 },
+          { ahead: 18, side: 4, half: 1.4, roof: 2.9 },
+          { ahead: 23, side: 5, half: 3.6, roof: 4 },
+          { ahead: 32, side: 4, half: 4.4, roof: 4.8 },
+          { ahead: 39, side: 0, half: 1.4, roof: 2.8 },
+          { ahead: 46, side: -3, half: 3, roof: 3.8 },
+          { ahead: 52, side: -4, half: 2, roof: 3.2 },
+        ],
+      },
+    ],
+    trails: [
+      { path: [[30, 126], [15, 81], [27, 57], [18, 54], [33, 36], [39, 21], [36, 3], [21, -9]], width: 2.4 },
+      { path: [[-122, -26], [-100, -32], [-52, -26]], width: 3 },
+    ],
+    soils: [
+      { kind: 'forest', x: 15, z: -10, radius: 92, across: 78, turn: 30 },
+      { kind: 'grass', x: 18, z: -10, radius: 30 },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 118, z: 72, heading: 120 },
+      { id: 'gruta.1', kind: 'grotto', x: -4.7, z: -35, y: 3.4, heading: 263 },
+      { id: 'topo.1', kind: 'landmark', x: 21, z: -9, heading: 75 },
+    ],
+    digs: [[-6, 138], [112, 20], [-104, 20], [-70, 60], [-30, -128], [90, -84]],
+    plants: {
+      patches: [
+        // A mata sobe a encosta e deixa o alto para os coqueiros.
+        { kinds: 'tree', x: 37, z: -65, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 37, z: -65, radius: 30, every: 16 },
+        { kinds: 'tree', x: 70, z: -35, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 70, z: -35, radius: 30, every: 16 },
+        { kinds: 'tree', x: 72, z: 10, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 72, z: 10, radius: 30, every: 16 },
+        { kinds: 'tree', x: 42, z: 43, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 42, z: 43, radius: 30, every: 16 },
+        { kinds: 'tree', x: -3, z: 45, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -3, z: 45, radius: 30, every: 16 },
+        { kinds: 'tree', x: -36, z: 15, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -36, z: 15, radius: 30, every: 16 },
+        { kinds: 'tree', x: -38, z: -30, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -38, z: -30, radius: 30, every: 16 },
+        { kinds: 'tree', x: -8, z: -63, radius: 30, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -8, z: -63, radius: 30, every: 16 },
+        { kinds: { grass: 6, flowers: 1 }, x: -70, z: 62, radius: 45, every: 7 },
+        { kinds: { grass: 5, flowers: 2 }, x: 18, z: -9, radius: 28, every: 5 },
+        { kinds: { boulder: 2, flatRock: 1 }, x: -72, z: -30, radius: 26, every: 60 },
+        { kinds: { boulder: 2, flatRock: 2, crag: 1 }, x: 20, z: -154, radius: 34, across: 14, turn: 98, every: 60 },
+        { kinds: 'coral', x: 0, z: 0, radius: 210, every: 200 },
+      ],
+      // O vento de sempre entortou todos para o mesmo lado: os da praia, em toda a volta, e os grandes, no alto.
+      spots: [
+        ...leaning(78, 1.9, [[14, -20], [30, -20], [29, 4], [12, 4], [6, -8], [21, -30], [38, -8], [-2, -22], [0, 8], [4, -34], [20, 16], [38, -30], [-12, -8]]),
+        ...leaning(78, 1.45, [[-2, -146], [28, -141], [52, -138], [70, -122], [92, -92], [112, -74], [126, -54], [131, -30], [136, -6], [136, 14], [118, 40], [104, 62], [98, 84], [84, 104], [58, 112], [14, 134], [-22, 142], [-44, 136], [-70, 118], [-88, 92], [-106, 68], [-114, 44], [-119, 6], [-112, -46], [-96, -62], [-80, -84], [-58, -102], [-38, -122], [-20, -140]]),
+        ...leaning(78, 1.25, [[14, -132], [62, -112], [88, -76], [108, -50], [118, -18], [118, 4], [88, 62], [74, 90], [40, 110], [-6, 120], [-36, 122], [-62, 104], [-92, 60], [-104, 34], [-98, -44], [-66, -78], [-42, -100], [-22, -118]]),
+        ...leaning(78, 1.15, [[-30, 104], [2, 104], [52, 94], [-50, 88], [-86, 40], [-92, 14], [-86, -58], [-60, -92], [0, -116], [36, -124], [74, -92], [96, -58], [104, -30], [106, 24], [96, 44], [-58, 36], [-84, 78], [-40, 62]]),
+      ],
+    },
+    animals: [
+      { kind: 'crab', x: 118, z: 72, radius: 34, count: 6 },
+      { kind: 'crab', x: -10, z: 146, radius: 30, count: 5 },
+      { kind: 'pig', x: -72, z: 62, radius: 30, count: 4 },
+      { kind: 'pig', x: 70, z: 84, radius: 24, count: 2 },
     ],
   },
   {
