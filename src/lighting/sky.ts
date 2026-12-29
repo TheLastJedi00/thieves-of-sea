@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Vector4 } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import type { StormSky } from '../atmosphere/storm-sky';
 import { MAX_WALLS, WALL_HEIGHT } from '../atmosphere/storm-wall';
@@ -33,8 +33,8 @@ ${ATMOSPHERE_GLSL}
 uniform float sunDisc;
 uniform float moonDisc;
 uniform float stars;
-/** Semente do desenho de cada tempestade. */
-uniform float stormSeeds[${MAX_WALLS}];
+/** Clarão de cada tempestade: do meio às beiras e altura, em raios, e força; e a semente do desenho dela. */
+uniform vec4 stormFlashes[${MAX_WALLS}];
 uniform float stormDetail;
 varying vec3 vRay;
 
@@ -89,7 +89,7 @@ vec3 puffs(vec2 p, float seed) {
 /**
  * As tempestades sobre o céu, em pixels do tamanho dos do sol e presos a cada uma. A chuva é a de
  * \`atmosphereStormed\`, que o mar continua sem emenda; dela para cima, um maciço de tufos com beira
- * recortada, iluminado pelo astro em degraus.
+ * recortada, iluminado pelo astro em degraus, e o foco do clarão.
  */
 vec3 stormSky(vec3 color, vec3 air, vec3 dir) {
   for (int i = 0; i < ${MAX_WALLS}; i++) {
@@ -108,21 +108,24 @@ vec3 stormSky(vec3 color, vec3 air, vec3 dir) {
     if (chord.y <= chord.x) continue;
     float leave = atmosphereStormTop / max(ray.y, 0.0001);
     float depth = storm.z * stormDepth(storm, ray, min(chord.x, leave), min(chord.y, leave));
-    vec3 cloud = mix(atmosphereStormLow, atmosphereStormHigh, 1.0 - exp(-4.0 * ray.y));
+    vec3 cloud = mix(atmosphereStormLow, atmosphereStormHigh, 1.0 - exp(-4.0 * ray.y)) + storm.w * FLASH_COLOR;
 
-    float seed = stormSeeds[i];
+    vec4 flash = stormFlashes[i];
     // Riscos da chuva sob a base, que somem junto à água.
-    float streak = hash(vec3(floor(at.x * 26.0 + at.y * 5.0), seed, 2.0)) - 0.5;
+    float streak = hash(vec3(floor(at.x * 26.0 + at.y * 5.0), flash.w, 2.0)) - 0.5;
     cloud *= 1.0 + 0.22 * streak * stormDetail * smoothstep(0.0, 0.08, at.y) * (1.0 - smoothstep(0.2, 0.32, at.y));
+    vec2 off = (at - flash.xy) * vec2(2.6, 3.4);
+    float glow = flash.z * smoothstep(0.0, 0.15, at.y) * exp(-dot(off, off));
+    float spark = 0.4 * glow;
 
     // O maciço: base plana, laterais que se abrem para cima e o alto em cúpulas. Fora dele, nenhum tufo a calcular.
-    float crown = ${WALL_TOP} * (0.8 + 0.2 * sin(at.x * 5.0 + seed) * cos(at.x * 2.3 + 2.0 * seed)) - 0.28 * at.x * at.x;
+    float crown = ${WALL_TOP} * (0.8 + 0.2 * sin(at.x * 5.0 + flash.w) * cos(at.x * 2.3 + 2.0 * flash.w)) - 0.28 * at.x * at.x;
     float inner = min(crown - at.y, 0.6 + 0.3 * at.y - abs(at.x));
     // Ao lado dele, a chuva se desfaz antes de chegar ao alto.
     depth *= 1.0 - stormDetail * smoothstep(0.1, 0.28, at.y) * (1.0 - smoothstep(-0.08, 0.1, inner));
     if (at.y > 0.14 && inner > -0.08) {
-      vec3 big = puffs(at * vec2(4.0, 5.0), seed);
-      vec3 small = puffs(at * vec2(11.0, 13.0), seed + 5.0);
+      vec3 big = puffs(at * vec2(4.0, 5.0), flash.w);
+      vec3 small = puffs(at * vec2(11.0, 13.0), flash.w + 5.0);
       float tuft = 0.65 * big.x + 0.35 * small.x;
       float mass = stormDetail * smoothstep(0.24, 0.3, at.y + 0.1 * tuft);
       depth = mix(depth, step(0.05, inner + 0.13 * tuft) * 1.4 * storm.z, mass);
@@ -131,7 +134,9 @@ vec3 stormSky(vec3 color, vec3 air, vec3 dir) {
       float light = clamp(0.35 + 0.6 * dot(normalize(normal), normalize(sun)), 0.0, 1.0) * mix(0.55, 1.0, smoothstep(0.2, 0.55, at.y));
       light = floor(light * 6.0 + 0.5) / 6.0;
       cloud = mix(cloud, cloud * mix(0.6, 1.65, light) + atmosphereSunLight * 0.08 * light * light, mass);
+      spark = mix(spark, floor(glow * (0.25 + 0.5 * tuft + 0.4 * light) * 8.0 + 0.5) / 8.0, mass);
     }
+    cloud += FLASH_COLOR * 0.75 * stormDetail * spark;
     color = atmosphereCloud(color, air, cloud, ray, chord, depth);
   }
   return color;
@@ -171,7 +176,7 @@ export class Sky extends Mesh<BufferGeometry, ShaderMaterial> {
       new ShaderMaterial({
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
-        uniforms: { ...ATMOSPHERE_UNIFORMS, sunDisc: { value: 0 }, moonDisc: { value: 0 }, stars: { value: 0 }, stormSeeds: { value: new Array<number>(MAX_WALLS).fill(0) }, stormDetail: { value: 0 } },
+        uniforms: { ...ATMOSPHERE_UNIFORMS, sunDisc: { value: 0 }, moonDisc: { value: 0 }, stars: { value: 0 }, stormFlashes: { value: Array.from({ length: MAX_WALLS }, () => new Vector4()) }, stormDetail: { value: 0 } },
         depthWrite: false,
       }),
     );
@@ -186,6 +191,6 @@ export class Sky extends Mesh<BufferGeometry, ShaderMaterial> {
     uniforms.moonDisc.value = moonDisc;
     uniforms.stars.value = stars;
     uniforms.stormDetail.value = detail;
-    walls.forEach(({ id }, i) => ((uniforms.stormSeeds.value as number[])[i] = id % 97));
+    walls.forEach(({ id, flash }, i) => (uniforms.stormFlashes.value as Vector4[])[i].set(flash.across, flash.height * WALL_TOP, flash.strength, id % 97));
   }
 }

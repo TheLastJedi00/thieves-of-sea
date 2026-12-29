@@ -1,4 +1,5 @@
 import { Color, Vector3, Vector4 } from 'three';
+import { FLASH_COLOR } from '../atmosphere/storm-sky';
 import { MAX_WALLS } from '../atmosphere/storm-wall';
 import { STORM_RADIUS } from '../climate/storms';
 
@@ -25,7 +26,7 @@ export const ATMOSPHERE_UNIFORMS = {
   atmosphereEye: { value: 0 },
   /** 0 nos renders auxiliares da água, que recebem a névoa só no quadro final. */
   atmosphereAmount: { value: 1 },
-  /** Tempestades à vista: centro a partir do olho, em raios, e densidade. */
+  /** Tempestades à vista: centro a partir do olho, em raios, densidade e luz do clarão. */
   atmosphereStorms: { value: Array.from({ length: MAX_WALLS }, () => new Vector4()) },
   atmosphereStormCount: { value: 0 },
   /** Alto das nuvens acima do olho, em raios. */
@@ -90,6 +91,8 @@ float atmosphereVeil(vec3 ray) {
   return atmosphereAmount * (1.0 - veil);
 }
 
+const vec3 FLASH_COLOR = vec3(${FLASH_COLOR.join(', ')});
+
 /** Põe uma tempestade diante de \`color\`; \`air\` é o céu nessa direção, e a névoa do caminho encobre a nuvem. */
 vec3 atmosphereCloud(vec3 color, vec3 air, vec3 cloud, vec3 dir, vec2 chord, float depth) {
   return mix(color, mix(cloud, air, atmosphereVeil(dir * chord.x * ${STORM_RADIUS}.0)), atmosphereAmount * (1.0 - exp(-depth)));
@@ -102,7 +105,7 @@ vec3 atmosphereStormed(vec3 color, vec3 air, vec3 dir, float distance) {
     vec4 storm = atmosphereStorms[i];
     vec2 chord = stormChord(storm, dir, distance / ${STORM_RADIUS}.0, atmosphereStormTop);
     if (chord.y <= chord.x) continue;
-    vec3 cloud = mix(atmosphereStormLow, atmosphereStormHigh, 1.0 - exp(-4.0 * max(dir.y, 0.0)));
+    vec3 cloud = mix(atmosphereStormLow, atmosphereStormHigh, 1.0 - exp(-4.0 * max(dir.y, 0.0))) + storm.w * FLASH_COLOR;
     color = atmosphereCloud(color, air, cloud, dir, chord, storm.z * stormDepth(storm, dir, chord.x, chord.y));
   }
   return color;

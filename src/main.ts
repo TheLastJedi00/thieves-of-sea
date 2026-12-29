@@ -338,8 +338,7 @@ stage.onUpdate((dt) => {
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
   const storms = stormsAt(now);
-  const atmosphere = atmosphereAt(moment, weather.mix, border, weather.ash);
-  const sky = stormSkyAt(atmosphere, { storms, eye, day: moment, weather, border, share: liveShare(sea, now) });
+  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share: liveShare(sea, now) });
   stage.lighting.update(atmosphere, sky);
   rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;

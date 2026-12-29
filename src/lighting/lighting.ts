@@ -78,7 +78,7 @@ export class Lighting extends Group {
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
     u.atmosphereStormCount.value = storms.walls.length;
-    storms.walls.forEach((wall, i) => u.atmosphereStorms.value[i].set(wall.x, wall.y, wall.density, 0));
+    storms.walls.forEach((wall, i) => u.atmosphereStorms.value[i].set(wall.x, wall.y, wall.density, wall.glow));
     u.atmosphereStormTop.value = storms.top;
     copy(u.atmosphereStormLow.value, storms.low);
     copy(u.atmosphereStormHigh.value, storms.high);
