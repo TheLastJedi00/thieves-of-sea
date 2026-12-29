@@ -10,19 +10,21 @@ Nas fases 2 e 5 a 8, carregar `threejs-modelagem` e as skills complementares ant
 
 ## Andamento
 
-Fases 1 a 5 prontas e juntas em `release/013-ilhas-palmeiras`. **Próximo passo: fases 6 e 7, em paralelo**, partindo da release.
+Fases 1 a 6 prontas e juntas em `release/013-ilhas-palmeiras`. Fase 7 em execução na `feat/013-pieces`. **Próximo passo: merge da fase 7 e fase 8.**
 
 | Para | O que já existe |
 |---|---|
-| Fase 6 | Sombra das copas e solo próprio: `SOIL_LAYERS` (`world/soil.ts`). Troncos e pedras: `SOLID_SOURCES.obstacles` (`world/solids.ts`), sempre dentro de raio + baixio. Pontilhado da ilha: `Terrain.sightOf`. Recortes: `ISLAND_DECALS`, com `CUTOUT = 0.5` |
 | Fase 7 | Peças: `SOLID_SOURCES.pieces`, estendendo `SolidPiece` com `build`. Furos no desenho: `Terrain.setHoles` (até 8), com a **mesma conta** de `inHole`. Céu visto numa peça: `pieceAt`, que custa cerca de 0,3 ms por leitura |
-| Fase 8 | Dados opcionais em `IslandData` (exemplo em `world/sample-island.ts`). Suítes: `describeIslands` com `complete: true` e `describeLandNav`, com `summitOf` em `goals`. Tintas em `REGION_LOOKS` e água em `REGION_WATER` |
+| Fase 8 | Dados opcionais em `IslandData` (exemplo em `world/sample-island.ts`). Suítes: `describeIslands` com `complete: true` e `describeLandNav`, com `summitOf` em `goals`. Tintas em `REGION_LOOKS` e água em `REGION_WATER`. Plantas: `plants.patches` e `plants.spots`; animais: `animals`; suítes `describePlants` e `describeAnimals` |
 
 Pendências para a fase 9 e as próximas specs:
 
 - **Memória**: os dados das ilhas somam 2.047,5 de 2.048 KiB, já com os 64 KiB dos modelos instanciados. Não há folga.
 - Ver no navegador a poeira das balas em terra e o quadro completo com o Galeão. Comparar o tempo de GPU com o da 012.
 - A fila de carga chegou a 2,1 ms em voo rápido, acima do limite de 2 ms.
+- **Plantas, tempo de CPU**: refazer a lista leva até 1,8 ms (p95) e 2,6 ms (máximo) girando a câmera sem parar, e a pior fatia da geração chega a 2,4 ms, acima dos 2 ms da fila.
+- **Plantas e animais, a conferir na tela**: câmera debaixo d'água, pouso e decolagem da gaivota, e o quadro com o Galeão (com a Chalupa em mata densa: Alto 97.500 triângulos e 16 draw calls, Médio 81.100 e 20, Baixo 51.900 e 12).
+- **Decisões da fase 6, para o PR**: raízes do mangue fora do render submerso; 3 m sem plantas na boca das grutas e 1 m em volta das outras peças; animais em até 25% das malhas `large` e `small`; peixes entre 0,55 e 1,1 m de fundo; gaivota sem chão livre dorme boiando; `animalsAt(island, t, asleep)` no lugar da hora, por causa da hora imposta pelo `?dev`.
 - 014: a cratera da Caldeirinha prende quem escorrega para dentro; falta um jeito de gravar o alfa do normal map, porque `generateSurfaceData` sempre escreve 255.
 - 015: os paredões mostram listras verticais, e os longos deixam a suíte de circulação lenta. Falta tirar as agulhas de `terrainAt`.
 
