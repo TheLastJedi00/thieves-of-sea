@@ -77,7 +77,8 @@ function shapeOf(form: Form): Shape {
 const isDug = ({ kind }: Form): boolean => kind === 'crater' || kind === 'lagoon';
 
 const terrainOf = (island: Island, islet: Islet = island): Terrain => {
-  const { plaza, channels = [], trails = [], height, radius, shoal } = island;
+  const { plaza, channels = [], climbs = [], height, radius, shoal } = island;
+  const trails = [...(island.trails ?? []), ...climbs.map(({ path }): Trail => ({ path, width: 3 }))];
   const { coast, forms = [], rise = island.rise, ground = island.ground } = islet;
   const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
   return {

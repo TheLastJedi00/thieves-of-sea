@@ -8,6 +8,7 @@ import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
 import type { Needle } from './needles';
 import type { PieceData } from './pieces';
+import type { Walkway } from './pieces/walkway';
 import type { PlantPatch, PlantSpot } from './plants';
 import type { SoilKind } from './soil';
 
@@ -76,6 +77,11 @@ export interface Channel {
 export interface Trail {
   readonly path: readonly Point[];
   readonly width: number;
+}
+
+/** Caminho da água ao alto, que se faz andando: o traçado que a suíte percorre e que os marcos de pedra seguem. */
+export interface Climb {
+  readonly path: readonly Point[];
 }
 
 /** Solo escrito à mão, por cima do que sai do relevo. Vale a última mancha da lista. */
@@ -150,6 +156,10 @@ export interface IslandData {
   readonly bluffs?: readonly Bluff[];
   /** Vales em rampa que cortam os maciços. */
   readonly valleys?: readonly Valley[];
+  /** Escadas talhadas e bancadas de passagem. */
+  readonly walkways?: readonly Walkway[];
+  /** O primeiro é o principal, e vai ao topo; os outros são atalhos. */
+  readonly climbs?: readonly Climb[];
   /** Colunas de pedra, em `heightAt` e na colisão, e nunca no terreno desenhado. */
   readonly needles?: readonly Needle[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */

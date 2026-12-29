@@ -33,6 +33,8 @@ const LEAP_HEIGHT = 1.25;
 /** Pedra em que se pode subir: raio e altura máxima sobre o chão. */
 const CLIMB_RADIUS = 0.5;
 const CLIMB_HEIGHT = 2.5;
+/** Piso de rocha mais alto que isto, em metros, também conta sobre a água funda. */
+const SPAN = 1;
 /** Quantos nós sem volta procuram uma saída, por rodada. */
 const SECOND_LOOK = 150;
 
@@ -225,9 +227,11 @@ export class LandReach {
         if (top < this.heights[id] - 0.5) return;
         const [px, pz] = [at.localX(x, z), at.localZ(x, z)];
         const away = Math.max(x0 - px, px - x1, z0 - pz, pz - z1);
-        if (away <= ZONE_MARGIN) this.flags[id] |= ZONE;
+        // Sobre a água funda, só o que passa por cima dela interessa: uma ponte.
+        if (away > ZONE_MARGIN && this.flags[id] & SEA) return;
+        if (away <= ZONE_MARGIN) this.flags[id] = (this.flags[id] & ~SEA) | ZONE;
         else if (away <= LEAP_REACH + ZONE_MARGIN) this.flags[id] |= TEMPTING;
-      });
+      }, piece.kind === 'rock' && top > SPAN);
     };
     for (const { z0, z1, height, halfWidth, center = () => 0 } of floors) {
       const parts = Math.max(1, Math.ceil((z1 - z0) / 4));

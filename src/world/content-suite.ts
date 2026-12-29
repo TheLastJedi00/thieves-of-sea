@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeAnimals } from './animal-suite';
+import { describeCliffs } from './cliff-suite';
 import { describeIslands } from './island-suite';
 import type { Island, Trail } from './islands';
 import { LAND } from './land';
@@ -51,9 +52,13 @@ export function trailProblems(island: Island, terrainAt: (x: number, z: number) 
 export function describeContent(title: string, islands: readonly Island[], finds: number): void {
   const wide = (island: Island): boolean => island.kind === 'medium' || island.kind === 'large';
   describeIslands(title, islands, { complete: true, finds });
-  if (islands.some(wide)) {
+  // Quem sobe por vale e escada tem o próprio teste, que anda pelo caminho.
+  const climbs = islands.filter((island) => island.climbs || island.bluffs || island.islets);
+  if (climbs.length > 0) describeCliffs(title, climbs);
+  const byTrail = islands.filter((island) => wide(island) && !island.climbs);
+  if (byTrail.length > 0) {
     describe(`Trilhas: ${title}`, () => {
-      it.each(islands.filter(wide).map((island) => [island.name, island] as const))('%s: vai da praia ao topo por até 30°', (_, island) => {
+      it.each(byTrail.map((island) => [island.name, island] as const))('%s: vai da praia ao topo por até 30°', (_, island) => {
         expect(trailProblems(island)).toEqual([]);
       });
     });

@@ -1,4 +1,10 @@
-import type { Island } from './islands';
+import { beside } from './cliffs';
+import type { Island, Point } from './islands';
+
+/** Escada por fora da parede oeste do maciço alto, e bancada ao longo da do sul. */
+const STAIRS = beside([[-30.65, -17.8, 20], [-35, -70, 38], [-10, -95, 56]]);
+const BENCH = beside([[10, 20, 20], [-26, -7, 20]]);
+const onPlan = ([x, z]: readonly [number, number, number]): Point => [x, z];
 
 /**
  * Ilha de exemplo do relevo rochoso, usada só nos testes: tem todos os campos dele. Um terraço de 20 m, cortado por
@@ -7,7 +13,7 @@ import type { Island } from './islands';
  */
 export const CRAG_ISLE: Island = {
   id: 'ilha-dos-paredoes', name: 'Ilha dos Paredões', region: 'crags', kind: 'medium', x: 1000, z: -3000, radius: 172, height: 56,
-  rise: 8, ground: 3, shoal: 35,
+  rise: 14, ground: 3, shoal: 35,
   coast: [[-120, -90], [-60, -120], [10, -115], [60, -70], [60, 30], [20, 70], [-10, 80], [-60, 75], [-110, 110], [-150, 70], [-160, -20]],
   forms: [{ kind: 'hill', x: -80, z: 60, radius: 25, height: 4 }],
   islets: [{ coast: [[119, -45], [150, -40], [155, 0], [119, 5]], bluffs: [{ outline: [0, 1, 2, 3], height: 56 }] }],
@@ -21,7 +27,17 @@ export const CRAG_ISLE: Island = {
     { x: 30, z: 95, radius: 4, height: 24 },
   ],
   valleys: [{ path: [[-95, 32, 3], [-95, -35, 20]], width: 6 }],
+  walkways: [
+    // Escada em dois trechos, do terraço ao topo, por fora da parede.
+    { path: STAIRS },
+    // Bancada do terraço até a quina do maciço alto, e dali uma escada até o chão.
+    { path: [[8.7, 56, 3], ...BENCH, [-34, -9, 20]] },
+  ],
+  climbs: [
+    { path: [[-36, 77], [-95, 32], [-95, -40], [-50, -16], ...STAIRS.map(onPlan), [0, -85], [20, -30]] },
+    { path: [[8.7, 73], [8.7, 56], ...BENCH.map(onPlan), [-34, -9], [-50, -16]] },
+  ],
   channels: [{ path: [[89.5, -170, -12], [89.5, 130, -12]], width: 20 }],
-  trails: [{ path: [[-40, 74], [-95, 32], [-95, -40]], width: 3 }],
+  trails: [{ path: [[-36, 77], [-95, 32], [-95, -40]], width: 3 }],
   finds: [{ id: 'enseada.1', kind: 'beach', x: -40, z: 66, heading: 0 }],
 };

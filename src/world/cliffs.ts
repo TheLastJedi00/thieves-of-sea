@@ -193,6 +193,14 @@ function notched(corners: readonly Corner[], height: number, { path, width }: Va
   return [...corners];
 }
 
+/** Distância da linha de uma parede ao meio de uma passagem de 1,6 m presa a ela: a beira de dentro entra na rocha. */
+const BESIDE = JUT + 0.7;
+
+/** Caminho por fora de uma parede, dados os pontos da linha dela com a rocha à direita: as quinas saem no lugar certo. */
+export function beside(line: readonly (readonly [x: number, z: number, y: number])[], out = BESIDE): [x: number, z: number, y: number][] {
+  return offset(line.map(([x, z]) => [x, z]), -out).map(([x, z], i) => [x, z, line[i][2]]);
+}
+
 /** Linha paralela ao caminho, `by` metros à direita de quem o segue. */
 function offset(path: readonly (readonly [number, number])[], by: number): [number, number][] {
   const normals = path.slice(1).map(([x, z], i) => {
