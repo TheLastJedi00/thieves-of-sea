@@ -178,7 +178,7 @@ void main() {
     vec3 waveNormal;
     vec3 compression;
     // Preso à água: o ponto de repouso anda com o vento, e a onda o levanta.
-    vec3 wave = oceanWave(at, oceanClimate(at), 0.0, waveNormal, compression);
+    vec3 wave = oceanWave(at, oceanClimate(at), shoreBed(at), 0.0, waveNormal, compression);
     ray = tuftCenter + vec3(at.x, 0.0, at.y) + wave + vec3(0.0, 0.35, 0.0);
     if (length(ray) < 3.0) return;
     float age = fract(seed.y + tuftPulse);

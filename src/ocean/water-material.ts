@@ -92,7 +92,7 @@ const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
 // A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
 vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
-vec3 oceanOffset = oceanWave(position.xz, climate, length(position.xz - waveFocus), objectNormal, vOceanCompression);
+vec3 oceanOffset = oceanWave(position.xz, climate, shoreBed(position.xz), length(position.xz - waveFocus), objectNormal, vOceanCompression);
 vOceanSeas = oceanMix(climate);
 vOceanRest = position.xz;
 vOceanNormal = objectNormal;

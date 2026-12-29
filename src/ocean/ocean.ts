@@ -4,6 +4,7 @@ import { seaWeather, type SeaState } from '../sea/sea-state';
 import { seaMoment, surfaceAt, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid, drawnIndices } from './ocean-grid';
+import { SHORE } from './shore-map';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
 import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -51,6 +52,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     const x = Math.round(focus.x / CENTER_STEP) * CENTER_STEP;
     const z = Math.round(focus.z / CENTER_STEP) * CENTER_STEP;
     this.position.set(x, 0, z);
+    SHORE.follow(focus.x, focus.z);
     // Fases relativas ao centro da malha: a GPU só vê coordenadas pequenas.
     const sea = seaMoment(state, t, { originX: x, originZ: z });
     setWaveUniforms(this.uniforms, sea);
