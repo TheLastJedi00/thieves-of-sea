@@ -27,6 +27,8 @@ export const PALETTE = {
   /** Chumbo das vidraças. */
   lead: material('#14161b', '#30343c', '#6d7480'),
   ember: material('#5a1a10', '#d9622a', '#f7d070'),
+  /** Cânhamo das cordas. */
+  rope: material('#2f2115', '#92714a', '#d8b883'),
   canvas: material('#7a6b55', '#d8ccb0', '#f7f2e4'),
   /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
   paint: material('#4b4644', '#ded8cf', '#fbf8f3'),

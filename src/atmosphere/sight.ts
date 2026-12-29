@@ -1,0 +1,22 @@
+/** O que se vê de outro navio, conforme a distância, a hora e o clima. Lógica pura. */
+import { lerp, smoothstep } from '../core/math';
+import type { Atmosphere } from './atmosphere';
+
+/** Entre estas distâncias, em metros, o casco se desfaz à noite. */
+const HULL_FADE = [80, 160] as const;
+/** Até onde se vê uma luz, em metros. */
+const LIGHT_REACH = { clear: 800, storm: 350 };
+/** Folga além do fim da névoa antes de deixar de desenhar o navio: ele tem comprimento e altura. */
+const FOG_MARGIN = 40;
+
+/** Quanto do casco, das velas e dos cabos aparece, de 0 a 1. Com 0, nada do navio é desenhado. */
+export function hullSight({ night, fogEnd }: Pick<Atmosphere, 'night' | 'fogEnd'>, distance: number): number {
+  if (distance > fogEnd + FOG_MARGIN) return 0;
+  return 1 - night * smoothstep(HULL_FADE[0], HULL_FADE[1], distance);
+}
+
+/** Força de uma luz acesa vista de longe, de 0 a 1. De dia, com céu limpo, o sol a apaga. */
+export function lightSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
+  const reach = lerp(LIGHT_REACH.clear, LIGHT_REACH.storm, rain);
+  return Math.max(night, rain) * (1 - smoothstep(0.55 * reach, reach, distance));
+}

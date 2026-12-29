@@ -1,0 +1,89 @@
+import type { Object3D } from 'three';
+import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
+import type { Hud, Selector } from './hud';
+import { OrbitCamera } from './orbit';
+import type { Stage } from './stage';
+
+const ORBIT_FOV = 50;
+
+export interface DevHooks {
+  /** Leva o jogador a um ponto de partida do navio. */
+  goTo(view: FirstPersonView): void;
+  /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
+  testShip(distance: number | null): void;
+  /** Acende ou apaga todas as luzes do navio de teste. */
+  testLights(on: boolean): void;
+  /** A câmera saiu dos olhos do jogador ou voltou a eles. */
+  orbiting(on: boolean): void;
+}
+
+/**
+ * Painel de desenvolvimento, só com `?dev` no endereço e fora do build de produção: câmera em
+ * órbita, pontos de partida e ajudantes simulados nos postos.
+ */
+export class DevPanel {
+  /** Pessoas que ajudam o jogador no posto em que ele trabalha. */
+  helpers = 0;
+  readonly orbit: OrbitCamera;
+  private readonly camera: Selector;
+  private view: 'orbit' | FirstPersonView = 'captain';
+  private ship: Object3D | null = null;
+
+  constructor(private readonly stage: Stage, hud: Hud, private readonly hooks: DevHooks) {
+    this.orbit = new OrbitCamera(stage.camera, stage.canvas);
+    this.orbit.controls.enabled = false;
+    this.camera = hud.createSelector(
+      'Câmera',
+      [{ id: 'orbit', label: 'Órbita' }, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
+      (id) => this.look(id as 'orbit' | FirstPersonView),
+      hud.dev,
+      'captain',
+    );
+    hud.createSelector(
+      'Ajudantes',
+      [0, 1, 2, 3].map((n) => ({ id: String(n), label: n === 0 ? 'Sozinho' : `+${n}` })),
+      (id) => {
+        this.helpers = Number(id);
+      },
+      hud.dev,
+    );
+    hud.createSelector(
+      'Navio de teste',
+      [{ id: '', label: 'Sem navio' }, ...[60, 250, 400].map((m) => ({ id: String(m), label: `${m} m` }))],
+      (id) => hooks.testShip(id === '' ? null : Number(id)),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Luzes do navio de teste',
+      [{ id: 'on', label: 'Luzes' }, { id: 'off', label: 'Apagado' }],
+      (id) => hooks.testLights(id === 'on'),
+      hud.dev,
+      'on',
+    );
+  }
+
+  get orbiting(): boolean {
+    return this.view === 'orbit';
+  }
+
+  /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
+  setShip(ship: Object3D): void {
+    this.ship = ship;
+    const views = viewsOf(ship);
+    this.camera.offer(['orbit', ...views]);
+    this.camera.select(this.view === 'orbit' || views.includes(this.view) ? this.view : 'captain');
+  }
+
+  private look(view: 'orbit' | FirstPersonView): void {
+    this.view = view;
+    const { orbit, stage } = this;
+    orbit.controls.enabled = view === 'orbit';
+    stage.camera.fov = view === 'orbit' ? ORBIT_FOV : FIRST_PERSON_FOV;
+    stage.camera.updateProjectionMatrix();
+    this.hooks.orbiting(view === 'orbit');
+    if (!this.ship) return;
+    if (view === 'orbit') orbit.frame(this.ship);
+    else this.hooks.goTo(view);
+  }
+}

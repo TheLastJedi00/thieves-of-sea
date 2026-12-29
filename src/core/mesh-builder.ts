@@ -8,6 +8,8 @@ export const SURFACE_LAYER_ATTRIBUTE = 'surfaceLayer';
 /** Atributos com a oclusão de ambiente da frente e do verso da face (float): 1 = céu aberto, 0 = fechado. */
 export const SURFACE_AO_ATTRIBUTE = 'surfaceAo';
 export const SURFACE_AO_BACK_ATTRIBUTE = 'surfaceAoBack';
+/** Zonas de luz dos dois lados da face: a da frente + 5 × a do verso (`ships/lamp-zones.ts`). */
+export const SURFACE_ZONES_ATTRIBUTE = 'surfaceZones';
 
 /** Como pintar uma face: camada da texture array e tinta multiplicada pela textura. */
 export interface Paint {
@@ -79,6 +81,10 @@ export class MeshBuilder {
 
   get triangleCount(): number {
     return this.positions.length / 9;
+  }
+
+  get vertexCount(): number {
+    return this.layers.length;
   }
 
   private get frame(): Frame {
@@ -273,8 +279,9 @@ export class MeshBuilder {
    * em `bulge` (máximo no centro). Cantos repetidos geram uma vela triangular. Normais
    * suaves pela curvatura; UV em metros pela projeção no plano dos cantos, com u ao longo
    * da borda de baixo (p00 → p10), o que mantém a densidade também em velas triangulares.
+   * `each` recebe os parâmetros (u, v) e a UV de cada vértice, na ordem em que entram no buffer.
    */
-  surface(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, nu: number, nv: number, bulge: Vector3, paint: Paint): void {
+  surface(p00: Vector3, p10: Vector3, p01: Vector3, p11: Vector3, nu: number, nv: number, bulge: Vector3, paint: Paint, each?: (u: number, v: number) => void): void {
     const point = (u: number, v: number) => {
       const bottom = p00.clone().lerp(p10, u);
       const top = p01.clone().lerp(p11, u);
@@ -296,7 +303,7 @@ export class MeshBuilder {
       const v = j / nv;
       const p = point(u, v);
       const local = p.clone().sub(p00);
-      return { p, n: normalAt(u, v), uv: [local.dot(axisU), local.dot(axisV)] as UV };
+      return { u, v, p, n: normalAt(u, v), uv: [local.dot(axisU), local.dot(axisV)] as UV };
     };
 
     for (let i = 0; i < nu; i++) {
@@ -306,8 +313,11 @@ export class MeshBuilder {
         const c = vertex(i + 1, j + 1);
         const d = vertex(i, j + 1);
         // Pula triângulos degenerados (cantos coincidentes em velas triangulares).
-        if (!isDegenerate(a.p, b.p, c.p)) this.tri(a.p, b.p, c.p, paint, { uvs: [a.uv, b.uv, c.uv], normals: [a.n, b.n, c.n] });
-        if (!isDegenerate(a.p, c.p, d.p)) this.tri(a.p, c.p, d.p, paint, { uvs: [a.uv, c.uv, d.uv], normals: [a.n, c.n, d.n] });
+        for (const [p, q, r] of [[a, b, c], [a, c, d]]) {
+          if (isDegenerate(p.p, q.p, r.p)) continue;
+          this.tri(p.p, q.p, r.p, paint, { uvs: [p.uv, q.uv, r.uv], normals: [p.n, q.n, r.n] });
+          for (const corner of [p, q, r]) each?.(corner.u, corner.v);
+        }
       }
     }
   }
@@ -323,6 +333,7 @@ export class MeshBuilder {
     for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) {
       geometry.setAttribute(name, new Float32BufferAttribute(new Float32Array(this.layers.length).fill(1), 1));
     }
+    geometry.setAttribute(SURFACE_ZONES_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(this.layers.length), 1));
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;

@@ -1,4 +1,4 @@
-import { combineMoves, type InputActions, type InputSource } from './actions';
+import { combineActions, combineMoves, type InputActions, type InputSource } from './actions';
 import { listen, type InputPage } from './dom';
 
 /**
@@ -30,12 +30,13 @@ export class Input {
     for (const source of this.sources) source.enabled = on;
   }
 
-  /** Ações deste quadro. Consome o giro acumulado: chame uma vez por quadro. */
+  /** Ações deste quadro. Consome o giro e os toques acumulados: chame uma vez por quadro. */
   read(): InputActions {
     const looks = this.sources.map((source) => source.takeLook());
     return {
       move: combineMoves(this.sources.map((source) => source.move)),
       look: { yaw: looks.reduce((sum, l) => sum + l.yaw, 0), pitch: looks.reduce((sum, l) => sum + l.pitch, 0) },
+      actions: combineActions(this.sources.map((source) => source.takeActions())),
     };
   }
 

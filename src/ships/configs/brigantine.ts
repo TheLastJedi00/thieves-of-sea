@@ -50,5 +50,6 @@ export const brigantine: ShipConfig = {
     hold: { from: 0.3, to: 0.8, depth: 2.0 },
   },
   motion: { lag: 0.4, speed: 6 },
+  handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, anchor: { time: 15, slots: 3 } },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };

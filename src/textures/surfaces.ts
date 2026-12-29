@@ -10,7 +10,10 @@ import {
   drawDeskTop,
   drawDoorLeaf,
   drawGlass,
+  drawLampPane,
   drawMapTop,
+  drawRope,
+  drawRopeCoil,
   drawShelf,
   drawStoveFront,
   drawWindow,
@@ -95,6 +98,14 @@ export const DECALS = {
   mapTop: { surface: 'furniture', x: 0, y: 64, w: 64, h: 48 },
   /** Estante com livros, rolos de carta e globo: 0,75 m × 1,25 m. */
   shelf: { surface: 'furniture', x: 64, y: 32, w: 48, h: 80 },
+  /** Corda torcida: repete em v; u dá a volta nela. */
+  rope: { surface: 'tackle', x: 0, y: 0, w: 16, h: 128 },
+  /** Sobra de corda colhida na malagueta: 0,25 m × 0,5 m. */
+  ropeCoil: { surface: 'tackle', x: 16, y: 0, w: 16, h: 32 },
+  /** Vidraça de lampião, com a chama: ~0,19 m × 0,25 m. */
+  lampPane: { surface: 'tackle', x: 40, y: 0, w: 12, h: 16 },
+  /** Vidraça dos lampiões de fora: 0,25 m × ~0,31 m. */
+  lampPaneLarge: { surface: 'tackle', x: 56, y: 0, w: 16, h: 20 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -168,6 +179,14 @@ export const SURFACES = [
     art.fill({ color: PALETTE.trim.base, height: 0.5 });
     drawCarving(art, DECALS.sternCarving);
     drawCarving(art, DECALS.shortCarving);
+  }),
+  /** Atlas do aparelho do navio: cordas e lampiões. */
+  surface('tackle', 151, 1.2, (art) => {
+    art.fill({ color: PALETTE.rope.shadow, height: 0.3 });
+    drawRope(art, DECALS.rope);
+    drawRopeCoil(art, DECALS.ropeCoil);
+    drawLampPane(art, DECALS.lampPane);
+    drawLampPane(art, DECALS.lampPaneLarge);
   }),
 ] as const satisfies readonly SurfaceDef[];
 

@@ -18,13 +18,16 @@ export class Hud {
   readonly root = document.createElement('div');
   readonly top = document.createElement('div');
   readonly bottom = document.createElement('div');
+  /** Linha do painel de desenvolvimento, vazia fora dele. */
+  readonly dev = document.createElement('div');
   readonly stats: StatsPanel;
 
   constructor(container: HTMLElement, stage: Stage) {
     this.root.className = 'hud';
     this.top.className = 'hud-row hud-top';
     this.bottom.className = 'hud-row hud-bottom';
-    this.root.append(this.top, this.bottom);
+    this.dev.className = 'hud-row hud-dev';
+    this.root.append(this.createMenuButton(), this.top, this.dev, this.bottom);
     container.appendChild(this.root);
 
     this.stats = new StatsPanel(stage.renderer);
@@ -39,6 +42,20 @@ export class Hud {
       },
       this.bottom,
     );
+  }
+
+  /** Em telas pequenas, os seletores e o painel ficam atrás deste botão, para não cobrir os controles. */
+  private createMenuButton(): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hud-menu';
+    button.textContent = 'Opções';
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => {
+      const open = this.root.classList.toggle('hud-open');
+      button.setAttribute('aria-expanded', String(open));
+    });
+    return button;
   }
 
   /**

@@ -1,7 +1,8 @@
 import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
-import type { InputActions } from '../input/actions';
+import type { Look, Move } from '../input/actions';
 import { STEP_HEIGHT, type Vec3 } from '../player/nav';
 import { PlayerSim, createPlayer, type PlayerState } from '../player/player';
+import { lookDirection } from '../player/targeting';
 import type { ShipUserData } from '../ships/build-ship';
 
 /** Campo de visão vertical em primeira pessoa, em graus. */
@@ -46,6 +47,18 @@ export class FirstPersonCamera {
     return this.sim?.state ?? null;
   }
 
+  /** Olhos do jogador, sem o atraso dos degraus, e direção do olhar, no espaço do navio. */
+  get sight(): { eye: Vec3; look: Vec3 } | null {
+    return this.sim && { eye: this.sim.eye(), look: lookDirection(this.sim.state.yaw, this.sim.state.pitch) };
+  }
+
+  /** Leva os pés do jogador a um ponto do navio, sem mexer no olhar. */
+  stand({ x, y, z }: Vec3): void {
+    if (!this.sim) return;
+    const { yaw, pitch } = this.sim.state;
+    this.sim.teleport({ ...createPlayer(x, y, z, yaw), pitch });
+  }
+
   /** Pés do jogador no espaço do navio. */
   get feet(): Vec3 | null {
     return this.sim?.position() ?? null;
@@ -65,7 +78,7 @@ export class FirstPersonCamera {
     this.lag = 0;
   }
 
-  update(dt: number, { move, look }: InputActions): void {
+  update(dt: number, { move, look }: { readonly move: Move; readonly look: Look }): void {
     const { ship, sim } = this;
     if (!ship || !sim) return;
     const before = sim.position().y;

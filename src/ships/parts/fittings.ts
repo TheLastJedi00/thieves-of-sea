@@ -1,12 +1,15 @@
 import { Color, Matrix4, Vector3 } from 'three';
 import { lerp } from '../../core/math';
-import { glowing, v3, type Paint } from '../../core/mesh-builder';
+import { glowing, v3, type MeshBuilder, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
-import { BARREL_RADIUS } from '../layout';
+import { lampPart } from '../lamps';
+import { BARREL_RADIUS, type LampSpot } from '../layout';
 import { FRAME_WIDTH, type WallOpening } from '../openings';
 import { PAINTS, paint } from '../paints';
+import { turnAbout } from '../part-poses';
+import type { HullShape } from '../hull-shape';
+import type { ShipConfig } from '../types';
 import type { PartContext } from './context';
-import { RAIL_WIDTH } from './hull';
 import { PORT_RED } from './openings';
 
 /** Tinta das vidraças da lanterna: luz quente sobre o vidro. */
@@ -138,6 +141,14 @@ function buildCarriage(ctx: PartContext, axisY: number, scale: number, floorAt: 
 /** Timão: raio do aro (no meio da madeira) e ponta dos manetes, altura do cubo e número de raios. */
 export const WHEEL = { hub: 1.05, rim: 0.5, handle: 0.7, segments: 12, spokes: 8 } as const;
 
+export const HELM_PART = 'helm_wheel';
+/** Voltas da roda, do meio a um dos lados. */
+const WHEEL_TURNS = 1.25;
+
+/** Pose da roda com o timão em `helm` (-1 a 1): para estibordo, gira no sentido horário de quem a segura. */
+export const helmPose = (config: ShipConfig, shape: HullShape, helm: number): Matrix4 =>
+  turnAbout({ x: 0, y: shape.deckY(config.helm.s) + WHEEL.hub, z: shape.z(config.helm.s) }, 'z', -helm * WHEEL_TURNS * 2 * Math.PI);
+
 /** Timão no convés (ou castelo) e porta-leme na popa. */
 export function buildHelmAndRudder(ctx: PartContext): void {
   const { shape, config } = ctx;
@@ -145,7 +156,7 @@ export function buildHelmAndRudder(ctx: PartContext): void {
   const y = shape.deckY(s);
   const z = shape.z(s);
   buildPedestal(ctx, y, z - 0.3, z - 0.02);
-  buildWheel(ctx, v3(0, y + WHEEL.hub, z));
+  ctx.part(HELM_PART, (b) => buildWheel(b, v3(0, y + WHEEL.hub, z), config.colors.trim));
   ctx.anchor('helm', v3(0, y, z + 0.6), v3(0, 0, -1));
 
   buildRudder(ctx);
@@ -156,8 +167,7 @@ export function buildHelmAndRudder(ctx: PartContext): void {
  * girada meio passo, com um vão (e não um manete) no topo: o capitão, com os olhos acima do aro,
  * olha para a proa por entre eles.
  */
-function buildWheel(ctx: PartContext, hub: Vector3): void {
-  const { solid } = ctx;
+function buildWheel(solid: MeshBuilder, hub: Vector3, trim: string): void {
   const wood = PAINTS.mastWood;
   // O anel nasce deitado, em volta de Y: em pé, o eixo aponta para ré.
   const upright = new Matrix4().makeRotationX(Math.PI / 2).setPosition(hub);
@@ -169,7 +179,7 @@ function buildWheel(ctx: PartContext, hub: Vector3): void {
     solid.cylinder(at(WHEEL.rim), at(WHEEL.handle), 0.02, 0.032, 4, wood, 'to');
   }
   solid.cylinder(hub.clone().add(v3(0, 0, -0.07)), hub.clone().add(v3(0, 0, 0.07)), 0.12, 0.1, 8, PAINTS.darkWood, 'to');
-  solid.cylinder(hub.clone().add(v3(0, 0, 0.07)), hub.clone().add(v3(0, 0, 0.1)), 0.05, 0.04, 8, paint('iron', ctx.config.colors.trim), 'to');
+  solid.cylinder(hub.clone().add(v3(0, 0, 0.07)), hub.clone().add(v3(0, 0, 0.1)), 0.05, 0.04, 8, paint('iron', trim), 'to');
 }
 
 /** Pedestal do timão, à vante da roda: base, coluna afunilada, capitel e o eixo até o cubo em `zWheel`. */
@@ -233,21 +243,20 @@ export function buildStern(ctx: PartContext): void {
     transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim);
   }
 
-  buildSternLantern(ctx, top.y + shape.archHeight);
+  ctx.part(lampPart(0), (b) => buildSternLantern(ctx, b, ctx.layout.lamps[0]));
 
   if (config.quarterGalleries) buildQuarterGalleries(ctx);
 }
 
 /**
- * Lanterna de popa sextavada sobre o meio do coroamento, na altura `y`: haste de ferro, prato,
+ * Lanterna de popa sextavada sobre o meio do coroamento: haste de ferro, prato,
  * vidraças (recortadas da janela pequena) e cobertura em cone com remate.
  */
-function buildSternLantern(ctx: PartContext, y: number): void {
-  const { shape, solid, config } = ctx;
+function buildSternLantern(ctx: PartContext, solid: MeshBuilder, { from: center }: LampSpot): void {
+  const { config } = ctx;
   const k = ctx.detailScale;
   const metal = paint('iron', config.colors.trim);
-  const center = v3(0, y, shape.transomZ(0, y) - RAIL_WIDTH / 2);
-  const at = (height: number) => center.clone().setY(y + height * k);
+  const at = (height: number) => center.clone().setY(center.y + height * k);
   const sides = 6;
   solid.cylinder(at(0), at(0.12), 0.05 * k, 0.04 * k, 4, PAINTS.iron);
   solid.cylinder(at(0.12), at(0.18), 0.07 * k, 0.18 * k, sides, metal, true);

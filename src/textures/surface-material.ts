@@ -1,6 +1,6 @@
-import { DoubleSide, MeshDepthMaterial, MeshLambertMaterial, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type Vector2, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
+import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
 
@@ -9,6 +9,17 @@ import { LAYER_SIZE, TEXELS_PER_METER } from './surfaces';
  * também atenua a luz direta; 1 sem sombras (o sol atravessaria as paredes dos cômodos), 0 com elas.
  */
 export const SURFACE_LIGHTING = { surfaceSunOcclusion: { value: 1 } };
+
+/** Luminárias acesas de um navio, no espaço dele, agrupadas por zona (`ships/lamps.ts`). */
+export interface LampUniforms {
+  /** Posição e alcance. */
+  surfaceLamps: { value: Vector4[] };
+  /** Por zona: a primeira luminária e quantas são. */
+  surfaceLampZones: { value: Vector2[] };
+}
+
+/** Luz da chama, já com a intensidade. */
+const LAMP_LIGHT = new Color(1, 0.56, 0.24).multiplyScalar(7);
 
 /** Luz ambiente que resta onde não se vê céu nenhum: os cômodos ficam escuros, mas legíveis. */
 const AMBIENT_FLOOR = 0.7;
@@ -19,8 +30,12 @@ export interface SurfaceMaterialOptions {
   textures?: SurfaceTextures;
   /** Usa o alfa da textura (vidraças). */
   transparent?: boolean;
-  /** Gira cada vértice em torno do seu eixo vertical (`doorPivot`), pelo seu `doorAngle`. */
-  swinging?: boolean;
+  /** Move cada vértice com a sua peça, lida desta textura (`PartPoses`). */
+  poses?: Texture;
+  /** Vela: vai da forma recolhida à aberta conforme a peça. Precisa de `poses`. */
+  sail?: boolean;
+  /** Luminárias do navio. */
+  lamps?: LampUniforms;
   /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
   translucency?: number;
 }
@@ -30,7 +45,10 @@ attribute vec2 ${SURFACE_UV_ATTRIBUTE};
 attribute float ${SURFACE_LAYER_ATTRIBUTE};
 attribute float ${SURFACE_AO_ATTRIBUTE};
 attribute float ${SURFACE_AO_BACK_ATTRIBUTE};
+attribute float ${SURFACE_ZONES_ATTRIBUTE};
 uniform float surfaceUvScale;
+varying vec3 vShipPosition;
+flat varying vec2 vSurfaceZones;
 varying vec2 vSurfaceUv;
 flat varying float vSurfaceLayer;
 varying vec2 vSurfaceAo;
@@ -40,40 +58,75 @@ const VERTEX_MAIN = /* glsl */ `
 vSurfaceUv = ${SURFACE_UV_ATTRIBUTE} * surfaceUvScale;
 vSurfaceLayer = ${SURFACE_LAYER_ATTRIBUTE};
 vSurfaceAo = vec2(${SURFACE_AO_ATTRIBUTE}, ${SURFACE_AO_BACK_ATTRIBUTE});
+vSurfaceZones = vec2(mod(${SURFACE_ZONES_ATTRIBUTE}, 5.0), floor(${SURFACE_ZONES_ATTRIBUTE} / 5.0));
 `;
 
-/** Eixo do giro (x, z) e ângulo de cada vértice das portas. */
-export const DOOR_PIVOT_ATTRIBUTE = 'doorPivot';
-export const DOOR_ANGLE_ATTRIBUTE = 'doorAngle';
+/** Lê a pose da peça do vértice: três linhas da matriz e os ajustes (oclusão que some, abertura da vela). */
+const POSE_PARS = /* glsl */ `
+attribute float partIndex;
+uniform highp sampler2D partPoses;
 
-const SWING_PARS = /* glsl */ `
-attribute vec2 ${DOOR_PIVOT_ATTRIBUTE};
-attribute float ${DOOR_ANGLE_ATTRIBUTE};
+vec4 poseTexel(int column) {
+  return texelFetch(partPoses, ivec2(column, int(partIndex + 0.5)), 0);
+}
 
-/** Giro em Y, como o do Three.js. */
-vec3 swing(vec3 v) {
-  float s = sin(${DOOR_ANGLE_ATTRIBUTE});
-  float c = cos(${DOOR_ANGLE_ATTRIBUTE});
-  return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x);
+vec3 posed(vec4 p) {
+  return vec3(dot(poseTexel(0), p), dot(poseTexel(1), p), dot(poseTexel(2), p));
 }
 `;
 
-const SWING_NORMAL = /* glsl */ `
-objectNormal = swing(objectNormal);
+const POSE_NORMAL = /* glsl */ `
+objectNormal = posed(vec4(objectNormal, 0.0));
 `;
 
-/** Só no material de cor: o de profundidade não tem oclusão. */
-const SWING_AO = /* glsl */ `
-// Aberta, a folha fica dentro do cômodo, e a face de fora escurece como ele.
-vSurfaceAo *= 1.0 - abs(sin(${DOOR_ANGLE_ATTRIBUTE}));
+const POSE_POSITION = /* glsl */ `
+transformed = posed(vec4(transformed, 1.0));
 `;
 
-const SWING_POSITION = /* glsl */ `
-{
-  vec3 pivot = vec3(${DOOR_PIVOT_ATTRIBUTE}.x, 0.0, ${DOOR_PIVOT_ATTRIBUTE}.y);
-  transformed = pivot + swing(transformed - pivot);
+/** Só no material de cor: o de profundidade não tem oclusão nem textura. */
+const POSE_AO = /* glsl */ `
+vSurfaceAo *= 1.0 - poseTexel(3).x;
+vSurfaceUv.y += poseTexel(3).z * surfaceUvScale;
+vPartGlow = poseTexel(3).w;
+vPartLit = poseTexel(3).y;
+`;
+
+const PART_VARYINGS = 'varying float vPartGlow;\nvarying float vPartLit;';
+
+/** Destaque da peça na mira. */
+const FRAGMENT_PART_GLOW = /* glsl */ `
+totalEmissiveRadiance += diffuseColor.rgb * vPartGlow * 0.6;
+`;
+
+const SAIL_PARS = /* glsl */ `
+attribute vec3 furledPosition;
+`;
+
+const SAIL_POSITION = /* glsl */ `
+transformed = mix(furledPosition, transformed, poseTexel(3).y);
+`;
+
+const SAIL_SURFACE_PARS = /* glsl */ `
+attribute vec3 furledNormal;
+attribute vec2 furledUv;
+`;
+
+const SAIL_NORMAL = /* glsl */ `
+objectNormal = normalize(mix(furledNormal, objectNormal, poseTexel(3).y));
+`;
+
+/** O pano que sobe leva a textura junto, sem esticar nem apertar os pixels. */
+const SAIL_UV = /* glsl */ `
+vSurfaceUv = mix(furledUv, surfaceUv, poseTexel(3).y) * surfaceUvScale;
+`;
+
+/** Posição da peça e da vela, igual em todos os materiais de uma malha móvel. */
+function injectPose(vertexShader: string, sail: boolean): string {
+  let source = inject(vertexShader, 'common', POSE_PARS + (sail ? SAIL_PARS : ''), 'after');
+  // De trás para a frente: cada trecho entra logo depois do `include`.
+  source = inject(source, 'begin_vertex', (sail ? SAIL_POSITION : '') + POSE_POSITION, 'after');
+  return source;
 }
-`;
 
 const FRAGMENT_PARS = /* glsl */ `
 uniform highp sampler2DArray surfaceColorMap;
@@ -134,22 +187,92 @@ const FRAGMENT_TRANSLUCENCY = /* glsl */ `
 }
 `;
 
-/** Profundidade das portas no mapa de sombras, com o mesmo giro de `swinging`. */
-export function createSwingingDepthMaterial(): MeshDepthMaterial {
-  const material = new MeshDepthMaterial();
-  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
-    shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
+/** Faz um material simples mover os vértices como o da malha móvel. */
+export function poseMaterial<M extends Material>(material: M, poses: Texture, sail = false): M {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.partPoses = { value: poses };
+    shader.vertexShader = injectPose(shader.vertexShader, sail);
   };
-  material.customProgramCacheKey = () => 'surface-depth-swinging';
+  material.customProgramCacheKey = () => `${key}|posed${sail ? '-sail' : ''}`;
   return material;
 }
 
-/** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a lanterna. */
+/** Quanto do navio aparece, em pontilhado de blocos: 1 = inteiro. */
+const FRAGMENT_DITHER = /* glsl */ `
+{
+  ivec2 cell = ivec2(gl_FragCoord.xy / 2.0) & 3;
+  int m = cell.x ^ cell.y;
+  // Matriz de Bayer 4 × 4.
+  int order = ((m & 1) << 3) | ((cell.y & 1) << 2) | (m & 2) | ((cell.y & 2) >> 1);
+  if ((float(order) + 0.5) / 16.0 > shipSight) discard;
+}
+`;
+
+/**
+ * Desfaz um material em pontilhado conforme `sight`. Só para os navios dos outros: o `discard`
+ * tira da GPU o descarte antecipado de pixels escondidos.
+ */
+export function ditherMaterial<M extends Material>(material: M, sight: { value: number }): M {
+  const compile = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
+    compile.call(material, shader, renderer);
+    shader.uniforms.shipSight = sight;
+    shader.fragmentShader = inject(shader.fragmentShader, 'common', 'uniform float shipSight;', 'after');
+    shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_fragment', FRAGMENT_DITHER, 'after');
+  };
+  material.customProgramCacheKey = () => `${key}|dither`;
+  return material;
+}
+
+/** Profundidade no mapa de sombras. */
+export const createPosedDepthMaterial = (poses: Texture, sail = false): MeshDepthMaterial => poseMaterial(new MeshDepthMaterial(), poses, sail);
+
+/** Silhueta preta, para a máscara dos raios. */
+export const createPosedMaskMaterial = (poses: Texture, sail = false): MeshBasicMaterial => poseMaterial(new MeshBasicMaterial({ color: 0x000000, fog: false }), poses, sail);
+
+/**
+ * Luz das luminárias do cômodo do lado visto da face. Sem sombra e sem o alcance de outra zona: a
+ * luz não atravessa parede nem convés. Com todas apagadas, o laço não roda.
+ */
+const lampLight = (lamps: number, zones: number) => ({
+  pars: /* glsl */ `
+uniform vec4 surfaceLamps[${lamps}];
+uniform vec2 surfaceLampZones[${zones}];
+uniform vec3 surfaceLampLight;
+uniform mat4 modelViewMatrix;
+varying vec3 vShipPosition;
+flat varying vec2 vSurfaceZones;
+`,
+  main: /* glsl */ `
+{
+  vec2 zone = surfaceLampZones[int((gl_FrontFacing ? vSurfaceZones.x : vSurfaceZones.y) + 0.5)];
+  int first = int(zone.x + 0.5);
+  int last = first + int(zone.y + 0.5);
+  float lamplight = 0.0;
+  for (int i = first; i < last; i++) {
+    vec4 lamp = surfaceLamps[i];
+    vec3 toLamp = lamp.xyz - vShipPosition;
+    float d2 = dot(toLamp, toLamp);
+    float fade = max(1.0 - d2 / (lamp.w * lamp.w), 0.0);
+    // Meia-luz nas faces de lado, no lugar da luz que rebate nas paredes.
+    float facing = dot(normal, normalize((modelViewMatrix * vec4(toLamp, 0.0)).xyz));
+    facing = max(mix(facing, 1.0, surfaceTranslucency > 0.0 ? 0.5 : 0.25), 0.0);
+    lamplight += facing * fade * fade / (1.0 + 0.3 * d2);
+  }
+  reflectedLight.indirectDiffuse += surfaceLampLight * lamplight * BRDF_Lambert(diffuseColor.rgb);
+}
+`,
+});
+
+/** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a chama do lampião. */
 const FRAGMENT_GLOW = /* glsl */ `
 if (min(vColor.r, min(vColor.g, vColor.b)) > 1.02) {
   diffuseColor.rgb *= (vColor.rgb - 1.0) / vColor.rgb;
-  totalEmissiveRadiance += diffuseColor.rgb * atmosphereLantern * 1.6;
+  totalEmissiveRadiance += diffuseColor.rgb * vPartLit * 1.8;
 }
 `;
 
@@ -175,7 +298,7 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, swinging = false, translucency = 0 } = options;
+  const { transparent = false, poses, sail = false, translucency = 0, lamps } = options;
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
   material.forceSinglePass = true;
@@ -186,6 +309,8 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
     surfaceTranslucency: { value: translucency },
     ...SURFACE_LIGHTING,
+    ...(lamps ? { ...lamps, surfaceLampLight: { value: LAMP_LIGHT } } : {}),
+    ...(poses ? { partPoses: { value: poses } } : {}),
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -193,11 +318,18 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = inject(shader.vertexShader, 'common', VERTEX_PARS, 'after');
     shader.vertexShader = inject(shader.vertexShader, 'uv_vertex', VERTEX_MAIN, 'after');
-    if (swinging) {
-      shader.vertexShader = inject(shader.vertexShader, 'common', SWING_PARS, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', SWING_NORMAL, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_POSITION, 'after');
-      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', SWING_AO, 'after');
+    shader.vertexShader = inject(shader.vertexShader, 'project_vertex', 'vShipPosition = transformed;', 'after');
+    if (poses) {
+      if (sail) {
+        shader.vertexShader = inject(shader.vertexShader, 'common', SAIL_SURFACE_PARS, 'after');
+        shader.vertexShader = shader.vertexShader.replace(VERTEX_MAIN, () => VERTEX_MAIN + SAIL_UV);
+      }
+      shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
+      shader.vertexShader = injectPose(shader.vertexShader, sail);
+      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'common', PART_VARYINGS, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', PART_VARYINGS, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW + FRAGMENT_PART_GLOW, 'after');
     }
     shader.fragmentShader = inject(shader.fragmentShader, 'common', FRAGMENT_PARS, 'after');
     shader.fragmentShader = inject(shader.fragmentShader, 'map_fragment', FRAGMENT_MAP, 'replace');
@@ -205,9 +337,14 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     if (translucency > 0) shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_TRANSLUCENCY, 'after');
     // Depois do anterior no código, e antes dele no shader: a luz que atravessa a vela fica.
     shader.fragmentShader = inject(shader.fragmentShader, 'lights_fragment_end', FRAGMENT_FACING, 'after');
+    if (lamps) {
+      const { pars, main } = lampLight(lamps.surfaceLamps.value.length, lamps.surfaceLampZones.value.length);
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', pars, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', main, 'after');
+    }
+    // Depois no código, e antes no shader: a oclusão não escurece a luz das luminárias.
     shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
-    shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW, 'after');
   };
-  material.customProgramCacheKey = () => `surface-material${swinging ? '-swinging' : ''}${translucency > 0 ? '-translucent' : ''}`;
+  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${translucency > 0 ? '-translucent' : ''}`;
   return applyAtmosphere(material);
 }

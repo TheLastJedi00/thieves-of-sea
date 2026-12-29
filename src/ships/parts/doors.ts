@@ -1,11 +1,12 @@
-import { BufferAttribute, Color, DynamicDrawUsage, Mesh, type BufferGeometry, type Material, type Vector3 } from 'three';
-import { MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
+import { Color, type Vector3 } from 'three';
+import type { MeshBuilder, Paint, UV } from '../../core/mesh-builder';
 import { CLOSED_DOOR, doorAngle, stepDoor, type DoorSill, type DoorState } from '../../player/doors';
 import type { Vec3 } from '../../player/nav';
-import { DOOR_ANGLE_ATTRIBUTE, DOOR_PIVOT_ATTRIBUTE } from '../../textures/surface-material';
 import { DECALS, TEXELS_PER_METER, surfaceLayer } from '../../textures/surfaces';
-import { doorLeaf, LEAF, type WallOpening } from '../openings';
+import { doorLeaf, LEAF, type DoorLeaf, type WallOpening } from '../openings';
 import { PAINTS } from '../paints';
+import { turnAbout, type PartPoses } from '../part-poses';
+import type { PartContext } from './context';
 
 const LEAF_PAINT: Paint = { layer: surfaceLayer(DECALS.doorLeaf.surface), tint: new Color('#ffffff') };
 
@@ -35,48 +36,37 @@ function buildLeaf(b: MeshBuilder, opening: WallOpening): void {
   quad([[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], direction(p(0, 0, 0), p(0, 1, 0)), PAINTS.darkWood);
 }
 
-/**
- * Todas as folhas de um navio em um só draw call. Cada vértice sabe em que eixo e quanto girar;
- * o giro acontece no vertex shader (`createSurfaceMaterial({ swinging: true })`).
- */
-export class Doors extends Mesh<BufferGeometry, Material> {
+const doorPart = (index: number): string => `door_${index}`;
+
+/** Folhas das portas, cada uma como peça móvel. */
+export function buildDoors(ctx: PartContext): void {
+  doorsOf(ctx.layout.wallOpenings).forEach((opening, i) => ctx.part(doorPart(i), (b) => buildLeaf(b, opening)));
+}
+
+const doorsOf = (openings: readonly WallOpening[]): WallOpening[] => openings.filter((o) => o.kind === 'door');
+
+/** Abre e fecha as portas de um navio conforme os jogadores. */
+export class Doors {
   readonly sills: readonly DoorSill[];
   private states: DoorState[];
-  private readonly signs: readonly number[];
-  private readonly verticesPerDoor: number;
+  private readonly leaves: readonly DoorLeaf[];
 
-  constructor(openings: readonly WallOpening[], material: Material) {
-    const builder = new MeshBuilder();
-    for (const opening of openings) buildLeaf(builder, opening);
-    super(builder.toGeometry(), material);
-    this.name = 'doors';
-    this.sills = openings.map(({ center, height }) => ({ x: center.x, y: center.y - height / 2, z: center.z }));
-    this.states = openings.map(() => CLOSED_DOOR);
-    const leaves = openings.map(doorLeaf);
-    this.signs = leaves.map((leaf) => leaf.sign);
-    const { count } = this.geometry.getAttribute('position');
-    this.verticesPerDoor = openings.length > 0 ? count / openings.length : 0;
-    const pivots = new Float32Array(count * 2);
-    for (let i = 0; i < count; i++) {
-      const { pivot } = leaves[Math.floor(i / this.verticesPerDoor)];
-      pivots.set([pivot.x, pivot.z], i * 2);
-    }
-    this.geometry.setAttribute(DOOR_PIVOT_ATTRIBUTE, new BufferAttribute(pivots, 2));
-    this.geometry.setAttribute(DOOR_ANGLE_ATTRIBUTE, new BufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage));
-    // A folha aberta sai do volume da fechada.
-    this.geometry.computeBoundingSphere();
-    this.geometry.boundingSphere!.radius += LEAF.width;
+  constructor(openings: readonly WallOpening[], private readonly poses: PartPoses) {
+    const doors = doorsOf(openings);
+    this.sills = doors.map(({ center, height }) => ({ x: center.x, y: center.y - height / 2, z: center.z }));
+    this.states = doors.map(() => CLOSED_DOOR);
+    this.leaves = doors.map(doorLeaf);
   }
 
-  /** Abre e fecha conforme os jogadores, com os pés no espaço do navio. */
+  /** `players`: pés dos jogadores, no espaço do navio. */
   update(players: readonly Readonly<Vec3>[], dt: number): void {
-    const angles = this.geometry.getAttribute(DOOR_ANGLE_ATTRIBUTE) as BufferAttribute;
     this.states = this.states.map((state, i) => {
       const next = stepDoor(state, this.sills[i], players, dt);
       if (next.swing !== state.swing) {
-        const start = i * this.verticesPerDoor;
-        (angles.array as Float32Array).fill(this.signs[i] * doorAngle(next), start, start + this.verticesPerDoor);
-        angles.needsUpdate = true;
+        const angle = doorAngle(next);
+        this.poses.move(doorPart(i), turnAbout(this.leaves[i].pivot, 'y', this.leaves[i].sign * angle));
+        // Aberta, a folha fica dentro do cômodo, e a face de fora escurece como ele.
+        this.poses.set(doorPart(i), 'shade', Math.abs(Math.sin(angle)));
       }
       return next;
     });

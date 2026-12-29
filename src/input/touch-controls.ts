@@ -1,4 +1,4 @@
-import { DRAG_LOOK_SPEED, LookAccumulator, NO_MOVE, lookFromDrag, stickToMove, type InputSource, type Look, type Move } from './actions';
+import { DRAG_LOOK_SPEED, LookAccumulator, NO_ACTIONS, NO_MOVE, lookFromDrag, stickToMove, type ActionStates, type InputSource, type Look, type Move } from './actions';
 import { NO_INSETS, capturePointer, listen, type InputElement, type Insets } from './dom';
 
 /** Raio do joystick, em pixels de CSS, e a fração dele que não move o jogador. */
@@ -98,6 +98,11 @@ export class TouchControls implements InputSource {
 
   takeLook(): Look {
     return this.looked.take();
+  }
+
+  /** Os botões de ação são outra fonte (`ActionButtons`). */
+  takeActions(): ActionStates {
+    return NO_ACTIONS;
   }
 
   release(): void {

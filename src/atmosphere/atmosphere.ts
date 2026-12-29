@@ -36,8 +36,8 @@ export interface Atmosphere {
   readonly fogEnd: number;
   /** Chuva e maresia, de 0 a 1. */
   readonly rain: number;
-  /** Brilho das vidraças da lanterna de popa, de 0 a 1. */
-  readonly lantern: number;
+  /** Quanto é noite, de 0 a 1. */
+  readonly night: number;
 }
 
 interface HourLook {
@@ -140,7 +140,7 @@ export function atmosphereAt(day: DayMoment, sea: SeaMix): Atmosphere {
     fogStart: climate('fogStart'),
     fogEnd: climate('fogEnd'),
     rain: climate('rain'),
-    lantern: day.mix.night,
+    night: day.mix.night,
   };
 }
 

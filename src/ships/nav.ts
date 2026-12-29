@@ -248,6 +248,9 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
   // ---------------------------------------------------------------- Obstáculos
   const block = (x: number, z: number, hx: number, hz: number, y0: number, y1: number) => blocks.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, y1 });
   for (const mast of config.masts) block(0, shape.z(mast.s), mast.radius, mast.radius, -10, main(mast.s) + mast.height);
+  for (const { mount, from } of layout.lamps) if (mount === 'post') block(from.x, from.z, 0.08, 0.08, from.y, from.y + 1.7);
+  // Cepo das adriças, preso ao mastro.
+  for (const { position: p } of layout.halyards) block(p.x, p.z, 0.08, 0.08, p.y - 0.35, p.y);
   const { capstan, hatch, cannons } = layout;
   block(0, capstan.position.z, capstan.reach * 0.9, capstan.reach * 0.9, capstan.position.y, capstan.position.y + 1);
   block(0, shape.z(hatch.s), hatch.size / 2, hatch.size / 2, main(hatch.s), main(hatch.s) + 0.25);

@@ -11,6 +11,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderTarget,
+  type Material,
   type Object3D,
   type PerspectiveCamera,
   type Scene,
@@ -110,7 +111,7 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
   );
   private readonly size = new Vector2();
   private readonly clearColor = new Color();
-  private occluders: Object3D[] = [];
+  private occluders: Mesh[] = [];
 
   constructor() {
     super(
@@ -140,7 +141,7 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
 
   setShip(ship: Object3D): void {
     for (const object of this.occluders) object.layers.disable(OCCLUDER_LAYER);
-    this.occluders = OCCLUDERS.map((name) => ship.getObjectByName(name)!);
+    this.occluders = OCCLUDERS.map((name) => ship.getObjectByName(name) as Mesh);
     for (const object of this.occluders) object.layers.enable(OCCLUDER_LAYER);
   }
 
@@ -173,10 +174,12 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
     renderer.getClearColor(this.clearColor);
     renderer.setClearColor(0xffffff, 1);
     camera.layers.set(OCCLUDER_LAYER);
-    scene.overrideMaterial = this.black;
+    // As malhas que se deformam trazem a própria silhueta: um `overrideMaterial` ignoraria a forma delas.
+    const own = this.occluders.map((object) => object.material);
+    for (const object of this.occluders) object.material = (object.userData.mask as Material | undefined) ?? this.black;
     renderer.setRenderTarget(this.mask);
     renderer.render(scene, camera);
-    scene.overrideMaterial = null;
+    this.occluders.forEach((object, i) => (object.material = own[i]));
     camera.layers.mask = mask;
     renderer.setRenderTarget(this.blurred);
     renderer.render(this.blur, camera);

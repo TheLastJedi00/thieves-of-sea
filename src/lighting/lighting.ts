@@ -18,7 +18,7 @@ const FLAT_SHARE = 0.6;
 const copy = (color: Color, [r, g, b]: LinearRGB, scale = 1): Color => color.setRGB(r * scale, g * scale, b * scale);
 
 /** Peças que projetam sombra. O vidro deixa passar a luz, e os cabos são mais finos que um texel. */
-const CASTERS = ['hull', 'sails', 'doors'];
+const CASTERS = ['hull', 'sails', 'moving'];
 const RECEIVERS = [...CASTERS, 'glass'];
 
 /** Esfera, no espaço do navio, com tudo o que projeta sombra. */
@@ -72,7 +72,6 @@ export class Lighting extends Group {
     copy(u.atmosphereSunLight.value, a.lightColor, a.lightIntensity);
     u.atmosphereSunClear.value = a.sunDisc + a.moonDisc;
     copy(u.atmosphereFlatLight.value, a.skyColor, a.ambientIntensity / Math.PI).add(copy(new Color(), a.lightColor, (FLAT_SHARE * a.lightIntensity) / Math.PI));
-    u.atmosphereLantern.value = a.lantern;
     u.atmosphereFog.value.set(a.fogDensity, a.fogHeight, a.fogStart, a.fogEnd);
     this.sky.update(a);
   }

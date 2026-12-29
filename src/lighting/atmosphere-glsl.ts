@@ -17,8 +17,6 @@ export const ATMOSPHERE_UNIFORMS = {
   atmosphereSunClear: { value: 1 },
   /** Luz média da cena, para o que não tem normal (cabos e jatos). */
   atmosphereFlatLight: { value: new Color(1, 1, 1) },
-  /** Brilho das vidraças da lanterna de popa. */
-  atmosphereLantern: { value: 0 },
   /** Densidade, altura, início e fim da névoa (ver `fogAt`, em `src/atmosphere`). */
   atmosphereFog: { value: new Vector4(0, 1, 1e4, 1e5) },
   /** Altura da câmera no mundo. */
@@ -36,7 +34,6 @@ uniform vec3 atmosphereSun;
 uniform vec3 atmosphereSunLight;
 uniform float atmosphereSunClear;
 uniform vec3 atmosphereFlatLight;
-uniform float atmosphereLantern;
 uniform vec4 atmosphereFog;
 uniform float atmosphereEye;
 uniform float atmosphereAmount;
