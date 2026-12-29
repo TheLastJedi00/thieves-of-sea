@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { isKitPiece } from '../../world/pieces';
 import type { ArchPiece } from '../../world/pieces/arch';
 import { isRockPiece, type RockPiece } from '../../world/pieces/rock';
@@ -12,15 +13,19 @@ import { drawnArch } from './arch-mesh';
 import { drawnCliff } from './cliff-mesh';
 import { drawnGrotto } from './grotto-mesh';
 import type { IslandPiece } from './piece';
+import type { SkyAt } from './open-sky';
 import { drawnNeedle } from './needle-mesh';
 import { drawnRuin } from './ruin-mesh';
 import { drawnWalkway } from './walkway-mesh';
 import { drawnWreck } from './wreck-mesh';
 
-/** O desenho de uma peça: o que ela já traz ou o do kit de que saiu. `null` se não há o que desenhar. */
-export function drawnPiece(piece: SolidPiece): IslandPiece | null {
+/**
+ * O desenho de uma peça: o que ela já traz ou o do kit de que saiu. `null` se não há o que desenhar. `sky` é o céu da
+ * ilha dela, que o relevo rochoso usa; sem ele, a rocha fica a céu aberto.
+ */
+export function drawnPiece(piece: SolidPiece, sky?: SkyAt): IslandPiece | null {
   if ('build' in piece) return piece as IslandPiece;
-  if (isRockPiece(piece)) return drawnRock(piece);
+  if (isRockPiece(piece)) return sky ? under(sky, drawnRock(piece)) : drawnRock(piece);
   if (!isKitPiece(piece)) return null;
   switch (piece.plan.kind) {
     case 'grotto':
@@ -30,6 +35,20 @@ export function drawnPiece(piece: SolidPiece): IslandPiece | null {
     case 'wreck':
       return drawnWreck(piece as WreckPiece);
   }
+}
+
+/** A peça com o céu do lugar, lido no mundo. */
+function under(sky: SkyAt, piece: IslandPiece): IslandPiece {
+  const [sin, cos] = [Math.sin(piece.heading), Math.cos(piece.heading)];
+  const [at, facing] = [new Vector3(), new Vector3()];
+  const toWorld = (from: Vector3, to: Vector3): Vector3 => to.set(from.x * cos - from.z * sin, from.y, from.x * sin + from.z * cos);
+  return {
+    ...piece,
+    sky: (p, n) => {
+      toWorld(p, at);
+      return sky(piece.x + at.x, piece.y + at.y, piece.z + at.z, toWorld(n, facing));
+    },
+  };
 }
 
 /** Paredão, passagem, arco ou agulha. */

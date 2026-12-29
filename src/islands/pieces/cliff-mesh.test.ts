@@ -76,11 +76,35 @@ describe('paredões desenhados', () => {
     }
   });
 
-  it('junto do pé, a rocha está onde o corpo para', () => {
+  it.each(PIECE_LEVELS)('nível %i: nas quinas, as duas faces têm o mesmo perfil', (level) => {
+    /** Vértices de uma ponta da face, de baixo para cima, no espaço da ilha. */
+    const rim = (wall: CliffPiece, end: 0 | 1): Vector3[] => {
+      const { length, line } = wall.rock;
+      const slant = line.face[end] / JUT;
+      const found = pointsOf(meshOf(wall, level)).filter((p) => p.x < -0.1 && Math.abs(p.z - (end === 0 ? length / 2 - slant * p.x : -length / 2 + slant * p.x)) < 1e-3);
+      return found.map((p) => toIsle(wall, p)).sort((p, q) => p.y - q.y);
+    };
+    const at = (line: readonly Vector3[], y: number): Vector3 => {
+      const i = Math.max(1, line.findIndex((p) => p.y > y));
+      const [p, q] = [line[i - 1], line[i]];
+      return p.clone().lerp(q, q.y - p.y < 1e-6 ? 0 : (y - p.y) / (q.y - p.y));
+    };
+    let corners = 0;
+    for (const wall of walls) {
+      const next = walls.find((other) => other !== wall && other.rock.line.mass === wall.rock.line.mass && Math.hypot(other.rock.line.a[0] - wall.rock.line.b[0], other.rock.line.a[1] - wall.rock.line.b[1]) < 0.05);
+      if (!next || wall.rock.line.face[1] <= 0) continue;
+      const [one, two] = [rim(wall, 1), rim(next, 0)];
+      for (let y = Math.max(wall.rock.bottom, next.rock.bottom) + 0.1; y < wall.rock.top - 0.05; y += 0.31) expect(at(one, y).distanceTo(at(two, y)), `${wall.id} a ${y.toFixed(1)} m`).toBeLessThan(0.08);
+      corners++;
+    }
+    expect(corners).toBeGreaterThan(8);
+  });
+
+  it('junto do pé, longe das quinas, a rocha está onde o corpo para', () => {
     for (const wall of walls) {
       const { length, foot } = wall.rock;
       const ray = rayOn(meshOf(wall, 0));
-      for (let along = 0.5; along < length; along += 1.7) {
+      for (let along = 9; along < length - 9; along += 1.7) {
         const y = foot + 1 - wall.y;
         expect(ray(new Vector3(-6, y, length / 2 - along), new Vector3(0, y, length / 2 - along)), wall.id).toBeLessThan(6 - JUT + 0.45);
       }

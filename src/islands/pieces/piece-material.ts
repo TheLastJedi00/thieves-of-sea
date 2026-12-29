@@ -5,14 +5,12 @@ import { TANGENT_FRAME_GLSL } from '../../textures/surface-material';
 import { getSurfaceTextures } from '../../textures/surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../../textures/surfaces';
 import { STRATA_GLSL } from '../strata-glsl';
-import { DITHER_GLSL } from '../terrain-material';
+import { AMBIENT_FLOOR, DITHER_GLSL } from '../terrain-material';
 import { PIECE_STEPS } from './packed-mesh';
 import { ISLAND_CODE, MASONRY_CODE } from './piece';
 
 /** Peças na memória ao mesmo tempo: uma ilha grande tem dezenas de paredes. */
 export const MAX_PIECES = 512;
-/** Luz ambiente que resta onde não se vê céu nenhum: o fundo de uma gruta é quase preto. */
-const AMBIENT_FLOOR = 0.09;
 
 export const createPieceUniforms = () => ({
   /**

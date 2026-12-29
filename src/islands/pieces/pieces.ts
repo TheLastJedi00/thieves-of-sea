@@ -4,6 +4,7 @@ import { invLerp } from '../../core/math';
 import { SUBMERGED_LAYER } from '../../ocean/water-passes';
 import type { IslandUniforms } from '../../textures/island-textures';
 import type { Island } from '../../world/islands';
+import type { Land } from '../../world/land';
 import { stepOf } from '../../world/sheet';
 import { placed, type HoleBox, type PlacedPiece, type Solids } from '../../world/solids';
 import { finish, WorkQueue, type Work } from '../../world/work-queue';
@@ -12,6 +13,7 @@ import type { Seen } from '../loader';
 import { reachOf } from '../sight';
 import { WALL_REACH } from './cliff-mesh';
 import { drawnPiece } from './drawn-piece';
+import { openSky } from './open-sky';
 import { packPiece, type PackedMesh, VERTEX_BYTES } from './packed-mesh';
 import { createPieceMaterial, createPieceUniforms, MAX_PIECES } from './piece-material';
 import { isFar, type IslandPiece, type PieceLevel } from './piece';
@@ -99,6 +101,7 @@ export class Pieces extends Group {
     private readonly solids: Pick<Solids, 'piecesOf'>,
     textures: IslandUniforms,
     now: () => number,
+    private readonly land?: Pick<Land, 'terrainAt'>,
   ) {
     super();
     this.name = 'pieces';
@@ -207,8 +210,9 @@ export class Pieces extends Group {
 
   private *hold(seen: Seen): Work<Held[]> {
     const { island } = seen;
+    const sky = this.land && openSky(island, this.land);
     return this.solids.piecesOf(island).flatMap((solid): Held[] => {
-      const piece = drawnPiece(solid);
+      const piece = drawnPiece(solid, sky);
       if (!piece) return [];
       const opening = piece.holes.length > 0 ? MORPH[0] * stepOf(island) : 0;
       const farthest = piece.skyline ? reachOf(island) : (piece.reach ?? PIECE_RANGES[1]);

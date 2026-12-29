@@ -14,6 +14,10 @@ import { STRATA_GLSL } from './strata-glsl';
 export const MAX_HOLES = 8;
 /** Quanto o terreno ganha da água na profundidade, em passos dela: longe, as duas não disputam a linha da costa. */
 const DEPTH_STEPS = 6;
+/** Luz ambiente que resta onde não se vê céu nenhum: o fundo de uma gruta é quase preto. */
+export const AMBIENT_FLOOR = 0.09;
+/** Parte da luz tapada que volta das paredes em frente. */
+export const BOUNCE = 0.3;
 
 const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value));
 
@@ -75,7 +79,7 @@ uniform float terrainDetail;
 ${SOIL_GLSL}
 varying vec3 vTerrainPoint; // em metros, a partir da quina da folha
 varying vec3 vTerrainNormal;
-varying vec2 vTerrainFar; // distância do olho e quanto das copas já é terreno
+varying vec3 vTerrainFar; // distância do olho; quanto das copas já é terreno; céu a descoberto
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook; // finura do solo; alto da praia; metros por nó; região
 flat varying vec3 vTerrainPlace; // quina da folha; nível
@@ -102,6 +106,18 @@ vec2 terrainSlope(vec2 node, int level) {
   // Um paredão ao lado não inclina o chão do pé dele.
   if (level > 0) rise *= 1.0 - terrainRetreat(node) * step(1.6 * reach * terrainPlace.z, abs(rise));
   return rise / (2.0 * reach * terrainPlace.z);
+}
+
+/** Céu que se vê do chão entre os paredões dos Rochedos: quatro rumos, a 7 e a 18 m. Nas outras regiões, todo. */
+float terrainOpen(vec2 node, float y) {
+  if (int(mod(terrainPatch.w, 4.0)) != ${REGION_ORDER.indexOf('crags')}) return 1.0;
+  float open = 0.0;
+  for (int k = 0; k < 4; k++) {
+    vec2 to = (k < 2 ? vec2(float(1 - 2 * k), 0.0) : vec2(0.0, float(5 - 2 * k))) / terrainPlace.z;
+    float rise = max(0.0, max((terrainHeight(node + 7.0 * to) - y) / 7.0, (terrainHeight(node + 18.0 * to) - y) / 18.0));
+    open += 0.25 / (1.0 + rise * rise);
+  }
+  return mix(${BOUNCE}, 1.0, open);
 }
 
 /** A mesma conta de \`lodAt\`. */
@@ -153,6 +169,7 @@ if (morph > 0.0) {
 vec2 terrainXZ = mix(node, nextNode, morph) * terrainPlace.z;
 vec2 fromEye = terrainPlace.xy + terrainXZ - terrainEye.xz;
 vTerrainFar.x = length(vec3(fromEye.x, terrainY - terrainEye.y, fromEye.y));
+vTerrainFar.z = terrainOpen(mix(node, nextNode, morph), terrainY);
 vTerrainFar.y = smoothstep(${CANOPY_RANGE.map(float).join(', ')}, vTerrainFar.x);
 if (vTerrainFar.y > 0.0 && terrainY > 0.0) terrainY += ${float(CANOPY_LIFT)} * vTerrainFar.y * mix(terrainCanopy(node), terrainCanopy(nextNode), morph);
 vec3 objectNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -179,7 +196,7 @@ bool terrainHidden(float sight) {
 const fragmentPars = (surfaces: number): string => /* glsl */ `
 varying vec3 vTerrainPoint;
 varying vec3 vTerrainNormal;
-varying vec2 vTerrainFar;
+varying vec3 vTerrainFar;
 flat varying vec4 vTerrainData;
 flat varying vec4 vTerrainLook;
 flat varying vec3 vTerrainPlace;
@@ -371,6 +388,12 @@ const FRAGMENT_NORMAL = /* glsl */ `
 normal = normalize((viewMatrix * vec4(groundNormal + relief, 0.0)).xyz);
 `;
 
+/** O mesmo que nas peças: o céu tapado segura também a luz direta. */
+const FRAGMENT_SKY = /* glsl */ `
+reflectedLight.indirectDiffuse *= mix(${AMBIENT_FLOOR}, 1.0, vTerrainFar.z);
+reflectedLight.directDiffuse *= smoothstep(0.15, 0.6, vTerrainFar.z);
+`;
+
 const inject = (source: string, chunk: string, code: string): string => {
   const include = `#include <${chunk}>`;
   if (!source.includes(include)) throw new Error(`Shader sem ${include}`);
@@ -391,6 +414,7 @@ export function createTerrainMaterial(uniforms: Record<string, IUniform>, island
     fragment = inject(fragment, 'common', `#include <common>\n${fragmentPars(islands.islandLayers.value.length)}`);
     fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
     fragment = inject(fragment, 'normal_fragment_maps', FRAGMENT_NORMAL);
+    fragment = inject(fragment, 'lights_fragment_end', `#include <lights_fragment_end>\n${FRAGMENT_SKY}`);
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => 'terrain';

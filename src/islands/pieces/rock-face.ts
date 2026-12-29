@@ -110,6 +110,29 @@ interface Knot {
   readonly p: Vector3;
 }
 
+/** Saliência de uma fileira, com o sorteio dela. */
+const outOf = (out: Row['out'], jut: number, a: number, b: number): number => (out === 'hard' ? jut - 0.35 * a : SOFT + (out === 'shelf' ? 0.3 : 0.4 * (b - 0.5)));
+
+/** Perfil de uma quina, o mesmo em todas as peças que passam por ela: a saliência em cada altura, só das camadas. */
+function cornerOut(level: PieceLevel, x: number, z: number, roof: number, edge: number): (y: number) => number {
+  return (y) => {
+    const around = strataAt(x, y, z).index;
+    let [y0, out0, y1, out1] = [-Infinity, BASE, roof, edge];
+    // Entre duas camadas duras há no máximo três macias.
+    for (let index = around - 5; index <= around + 5; index++) {
+      const stratum = stratumOf(index, x, z);
+      if (stratum.jut < HARD) continue;
+      for (const { end, shift, out } of HARD_ROWS[level]) {
+        const at = (end === 0 ? stratum.y0 : stratum.y1) + shift;
+        const own = Math.max(0.15, outOf(out, stratum.jut, 0.5, 0.5));
+        if (at <= y && at > y0) [y0, out0] = [at, own];
+        if (at > y && at < y1) [y1, out1] = [at, own];
+      }
+    }
+    return y0 === -Infinity ? out0 : out0 + ((out1 - out0) * (y - y0)) / Math.max(1e-6, y1 - y0);
+  };
+}
+
 /** Os vértices, por coluna e de baixo para cima. Toda coluna tem as mesmas fileiras: as que não cabem encolhem nas pontas. */
 function gridOf(columns: readonly FaceColumn[], { level, jitter, cap = false, foot = -Infinity }: FaceOptions): Knot[][] {
   let [first, last] = [Infinity, -Infinity];
@@ -125,18 +148,20 @@ function gridOf(columns: readonly FaceColumn[], { level, jitter, cap = false, fo
     const lot = (...at: number[]): number => (steady ? 0.5 : jitter(Math.round(8 * u), ...at));
     const knots: Knot[] = [];
     const add = (y: number, out: number): void => void knots.push({ y, out, p: place(y, out) });
-    add(bottom, BASE);
-    const skirt = level === 0 ? Math.min(roof, Math.max(bottom, foot + SKIRT)) : bottom;
-    if (level === 0) add(skirt, BASE);
+    const skirt = level === 0 && !steady ? Math.min(roof, Math.max(bottom, foot + SKIRT)) : bottom;
+    // Duas peças que se encontram numa quina têm pés diferentes: ali o perfil não pode depender dele.
+    const eave = cap ? edge - 0.08 : edge;
+    const low = steady ? cornerOut(level, x, z, roof, eave) : () => BASE;
+    add(bottom, low(bottom));
+    if (level === 0) add(skirt, low(skirt));
     for (const { index, end, shift, out } of rows) {
       const { jut, y0, y1 } = stratumOf(index, x, z);
       const own = Math.min(roof, Math.max(skirt, (end === 0 ? y0 : y1) + shift));
       const room = mod(index, STRATA_COUNT);
-      const wide = out === 'hard' ? jut - 0.35 * lot(room, index) : SOFT + (out === 'shelf' ? 0.3 : 0.4 * (lot(room, index, 1) - 0.5));
-      add(own, own > skirt ? Math.max(0.15, wide - gully) : BASE);
+      // A camada que só começa acima do topo encolhe nele, com a saliência dele.
+      add(own, own >= roof ? eave : own > skirt ? Math.max(0.15, outOf(out, jut, lot(room, index), lot(room, index, 1)) - gully) : low(skirt));
     }
-    if (cap) add(roof, edge - 0.08);
-    else add(top, edge);
+    add(roof, eave);
     if (cap) add(top, edge);
     return knots;
   });

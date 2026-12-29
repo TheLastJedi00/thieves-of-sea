@@ -51,7 +51,7 @@ export class Archipelago {
     this.terrain = new Terrain(this.loader.seen, this.textures.uniforms);
     this.flora = new Flora(this.textures.uniforms);
     this.fauna = new Fauna(this.flora);
-    this.pieces = new Pieces(this.loader.seen, solids, this.textures.uniforms, () => performance.now());
+    this.pieces = new Pieces(this.loader.seen, solids, this.textures.uniforms, () => performance.now(), LAND);
     this.pieces.onHoles = (holes, caves) => {
       setCaves(caves);
       this.terrain.setHoles(holes.map(({ x, z, heading, width, depth, y0, y1 }) => ({ x, y: (y0 + y1) / 2, z, heading, width, length: depth, height: y1 - y0 })));
