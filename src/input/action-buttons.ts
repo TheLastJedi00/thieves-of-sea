@@ -1,7 +1,5 @@
-import { ACTIONS, ActionTracker, ChoiceTracker, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
+import { ACTIONS, ActionTracker, ChoiceTracker, NO_LOOK, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
 import { capturePointer, listen, type InputElement } from './dom';
-
-const NO_LOOK: Look = { yaw: 0, pitch: 0 };
 
 /**
  * Botões de ação na tela. Cada dedo segura o próprio botão, sem impedir que outro olhe ou ande.

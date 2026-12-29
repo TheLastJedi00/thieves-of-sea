@@ -7,7 +7,7 @@ import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
 import type { Airborne } from './combat/projectiles';
 import { ActionButtons } from './input/action-buttons';
-import { NO_ACTIONS, NO_MOVE, type ActionStates } from './input/actions';
+import { NO_ACTIONS, NO_CHOICE, NO_LOOK, NO_MOVE, type ActionStates } from './input/actions';
 import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
@@ -22,10 +22,10 @@ import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
-import { EMPTY_CHART, type Chart } from './controls/chart-table';
+import { chartPrompt, EMPTY_CHART, handleChart, type Chart, type ChartHands } from './controls/chart-table';
 import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
-import { IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
+import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
@@ -47,6 +47,7 @@ import { FIRST_PERSON_FOV, FirstPersonCamera } from './viewer/first-person';
 import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
+import { ReadingCamera } from './viewer/reading-camera';
 import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase, disposeModel } from './viewer/showcase';
@@ -59,6 +60,7 @@ const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const showcase = new Showcase(stage, hud);
 const firstPerson = new FirstPersonCamera(stage.camera);
+const readingCamera = new ReadingCamera(stage.camera);
 stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
 const interaction = new InteractionHud(app);
@@ -256,10 +258,11 @@ function splashing(ship: Vessel): SplashingShip {
 }
 
 /** Passa ao navio o que as mãos do jogador fazem. A rota já foi levada até `t` com os controles antigos. */
-function handle(own: Vessel, hands: Hands, t: number): void {
-  const wasSteering = operator.steering;
-  ({ operator, controls: own.controls } = operate(operator, own.controls, own.data.handling, hands, t));
-  if (operator.steering && !wasSteering) firstPerson.stand(own.object.getObjectByName('helm')!.position);
+function handle(own: Vessel, hands: Omit<Hands, 'moveX'> & ChartHands, t: number, dt: number): void {
+  const was = operator;
+  ({ operator, controls: own.controls } = operate(was, own.controls, own.data.handling, { ...hands, moveX: hands.move.x }, t));
+  if (operator.steering && !was.steering) firstPerson.stand(own.object.getObjectByName('helm')!.position);
+  ({ chart: own.chart } = handleChart(own.chart, was, operator, hands, courseAt(own.voyage.course, t), dt));
 }
 
 /** Larga tudo: o trabalho em curso para onde está. */
@@ -267,7 +270,7 @@ function letGo(own: Vessel): void {
   const t = clock.now();
   own.voyage = advance(own.voyage, own.controls, own.data, t);
   ({ gear: own.gear, grip } = letGoGun(own.gear, { ...grip, menu: null }, own.data.traverse, t));
-  handle(own, { target: null, actions: operator.steering ? RELEASE : NO_ACTIONS, moveX: 0, people: 1 }, t);
+  handle(own, { target: null, actions: holdsBody(operator) ? RELEASE : NO_ACTIONS, move: NO_MOVE, look: NO_LOOK, choice: NO_CHOICE, people: 1 }, t, 0);
 }
 const RELEASE: ActionStates = { ...NO_ACTIONS, interact: { held: false, pressed: true } };
 
@@ -300,15 +303,20 @@ stage.onUpdate((dt) => {
   if (dev?.orbiting) {
     const water = seaMoment(mix, now);
     dev.orbit.update(ship, (x, z) => surfaceAt(water, x, z).height);
-  } else firstPerson.update(dt, operator.steering || grip.gun !== null ? { ...actions, move: NO_MOVE } : actions);
+  } else {
+    const { reading } = operator;
+    // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
+    firstPerson.update(dt, { move: holdsBody(operator) || grip.gun !== null ? NO_MOVE : actions.move, look: reading ? NO_LOOK : actions.look });
+    readingCamera.update(dt, reading, ship, chartView!.table);
+  }
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;
-  const target = sight && !operator.steering && grip.gun === null ? aimAt(data.stations, sight.eye, sight.look, room) : null;
+  const target = sight && !holdsBody(operator) && grip.gun === null ? aimAt(data.stations, sight.eye, sight.look, room) : null;
   // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
   const post = workTarget(grip, target);
   const { gun } = grip;
-  const crew = handleGear(own.gear, grip, { target, actions: operator.steering ? NO_ACTIONS : actions.actions, move: actions.move, ...actions.choice }, data.traverse, now);
+  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : actions.actions, move: actions.move, ...actions.choice }, data.traverse, now);
   ({ gear: own.gear, grip } = crew);
   if (grip.gun !== null && grip.gun !== gun) firstPerson.stand(data.guns[grip.gun].post);
   for (const event of crew.events) react(own, event, room, now);
@@ -319,7 +327,7 @@ stage.onUpdate((dt) => {
   }
   battle.update(now, stage.camera, atmosphere, fighting(own), [own, ...(other ? [other] : [])].map(fighting), worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
-  handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now);
+  handle(own, { ...actions, target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
   data.parts.poseStove(own.gear.stove, now);
@@ -329,14 +337,16 @@ stage.onUpdate((dt) => {
   items!.fly(ship, battle.flying(fighting(own), now));
   data.parts.doors.update(feet ? [feet] : [], dt);
   prepareChart();
+  const place = courseAt(own.voyage.course, now);
   // Fora da sala, a mesa mostra a carta pintada no tampo.
   chartView!.visible = room === 'cabin';
-  if (chartView!.visible) chartView!.update(own.chart, courseAt(own.voyage.course, now));
-  interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
+  chartView!.reading.value = readingCamera.amount;
+  if (chartView!.visible) chartView!.update(own.chart, place);
+  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   interaction.update(now);
-  interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: courseAt(own.voyage.course, now).heading } : null);
+  interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
 
   if (other) {
     const sight = hullSight(atmosphere, stage.camera.position.distanceTo(other.object.position));
@@ -372,6 +382,7 @@ hud.createSelector(
     const place = vessel ? courseAt(vessel.voyage.course, now) : START;
     vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
     operator = IDLE_OPERATOR;
+    readingCamera.reset();
     grip = EMPTY_GRIP;
     input.release();
     data.parts.pose(vessel.controls, place, now);

@@ -91,7 +91,7 @@ export class ChartView extends Mesh {
   /** `table`: meio do tampo. */
   constructor(
     lamps: LampUniforms,
-    private readonly table: Vector3,
+    readonly table: Vector3,
   ) {
     const pixels = createChartPixels();
     const texture = new DataArrayTexture(new Uint8Array(pixels.buffer), CHART_TEXTURE.width, CHART_TEXTURE.height, 1);
