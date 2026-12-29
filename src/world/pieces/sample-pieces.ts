@@ -42,5 +42,41 @@ export const PIECES_ISLE: Island = {
         { ahead: 32, side: 2, half: 3.6, roof: 3.6, floor: 0.7 },
       ],
     },
+    {
+      // Templo pequeno, aberto para o sul: plataforma com escada, portal, muros quebrados, colunas e altar.
+      kind: 'ruin', id: 'templo', x: -90, z: 60, heading: 0,
+      parts: [
+        { part: 'slab', at: [0, 0], width: 9, depth: 8, rise: 0.75 },
+        { part: 'stairs', at: [0, 4.5], width: 3, rise: 0.75 },
+        { part: 'portal', at: [0, 3], up: 0.75 },
+        { part: 'wall', at: [-3, 3], up: 0.75, turn: 180, length: 2, height: 1.75, end: 0.75 },
+        { part: 'wall', at: [-4, -0.5], up: 0.75, turn: 90, length: 6, height: 2.5, end: 0.5 },
+        { part: 'wall', at: [0.5, -3.5], up: 0.75, turn: 180, length: 7, height: 1, end: 3 },
+        { part: 'corner', at: [-4, -3.5], up: 0.75, height: 3.25 },
+        { part: 'column', at: [-2, 0], up: 0.75, height: 3.5 },
+        { part: 'column', at: [2, 0], up: 0.75, height: 1.75, broken: true },
+        { part: 'altar', at: [0, -2.25], up: 0.75 },
+        { part: 'fallen-column', at: [6.5, 1], turn: 90, length: 4.5 },
+        { part: 'block', at: [6, 5], symbol: true },
+        { part: 'wall', at: [-8, 2], length: 4, height: 1.5, end: 0.25 },
+      ],
+    },
+    {
+      kind: 'landmark', id: 'marco', x: 40, z: 90, heading: 180,
+      parts: [
+        { part: 'slab', at: [0, 0], width: 6, depth: 3, rise: 0.5 },
+        { part: 'column', at: [-2, 0], up: 0.5, height: 5 },
+        { part: 'column', at: [0, 0], up: 0.5, height: 6 },
+        { part: 'column', at: [2, 0], up: 0.5, height: 5 },
+      ],
+    },
+    {
+      // Portal dentro da água rasa, com um muro baixo que sai dela.
+      kind: 'ruin', id: 'portal-da-agua', x: -60, z: 172, heading: 200,
+      parts: [
+        { part: 'portal', at: [0, 0], height: 3 },
+        { part: 'wall', at: [3.5, 0], length: 3, height: 2, end: 0.75 },
+      ],
+    },
   ],
 };
