@@ -95,7 +95,7 @@ describe('modelos', () => {
     const at = (name: SkinName): number => data[4 * (Object.keys(SKINS) as SkinName[]).indexOf(name) + 3] & 0xffff;
     expect(at('treeCrown')).toBe(0x8880);
     expect(at('windTreeFar')).toBe(0x8883);
-    expect(at('scrubCrown')).toBe(0x76f0);
+    expect(at('scrubCrown')).toBe(0x77f0);
   });
 
   it('a tinta cabe num número só', () => {

@@ -150,6 +150,8 @@ const palmFar = (form: PalmForm): Model => {
 
 interface Crown {
   readonly skin?: SkinName;
+  /** Luz que chega ao fundo da copa, de 0 a 1. */
+  readonly depth?: number;
   readonly center: Vector3;
   readonly radius: Vector3;
   readonly count: number;
@@ -159,7 +161,7 @@ interface Crown {
 }
 
 /** Copa em tufos espalhados por uma casca achatada, com normais que saem do meio dela: a luz a mostra redonda. */
-function crown(b: ModelBuilder, { skin = 'treeCrown', center, radius, count, tuft, seed, sway }: Crown): void {
+function crown(b: ModelBuilder, { skin = 'treeCrown', depth = 0.42, center, radius, count, tuft, seed, sway }: Crown): void {
   const rng = new Rng(seed);
   for (let i = 0; i < count; i++) {
     // Espiral de Fibonacci, sem o fundo da copa.
@@ -179,7 +181,7 @@ function crown(b: ModelBuilder, { skin = 'treeCrown', center, radius, count, tuf
       normals: points.map((p) => p.clone().sub(center).divide(radius).normalize().addScaledVector(UP, 0.35)),
       // O que encosta no chão não se move.
       sway: points.map((p) => sway * Math.min(1, Math.max(0, p.y))),
-      shade: points.map((p) => lerp(0.42, 1, Math.min(1, Math.max(0, 0.5 + (0.62 * (p.y - center.y)) / radius.y)))),
+      shade: points.map((p) => lerp(depth, 1, Math.min(1, Math.max(0, 0.5 + (0.62 * (p.y - center.y)) / radius.y)))),
     });
   }
 }
@@ -262,7 +264,7 @@ const bush = buildModel('small', (b) => {
 });
 
 /** Pedra de cinco lados: saia enterrada, cintura e tampo quase plano, em que se sobe. */
-function stone(seed: number, waist: number, height: number, top: number): Model {
+function stone(seed: number, waist: number, height: number, top: number, name: SkinName = 'rock'): Model {
   return buildModel('small', (b) => {
     const rng = new Rng(seed);
     const loop = (radius: number, y: number, turn: number): Vector3[] =>
@@ -273,7 +275,7 @@ function stone(seed: number, waist: number, height: number, top: number): Model 
       if (isDegenerate(points[0], points[1], points[2])) return;
       const [u, v] = [new Vector3(), new Vector3()];
       planarBasis(normal, u, v);
-      b.quad('rock', points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
+      b.quad(name, points, { uvs: points.map((p) => [p.dot(u) * PX, p.dot(v) * PX]), shade });
     };
     for (let i = 0; i < 5; i++) {
       const j = (i + 1) % 5;
@@ -361,7 +363,7 @@ const log = buildModel('small', (b) => {
 });
 
 /** Árvore que o vento entortou: o tronco sai a prumo e se deita para a frente, e a copa é uma cunha, baixa do lado do vento. */
-const WIND_TREE = { skin: 'scrubCrown', center: v3(0, 3.55, -1.75), radius: v3(1.75, 0.95, 2.3), sway: 0.22 } as const;
+const WIND_TREE = { skin: 'scrubCrown', depth: 0.6, center: v3(0, 3.55, -1.75), radius: v3(1.75, 0.95, 2.3), sway: 0.22 } as const;
 const windTreeNear = buildModel('large', (b) => {
   const ring = (y: number, z: number, radius: number, sway = 0) => ({ at: v3(0, y, z), radius, v: y * PX * 1.1, sway, shade: y > 2.5 ? 0.6 : 1 });
   b.tube('bark', [ring(-0.35, 0.05, 0.36), ring(0.7, 0, 0.22), ring(2, -0.45, 0.17, 0.04), ring(3.1, -1.5, 0.1, 0.12)], 4, 4);
@@ -379,7 +381,7 @@ const windTreeMiddle = buildModel('small', (b) => {
 const windTreeFar = buildModel('card', (b) => {
   const scale = 5 / 30;
   const [left, right, low, high] = [-8 * scale, 24 * scale, -0.2, 32 * scale - 0.2];
-  b.quad('windTreeFar', [v3(left, low, 0), v3(right, low, 0), v3(right, high, 0), v3(left, high, 0)], { normals: v3(0, 1, 0.55), sway: [0, 0, 0.2, 0.2], shade: [0.7, 0.7, 0.9, 0.9] });
+  b.quad('windTreeFar', [v3(left, low, 0), v3(right, low, 0), v3(right, high, 0), v3(left, high, 0)], { normals: v3(0, 1, 0.55), sway: [0, 0, 0.2, 0.2], shade: [0.8, 0.8, 1, 1] });
 });
 
 // ---------------------------------------------------------------------------
@@ -395,7 +397,7 @@ export const PLANT_MODELS = {
   fern, bush, coral,
   boulder: stone(51, 1, 0.95, 0.72), flatRock: stone(52, 1.2, 0.5, 0.82), crag: stone(57, 0.95, 1.7, 0.55),
   grass: card('grassTuft', 0.95, 0.85, { sway: 0.2, sink: 0.04 }), flowers: card('flowers', 0.42, 0.75, { sway: 0.16, sink: 0.04 }),
-  burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur,
+  burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur, pumice: stone(66, 1, 0.8, 0.8, 'pumice'),
   windTreeNear, windTreeMiddle, windTreeFar,
 } as const satisfies Record<string, Model>;
 export type PlantModelName = keyof typeof PLANT_MODELS;
@@ -422,7 +424,7 @@ export const PLANT_FORMS: Readonly<Record<PlantKind, Form>> = {
   crag: { models: ['crag'], seen: 400 },
   coral: { models: ['coral'], seen: 90 },
   burntGrass: { models: ['burntGrass'], seen: 110 },
-  redFern: { models: ['redFern'], seen: 80 },
+  redFern: { models: ['redFern'], seen: 130 },
   heather: { models: ['heather'], seen: 130 },
   succulent: { models: ['succulent'], seen: 80 },
   snag: { models: ['snag'], seen: 260 },
@@ -430,4 +432,5 @@ export const PLANT_FORMS: Readonly<Record<PlantKind, Form>> = {
   windTree: { models: ['windTreeNear', 'windTreeMiddle', 'windTreeFar'] },
   shards: { models: ['shards'], seen: 200 },
   sulfur: { models: ['sulfur'], seen: 120 },
+  pumice: { models: ['pumice'], seen: 400 },
 };

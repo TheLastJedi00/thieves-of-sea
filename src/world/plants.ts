@@ -11,7 +11,7 @@ import { finish, type Work } from './work-queue';
 /** O que nasce nas ilhas. As palmeiras vêm em três curvaturas, e as pedras, em três formas. */
 export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral',
   // Mar das Brasas.
-  'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur'] as const;
+  'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur', 'pumice'] as const;
 export type PlantKind = (typeof PLANT_KINDS)[number];
 
 /** Parte sólida, no tamanho 1: um cilindro no pé. */
@@ -62,6 +62,7 @@ export const HABITS: Readonly<Record<PlantKind, Habit>> = {
   windTree: { lowest: 2.5, highest: Infinity, size: [0.8, 1.35], trunk: { radius: 0.27, height: 2.4 }, crown: { radius: 2.4, shade: 0.7 } },
   shards: { lowest: 0.6, highest: Infinity, size: [0.95, 1.7], trunk: { radius: 0.38, height: 1.4 } },
   sulfur: plain(0.8, [0.6, 1.3]),
+  pumice: rock(0.85, 0.8, [0.7, 1.9]),
 };
 
 /**
