@@ -14,6 +14,7 @@ Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte;
 | 017 Multiplayer | `017-multiplayer` | 016 |
 | 018 Dano ao casco e naufrágio | `018-dano-naufragio` | 017 |
 | 019 Postos avançados | `019-postos-avancados` | 018 |
+| Futura: 60 FPS em celular | a planejar | Todas as anteriores |
 
 ## Decisões do usuário
 
@@ -81,6 +82,17 @@ Valores a somar aos limites da spec 010 (81.000, 96.000 e 111.000 triângulos; 1
 | Água no porão e carga (018) | + 3.000 | + 3.000 | + 3.000 | + 2 |
 | **Total, com a base da spec 010** | **159.000** | **224.000** | **304.000** | **45, 49 e 54** |
 
-O total é o pior caso, com tudo à vista ao mesmo tempo. Cada spec mede o quadro no PR. Se o nível Baixo passar de 33 ms em celular médio, corta-se primeiro a distância das ilhas e a vegetação.
+O total é o pior caso, com tudo à vista ao mesmo tempo. Cada spec mede o quadro no PR. A meta do usuário é **60 FPS em celular**, 16,7 ms por quadro somando CPU e GPU. Se o nível Baixo passar disso em celular médio, corta-se primeiro a distância das ilhas e a vegetação.
 
 **Texturas novas**, com mipmaps: até 2 MiB na 013, 0,75 MiB em cada uma das 014 e 015, e 1 MiB na 019, contando a camada `folk` (corpos, rostos e roupas), que a 017 cria e a 019 completa. O catálogo dos navios fecha em 24 camadas e 4 MiB. Somadas, elas só podem estar na memória ao mesmo tempo se a região pedir.
+
+## Futura: 60 FPS em celular
+
+Pedido do usuário, para depois da 019, ainda sem spec:
+
+- 60 FPS em celular. Aparelhos fracos podem renderizar em **720p ou 640p**, com algum tipo de **TAA** para suavizar.
+- A decidir na spec: o TAA precisa do movimento de cada pixel (ondas, balanço, velas e peças móveis) e pode borrar a textura pixel art. Comparar com renderizar menor, manter o MSAA nativo e ampliar com nitidez.
+- Hoje o nível automático só desce abaixo de 30 FPS (`MIN_FPS`, em `quality.ts`), e a escala de render é manual.
+- Exige medir em aparelhos reais: a emulação usa a GPU do computador.
+
+Até lá, cada spec prefere a opção mais barata no nível Baixo e informa no PR o custo de CPU e GPU.
