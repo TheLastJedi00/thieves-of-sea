@@ -64,7 +64,8 @@ export function drawnGrotto(piece: GrottoPiece): IslandPiece {
 
   const sky = ({ x, y, z }: Vector3, n: Vector3): number => {
     const at = sectionAt(sections, z);
-    if (Math.abs(x - at.center) > at.half + BULGE + 0.1 || y > at.crown + 0.35 || y < at.floor - 0.3) return 1;
+    // A folga cobre o pé dos dentes de pedra, que entra na parede.
+    if (Math.abs(x - at.center) > at.half + BULGE + 0.2 || y > at.crown + 0.35 || y < at.floor - 0.3) return 1;
     let seen = 0;
     for (const { mouth, inward } of hoods) {
       const away = (z - mouth) * inward;

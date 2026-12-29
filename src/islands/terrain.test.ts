@@ -78,7 +78,8 @@ describe('terreno', () => {
     expect(measure(ground()).triangles % PATCH_TRIANGLES).toBe(0);
     expect(measure(ground()).triangles).toBeGreaterThan(5000);
     expect(measure(seabed()).drawCalls).toBe(1);
-    expect(measure(islands.terrain).drawCalls).toBe(2);
+    // As peças da ilha, penduradas no terreno, têm os próprios.
+    expect(measure(islands.terrain).drawCalls - measure(islands.pieces).drawCalls).toBe(2);
     expect(seabed().layers.mask).toBe(1 << SUBMERGED_LAYER);
     expect(ground().layers.mask).toBe(1);
   });

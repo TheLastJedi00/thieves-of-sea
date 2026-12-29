@@ -164,7 +164,7 @@ export function describeLandNav(title: string, islands: readonly Island[], { lan
           const reach = new LandReach(island, land, solids);
           const harbor = harborOf(island);
           const places: Goal[] = [
-            ...findSpotsOf(island, land).map(({ id, x, y, z }) => ({ name: id, x, y, z })),
+            ...findSpotsOf(island, land).filter(({ y }) => y > SWIM).map(({ id, x, y, z }) => ({ name: id, x, y, z })),
             ...digSpotsOf(island, land).map(({ id, x, y, z }) => ({ name: id, x, y, z })),
             ...(harbor ? [{ name: 'esplanada', x: harbor.plaza.x, y: harbor.plaza.y, z: harbor.plaza.z }] : []),
             ...goals(island),

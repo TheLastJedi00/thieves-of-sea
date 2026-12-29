@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_HEIGHT, PLAYER_RADIUS, move, overlaps, type NavFloor, type ShipNav } from '../player/nav';
+import { PLAYER_HEIGHT, PLAYER_RADIUS, fall, move, overlaps, type NavFloor, type ShipNav } from '../player/nav';
 import { MOVE_SPEED, STEP_TIME } from '../player/player';
 import { Rng } from '../textures/pixel-art';
 import { landWith } from './land';
@@ -86,6 +86,23 @@ describe('troncos e pedras', () => {
     const at = (radius: number) => flatWith([], [{ ...trunk, radius, y1: 3 }]).supportAt(SAMPLE.x, SAMPLE.z, 3, 0)!;
     expect(at(0.8)).toMatchObject({ kind: 'block', y: 3 });
     expect(at(0.5)).toMatchObject({ kind: 'terrain', y: 2 });
+  });
+
+  it('uma peça só de troncos ocupa o lugar deles, e não o mundo', () => {
+    const log = piece({ nav: {}, heading: 1, obstacles: [{ x: SAMPLE.x + 4, z: SAMPLE.z, radius: 0.3, y0: 2, y1: 3 }] });
+    const { near } = solidsOf(relief, land, { pieces: [() => [log]], obstacles: [] });
+    expect(near(SAMPLE.x + 4, SAMPLE.z).pieces).toHaveLength(1);
+    expect(near(SAMPLE.x - 40, SAMPLE.z).pieces).toHaveLength(0);
+  });
+
+  it('quem cai na beira de uma pedra é empurrado para o lado, e não pousa dentro dela', () => {
+    const on = flatWith([], [{ x: SAMPLE.x, z: SAMPLE.z, radius: 0.4, y0: 1, y1: 2.31 }]);
+    // Aqui, a pedra ainda cabe num degrau; 2 cm abaixo, já não.
+    const from = { x: SAMPLE.x + 0.5, y: 2.02, z: SAMPLE.z };
+    expect(overlaps(on, from.x, from.z, from.y)).toBe(false);
+    const landed = fall(on, from, 0.1)!;
+    expect(landed.y).toBe(2);
+    expect(overlaps(on, landed.x, landed.z, landed.y)).toBe(false);
   });
 
   it('obstaclesNear acha os da ilha e os das peças, pela distância à beira', () => {

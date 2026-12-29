@@ -117,14 +117,21 @@ const overHole = ({ x, z, heading, width, depth }: HoleBox, px: number, pz: numb
 /** Se o terreno, com a superfície em (x, y, z), some neste furo. */
 export const inHole = (hole: HoleBox, x: number, y: number, z: number): boolean => y >= hole.y0 && y <= hole.y1 && overHole(hole, x, z, 0);
 
-/** Retângulo que envolve o mapa de navegação da peça. */
-function areaOf({ nav, soilArea }: SolidPiece): NavRect {
+/** Retângulo que envolve o mapa de navegação da peça ou, se ela não tem um, como uns troncos no chão, os obstáculos dela. */
+function areaOf({ x: px, z: pz, heading, nav, soilArea, obstacles }: SolidPiece): NavRect {
   const rects: NavRect[] = [...nav.ramps, ...nav.blocks, ...(soilArea ? [soilArea] : [])];
   for (const { ax, az, bx, bz } of nav.walls) rects.push({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) });
   for (const { z0, z1, halfWidth, center = () => 0 } of nav.floors) {
     // A largura e o meio mudam ao longo do piso: 16 trechos bastam para o alcance do índice.
     const spots = Array.from({ length: 17 }, (_, i) => z0 + ((z1 - z0) * i) / 16);
     rects.push({ x0: Math.min(...spots.map((z) => center(z) - halfWidth(z))), x1: Math.max(...spots.map((z) => center(z) + halfWidth(z))), z0, z1 });
+  }
+  if (rects.length === 0) {
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    for (const { x, z, radius } of obstacles) {
+      const [lx, lz] = [(x - px) * cos + (z - pz) * sin, (z - pz) * cos - (x - px) * sin];
+      rects.push({ x0: lx - radius, x1: lx + radius, z0: lz - radius, z1: lz + radius });
+    }
   }
   const all = (pick: (rect: NavRect) => number): number[] => rects.map(pick);
   return { x0: Math.min(...all((r) => r.x0)), x1: Math.max(...all((r) => r.x1)), z0: Math.min(...all((r) => r.z0)), z1: Math.max(...all((r) => r.z1)) };

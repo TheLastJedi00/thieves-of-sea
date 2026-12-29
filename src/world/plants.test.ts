@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Island } from './islands';
-import { landWith } from './land';
+import { ISLANDS, type Island } from './islands';
+import { landWith, type Land } from './land';
 import { describeLandNav, summitOf } from './land-suite';
 import { describePlants, plantProblems } from './plant-suite';
 import { canopyShade, HABITS, PASSAGE, PLANT_KINDS, plantsAmong, plantsOf, trunksOf, type PlantKind, type Plants } from './plants';
@@ -72,6 +72,20 @@ describe('plantas', () => {
     const [x, z] = [ruin.x + 20 * Math.sin(ruin.heading), ruin.z - 20 * Math.cos(ruin.heading)];
     expect(nearest(plantsAmong(SAMPLE, ALONE), x, z)).toBeLessThan(2);
     expect(nearest(plantsAmong(SAMPLE, sources), x, z)).toBeGreaterThan(GROTTO.half);
+  });
+
+  it('uma peça pode ler o solo, que traz a sombra das copas', () => {
+    const sources = {
+      pieces: [(_: Island, land: Land) => {
+        land.soilAt(SAMPLE.x + 20, SAMPLE.z - 85);
+        return [];
+      }],
+      obstacles: [],
+    };
+    expect(plantsAmong(SAMPLE, sources).kind).toEqual(plantsAmong(SAMPLE, ALONE).kind);
+    // Numa ilha do mapa, com naufrágio e mata, o laço passaria pelo solo de verdade.
+    const isle = ISLANDS.find(({ id }) => id === 'areia-mansa')!;
+    expect(plantsOf(isle).kind.length).toBeGreaterThan(0);
   });
 
   it('troncos e pedras barram; folhagem e coral, não', () => {

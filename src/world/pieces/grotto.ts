@@ -243,9 +243,11 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
         ramps.push({ id: 'hood', axis: 'x', ...span(near, far), from: side < 0 ? b : a, to: side < 0 ? a : b });
       }
     }
-    // Sobre a soleira, o teto da boca.
+    // Sobre a soleira, o teto da boca. Dos lados dela, a rocha vai até a beira do piso: ali o terreno está furado.
     const first = covered.reduce((a, b) => (Math.abs(b.z - at) < Math.abs(a.z - at) ? b : a));
-    blocks.push({ x0: center - inner, x1: center + inner, z0: Math.min(at, at - inward * LIP), z1: Math.max(at, at - inward * LIP), y0: first.roof, y1: hood.floor + hoodHeight(hood, inner / 2) });
+    const sill = { z0: Math.min(at, at - inward * LIP), z1: Math.max(at, at - inward * LIP), y1: hood.floor + hoodHeight(hood, inner / 2) };
+    blocks.push({ x0: center - inner, x1: center + inner, ...sill, y0: first.roof });
+    blocks.push({ x0: center - inner, x1: center - first.half, ...sill, y0: hood.floor - HOOD_ROOT }, { x0: center + first.half, x1: center + inner, ...sill, y0: hood.floor - HOOD_ROOT });
   }
 
   const holes = hoods.map(({ mouth: at, inward, length, floor, center, hole, brow }): HoleBox => {
