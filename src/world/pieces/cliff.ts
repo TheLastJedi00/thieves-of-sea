@@ -32,8 +32,8 @@ export interface CliffPlan {
   readonly openings: readonly CliffOpening[];
   /** Pontos em que a largura da beirada muda de rumo, com as pontas que fecham as quinas. */
   readonly stations: readonly number[];
-  /** Largura da beirada, da linha para dentro. Para fora, ela tem sempre `JUT`. */
-  depthAt(along: number): number;
+  /** Largura da beirada, da linha para dentro. Para fora, ela tem sempre `JUT`. Com `reach`, a do topo inteiro, até ali. */
+  depthAt(along: number, reach?: number): number;
 }
 
 export interface CliffPiece extends SolidPiece {
@@ -136,12 +136,12 @@ function ledgeAcross({ mass, ledge }: WallLine, length: number, full: number, po
   const spans = stations.slice(1).map((to, i) => [across(stations[i] + NUDGE), across(to - NUDGE)] as const);
   return {
     stations,
-    depthAt(along) {
+    depthAt(along, reach = full) {
       let i = 0;
       while (i < spans.length - 1 && along > stations[i + 1]) i++;
       const [near, far] = spans[i];
       const t = Math.min(1, Math.max(0, (along - stations[i]) / (stations[i + 1] - stations[i])));
-      return Math.min(full, near + (far - near) * t);
+      return Math.min(reach, near + (far - near) * t);
     },
   };
 }

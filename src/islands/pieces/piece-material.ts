@@ -1,42 +1,55 @@
-import { DoubleSide, MeshLambertMaterial, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { DataTexture, DoubleSide, FloatType, MeshLambertMaterial, NearestFilter, RGBAFormat, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../../lighting/atmosphere-material';
 import { islandLayer, type IslandUniforms } from '../../textures/island-textures';
 import { TANGENT_FRAME_GLSL } from '../../textures/surface-material';
 import { getSurfaceTextures } from '../../textures/surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../../textures/surfaces';
+import { STRATA_GLSL } from '../strata-glsl';
 import { DITHER_GLSL } from '../terrain-material';
 import { PIECE_STEPS } from './packed-mesh';
 import { ISLAND_CODE, MASONRY_CODE } from './piece';
 
-/** Peças na memória ao mesmo tempo. */
-export const MAX_PIECES = 32;
+/** Peças na memória ao mesmo tempo: uma ilha grande tem dezenas de paredes. */
+export const MAX_PIECES = 512;
 /** Luz ambiente que resta onde não se vê céu nenhum: o fundo de uma gruta é quase preto. */
 const AMBIENT_FLOOR = 0.09;
 
 export const createPieceUniforms = () => ({
-  /** Por peça: a origem, a partir da origem da malha, e quanto dela aparece. */
-  pieceOrigins: { value: Array.from({ length: MAX_PIECES }, () => new Vector4()) },
+  /**
+   * Por peça: a origem, a partir da origem da malha, e quanto dela aparece. É uma textura, de 8 KiB, porque um celular
+   * só garante uns 200 vetores de uniforms.
+   */
+  pieceOrigins: { value: originsTexture() },
 });
+
+function originsTexture(): DataTexture {
+  const texture = new DataTexture(new Float32Array(4 * MAX_PIECES), MAX_PIECES, 1, RGBAFormat, FloatType);
+  texture.minFilter = texture.magFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 export type PieceUniforms = ReturnType<typeof createPieceUniforms>;
 
 const VERTEX_PARS = /* glsl */ `
-attribute vec3 pieceTint;
+attribute vec4 pieceTint; // tinta; parte alta do lugar da peça
 attribute vec2 pieceUv;
-attribute vec4 pieceLook; // código da superfície; céu de frente e do verso; lugar da peça
-uniform vec4 pieceOrigins[${MAX_PIECES}];
+attribute vec4 pieceLook; // código da superfície; céu de frente e do verso; parte baixa do lugar da peça
+uniform highp sampler2D pieceOrigins;
 varying vec3 vPieceTint;
 varying vec2 vPieceUv;
 varying vec2 vPieceSky;
 flat varying vec2 vPieceLook; // código; quanto aparece
+varying highp vec3 vPieceWorld;
 `;
 
 const VERTEX_POSITION = /* glsl */ `
-vec4 pieceOrigin = pieceOrigins[int(pieceLook.w + 0.5)];
+vec4 pieceOrigin = texelFetch(pieceOrigins, ivec2(int(pieceLook.w + 0.5) + 256 * int(255.0 * pieceTint.w + 0.5), 0), 0);
 vec3 transformed = position / ${PIECE_STEPS}.0 + pieceOrigin.xyz;
-vPieceTint = pieceTint * pieceTint;
+vPieceTint = pieceTint.rgb * pieceTint.rgb;
 vPieceUv = pieceUv / ${PIECE_STEPS}.0;
 vPieceSky = pieceLook.yz / 255.0;
 vPieceLook = vec2(pieceLook.x, pieceOrigin.w);
+vPieceWorld = transformed + vec3(modelMatrix[3].x, 0.0, modelMatrix[3].z);
 `;
 
 const fragmentPars = (surfaces: number): string => /* glsl */ `
@@ -49,7 +62,9 @@ varying vec3 vPieceTint;
 varying vec2 vPieceUv;
 varying vec2 vPieceSky;
 flat varying vec2 vPieceLook;
+varying highp vec3 vPieceWorld;
 ${DITHER_GLSL}
+${STRATA_GLSL}
 ${TANGENT_FRAME_GLSL}
 `;
 
@@ -73,6 +88,10 @@ if (pieceCode < ${ISLAND_CODE}) {
   if (layer.w >= 0.0) {
     diffuseColor.rgb *= textureGrad(islandColorMap, vec3(at, layer.w), pieceDx, pieceDy).rgb / layer.rgb;
     pieceBump = textureGrad(islandNormalMap, vec3(at, layer.w), pieceDx, pieceDy).xyz * 2.0 - 1.0;
+  }
+  if (pieceCode == ${ISLAND_CODE + islandLayer('cliffRock')}) {
+    vec3 rockDx = dFdx(vPieceWorld), rockDy = dFdy(vPieceWorld);
+    diffuseColor.rgb = strataColor(diffuseColor.rgb, vPieceTint, vPieceWorld, normalize(cross(rockDx, rockDy)), sqrt(length(rockDx) * length(rockDy)));
   }
 }
 `;

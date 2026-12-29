@@ -1,8 +1,11 @@
 import { isKitPiece } from '../../world/pieces';
+import { isRockPiece, type RockPiece } from '../../world/pieces/rock';
+import type { CliffPiece } from '../../world/pieces/cliff';
 import type { GrottoPiece } from '../../world/pieces/grotto';
 import type { RuinPiece } from '../../world/pieces/ruin';
 import type { WreckPiece } from '../../world/pieces/wreck';
 import type { SolidPiece } from '../../world/solids';
+import { drawnCliff } from './cliff-mesh';
 import { drawnGrotto } from './grotto-mesh';
 import type { IslandPiece } from './piece';
 import { drawnRuin } from './ruin-mesh';
@@ -11,6 +14,7 @@ import { drawnWreck } from './wreck-mesh';
 /** O desenho de uma peça: o que ela já traz ou o do kit de que saiu. `null` se não há o que desenhar. */
 export function drawnPiece(piece: SolidPiece): IslandPiece | null {
   if ('build' in piece) return piece as IslandPiece;
+  if (isRockPiece(piece)) return drawnRock(piece);
   if (!isKitPiece(piece)) return null;
   switch (piece.plan.kind) {
     case 'grotto':
@@ -19,5 +23,15 @@ export function drawnPiece(piece: SolidPiece): IslandPiece | null {
       return drawnRuin(piece as RuinPiece);
     case 'wreck':
       return drawnWreck(piece as WreckPiece);
+  }
+}
+
+/** Paredão. */
+function drawnRock(piece: RockPiece): IslandPiece | null {
+  switch (piece.rock.kind) {
+    case 'cliff':
+      return drawnCliff(piece as CliffPiece);
+    default:
+      return null;
   }
 }

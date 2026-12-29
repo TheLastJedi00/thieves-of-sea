@@ -11,7 +11,7 @@ export const PIECE_LEVELS: readonly PieceLevel[] = [0, 1, 2];
 /** Uma peça com o desenho. Entra pela mesma lista de `SOLID_SOURCES`, ou sai de uma peça dos kits. */
 export interface IslandPiece extends SolidPiece {
   /**
-   * Constrói a malha no espaço da peça, com o -Z no rumo dela. O nível 2 só é pedido com `skyline`. Numa peça com
+   * Constrói a malha no espaço da peça, com o -Z no rumo dela. O nível 2 só é pedido com `skyline` ou `reach`. Numa peça com
    * furo, o nível 0 é o de furo aberto; nos outros o terreno está inteiro, e uma face escura fica no lugar da boca.
    */
   build(b: MeshBuilder, level: PieceLevel): void;
@@ -21,7 +21,12 @@ export interface IslandPiece extends SolidPiece {
   readonly cave?: CaveWater;
   /** Muda a silhueta da ilha: continua à vista além de 400 m, no nível 2. */
   readonly skyline?: boolean;
+  /** Continua à vista além de 400 m, no nível 2, até esta distância; com `skyline`, até onde a ilha aparece. */
+  readonly reach?: number;
 }
+
+/** Se a peça tem o nível 2. */
+export const isFar = ({ skyline, reach }: IslandPiece): boolean => Boolean(skyline) || reach !== undefined;
 
 /**
  * O número de superfície que cada vértice guarda. Até 127, a camada do catálogo dos navios (`paints.ts`); de 128

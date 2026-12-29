@@ -2,7 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { clamp } from '../../core/math';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../../core/mesh-builder';
 import type { Work } from '../../world/work-queue';
-import { PIECE_LEVELS, type IslandPiece } from './piece';
+import { isFar, PIECE_LEVELS, type IslandPiece } from './piece';
 
 /** Passos por metro das posições e da textura, em 16 bits: 4 mm, e até 128 m da origem da peça. */
 export const PIECE_STEPS = 256;
@@ -37,7 +37,7 @@ export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
   const levels: Uint32Array[] = [];
   const [sin, cos] = [Math.sin(piece.heading), Math.cos(piece.heading)];
   for (const level of PIECE_LEVELS) {
-    if (level === 2 && !piece.skyline) {
+    if (level === 2 && !isFar(piece)) {
       levels.push(new Uint32Array(0));
       continue;
     }
