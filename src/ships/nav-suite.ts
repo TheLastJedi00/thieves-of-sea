@@ -13,9 +13,9 @@ type NavPart = 'reach' | 'back' | 'walk';
 
 /**
  * Circulação e altura do piso de um navio. Um arquivo de teste por navio, e por parte nos grandes,
- * para rodarem em paralelo. Sem `part`, roda tudo.
+ * para rodarem em paralelo. Sem `part`, roda tudo. `share` fica com um a cada `of` pontos de partida.
  */
-export function describeNav(id: string, part?: NavPart): void {
+export function describeNav(id: string, part?: NavPart, share = { index: 0, of: 1 }): void {
   const test = (of: NavPart, name: string, run: () => void, timeout?: number) => {
     if (part === undefined || part === of) it(name, run, timeout);
   };
@@ -80,11 +80,13 @@ export function describeNav(id: string, part?: NavPart): void {
       }
     });
 
+    const mine = (i: number) => i % share.of === share.index;
+
     test('back', 'de cada cômodo e convés se volta ao convés principal', () => {
-      for (const [name, p] of places) expect(reachable(nav, p, 0.25).has(start.x, start.y, start.z, 0.4), name).toBe(true);
+      for (const [name, p] of places.filter((_, i) => mine(i))) expect(reachable(nav, p, 0.25).has(start.x, start.y, start.z, 0.4), name).toBe(true);
     }, 120000);
 
-    test('back', 'nem caindo das bordas se sai do navio', () => {
+    if (share.index === 0) test('back', 'nem caindo das bordas se sai do navio', () => {
       expect(reachable(nav, start, 0.2, { allowFall: true }).leaks).toEqual([]);
     }, 60000);
 
@@ -96,6 +98,7 @@ export function describeNav(id: string, part?: NavPart): void {
       const minutes = 2;
       const standing = (p: Vec3) => Math.abs((supportAt(nav, p.x, p.z, p.y, 0.05)?.y ?? -Infinity) - p.y) < 0.05;
       places.forEach(([name, p], seed) => {
+        if (!mine(seed)) return;
         const next = random(seed + 1);
         let player = createPlayer(p.x, p.y, p.z);
         let input = { moveX: 0, moveY: 1 };
@@ -126,7 +129,7 @@ export function describeNav(id: string, part?: NavPart): void {
       });
     }, 120000);
 
-    test('back', 'a altura do mapa é a do piso desenhado', () => {
+    if (share.index === 0) test('back', 'a altura do mapa é a do piso desenhado', () => {
       const position = (ship.getObjectByName('hull') as Mesh).geometry.getAttribute('position');
       const point = (i: number) => new Vector3().fromBufferAttribute(position, i);
       const triangles = Array.from({ length: position.count / 3 }, (_, t) => [point(3 * t), point(3 * t + 1), point(3 * t + 2)]);

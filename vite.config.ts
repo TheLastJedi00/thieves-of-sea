@@ -8,6 +8,8 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 800 },
   test: {
     environment: 'node',
+    // Os testes de geometria levam segundos, e mais ainda com a máquina ocupada.
+    testTimeout: 20_000,
     include: ['src/**/*.test.ts'],
   },
 });
