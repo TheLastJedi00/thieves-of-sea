@@ -1,0 +1,69 @@
+import type { PerspectiveCamera } from 'three';
+import type { Atmosphere } from '../atmosphere/atmosphere';
+import type { QualitySettings } from '../atmosphere/quality';
+import { IslandTextures } from '../textures/island-textures';
+import { ISLANDS } from '../world/islands';
+import { LAND } from '../world/land';
+import type { RegionId } from '../world/map';
+import { RANGES } from './levels';
+import { FORMS, IslandLoader, type SheetStore } from './loader';
+import { Terrain } from './terrain';
+
+/** Tempo da fila de carga em cada quadro, em milissegundos. */
+const LOAD_BUDGET = 2;
+
+/** As ilhas do mapa na cena: carrega o que está perto e desenha o que está à vista. */
+export class Archipelago {
+  readonly textures = new IslandTextures();
+  readonly loader: IslandLoader;
+  readonly terrain: Terrain;
+  /** Tempo do último quadro na fila de carga e no resto, em milissegundos. */
+  readonly spent = { loading: 0, picking: 0 };
+  private readonly near = new Set<RegionId>();
+  private arriving = true;
+
+  constructor() {
+    const store: SheetStore = { put: (size, slot, sheet) => this.terrain.textures.put(size, slot, sheet) };
+    this.loader = new IslandLoader(ISLANDS, LAND, store, () => performance.now());
+    this.terrain = new Terrain(this.loader.seen, this.textures.uniforms);
+  }
+
+  set quality({ terrainDetail, seabedReach }: QualitySettings) {
+    this.terrain.detail = terrainDetail;
+    this.terrain.bedReach = seabedReach;
+  }
+
+  /** Linha do painel de estatísticas. */
+  get summary(): string {
+    const { loader, terrain, spent } = this;
+    const [sheets, first, second] = FORMS.map((_, size) => loader.held(size));
+    return `Ilhas ${terrain.count} · folhas ${sheets} · formas ${first} + ${second} · fila ${loader.pending} · CPU ${spent.loading.toFixed(1)} + ${spent.picking.toFixed(1)} ms`;
+  }
+
+  /** O olho saltou para outro lugar: a ilha mais próxima é montada de uma vez. */
+  arrive(): void {
+    this.arriving = true;
+  }
+
+  /** Chamar com a câmera já no lugar, antes do quadro. `t` é a hora do relógio do mar. */
+  update(camera: PerspectiveCamera, atmosphere: Atmosphere, t: number, dt: number): void {
+    const start = performance.now();
+    const { loader, terrain } = this;
+    loader.look(camera.position.x, camera.position.z);
+    if (this.arriving) {
+      loader.settle();
+      terrain.jump();
+      this.arriving = false;
+    }
+    const looked = performance.now();
+    loader.run(LOAD_BUDGET);
+    const loaded = performance.now();
+    this.near.clear();
+    for (const { island, away } of loader.seen) if (away < RANGES.sheet) this.near.add(island.region);
+    // Em mar aberto, ficam as da última região.
+    if (this.near.size > 0) this.textures.setRegions(this.near);
+    terrain.update(camera, atmosphere, t, dt);
+    this.spent.loading = loaded - looked;
+    this.spent.picking = looked - start + performance.now() - loaded;
+  }
+}
