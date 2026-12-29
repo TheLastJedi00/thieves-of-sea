@@ -63,7 +63,8 @@ body {
   gap: 8px;
 }
 
-.hud button {
+.hud button,
+.hud select {
   pointer-events: auto;
   min-height: 44px;
   padding: 0 14px;

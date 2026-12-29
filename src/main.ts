@@ -165,6 +165,11 @@ const dev =
           letGo(vessel);
           firstPerson.start(vessel.object, view);
         },
+        travel: (place) => {
+          if (!vessel) return;
+          battle.reset();
+          vessel.voyage = startVoyage(place, clock.now());
+        },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
         testLights: lightOther,
         restock: () => {

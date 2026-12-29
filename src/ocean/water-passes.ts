@@ -48,6 +48,8 @@ export class WaterPasses {
   enabled = true;
   /** Altura do plano do espelho: a média da água sob o navio em foco. */
   mirrorHeight = 0;
+  /** Centro da malha do mar: as matrizes da água partem dele, para a GPU só ver coordenadas pequenas. */
+  readonly center = new Vector3();
   private readonly submerged = createTarget(true);
   private readonly mirror = createTarget(false);
   private readonly mirrorCamera = new PerspectiveCamera();
@@ -60,7 +62,7 @@ export class WaterPasses {
     submergedMap: { value: this.submerged.texture },
     submergedDepth: { value: this.submerged.depthTexture },
     mirrorMap: { value: this.mirror.texture },
-    /** Leva um ponto do mundo à posição (homogênea) no alvo do espelho. */
+    /** Leva um ponto, a partir de `center`, à posição (homogênea) no alvo do espelho. */
     mirrorMatrix: { value: new Matrix4() },
     /** 1 com os renders extras em dia; 0 sem eles. */
     waterPasses: { value: 0 },
@@ -86,7 +88,7 @@ export class WaterPasses {
     this.resize(renderer, camera);
 
     camera.updateMatrixWorld();
-    this.uniforms.waterViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.uniforms.waterViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.toWorld());
     this.uniforms.waterDepthRange.value.set(camera.near, camera.far);
 
     // Sem o céu de fundo: onde não há navio, o alvo fica transparente.
@@ -110,6 +112,8 @@ export class WaterPasses {
     renderer.setClearColor(this.clearColor, clearAlpha);
     scene.background = background;
   }
+
+  private toWorld = (): Matrix4 => new Matrix4().makeTranslation(this.center);
 
   private resize(renderer: WebGLRenderer, camera: PerspectiveCamera): void {
     const height = Math.min(targetHeight(), renderer.getDrawingBufferSize(this.size).y);
@@ -137,7 +141,8 @@ export class WaterPasses {
     this.uniforms.mirrorMatrix.value
       .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(mirror.projectionMatrix)
-      .multiply(mirror.matrixWorldInverse);
+      .multiply(mirror.matrixWorldInverse)
+      .multiply(this.toWorld());
 
     // Projeção oblíqua (Lengyel): o plano próximo passa a ser o da água, e o que está abaixo some.
     const plane = new Plane(UP.clone(), MIRROR_MARGIN - height).applyMatrix4(mirror.matrixWorldInverse);

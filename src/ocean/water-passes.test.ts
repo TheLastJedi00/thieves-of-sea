@@ -72,6 +72,16 @@ describe('renders extras da água', () => {
     }
   });
 
+  it('partem do centro da malha do mar: longe da origem, as matrizes são as mesmas', () => {
+    const matrices = () => [passes.uniforms.waterViewProjection, passes.uniforms.mirrorMatrix].flatMap(({ value }) => value.elements);
+    render();
+    const near = matrices();
+    passes.center.set(4992, 0, -5296);
+    camera.position.add(passes.center);
+    render();
+    matrices().forEach((value, i) => expect(value).toBeCloseTo(near[i], 6));
+  });
+
   it('o espelho corta o que está abaixo do plano e mantém o que está acima', () => {
     for (const height of [0, 1.5, -2]) {
       passes.mirrorHeight = height;

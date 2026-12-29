@@ -21,14 +21,14 @@ const NEAR_FADE = [1.2, 5] as const;
 const NEAR_SHARE = 0.35;
 
 const VERTEX = /* glsl */ `
-attribute vec3 center;
+attribute vec3 center; // a partir da câmera, onde a malha fica
 attribute float strength;
 uniform vec2 screen; // altura em pixels, tangente do meio campo de visão
 varying vec2 vPoint;
 varying float vStrength;
 varying float vRadius; // em pixels
 void main() {
-  vec4 view = viewMatrix * vec4(center, 1.0);
+  vec4 view = modelViewMatrix * vec4(center, 1.0);
   float distance = max(-view.z, 0.01);
   float pixel = 2.0 * distance * screen.y / screen.x;
   // De longe o halo encolhe menos que o navio: a luz se espalha no ar, e nunca some entre os pixels.
@@ -98,6 +98,7 @@ export class LampGlow extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   /** Chamar com os navios e a câmera já no lugar. */
   update(ships: readonly GlowingShip[], a: Atmosphere, eye: Vector3): void {
     let count = 0;
+    this.position.copy(eye);
     const [at, facing] = [new Vector3(), new Vector3()];
     for (const { object, glow, lamps, own } of ships) {
       object.updateMatrixWorld();
@@ -111,7 +112,7 @@ export class LampGlow extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
         if (normal) strength *= WINDOW_SHARE * Math.max(normal.clone().transformDirection(object.matrixWorld).dot(toEye.divideScalar(distance)), 0);
         if (own) strength *= NEAR_SHARE * Math.min(Math.max((distance - NEAR_FADE[0]) / (NEAR_FADE[1] - NEAR_FADE[0]), 0), 1);
         if (strength < 0.004) continue;
-        this.centers.setXYZ(count, at.x, at.y, at.z);
+        this.centers.setXYZ(count, at.x - eye.x, at.y - eye.y, at.z - eye.z);
         this.strengths.setX(count++, strength);
       }
     }

@@ -31,6 +31,10 @@ export class Projectiles {
     this.airborne = [...this.airborne, { flight: launch(shot), item, from, thrown }].slice(-MAX_AIRBORNE);
   }
 
+  reset(): void {
+    this.airborne = [];
+  }
+
   /** Leva os voos até `t` e devolve os que acabaram. */
   advance(t: number, world: (from: Pick<Airborne, 'from' | 'thrown'>) => World): Landing[] {
     if (this.airborne.length === 0) return [];

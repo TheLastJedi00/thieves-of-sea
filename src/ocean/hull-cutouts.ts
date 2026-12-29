@@ -7,6 +7,7 @@ import {
   RGBAFormat,
   Vector4,
   type Object3D,
+  type Vector3,
 } from 'three';
 import { CUTOUT_COLUMNS, CUTOUT_ROWS, type HullCutout } from '../ships/hull-cutout';
 
@@ -27,8 +28,8 @@ export interface OceanShip {
 }
 
 /**
- * Recorte da água dentro dos cascos e distância até eles, para o fragment shader. Ponto em
- * coordenadas do mundo, então vale com o navio em qualquer posição, rumo e inclinação.
+ * Recorte da água dentro dos cascos e distância até eles, para o fragment shader. Pontos a partir do
+ * centro da malha do mar, nos eixos do mundo: vale com o navio em qualquer posição, rumo e inclinação.
  */
 export const HULL_CUTOUTS_GLSL = /* glsl */ `
 uniform int hullCount;
@@ -37,10 +38,10 @@ uniform vec4 hullBounds[${MAX_HULLS}]; // meia-boca, meio comprimento, yMin, yMa
 uniform float hullLevels[${MAX_HULLS}]; // altura do navio no mundo
 uniform highp sampler2DArray hullProfiles;
 
-bool insideHull(vec3 world) {
+bool insideHull(vec3 point) {
   for (int i = 0; i < ${MAX_HULLS}; i++) {
     if (i >= hullCount) break;
-    vec3 p = (hullInverses[i] * vec4(world, 1.0)).xyz;
+    vec3 p = (hullInverses[i] * vec4(point, 1.0)).xyz;
     vec4 bounds = hullBounds[i];
     if (abs(p.x) > bounds.x * 1.2 || abs(p.z) > bounds.y * 1.5) continue;
     float v = (clamp((p.y - bounds.z) / (bounds.w - bounds.z), 0.0, 1.0) * ${CUTOUT_ROWS - 1}.0 + 0.5) / ${CUTOUT_ROWS}.0;
@@ -54,12 +55,12 @@ bool insideHull(vec3 world) {
 }
 
 /** Distância horizontal até o contorno (retangular) do casco mais próximo; 0 junto dele ou dentro. */
-float hullDistance(vec2 world) {
+float hullDistance(vec2 point) {
   float nearest = 1e4;
   for (int i = 0; i < ${MAX_HULLS}; i++) {
     if (i >= hullCount) break;
     vec4 bounds = hullBounds[i];
-    vec2 p = (hullInverses[i] * vec4(world.x, hullLevels[i], world.y, 1.0)).xz;
+    vec2 p = (hullInverses[i] * vec4(point.x, hullLevels[i], point.y, 1.0)).xz;
     nearest = min(nearest, length(max(abs(p) - bounds.xy, 0.0)));
   }
   return nearest;
@@ -90,11 +91,12 @@ export class HullCutouts {
     this.uniforms.hullProfiles.value.needsUpdate = true;
   }
 
-  /** Acompanha a posição e o balanço dos navios. */
-  update(): void {
+  /** Acompanha a posição e o balanço dos navios, com a malha do mar em `center`. */
+  update(center: Vector3): void {
+    const toWorld = new Matrix4().makeTranslation(center);
     this.ships.forEach(({ object }, i) => {
       object.updateMatrixWorld();
-      this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert();
+      this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert().multiply(toWorld);
       this.uniforms.hullLevels.value[i] = object.matrixWorld.elements[13];
     });
   }

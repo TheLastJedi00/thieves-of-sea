@@ -11,6 +11,7 @@ import {
   type Vector3,
 } from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
+import { recenter } from '../core/local-origin';
 import { lerp } from '../core/math';
 import { GRAVITY } from '../sea/waves';
 import { Rng } from '../textures/pixel-art';
@@ -47,7 +48,7 @@ const SPRITES = SPRAY_GRID * SPRAY_GRID;
 
 const VERTEX = /* glsl */ `
 #include <common>
-attribute vec3 origin;
+attribute vec3 origin; // a partir da malha, que fica perto da câmera
 attribute vec3 velocity;
 attribute vec3 life; // nascimento, duração, sprite (os índices da segunda metade são espelhados)
 uniform float time;
@@ -63,7 +64,7 @@ void main() {
   }
   vWear = age / life.y;
   vec3 center = origin + velocity * age - vec3(0.0, 0.5 * ${GRAVITY.toFixed(2)} * age * age, 0.0);
-  vec4 mvPosition = viewMatrix * vec4(center, 1.0);
+  vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy;
   gl_Position = projectionMatrix * mvPosition;
   vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);
@@ -134,6 +135,18 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     this.visible = this.aliveAt(t) > 0;
   }
 
+  /** Mantém a malha perto de `focus`, a câmera. */
+  follow(focus: Vector3): void {
+    recenter(this, this.geometry.getAttribute('origin'), focus);
+  }
+
+  /** Tira do ar tudo o que já foi lançado. */
+  reset(): void {
+    const life = this.geometry.getAttribute('life');
+    for (let i = 0; i < MAX_PARTICLES; i++) life.setX(i, UNUSED);
+    life.needsUpdate = true;
+  }
+
   /** Quantas partículas estão no ar (ou para sair) no instante `t`. */
   aliveAt(t: number): number {
     const life = this.geometry.getAttribute('life');
@@ -158,7 +171,7 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       const up = carry.y + speed * reach;
       const out = speed * rng.range(0.18, 0.5);
       const along = speed * 0.45 * side;
-      from.setXYZ(i, origin.x + outward.x * 0.5 - outward.z * side * width, origin.y, origin.z + outward.z * 0.5 + outward.x * side * width);
+      from.setXYZ(i, origin.x - this.position.x + outward.x * 0.5 - outward.z * side * width, origin.y, origin.z - this.position.z + outward.z * 0.5 + outward.x * side * width);
       velocity.setXYZ(i, carry.x * 0.75 + outward.x * out - outward.z * along, up, carry.z * 0.75 + outward.z * out + outward.x * along);
       // Cortina embaixo, respingos no alto.
       const sprite = reach > 0.82 ? 2 + rng.int(2) : reach > 0.65 ? 1 + rng.int(3) : rng.int(3);
