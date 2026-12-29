@@ -6,6 +6,7 @@ import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
 import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
+import type { Needle } from './needles';
 import type { PieceData } from './pieces';
 import type { PlantPatch, PlantSpot } from './plants';
 import type { SoilKind } from './soil';
@@ -149,6 +150,8 @@ export interface IslandData {
   readonly bluffs?: readonly Bluff[];
   /** Vales em rampa que cortam os maciços. */
   readonly valleys?: readonly Valley[];
+  /** Colunas de pedra, em `heightAt` e na colisão, e nunca no terreno desenhado. */
+  readonly needles?: readonly Needle[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
   readonly reach?: number;
   /** Só nos postos avançados. */

@@ -77,6 +77,8 @@ describe('folha de alturas', () => {
   it('toda ilha mantém a altura do catálogo na forma mais distante', () => {
     const land = landOf(RELIEF);
     for (const island of ISLANDS) {
+      // As agulhas ficam fora das folhas: quem as mostra é a coluna.
+      if (island.needles) continue;
       const top = unpackHeight(Math.max(...finish(land.build(island, 17)).heights));
       expect(top / island.height, island.name).toBeGreaterThan(0.94);
       expect(top / island.height, island.name).toBeLessThan(1.05);
@@ -99,6 +101,7 @@ describe('altura da malha', () => {
       for (let dx = -radius - 60; dx <= radius + 60; dx += 23) {
         for (let dz = -radius - 60; dz <= radius + 60; dz += 23) {
           const [nx, nz] = [Math.round((x + dx) / step) * step, Math.round((z + dz) / step) * step];
+          if (island.needles?.some((needle) => Math.hypot(nx - x - needle.x, nz - z - needle.z) < needle.radius)) continue;
           expect(Math.abs(terrainAt(nx, nz) - heightAt(nx, nz))).toBeLessThanOrEqual(0.005);
         }
       }

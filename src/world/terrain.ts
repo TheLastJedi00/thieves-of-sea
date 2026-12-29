@@ -3,6 +3,7 @@ import { footing, graded, massifsOf, seabedBy, shelfOf, withMasses, type Massif 
 import { coastDistance } from './coast';
 import { ISLANDS, type Channel, type Form, type Island, type Islet, type Plaza, type Point, type Trail } from './islands';
 import { MAP_HALF } from './map';
+import { withNeedles } from './needles';
 import { pathDistance } from './path';
 import { stepOf } from './sheet';
 
@@ -108,7 +109,7 @@ const INDEX_MARGIN = 10;
 export interface Relief {
   /** Altura do terreno em metros: positiva em terra, zero na costa e negativa no fundo do mar e das lagoas. */
   heightAt(x: number, z: number): number;
-  /** A mesma altura, como se só esta ilha existisse. */
+  /** A altura do terreno desenhado, sem as agulhas, como se só esta ilha existisse. */
   heightOf(island: Island, x: number, z: number): number;
   /** Ilhas cujo fundo pode chegar ao ponto: quase sempre uma ou nenhuma. */
   around(x: number, z: number): readonly Island[];
@@ -135,7 +136,7 @@ export function reliefOf(islands: readonly Island[]): Relief {
     heightAt(x, z) {
       const cell = cellAt(x, z);
       let height = SEA_FLOOR;
-      if (cell >= 0) for (const terrain of index[cell]) height = Math.max(height, islandHeight(terrain, x, z));
+      if (cell >= 0) for (const terrain of index[cell]) height = Math.max(height, withNeedles(terrain.island, x - terrain.island.x, z - terrain.island.z, islandHeight(terrain, x, z)));
       return height;
     },
     heightOf: (island, x, z) => islandHeight(terrainFor.get(island)!, x, z),

@@ -16,6 +16,10 @@ export const CRAG_ISLE: Island = {
     { outline: [2, 3, 4, [10, 20], [-30, -10], [-35, -70]], height: 56 },
     { outline: [[-132, 52], [-112, 56], [-110, 74], [-128, 78]], height: 14, barred: true },
   ],
+  needles: [
+    { x: -60, z: 50, radius: 5, height: 45, lean: 7, toward: 200 },
+    { x: 30, z: 95, radius: 4, height: 24 },
+  ],
   valleys: [{ path: [[-95, 32, 3], [-95, -35, 20]], width: 6 }],
   channels: [{ path: [[89.5, -170, -12], [89.5, 130, -12]], width: 20 }],
   trails: [{ path: [[-40, 74], [-95, 32], [-95, -40]], width: 3 }],
