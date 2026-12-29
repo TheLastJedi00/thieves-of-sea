@@ -22,6 +22,7 @@ import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
+import { EMPTY_CHART, type Chart } from './controls/chart-table';
 import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
 import { IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
@@ -32,6 +33,7 @@ import { changeSea, mixAt, steadySea } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
 import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
+import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
@@ -39,6 +41,7 @@ import type { ShipUserData } from './ships/build-ship';
 import { SLAM_ANCHORS } from './ships/parts/slam-points';
 import type { RoomId } from './ships/layout';
 import { Battle, type FightingShip } from './viewer/battle';
+import { ChartView } from './viewer/chart-view';
 import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV, FirstPersonCamera } from './viewer/first-person';
 import { Hud } from './viewer/hud';
@@ -66,7 +69,7 @@ app.append(touch.element);
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
-hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB`);
+hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
 
 const rain = new Rain();
 stage.scene.add(rain);
@@ -104,11 +107,14 @@ interface Vessel {
   voyage: Voyage;
   /** Baús, fogão e canhões. */
   gear: Gear;
+  /** Vista e marcadores do mapa na mesa do capitão. */
+  chart: Chart;
 }
 let vessel: Vessel | null = null;
 let grip: Grip = EMPTY_GRIP;
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
 let items: ItemView | null = null;
+let chartView: ChartView | null = null;
 
 let operator: Operator = IDLE_OPERATOR;
 /** Navio parado do painel de desenvolvimento, visto como o de outra tripulação. */
@@ -144,7 +150,7 @@ function placeOther(distance: number): void {
   const { x, z, heading } = courseAt(vessel!.voyage.course, now);
   // De lado para quem olha, para mostrar o costado.
   const place = { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading: heading + Math.PI / 2 };
-  other = { object, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length) };
+  other = { object, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
   lightOther(otherLit);
   stage.scene.add(object);
 }
@@ -322,6 +328,10 @@ stage.onUpdate((dt) => {
   items!.hold(grip.item, sight && ship.worldToLocal(stage.camera.position.clone()), firstPerson.state?.yaw ?? 0, firstPerson.state?.pitch ?? 0, room);
   items!.fly(ship, battle.flying(fighting(own), now));
   data.parts.doors.update(feet ? [feet] : [], dt);
+  prepareChart();
+  // Fora da sala, a mesa mostra a carta pintada no tampo.
+  chartView!.visible = room === 'cabin';
+  if (chartView!.visible) chartView!.update(own.chart, courseAt(own.voyage.course, now));
   interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
@@ -360,7 +370,7 @@ hud.createSelector(
     const now = clock.now();
     // O navio novo recomeça parado, no lugar e no rumo do anterior.
     const place = vessel ? courseAt(vessel.voyage.course, now) : START;
-    vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length) };
+    vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
     operator = IDLE_OPERATOR;
     grip = EMPTY_GRIP;
     input.release();
@@ -370,6 +380,9 @@ hud.createSelector(
     items?.dispose();
     items = new ItemView(data.parts.lamps.uniforms);
     ship.add(items);
+    chartView?.dispose();
+    chartView = new ChartView(data.parts.lamps.uniforms, ship.getObjectByName('map_table')!.position);
+    ship.add(chartView);
     setAfloat([vessel, ...afloat.filter((ship) => ship === other)]);
     stage.lighting.follow(ship);
     rain.setShip({ object: ship, cover: data.cover });
