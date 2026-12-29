@@ -1,3 +1,5 @@
+import type { Soil } from '../world/soil';
+
 /**
  * Piso, teto e colisão do corpo do jogador, e o andar e o cair sobre eles. `NavSpace` é o que um lugar
  * responde; `ShipNav`, o mapa de navegação de um navio, em metros e no espaço dele (proa em -Z, Y para
@@ -67,6 +69,8 @@ export const STEP_HEIGHT = 0.3;
  * passar por vãos mais estreitos que ele.
  */
 export const MAX_MOVE = 0.05;
+/** Encosta mais íngreme em que se sobe, em radianos: 40°. */
+export const MAX_SLOPE = (40 * Math.PI) / 180;
 
 /** Folga das comparações de altura e de contato. */
 const EPSILON = 1e-4;
@@ -81,11 +85,18 @@ export interface Vec3 {
 
 /** Superfície que sustenta o corpo. */
 export interface Support {
-  readonly kind: 'floor' | 'ramp' | 'block';
-  /** Identidade do piso ou da rampa; vazia nos blocos. */
+  readonly kind: 'floor' | 'ramp' | 'block' | 'terrain';
+  /** Identidade do piso ou da rampa; vazia nos outros. */
   readonly id: string;
   readonly y: number;
+  /** Inclinação do terreno, em radianos. O resto não tem: rampa e escada se sobem sempre. */
+  readonly slope?: number;
+  /** Solo do que está debaixo do pé, em terra. */
+  readonly soil?: Soil;
 }
+
+/** Se dá para ficar em pé e saltar dali. Encosta íngreme demais apoia o corpo, mas não é chão. */
+export const isFooting = ({ slope = 0 }: Support): boolean => slope <= MAX_SLOPE;
 
 /** Lugar livre mais próximo. `clear` é falso quando o corpo não cabe ali. */
 export interface Resolved {
@@ -305,6 +316,8 @@ function settle(space: NavSpace, from: Vec3, x: number, z: number, snapDown: num
     settled = nextY === y && i > 0;
     y = nextY;
   }
+  // Por uma encosta íngreme demais só se desce.
+  if (ground && y > from.y + EPSILON && !isFooting(ground)) return null;
   if (!settled && overlaps(space, x, z, y)) return null;
   if (space.ceilingAt(x, z, y, STEP_HEIGHT) < y + PLAYER_HEIGHT - EPSILON) return null;
   const to = { x, y, z, ground };
