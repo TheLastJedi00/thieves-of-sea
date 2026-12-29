@@ -30,8 +30,8 @@ const spanOf = (a: Finger, b: Finger): number => Math.max(1, Math.hypot(a.x - b.
 /**
  * Toque: joystick flutuante na metade esquerda do elemento, com centro onde o dedo encosta, e
  * olhar por arrasto na direita. Cada dedo mantém o papel até ser solto. Toques que
- * começam fora da área segura (`insets`) são do aparelho, e não do jogo. Com `pinching`, dois dedos em
- * qualquer lugar fazem a pinça, que vale pela roda do mouse. O elemento precisa de `touch-action: none`.
+ * começam fora da área segura (`insets`) são do aparelho, e não do jogo. Com `pinching` (mapa aberto) não há
+ * joystick: um dedo arrasta em qualquer lugar, e dois fazem a pinça, que vale pela roda do mouse. O elemento precisa de `touch-action: none`.
  */
 export class TouchControls implements InputSource {
   private readonly looked = new LookAccumulator();
@@ -58,15 +58,13 @@ export class TouchControls implements InputSource {
       if (x < left + safe.left || x > left + width - safe.right || y < top + safe.top || y > top + height - safe.bottom) return;
       const finger: Finger = { id, startX: x, startY: y, x, y };
       if (this.pinch) return;
-      const other = this.stick ?? this.looking;
-      if (this.pinchable && other) {
+      if (this.pinchable && this.looking) {
+        this.pinch = { fingers: [this.looking, finger], span: spanOf(this.looking, finger) };
         this.looking = null;
-        this.releaseStick();
-        this.pinch = { fingers: [other, finger], span: spanOf(other, finger) };
         capturePointer(element, id);
         return;
       }
-      if (x - left < width / 2) {
+      if (!this.pinchable && x - left < width / 2) {
         if (this.stick) return;
         this.stick = finger;
         this.view.show(x, y, 0, 0);
@@ -119,10 +117,14 @@ export class TouchControls implements InputSource {
     if (!on) this.release();
   }
 
-  /** Se dois dedos fazem a pinça, em vez de andar e olhar. */
+  /** Se os dedos arrastam e aproximam o mapa, em vez de andar e olhar. */
   set pinching(on: boolean) {
     this.pinchable = on;
     if (!on) this.pinch = null;
+    else if (this.stick) {
+      this.looking ??= this.stick;
+      this.releaseStick();
+    }
   }
 
   get move(): Move {

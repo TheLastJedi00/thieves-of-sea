@@ -287,7 +287,7 @@ describe('aproximar o mapa', () => {
 
   it('durante a pinça, os dedos não arrastam nem andam; o que sobra volta a arrastar, sem salto', () => {
     const { element, input, view } = pinching();
-    expect(view.hide).toHaveBeenCalled();
+    expect(view.show).not.toHaveBeenCalled();
     fire(element, 'pointermove', touch(1, 200, 250));
     fire(element, 'pointermove', touch(2, 600, 350));
     expect(input.read()).toMatchObject({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
@@ -296,6 +296,27 @@ describe('aproximar o mapa', () => {
     const { look, choice } = input.read();
     expect(look.yaw).toBeCloseTo(-10 * DRAG_LOOK_SPEED);
     expect(choice.scroll).toBe(0);
+  });
+
+  it('com o mapa aberto, um dedo na metade esquerda também arrasta', () => {
+    const { element, input, view, touchControls } = setup();
+    touchControls.pinching = true;
+    fire(element, 'pointerdown', touch(1, 100, 300));
+    fire(element, 'pointermove', touch(1, 110, 300));
+    const { move, look } = input.read();
+    expect(move).toEqual({ x: 0, y: 0 });
+    expect(look.yaw).toBeCloseTo(-10 * DRAG_LOOK_SPEED);
+    expect(view.show).not.toHaveBeenCalled();
+  });
+
+  it('abrir o mapa com o dedo no joystick faz esse dedo arrastar, sem salto', () => {
+    const { element, input, touchControls } = setup();
+    fire(element, 'pointerdown', touch(1, 100, 300));
+    fire(element, 'pointermove', touch(1, 150, 300));
+    touchControls.pinching = true;
+    expect(input.read()).toMatchObject({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
+    fire(element, 'pointermove', touch(1, 160, 300));
+    expect(input.read().look.yaw).toBeCloseTo(-10 * DRAG_LOOK_SPEED);
   });
 
   it('sem o mapa aberto, dois dedos continuam andando e olhando', () => {
