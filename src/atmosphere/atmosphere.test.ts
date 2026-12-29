@@ -64,4 +64,32 @@ describe('atmosfera', () => {
     expect([night.moonDisc, night.sunDisc, night.stars, night.night]).toEqual([1, 0, 1, 1]);
     expect([noon.moonDisc, noon.stars, noon.night]).toEqual([0, 0, 0]);
   });
+
+  describe('nas Águas Negras', () => {
+    const beyond = (hour: (typeof HOURS)[number]['id'], sea: (typeof SEA_STATES)[number]['id'], border: number) => atmosphereAt(dayAt(steadyHour(hour), 0), mixAt(steadySea(sea), 0), border);
+
+    it.each(COMBINATIONS)('%s com %s escurece e fecha a névoa, sem esconder o navio', (hour, sea) => {
+      const [inside, out] = [at(hour, sea), beyond(hour, sea, 1)];
+      expect(beyond(hour, sea, 0)).toEqual(inside);
+      for (const n of numbers(out)) expect(Number.isFinite(n)).toBe(true);
+      expect(luma(out.horizon)).toBeLessThan(luma(inside.horizon) * 0.4);
+      expect(out.lightIntensity).toBeLessThan(inside.lightIntensity * 0.5);
+      expect(out.ambientIntensity).toBeGreaterThan(0.3);
+      expect(out.sunDisc + out.moonDisc + out.stars + out.glowStrength).toBe(0);
+      expect(out.fogEnd).toBeGreaterThan(out.fogStart);
+      for (let d = 20; d <= 440; d += 20) expect(fogAt(out, d, 4)).toBeGreaterThanOrEqual(fogAt(inside, d, 4));
+      expect(fogAt(out, 130, 4)).toBe(1);
+      expect(fogAt(out, 40, 4)).toBeLessThan(0.5);
+    });
+
+    it.each(COMBINATIONS)('%s com %s muda sem saltos ao longo da faixa', (hour, sea) => {
+      for (let b = 0; b < 1; b += 0.01) {
+        const [a, c] = [beyond(hour, sea, b), beyond(hour, sea, b + 0.01)];
+        expect(c.fogEnd).toBeLessThanOrEqual(a.fogEnd);
+        expect(a.fogEnd - c.fogEnd).toBeLessThan(5);
+        expect(Math.abs(c.lightIntensity - a.lightIntensity)).toBeLessThan(0.04);
+        a.horizon.forEach((v, i) => expect(Math.abs(c.horizon[i] - v)).toBeLessThan(0.02));
+      }
+    });
+  });
 });

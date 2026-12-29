@@ -97,12 +97,42 @@ const NIGHT_CLOUD = 0.6;
 /** Raiz de -ln(0,02): leva a visibilidade à densidade de uma névoa exponencial quadrática. */
 const VEIL = Math.sqrt(-Math.log(0.02));
 
+/** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu e até onde se vê, em metros. */
+const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, visibility: 105, fogHeight: 250, fogStart: 80, fogEnd: 115 };
+
 const HOUR_IDS = Object.keys(LOOKS) as HourId[];
 const SEA_IDS = Object.keys(CLIMATES) as SeaStateId[];
 const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-/** Atmosfera da hora `day` com a mistura de mar `sea`. */
-export function atmosphereAt(day: DayMoment, sea: SeaMix): Atmosphere {
+/** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa. */
+export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0): Atmosphere {
+  const inside = insideMap(day, sea);
+  return border > 0 ? blackened(inside, border) : inside;
+}
+
+/** Águas Negras: o céu apaga, e a névoa, já escura, fecha em volta do navio. */
+function blackened(a: Atmosphere, border: number): Atmosphere {
+  const { light, ambient, sky, visibility, fogHeight, fogStart, fogEnd } = BLACK_WATERS;
+  const dim = (color: LinearRGB): LinearRGB => [0, 1, 2].map((i) => color[i] * lerp(1, sky, border)) as unknown as LinearRGB;
+  const left = 1 - border;
+  return {
+    ...a,
+    lightIntensity: a.lightIntensity * lerp(1, light, border),
+    ambientIntensity: a.ambientIntensity * lerp(1, ambient, border),
+    zenith: dim(a.zenith),
+    horizon: dim(a.horizon),
+    glowStrength: a.glowStrength * left,
+    sunDisc: a.sunDisc * left,
+    moonDisc: a.moonDisc * left,
+    stars: a.stars * left,
+    fogDensity: lerp(a.fogDensity, VEIL / visibility, border),
+    fogHeight: lerp(a.fogHeight, fogHeight, border),
+    fogStart: lerp(a.fogStart, fogStart, border),
+    fogEnd: lerp(a.fogEnd, fogEnd, border),
+  };
+}
+
+function insideMap(day: DayMoment, sea: SeaMix): Atmosphere {
   const hour = (pick: (look: HourLook) => number): number => HOUR_IDS.reduce((sum, id) => sum + day.mix[id] * pick(LOOKS[id]), 0);
   const color = (key: 'light' | 'sky' | 'ground' | 'zenith' | 'horizon' | 'glow'): LinearRGB => [hour((l) => l[key][0]), hour((l) => l[key][1]), hour((l) => l[key][2])];
   const climate = (key: keyof Climate): number => SEA_IDS.reduce((sum, id) => sum + sea[id] * CLIMATES[id][key], 0);

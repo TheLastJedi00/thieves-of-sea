@@ -49,6 +49,7 @@ import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/qu
 import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
+import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -114,6 +115,8 @@ let operator: Operator = IDLE_OPERATOR;
 /** Navio parado do painel de desenvolvimento, visto como o de outra tripulação. */
 let other: Vessel | null = null;
 let otherLit = true;
+/** O navio está além da borda do mapa. */
+let beyond = false;
 
 /** Navios que a água reconhece: o do jogador e os que estão à vista. */
 let afloat: readonly Vessel[] = [];
@@ -161,6 +164,11 @@ const dev =
           if (!vessel) return;
           letGo(vessel);
           firstPerson.start(vessel.object, view);
+        },
+        travel: (place) => {
+          if (!vessel) return;
+          battle.reset();
+          vessel.voyage = startVoyage(place, clock.now());
         },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
         testLights: lightOther,
@@ -281,7 +289,7 @@ stage.onUpdate((dt) => {
   floatShip(own, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
-  const atmosphere = atmosphereAt(dayAt(day, now), mix);
+  const atmosphere = atmosphereAt(dayAt(day, now), mix, borderAt(ship.position.x, ship.position.z));
   stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
@@ -325,6 +333,10 @@ stage.onUpdate((dt) => {
   interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
+  if (isBeyond(beyond, ship.position.x, ship.position.z) !== beyond) {
+    beyond = !beyond;
+    interaction.announce(beyond ? BORDER_NOTICES.out : BORDER_NOTICES.back, now, 4);
+  }
   interaction.update(now);
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: courseAt(own.voyage.course, now).heading } : null);
 
