@@ -154,10 +154,58 @@ export const PALM_MEDIUM: readonly IslandData[] = [
   {
     id: 'baia-da-tartaruga', name: 'Baía da Tartaruga', kind: 'medium', x: -450, z: 1700, radius: 150, height: 37,
     rise: 26, ground: 2, shoal: 55,
-    coast: [[-10, -134], [51, -140], [87, -120], [117, -81], [145, -19], [135, 12], [123, 72], [79, 100], [42, 123], [-8, 142], [-33, 121], [-43, 44], [-44, 31], [-96, 12], [-133, -24], [-114, -55], [-79, -103], [-49, -123]],
+    // O casco é o morro; a cabeça, o penedo a oeste, com a boca da gruta virada para a baía.
+    coast: [[-10, -134], [51, -140], [87, -120], [117, -81], [145, -19], [135, 12], [123, 72], [79, 100], [42, 123], [-8, 142], [-34, 124], [-30, 92], [-12, 62], [-22, 36], [-52, 20], [-84, 6], [-112, 8], [-138, -12], [-142, -40], [-120, -62], [-88, -62], [-72, -84], [-49, -123]],
     forms: [
       { kind: 'hill', x: 45, z: -35, radius: 100, across: 95, turn: 140, height: 37 },
       { kind: 'hill', x: 50, z: 75, radius: 63, across: 51, turn: 119, height: 9 },
+      { kind: 'plateau', x: -112, z: -26, radius: 40, across: 38, turn: 90, top: 0.7, height: 18 },
+    ],
+    channels: [{ path: [[-104, 52, -3], [-104, 13, -2.4]], width: 9 }],
+    pieces: [
+      {
+        kind: 'grotto', id: 'gruta', x: -104, z: 12, heading: 352,
+        path: [
+          { ahead: 0, half: 2.8, roof: 4.2, floor: -2.4 },
+          { ahead: 14, half: 2.8, roof: 3.8, floor: -2.4 },
+          { ahead: 23, side: 0, half: 4, roof: 4.2, floor: -1.5 },
+          { ahead: 35, side: -1, half: 3.8, roof: 3.5, floor: 0.7 },
+        ],
+      },
+    ],
+    trails: [{ path: [[63, 107], [69, 81], [54, 39], [75, 15], [81, 0], [81, -15], [69, -36], [60, -39], [48, -36]], width: 2.4 }],
+    soils: [
+      { kind: 'forest', x: 45, z: -35, radius: 82, across: 78, turn: 140 },
+      { kind: 'rock', x: -112, z: -26, radius: 31, across: 28, turn: 90 },
+      { kind: 'mud', x: -30, z: 92, radius: 42, across: 17, turn: 15 },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 82, z: 92, heading: 145 },
+      { id: 'gruta.1', kind: 'grotto', x: -109.5, z: -21, y: 0.65, heading: 172 },
+      { id: 'mangue.1', kind: 'landmark', x: -17, z: 88, heading: 270 },
+    ],
+    digs: [[-58, 6], [-66, -46], [20, 112], [106, 60], [-34, -88], [20, 96]],
+    plants: {
+      patches: [
+        { kinds: 'tree', x: 45, z: -35, radius: 78, across: 74, turn: 140, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 45, z: -35, radius: 76, across: 72, turn: 140, every: 16 },
+        { kinds: 'mangrove', x: -26, z: 92, radius: 46, across: 24, turn: 15, every: 20 },
+        { kinds: { palm: 3, bentPalm: 2 }, x: 30, z: -10, radius: 150, across: 125, turn: 0, every: 280 },
+        { kinds: { grass: 6, flowers: 1 }, x: 50, z: 78, radius: 42, across: 30, turn: 119, every: 6 },
+        { kinds: { bush: 1, grass: 4 }, x: -112, z: -26, radius: 20, every: 9 },
+        { kinds: { boulder: 2, flatRock: 2, crag: 2 }, x: -122, z: -26, radius: 48, across: 34, turn: 0, every: 55 },
+        // A baía é um jardim de coral.
+        { kinds: 'coral', x: -68, z: 74, radius: 62, across: 48, turn: 140, every: 22 },
+        { kinds: 'coral', x: 0, z: 0, radius: 195, every: 220 },
+      ],
+      spots: [{ kind: 'uprightPalm', x: -116, z: -30, size: 1.2, turn: 270 }],
+    },
+    animals: [
+      { kind: 'crab', x: 84, z: 92, radius: 32, count: 6 },
+      { kind: 'crab', x: -50, z: 14, radius: 26, count: 5 },
+      { kind: 'fish', x: -62, z: 70, radius: 9, count: 8 },
+      { kind: 'fish', x: -84, z: 96, radius: 9, count: 8 },
+      { kind: 'fish', x: -100, z: 44, radius: 7, count: 8 },
     ],
   },
   {
