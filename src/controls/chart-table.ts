@@ -1,3 +1,4 @@
+import type { Storm } from '../climate/storms';
 import type { InputActions } from '../input/actions';
 import type { ShipPlace } from '../sea/ship-motion';
 import { centerOn, pan, restView, spanOf, zoomBy, zoomTo, type ChartView } from './chart';
@@ -51,10 +52,10 @@ export function handleChart(chart: Chart, was: Operator, operator: Operator, han
 }
 
 /** Aviso de quem lê o mapa: o que está na mira e o que se pode fazer. */
-export function chartPrompt(chart: Chart, ship: ShipPlace): Prompt {
+export function chartPrompt(chart: Chart, ship: ShipPlace, storms: readonly Storm[] = []): Prompt {
   const view = viewOf(chart, ship);
   return {
-    title: aimTitle(aimInfo(view, ship)),
+    title: aimTitle(aimInfo(view, ship, storms)),
     interact: { label: 'Sair', hold: false },
     interactAlt: { label: markerUnderAim(chart.markers, view) ? 'Desmarcar' : 'Marcar', hold: false },
   };

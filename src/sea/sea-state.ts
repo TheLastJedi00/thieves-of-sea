@@ -44,6 +44,9 @@ function blendAt(state: SeaState, t: number): SeaBlend {
 
 const over = ({ live, coast, open, storm }: SeaBlend, mix: SeaMix): SeaMix => ({ coast: coast + live * mix.coast, open: open + live * mix.open, storm: storm + live * mix.storm });
 
+/** Quanto do mar é o de cada lugar, de 0 a 1: com um modelo imposto, 0. */
+export const liveShare = (state: SeaState, t: number): number => blendAt(state, t).live;
+
 /** Mistura dos modelos num ponto do mapa e no instante `t`. Um mar imposto é igual em todo lugar. */
 export function mixAt(state: SeaState, t: number, x = 0, z = 0): SeaMix {
   const blend = blendAt(state, t);

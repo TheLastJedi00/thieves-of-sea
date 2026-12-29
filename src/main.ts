@@ -2,6 +2,8 @@ import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
+import { stormSkyAt } from './atmosphere/storm-sky';
+import { stormsAt } from './climate/storms';
 import { changeHour, shownDay, steadyHour } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
@@ -31,7 +33,7 @@ import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { LIVE_SEA, changeSea, seaWeather } from './sea/sea-state';
+import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
 import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
@@ -332,10 +334,12 @@ stage.onUpdate((dt) => {
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
-  const { x: eyeX, z: eyeZ } = stage.camera.position;
-  const weather = seaWeather(sea, now, eyeX, eyeZ);
-  const atmosphere = atmosphereAt(shownDay(day, now), weather.mix, borderAt(eyeX, eyeZ), weather.ash);
-  stage.lighting.update(atmosphere);
+  const eye = stage.camera.position;
+  const weather = seaWeather(sea, now, eye.x, eye.z);
+  const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
+  const storms = stormsAt(now);
+  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share: liveShare(sea, now) });
+  stage.lighting.update(atmosphere, sky);
   rain.update(sea, weather, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
@@ -369,8 +373,8 @@ stage.onUpdate((dt) => {
   // Fora da sala, a mesa mostra a carta pintada no tampo.
   chartView!.visible = room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
-  if (chartView!.visible) chartView!.update(own.chart, place);
-  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
+  if (chartView!.visible) chartView!.update(own.chart, place, storms);
+  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));

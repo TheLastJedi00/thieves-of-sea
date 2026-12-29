@@ -16,7 +16,7 @@ export interface Storm {
   readonly speed: number;
 }
 
-const RADIUS = 1000;
+export const STORM_RADIUS = 1000;
 /** Até esta distância do centro, em metros, a força é total. */
 const CORE = 500;
 /** Intervalo entre dois nascimentos, vida inteira e tempo de se formar ou desfazer, em segundos. */
@@ -24,7 +24,7 @@ const INTERVAL = 600;
 export const STORM_LIFE = 1800;
 const FADE = 180;
 /** Quantas estão no mapa ao mesmo tempo. */
-const ACTIVE = STORM_LIFE / INTERVAL;
+export const ACTIVE_STORMS = STORM_LIFE / INTERVAL;
 
 const route = (fromX: number, fromZ: number, toX: number, toZ: number) => {
   const [dx, dz] = [toX - fromX, toZ - fromZ];
@@ -48,11 +48,11 @@ const ROUTES = [
 export function stormsAt(t: number): Storm[] {
   const newest = Math.floor(t / INTERVAL);
   const storms: Storm[] = [];
-  for (let id = newest - ACTIVE + 1; id <= newest; id++) {
+  for (let id = newest - ACTIVE_STORMS + 1; id <= newest; id++) {
     const { fromX, fromZ, toX, toZ, heading, speed } = ROUTES[((id % ROUTES.length) + ROUTES.length) % ROUTES.length];
     const age = t - id * INTERVAL;
     const strength = smoothstep(0, FADE, Math.min(age, STORM_LIFE - age));
-    storms.push({ id, x: lerp(fromX, toX, age / STORM_LIFE), z: lerp(fromZ, toZ, age / STORM_LIFE), radius: RADIUS, strength, heading, speed });
+    storms.push({ id, x: lerp(fromX, toX, age / STORM_LIFE), z: lerp(fromZ, toZ, age / STORM_LIFE), radius: STORM_RADIUS, strength, heading, speed });
   }
   return storms;
 }

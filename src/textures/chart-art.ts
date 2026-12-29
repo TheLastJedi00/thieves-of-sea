@@ -93,8 +93,8 @@ INKS.forEach((color, i) =>
 // ---- Pergaminho, moldura e rosa: iguais em toda vista ----
 
 /** Moldura: a faixa das letras e dos números, e a beira dos outros dois lados. */
-const BAND = { top: 11, left: 14, other: 5 } as const;
-const ROSE = { x: W - 21, y: H - 21, radius: 14 } as const;
+export const BAND = { top: 11, left: 14, other: 5 } as const;
+export const ROSE = { x: W - 21, y: H - 21, radius: 14 } as const;
 
 const STAIN = new Uint8Array(W * H);
 const CHROME = new Uint8Array(W * H);

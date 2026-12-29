@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CHART, metersPerPixel, shipOnChart, ZOOMS } from '../controls/chart';
+import { stormsAt } from '../climate/storms';
+import { CHART, metersPerPixel, shipOnChart, toChart, ZOOMS } from '../controls/chart';
 import { MAX_MARKERS } from '../controls/chart-markers';
 import { EMPTY_CHART, type Chart } from '../controls/chart-table';
 import { measure } from '../core/measure';
@@ -67,6 +68,28 @@ describe('mapa sobre a mesa', () => {
     expect(middle(view, 0).x).toBeCloseTo(CHART.width / 2 + 100 / metersPerPixel({ x: 0, z: 0, zoom: 8 }), 0);
     view.update(EMPTY_CHART, { x: 0, z: 0, heading: 0 });
     expect(shown()).toEqual([SHIP]);
+  });
+
+  it.each(ZOOMS)('em %i×, as tempestades ficam no lugar e no tamanho reais, sem redesenhar a textura', (zoom) => {
+    const view = new ChartView(lamps, TABLE);
+    const chart = reading(1000, -1500, zoom);
+    const place = { x: 0, z: 0, heading: 0 };
+    const now = 600 * 5000;
+    view.update(chart, place, stormsAt(now));
+    const drawn = view.texture.version;
+    for (const t of [now + 300, now + 590]) {
+      view.update(chart, place, stormsAt(t));
+      stormsAt(t).forEach((storm, i) => {
+        const { x, y, z: radius, w: strength } = view.storms.value[i];
+        const exact = toChart(chart.view!, storm.x, storm.z);
+        expect(Math.hypot(x - exact.x, y - exact.y)).toBeLessThan(1);
+        expect(radius * metersPerPixel(chart.view!)).toBeCloseTo(storm.radius);
+        expect(strength).toBe(storm.strength);
+      });
+    }
+    expect(view.texture.version).toBe(drawn);
+    view.update(chart, place, []);
+    expect(view.storms.value.every(({ w }) => w === 0)).toBe(true);
   });
 
   it('só redesenha a textura quando a vista muda', () => {
