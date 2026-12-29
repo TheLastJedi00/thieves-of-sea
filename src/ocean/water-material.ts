@@ -1,19 +1,23 @@
-import { Color, MeshLambertMaterial, SRGBColorSpace, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
+import { MeshLambertMaterial, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Weather } from '../climate/climate';
+import { CAVE_SHADE_GLSL, CAVE_UNIFORMS } from './cave-shade';
+import { regionWeights } from '../climate/regions';
 import { mod } from '../core/math';
 import { SEA_STATES, type SeaStateId } from '../sea/waves';
 import { velocityTo } from '../sea/wind';
 import { PALETTE, SEA_RAMPS } from '../textures/palette';
-import type { RGB } from '../textures/pixel-art';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
 import { RIPPLE_MEAN, WATER_SIZE, createWaterTexture } from '../textures/water-textures';
 import { FOAM_LEVELS, FOAM_TRAIL } from './foam';
 import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FULL_FOG, WAVES_REACH } from './ocean-grid';
+import { SHORE_GLSL } from './shore-map';
+import { REGION_WATER, SHALLOWS_GLSL, SHALLOW_STOPS, WATER_BLEND, linear } from './shallows';
+import { SURF_DEPTH, SURF_GLSL } from './surf';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
-import { MAP_HALF } from '../world/map';
+import { MAP_HALF, REGION_IDS } from '../world/map';
 
 /** Período, em metros, de tudo o que se repete na água: as posições enviadas à GPU são módulo dele. */
 export const WATER_PERIOD = 64;
@@ -24,18 +28,20 @@ const RIPPLE_DRIFT = [
 ] as const;
 /** Até esta profundidade, em metros, a água é transparente em qualquer estado; dali em diante, começa a ficar opaca. */
 const CLEAR_DEPTH = 1.5;
-/** Profundidade em que a água já é opaca, em metros, por estado. */
-const OPAQUE_DEPTH: Record<SeaStateId, number> = { coast: 5, open: 4, storm: 3 };
+/** Quanto da `opaqueDepth` da região sobra em cada estado: a água agitada é mais turva. */
+const CLARITY: Record<SeaStateId, number> = { coast: 1, open: 0.8, storm: 0.6 };
 /** Peso mínimo da distância percorrida na água: vista de lado, uma crista não vira vidro. */
 const SIDE_ABSORPTION = 0.35;
+/** Quanto do fundo a cor do baixio já cobre no meio dele: a areia clareia a beira, e o turquesa vem logo depois. */
+const BED_TINT = 0.75;
 /** Força do reflexo do navio por estado: com ondas altas, um plano só já não representa a água. */
 const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.5, storm: 0.3 };
 /** Quanto a água perde de cor e de brilho nas Águas Negras: o que sobra deixa ver a espuma e as ondas. */
 const BLACKNESS = 0.96;
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
-
-const linear = ([r, g, b]: RGB): Color => new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
+/** E entre uma cor do baixio e a seguinte. */
+const SHALLOW_TONES = 4;
 
 const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : value.toPrecision(7));
 const floats = (values: readonly number[]): string => values.map(float).join(', ');
@@ -54,7 +60,10 @@ export function createWaterUniforms() {
     waterEye: { value: new Vector3() },
     /** Quanto cada leitura das marolas já andou, em metros, módulo `WATER_PERIOD`. */
     waterDrift: { value: new Vector4() },
-    waterOpaqueDepth: { value: OPAQUE_DEPTH.coast },
+    /** Parte do período das vagas da praia (`surfPhase`). */
+    surfPhase: { value: 0 },
+    /** Profundidade em que a água já é opaca, em metros. */
+    waterOpaqueDepth: { value: REGION_WATER.middle.opaqueDepth },
     mirrorStrength: { value: 1 },
     foamShadow: { value: linear(PALETTE.foam.shadow) },
     foamBase: { value: linear(PALETTE.foam.base) },
@@ -64,7 +73,7 @@ export function createWaterUniforms() {
 export type WaterUniforms = ReturnType<typeof createWaterUniforms>;
 
 /**
- * Leva a água `dt` segundos adiante. O clima é o de quem olha: transparência, reflexo e rumo das marolas
+ * Leva a água `dt` segundos adiante. O clima e a região são os de quem olha: transparência, reflexo e rumo das marolas
  * não mudam de um ponto da água para outro. A deriva se soma quadro a quadro: multiplicada pelo relógio,
  * ela saltaria quilômetros a cada giro do vento.
  */
@@ -74,26 +83,32 @@ export function updateWaterUniforms(uniforms: WaterUniforms, { heading, mix }: W
   const drift = uniforms.waterDrift.value;
   const [a, b] = RIPPLE_DRIFT.map(({ speed, turn }) => velocityTo(heading + turn, speed * dt));
   drift.set(mod(drift.x + a.x, WATER_PERIOD), mod(drift.y + a.z, WATER_PERIOD), mod(drift.z + b.x, WATER_PERIOD), mod(drift.w + b.z, WATER_PERIOD));
-  uniforms.waterOpaqueDepth.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * OPAQUE_DEPTH[id], 0);
+  const regions = regionWeights(originX, originZ, WATER_BLEND);
+  const clear = REGION_IDS.reduce((sum, id) => sum + regions[id] * REGION_WATER[id].opaqueDepth, 0);
+  uniforms.waterOpaqueDepth.value = clear * SEA_STATES.reduce((sum, { id }) => sum + mix[id] * CLARITY[id], 0);
   uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
 }
 
 const VERTEX_PARS = /* glsl */ `
 ${WAVES_GLSL}
+${SHALLOWS_GLSL}
 uniform vec2 waveFocus;
+uniform vec2 waterCenter;
 varying vec3 vOceanPoint; // a partir do centro da malha
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
 varying vec3 vOceanSeas; // peso de cada mar
+varying vec4 vOceanRegions; // e de cada região, na cor do baixio
 `;
 
 const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
 // A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
 vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
-vec3 oceanOffset = oceanWave(position.xz, climate, length(position.xz - waveFocus), objectNormal, vOceanCompression);
+vec3 oceanOffset = oceanWave(position.xz, climate, shoreBed(position.xz), length(position.xz - waveFocus), objectNormal, vOceanCompression);
 vOceanSeas = oceanMix(climate);
+vOceanRegions = waterRegions(waterCenter + position.xz);
 vOceanRest = position.xz;
 vOceanNormal = objectNormal;
 `;
@@ -104,6 +119,7 @@ varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
 varying vec3 vOceanSeas;
+varying vec4 vOceanRegions;
 uniform highp sampler2DArray waterTexture;
 uniform vec2 waterOrigin;
 uniform vec2 waterCenter;
@@ -122,6 +138,9 @@ uniform vec3 foamShadow;
 uniform vec3 foamBase;
 uniform vec3 foamLight;
 ${HULL_CUTOUTS_GLSL}
+${SHORE_GLSL}
+${SHALLOWS_GLSL}
+${SURF_GLSL}
 ${WATER_BANDS_GLSL}
 const float WATER_DENSITIES[${FAR_BAND + 1}] = float[${FAR_BAND + 1}](${[...WATER_BANDS.map((b) => b.density), FAR_DENSITY].map((d) => `${d}.0`).join(', ')});
 
@@ -140,16 +159,26 @@ vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
 
-/** Casco visto dentro da água em \`uv\`: cor e quanto dela sobra depois de atravessar a água. \`descent\` é quanto o olhar desce por metro. */
-vec4 readSubmerged(vec2 uv, float surfaceDepth, float descent) {
+/** Metros de água que o olhar atravessa em \`uv\`, da superfície ao que há dentro dela: negativo se está à frente, e enorme se não há nada. */
+float submergedReach(vec2 uv, float surfaceDepth) {
   float depth = texture(submergedDepth, uv).x;
-  if (depth >= 1.0) return vec4(0.0);
-  float hullDepth = waterDepthRange.x * waterDepthRange.y / (waterDepthRange.y - depth * (waterDepthRange.y - waterDepthRange.x));
-  float water = hullDepth - surfaceDepth;
+  if (depth >= 1.0) return 1e5;
+  return waterDepthRange.x * waterDepthRange.y / (waterDepthRange.y - depth * (waterDepthRange.y - waterDepthRange.x)) - surfaceDepth;
+}
+
+/**
+ * O que está dentro da água em \`uv\`: cor e quanto dela sobra depois de atravessar a água. \`descent\` é quanto
+ * o olhar desce por metro, e \`bed\`, a profundidade ali: o fundo toma a cor do baixio antes do que boia sobre ele.
+ */
+vec4 readSubmerged(vec2 uv, float surfaceDepth, float descent, float bed) {
+  float water = submergedReach(uv, surfaceDepth);
+  if (water > 1e4) return vec4(0.0);
   // À frente da superfície: é a parte seca do casco, que não está dentro da água.
   if (water < 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
   float below = water * max(descent, ${SIDE_ABSORPTION});
-  return vec4(texture(submergedMap, uv).rgb, 1.0 - smoothstep(${CLEAR_DEPTH}, waterOpaqueDepth, below));
+  float ground = smoothstep(0.5, 0.9, water * descent / max(bed, 0.1));
+  float tinted = ${BED_TINT} * ground * clamp(bed / ${float(SHALLOW_STOPS[1] - SHALLOW_STOPS[0])}, 0.0, 1.0);
+  return vec4(texture(submergedMap, uv).rgb, (1.0 - tinted) * (1.0 - smoothstep(${CLEAR_DEPTH}, waterOpaqueDepth, below)));
 }
 
 /** Marolas na densidade pedida: inclinação (xy) e altura (z). A segunda leitura é espelhada, para não repetir o desenho da primeira. */
@@ -163,6 +192,7 @@ vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
 
 /** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
 const FRAGMENT_COLOR = /* glsl */ `
+vec3 waterTrough = WATER_TROUGHS * vOceanSeas;
 vec3 waterBase = WATER_BASES * vOceanSeas;
 vec3 waterCrest = WATER_CRESTS * vOceanSeas;
 // Altura de uma crista comum, que leva o tom até o fim da rampa.
@@ -189,7 +219,7 @@ float bandShare;
 int waterBandIndex = waterBand(waterMeters, -waterOrigin, bandShare);
 bool waterFar = waterBandIndex == ${FAR_BAND};
 float waterDensity = WATER_DENSITIES[waterBandIndex];
-float waterDetailLeft = waterDetail(hullDistance(vOceanRest));
+float waterDetailLeft = waterDetail(detailDistance(vOceanRest));
 // Texels por pixel de tela: acima de 1, não há mais pixel nítido a preservar, e o desenho suaviza.
 float waterFootprint = waterDensity * waterPixel;
 float waterSoft = waterFar ? 1.0 : smoothstep(0.7, 1.6, waterFootprint);
@@ -206,17 +236,48 @@ vec3 ripples = readRipples(waterMeters, waterDensity, waterDx, waterDy);
 if (bandShare > 0.0) ripples = mix(ripples, readRipples(waterMeters, WATER_DENSITIES[waterBandIndex + 1], waterDx, waterDy), bandShare);
 float ripple = ripples.z;
 
+// Baixio: a cor da região, do claro da beira ao mar aberto, em degraus que as marolas recortam.
+float waterBed = shoreBed(waterPoint.xz);
+if (waterBed < ${float(SHALLOW_STOPS[3])}) {
+  float shoal = shallowRamp(waterBed * (1.0 + 0.5 * waterDetailLeft * (ripple - RIPPLE_MEAN)));
+  shoal = mix(floor(shoal * ${SHALLOW_TONES}.0 + 0.5) / ${SHALLOW_TONES}.0, shoal, waterSoft);
+  vec3 shoalLight = SHALLOW_LIGHTS * vOceanRegions;
+  vec3 shoalColor = shoal < 1.0 ? mix(shoalLight, SHALLOW_BASES * vOceanRegions, shoal) : mix(SHALLOW_BASES * vOceanRegions, SHALLOW_SHADOWS * vOceanRegions, min(shoal - 1.0, 1.0));
+  float openShare = max(shoal - 2.0, 0.0);
+  waterTrough = mix(shoalColor * 0.86, waterTrough, openShare);
+  waterBase = mix(shoalColor, waterBase, openShare);
+  waterCrest = mix(mix(shoalColor, shoalLight, 0.45), waterCrest, openShare);
+}
+
 vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45);
 // Ao longe sobra o azul médio da rampa; as marolas e as ondas só aparecem pela luz.
 float waterTone = 0.5 + waterDetailLeft * (0.34 * clamp(waterPoint.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN));
 float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
 // Do vale à base e dela à crista.
 float rampTone = 2.0 * clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * waterDetailLeft), 0.0, 1.0);
-diffuseColor.rgb = rampTone < 1.0 ? mix(WATER_TROUGHS * vOceanSeas, waterBase, rampTone) : mix(waterBase, waterCrest, rampTone - 1.0);
+diffuseColor.rgb = rampTone < 1.0 ? mix(waterTrough, waterBase, rampTone) : mix(waterBase, waterCrest, rampTone - 1.0);
 
 // Espuma: a quantidade vem da onda e o desenho, do limiar de cada texel, com borda recortada.
+// O lugar do ponto na tela dos renders extras e quanto o olhar desce por metro.
+vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
+vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
+float descent = (waterEye.y - waterPoint.y) / clip.w;
 vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression, compressionDx, compressionDy)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
 float foamAmount = max(foamAmounts.x, max(foamAmounts.y, foamAmounts.z)) * waterDetailLeft;
+// Espuma da praia: a beira, de perto, sai da água que se vê sobre o fundo; o resto, da janela.
+if (waterBed < ${float(SURF_DEPTH)} + 1.0) {
+  float shallow = waterBed + waterPoint.y;
+  float edgeDepth = shallow;
+  // De longe ou de raspão, um pixel do render extra já cobre mais que a beira.
+  float close = waterPasses * (1.0 - smoothstep(0.03, 0.1, waterPixel));
+  if (close > 0.0) {
+    float seen = submergedReach(screen, clip.w) * descent;
+    if (seen < shallow) edgeDepth = mix(shallow, max(seen, 0.0), close);
+  }
+  // Menor que um pixel, a linha só cintilaria.
+  float surf = surfFoam(shallow, edgeDepth, waterCenter + waterPoint.xz) * (1.0 - smoothstep(1.0, 5.0, waterPixel));
+  foamAmount = max(foamAmount, surf * dot(SHALLOW_FOAM, vOceanRegions));
+}
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
   vec3 pattern = readWater(1.0, waterMeters, vec2(0.0), waterDensity, waterDx, waterDy).xyz;
@@ -235,15 +296,12 @@ if (foamAmount > 0.0) {
 
 /** Depois da luz: o que se vê através da superfície. */
 const FRAGMENT_SURFACE = /* glsl */ `
-// Na faixa mais distante dos cascos, o olhar entra na água longe demais para alcançar um deles.
+// Longe do foco e dos cascos, o olhar entra na água longe demais para alcançar um deles, e o fundo dá lugar à cor do baixio.
 if (waterPasses > 0.0 && !waterFar) {
-  vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
-  vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;
-  float descent = (waterEye.y - waterPoint.y) / clip.w;
-  vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w, descent);
-  if (submerged.a < 0.0) submerged = readSubmerged(screen, clip.w, descent);
-  float seen = max(submerged.a, 0.0) * 0.85 * (1.0 - foamCover);
+  vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w, descent, waterBed);
+  if (submerged.a < 0.0) submerged = readSubmerged(screen, clip.w, descent, waterBed);
+  float seen = max(submerged.a, 0.0) * 0.85 * waterDetailLeft * (1.0 - foamCover);
   // A água tinge o que está dentro dela, sem escurecer: no mar escuro, o casco sumiria.
   vec3 waterTint = waterCrest / max(waterCrest.r, max(waterCrest.g, waterCrest.b));
   outgoingLight = mix(outgoingLight, submerged.rgb * mix(vec3(1.0), waterTint, 0.5), seen);
@@ -272,6 +330,8 @@ if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
 }
 // Águas Negras: a mesma conta de borderAt, no ponto da água, para a borda se ver de longe.
 outgoingLight *= 1.0 - ${BLACKNESS} * min(length(max(abs(waterCenter + waterPoint.xz) - ${MAP_HALF}.0, 0.0)) / ${BORDER_WIDTH}.0, 1.0);
+// Dentro de uma gruta marinha.
+outgoingLight *= caveLight(waterCenter + waterPoint.xz);
 #include <opaque_fragment>
 `;
 
@@ -285,7 +345,7 @@ const inject = (source: string, chunk: string, code: string): string => {
 export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLambertMaterial {
   const material = new MeshLambertMaterial();
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, CAVE_UNIFORMS);
     let vertex = shader.vertexShader;
     vertex = inject(vertex, 'common', `#include <common>\n${VERTEX_PARS}`);
     vertex = inject(vertex, 'beginnormal_vertex', VERTEX_NORMAL);
@@ -293,7 +353,7 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     vertex = inject(vertex, 'project_vertex', '#include <project_vertex>\nvOceanPoint = transformed;');
     shader.vertexShader = vertex;
     let fragment = shader.fragmentShader;
-    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}`);
+    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}${CAVE_SHADE_GLSL}`);
     fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
     fragment = inject(fragment, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);');
     fragment = inject(fragment, 'opaque_fragment', FRAGMENT_SURFACE);

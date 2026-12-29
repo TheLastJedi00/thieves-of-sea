@@ -11,7 +11,7 @@ export const CRAGS: readonly IslandData[] = [
       { kind: 'plateau', x: -112, z: -28, radius: 145, across: 64, turn: -8, top: 0.78, height: 54 },
       { kind: 'plateau', x: 0, z: -140, radius: 130, across: 66, turn: 90, top: 0.78, height: 42 },
     ],
-    harbor: { x: 0, z: 126, heading: 0 },
+    berth: { x: 0, z: 126, heading: 0 },
   },
   {
     id: 'farol-do-norte', name: 'Farol do Norte', kind: 'outpost', x: -2700, z: -4100, radius: 150, height: 70,
@@ -22,7 +22,7 @@ export const CRAGS: readonly IslandData[] = [
       { kind: 'plateau', x: -112, z: 10, radius: 62, across: 52, turn: 0, top: 0.74, height: 24 },
       { kind: 'plateau', x: 118, z: 0, radius: 62, across: 48, turn: 20, top: 0.74, height: 34 },
     ],
-    harbor: { x: 0, z: 153, heading: 0 },
+    berth: { x: 0, z: 153, heading: 0 },
   },
   {
     id: 'porto-da-quilha', name: 'Porto da Quilha', kind: 'outpost', x: 3300, z: -4250, radius: 160, height: 60,
@@ -33,7 +33,7 @@ export const CRAGS: readonly IslandData[] = [
       { kind: 'plateau', x: -112, z: -82, radius: 95, across: 62, turn: 40, top: 0.74, height: 48 },
       { kind: 'plateau', x: 82, z: 112, radius: 95, across: 62, turn: 50, top: 0.74, height: 52 },
     ],
-    harbor: { x: -13, z: 13, heading: 45 },
+    berth: { x: -13, z: 13, heading: 45 },
   },
   {
     id: 'muralha-do-gigante', name: 'Muralha do Gigante', kind: 'large', x: 1900, z: -3600, radius: 340, height: 140,

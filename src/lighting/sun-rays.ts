@@ -95,6 +95,8 @@ const createTarget = (depthBuffer: boolean): WebGLRenderTarget => new WebGLRende
 export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
   /** Desligado nos interiores e nos níveis de qualidade sem raios. */
   enabled = false;
+  /** Quanto do astro o relevo encobre, de 0 a 1. */
+  covered = 0;
   private readonly mask = createTarget(true);
   private readonly blurred = createTarget(false);
   private readonly black = new MeshBasicMaterial({ color: 0x000000, fog: false });
@@ -151,7 +153,7 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
     const direction = atmosphereSun.value;
     const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
     const ndc = direction.clone().multiplyScalar(camera.far * 0.5).add(new Vector3().setFromMatrixPosition(camera.matrixWorld)).project(camera);
-    const visibility = this.enabled ? raysVisibility(ndc, forward.dot(direction) > 0.05) * atmosphereSunClear.value : 0;
+    const visibility = this.enabled ? raysVisibility(ndc, forward.dot(direction) > 0.05) * atmosphereSunClear.value * (1 - this.covered) : 0;
     this.visible = visibility > 0.01;
     if (!this.visible) return;
 

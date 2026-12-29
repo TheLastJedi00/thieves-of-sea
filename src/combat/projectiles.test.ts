@@ -9,7 +9,7 @@ import { MAX_AIRBORNE, Projectiles } from './projectiles';
 
 const BALL: Item = { kind: 'ball', litAt: null };
 const shot = (id: number): Shot => ({ id: String(id), ammo: 'ball', t: 0, position: { x: 0, y: 5, z: 0 }, velocity: { x: 20, y: 0, z: 0 }, explodesAt: null });
-const SEA: World = { waterAt: () => 0, hullAt: () => null };
+const SEA: World = { waterAt: () => 0, hullAt: () => null, groundAt: () => null };
 
 describe('projéteis no ar', () => {
   it('somem ao cair, uma só vez, com o mesmo impacto em qualquer taxa de quadros', () => {

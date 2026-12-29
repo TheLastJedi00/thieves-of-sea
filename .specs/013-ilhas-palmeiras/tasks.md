@@ -8,6 +8,18 @@ As fases 1 a 7 são a **base** (Parte A). A fase 8 é o conteúdo tropical (Part
 
 Nas fases 2 e 5 a 8, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Na lógica pura, os testes são escritos antes da implementação.
 
+## Andamento
+
+Todas as fases prontas e juntas em `release/013-ilhas-palmeiras`.
+
+Pendências para as próximas specs:
+
+- **Memória de textura**: os dados das ilhas somam 2.047,5 de 2.048 KiB, já com os 64 KiB dos modelos instanciados (32 usados). Não há folga.
+- **014**: a cratera da Caldeirinha prende quem escorrega para dentro. Falta um jeito de gravar o alfa do normal map, porque `generateSurfaceData` sempre escreve 255.
+- **015**: os paredões mostram listras verticais, e os longos deixam a suíte de circulação lenta. Falta tirar as agulhas de `terrainAt`.
+- **014 e 015**: a gola das grutas pode criar um bolsão sem volta conforme o rumo e a largura da boca. A suíte acusa; mude a pose.
+- **016**: o fundo das grutas secas é quase preto na exposição normal. O achado do Recife Manso fica a 2,5 m de fundo, e a suíte não confere o caminho a nado.
+
 ## Fase 1: Relevo, lógica (`feat/013-land-core`)
 
 Sem Three.js nem DOM.
@@ -48,7 +60,7 @@ Sem Three.js nem DOM.
 1. Retalhos instanciados com nível por distância e passagem contínua. Testes: escolha dos retalhos, encaixe entre níveis e triângulos por nível em todo o catálogo. `measure()` passa a contar instâncias.
 2. Material do terreno: projeção, recorte entre solos, manchas de tom e areia molhada.
 3. Carga e descarga das folhas. Testes: 5 folhas e memória estável em 50 voltas.
-4. Ilhas distantes, com limite por altura e por `fogEnd`, pontilhado e uma superfície só. Testes: contagem à vista no catálogo inteiro, 24 e 48 formas, e nós abaixo do mar.
+4. Ilhas distantes, com limite por altura e por `fogEnd`, pontilhado e uma superfície só. Testes: contagem à vista no catálogo inteiro, 24 e 48 formas, e o alto da ilha em todas elas.
 5. Terreno no render submerso. Raios de sol encobertos pelo relevo.
 6. `DevPanel`: 82 destinos, câmera livre e visualização de níveis.
 7. Conferir no navegador uma ilha crua de cada tipo e região, de 5 km até a praia, do convés e do alto do mastro, de dia, à noite e na Tempestade, procurando superfícies que piscam.

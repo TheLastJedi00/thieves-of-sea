@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS } from './islands';
 import { MAP_HALF } from './map';
-import { heightAt, islandAt, SEA_FLOOR } from './terrain';
+import { SAMPLE } from './sample-island';
+import { heightAt, islandAt, reliefOf, SEA_FLOOR } from './terrain';
 
 const named = (name: string) => ISLANDS.find((island) => island.name === name)!;
 
@@ -94,6 +95,92 @@ describe('altura do terreno', () => {
     }
     expect(sum).toBeGreaterThan(0);
     expect(performance.now() - start).toBeLessThan(250);
+  });
+});
+
+describe('fundo do mar', () => {
+  it('desce de 0 a -3 m no baixio e daí 1 m a cada 5 m, até -40 m', () => {
+    const { x, z, radius, shoal } = SAMPLE;
+    const { heightAt } = reliefOf([{ ...SAMPLE, channels: [] }]);
+    // Ao norte, a costa passa a menos de 2 m do raio.
+    const at = (away: number) => heightAt(x, z - radius - away);
+    expect(at(shoal)).toBeCloseTo(-3, 0);
+    expect(at(shoal + 50) - at(shoal)).toBeCloseTo(-10);
+    expect(at(shoal + 190)).toBe(SEA_FLOOR);
+    for (let away = 0; away < 400; away += 1) expect(at(away + 1)).toBeLessThanOrEqual(at(away));
+  });
+
+  it('chega a -40 m em volta de toda ilha, sem passar disso', () => {
+    let lowest = 0;
+    for (let x = -MAP_HALF; x <= MAP_HALF; x += 97) for (let z = -MAP_HALF; z <= MAP_HALF; z += 89) lowest = Math.min(lowest, heightAt(x, z));
+    expect(lowest).toBe(SEA_FLOOR);
+  });
+});
+
+describe('rugosidade', () => {
+  const smooth = { ...SAMPLE, height: 0 };
+  const [rough, plain] = [reliefOf([SAMPLE]).heightAt, reliefOf([smooth]).heightAt];
+  const change = (dx: number, dz: number) => rough(SAMPLE.x + dx, SAMPLE.z + dz) - plain(SAMPLE.x + dx, SAMPLE.z + dz);
+
+  it('tem até 2% da altura da ilha', () => {
+    let most = 0;
+    for (let dx = -170; dx <= 170; dx += 3) for (let dz = -170; dz <= 170; dz += 3) most = Math.max(most, Math.abs(change(dx, dz)));
+    expect(most).toBeGreaterThan(0.3);
+    expect(most).toBeLessThanOrEqual(0.02 * SAMPLE.height);
+  });
+
+  it('nunca passa de 1 m, nem no Monte Trovão', () => {
+    const { x, z, radius } = named('Monte Trovão');
+    const without = reliefOf([{ ...named('Monte Trovão'), height: 0 }]).heightAt;
+    let most = 0;
+    for (let dx = -radius; dx <= radius; dx += 7) for (let dz = -radius; dz <= radius; dz += 7) most = Math.max(most, Math.abs(heightAt(x + dx, z + dz) - without(x + dx, z + dz)));
+    expect(most).toBeGreaterThan(0.6);
+    expect(most).toBeLessThanOrEqual(1);
+  });
+
+  it('é zero na costa, na esplanada e nas trilhas', () => {
+    for (const [dx, dz] of SAMPLE.coast) expect(change(dx, dz)).toBeCloseTo(0, 9);
+    for (let u = -32; u <= 32; u += 4) for (let v = -20; v <= 20; v += 4) expect(change(u, 14 + v)).toBeCloseTo(0, 9);
+    for (let t = 0; t <= 1; t += 0.05) for (const side of [-1.4, 0, 1.4]) expect(change(20 * t + side, -85 * t)).toBeCloseTo(0, 9);
+  });
+});
+
+describe('esplanada e escavações', () => {
+  const { heightAt } = reliefOf([SAMPLE]);
+  const at = (dx: number, dz: number) => heightAt(SAMPLE.x + dx, SAMPLE.z + dz);
+
+  it('a esplanada é plana, e o corte e o aterro em volta não passam de 30°', () => {
+    for (let u = -32; u <= 32; u += 2) for (let v = -20; v <= 20; v += 2) expect(at(u, 14 + v)).toBeCloseTo(2.5, 9);
+    for (let u = -60; u <= 60; u += 1) for (let dz = -40; dz <= 45; dz += 1) expect(Math.abs(at(u + 1, dz) - at(u, dz))).toBeLessThan(Math.tan(Math.PI / 6));
+  });
+
+  it('o canal abre água funda da baía ao mar aberto, na largura pedida', () => {
+    for (let dz = 105; dz <= 330; dz += 5) for (const dx of [-25, 0, 25]) expect(at(dx, dz), `${dx}, ${dz}`).toBeLessThanOrEqual(-9);
+  });
+
+  it('a costa continua em zero, e dali se sai da água andando', () => {
+    for (const [dx, dz] of [[0, 50], [-30, 50], [30, 50]]) {
+      expect(at(dx, dz)).toBeCloseTo(0, 9);
+      for (let away = 0; away < 2.5; away += 0.5) expect(at(dx, dz + away) - at(dx, dz + away + 0.5)).toBeLessThanOrEqual(0.5 * Math.tan((25 * Math.PI) / 180));
+      expect(at(dx, dz + 15)).toBeLessThan(-8);
+    }
+  });
+
+  it('a escavação que vem do mar não leva água para dentro da costa', () => {
+    for (let dx = -58; dx <= 58; dx += 4) for (let inland = 0.5; inland < 16; inland += 0.5) expect(at(dx, 50 - inland)).toBeGreaterThan(0);
+    for (let dz = 60; dz <= 160; dz += 5) for (const dx of [-90, -70, -61, 61, 70, 90]) if (Math.hypot(dx, dz) < 175) expect(at(dx, dz), `${dx}, ${dz}`).toBeGreaterThan(0);
+  });
+
+  it('a bacia de um ponto só aprofunda a lagoa, com o barranco pedido', () => {
+    expect(at(-110, -40)).toBeCloseTo(-5, 9);
+    expect(at(-110 + 5 + 4, -40)).toBeCloseTo(-3);
+  });
+
+  it('uma trilha rebaixada corta o morro e nunca põe terra', () => {
+    const cut = reliefOf([{ ...SAMPLE, channels: [{ path: [[-60, -85, 4], [100, -85, 4]], width: 6 }] }]).heightAt;
+    const bare = reliefOf([{ ...SAMPLE, channels: [] }]).heightAt;
+    expect(cut(SAMPLE.x + 20, SAMPLE.z - 85)).toBeCloseTo(4, 9);
+    for (let dx = -170; dx <= 170; dx += 6) for (let dz = -170; dz <= 170; dz += 6) expect(cut(SAMPLE.x + dx, SAMPLE.z + dz)).toBeLessThanOrEqual(bare(SAMPLE.x + dx, SAMPLE.z + dz));
   });
 });
 

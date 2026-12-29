@@ -41,8 +41,37 @@ export const PALETTE = {
   seaCoast: material('#1d7480', '#2f98a0', '#74cbbf'),
   seaOpen: material('#153c62', '#23618c', '#5196b8'),
   seaStorm: material('#14222d', '#2b4351', '#61808a'),
+  /** Água rasa de cada região: do fundo do baixio à beira, sobre a areia. */
+  shoalMiddle: material('#2f93a2', '#4cbcb8', '#aee2d0'),
+  shoalPalms: material('#2f98a0', '#4fc4b8', '#b5ead0'),
+  shoalEmbers: material('#1c4a55', '#2d6c70', '#6c9488'),
+  shoalCrags: material('#22525f', '#417f82', '#9dbcae'),
   /** Espuma: sombra azulada entre as bolhas e branco levemente quente. */
   foam: material('#8fb5c0', '#d3e6e4', '#f6faf4'),
+  /** Areia e rocha das ilhas, claras e neutro-quentes: a cor da praia e da região vem da tinta. */
+  sand: material('#a08c70', '#ded3bd', '#fbf5e8'),
+  rock: material('#474039', '#aba294', '#e6dfd0'),
+  grass: material('#2c4a24', '#6d9440', '#bcc968'),
+  /** Terra batida e úmida, sob folhas caídas. */
+  soil: material('#2c211a', '#7d674b', '#b89d76'),
+  /** Folhas secas no chão da mata. */
+  litter: material('#3a261a', '#8d683f', '#c4a06a'),
+  /** Folhas da mata e troncos. */
+  forest: material('#17301f', '#3b6b38', '#86a84e'),
+  palmTrunk: material('#3d2c20', '#8f7350', '#cbb184'),
+  bark: material('#2b211c', '#6b5442', '#a68c6c'),
+  coral: material('#7a2740', '#d8705f', '#fbc9a4'),
+  /** Pedra talhada clara, de onde a tinta tira a alvenaria de cada região. */
+  masonry: material('#544b43', '#c3b9a8', '#f3ecde'),
+  /** Penas, couros e escamas. */
+  plumage: material('#7f8a96', '#dfe1de', '#ffffff'),
+  gullWing: material('#474e59', '#8d97a3', '#c9d1d8'),
+  pigHide: material('#33201c', '#8a5c4a', '#c99a80'),
+  hen: material('#4a1f12', '#a9562a', '#e3a256'),
+  crab: material('#5e1a12', '#c9482a', '#f7a263'),
+  beak: material('#8a4714', '#e0962c', '#fbd36a'),
+  reefFish: material('#9a5a12', '#ecb62c', '#fff08e'),
+  slimFish: material('#173c66', '#3a86c4', '#b4e6f2'),
 } satisfies Record<string, Material>;
 
 /** Rampa da água de cada estado de mar. */

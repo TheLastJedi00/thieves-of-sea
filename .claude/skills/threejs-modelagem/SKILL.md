@@ -154,7 +154,22 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   distingue, e a cor do cozimento corre pela textura. Peça que some usa `NOWHERE` (escala zero).
 - **Efeitos** não são geometria: partículas de `src/effects/recipes.ts`, com sprite em `effects-art.ts`.
 
-## 8. Checklist de nova peça
+## 8. Ilhas
+
+- **Peça de ilha**: declare-a em `pieces` da ilha (`IslandData`), com `x, z` a partir do centro e `heading` em graus.
+  Kits: `grotto`, `ruin`/`landmark` e `wreck`, com exemplos em `src/world/pieces/sample-pieces.ts`. Forma que não
+  cabe neles é um `SolidPiece` próprio com `build(b, level)`, em `SOLID_SOURCES.pieces`. A parte sólida é pura
+  (`src/world/pieces/`), e o desenho (`src/islands/pieces/`) lê as mesmas medidas.
+- **Gruta**: chão plano na boca, com um `channel`, e encosta íngreme logo atrás, com 2 m de rocha sobre o teto. A gola
+  é sensível à pose: mudou rumo, `half` ou `roof`, rode a suíte da ilha. Boca de 1,6 m de meia largura dá mais folga.
+  Nas ilhas grandes, com nós de 4 m, prefira rumos de 0° ou 90°.
+- **Naufrágio**: leve o convés da proa até 1, ou sobra um poço sem saída. Navio partido são duas peças.
+- **Planta nova**: `PLANT_KINDS` e `HABITS` (`src/world/plants.ts`), `PLANT_MODELS` e `PLANT_FORMS`
+  (`src/islands/plant-models.ts`). Até 96 triângulos de perto, 24 a média distância e 2 ao longe, com o mesmo contorno.
+- **Ilha**: relevo, trilhas, plantas, peças, animais, achados e lugares de cavar vão nos dados. Escreva antes o teste com
+  `describeContent`. Trilha da praia ao topo de até 30°, praia de 3° a 8°, tudo dentro de raio + baixio.
+
+## 9. Checklist de nova peça
 
 1. **Config**: o que varia entre navios entra em `ShipConfig` (com padrão sensato).
 2. **Forma**: consultas novas em `HullShape` (larguras, alturas), nunca números mágicos na peça.
@@ -168,7 +183,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 8. **Ver no Chrome** (`npm run dev`, `localhost:4200`): de perto, de longe, em órbita e em primeira
    pessoa, conferindo z-fighting, faces faltando e UV esticada.
 
-## 9. Armadilhas conhecidas
+## 10. Armadilhas conhecidas
 
 - `polygon()` triangula em leque a partir do centróide: só funciona em polígonos **convexos** (ou
   estrelados a partir do centróide). Divida polígonos côncavos em partes.

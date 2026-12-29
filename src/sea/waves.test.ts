@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { weatherAt } from '../climate/climate';
+import { ISLANDS } from '../world/islands';
+import { SAMPLE } from '../world/sample-island';
+import { depthAt, shoreOf } from '../world/shore';
+import { shoreNodesOf, waterDepthAt } from '../world/shore-nodes';
+import { landOf } from '../world/land';
+import { reliefOf } from '../world/terrain';
 import { LIVE_SEA, steadySea, type SeaState } from './sea-state';
-import { FAN, FAN_STEP, GRAVITY, SEA_STATES, TRAINS, WAVES, seaMoment, steepness, surfaceAt, swellFor, waterHeight, type SeaMix, type SeaMoment } from './waves';
+import { FAN, FAN_STEP, GRAVITY, SEA_STATES, TRAINS, WAVES, seaMoment, shoal, SHOALING_DEPTH, steepness, surfaceAt, swellFor, waterHeight, type SeaMix, type SeaMoment } from './waves';
 
 const only = (id: (typeof SEA_STATES)[number]['id']): SeaMix => ({ coast: 0, open: 0, storm: 0, [id]: 1 });
 const pure = steadySea;
+/** Mar fundo em todo lugar, para as contas que não são sobre a costa. */
+const deep = { depthAt: () => 40 };
 /** Mar imposto com uma mistura qualquer. */
 const mixed = (open: number, storm: number): SeaState => {
   const blend = { live: 0, coast: 0, open, storm };
@@ -42,7 +50,7 @@ describe('banco de ondas', () => {
     expect(steepest(only('coast'))).toBeLessThan(1);
     for (let i = 0; i <= 10; i++) {
       expect(steepest({ coast: 0, open: i / 10, storm: 1 - i / 10 })).toBeLessThan(1);
-      for (const { x, z, t } of samples(200)) expect(surfaceAt(seaMoment(mixed(i / 10, 1 - i / 10), NOW + t), x, z).compression).toBeGreaterThan(0);
+      for (const { x, z, t } of samples(200)) expect(surfaceAt(seaMoment(mixed(i / 10, 1 - i / 10), NOW + t, deep), x, z).compression).toBeGreaterThan(0);
     }
   });
 });
@@ -131,7 +139,8 @@ describe('surfaceAt', () => {
   it('acha a altura da onda de Gerstner no ponto do mundo, com erro ≤ 1 cm', () => {
     for (const { id } of SEA_STATES) {
       for (const { x, z, t } of samples(500)) {
-        const p = displaced(pure(id), x, z, t);
+        // Além da borda do mapa, onde é tudo fundo.
+        const p = displaced(pure(id), 6000 + x, 6000 + z, t);
         expect(Math.abs(waterHeight(pure(id), p.x, p.z, t) - p.y), id).toBeLessThanOrEqual(0.01);
       }
     }
@@ -149,7 +158,7 @@ describe('surfaceAt', () => {
   it('tem normal unitária, coerente com a inclinação da água', () => {
     const d = 0.05;
     for (const { x, z, t } of samples(200)) {
-      const sea = seaMoment(pure('storm'), t);
+      const sea = seaMoment(pure('storm'), t, deep);
       const { normal } = surfaceAt(sea, x, z, 1e-6);
       const at = (dx: number, dz: number) => surfaceAt(sea, x + dx, z + dz, 1e-6).height;
       expect(Math.hypot(normal.x, normal.y, normal.z)).toBeCloseTo(1, 9);
@@ -162,7 +171,7 @@ describe('surfaceAt', () => {
     const d = 1e-4;
     for (const { x, z, t } of samples(50)) {
       const [a, b, p] = [t - d, t + d, t].map((time) => displaced(pure('open'), x, z, time, t));
-      const { velocity } = surfaceAt(seaMoment(pure('open'), t), p.x, p.z, 1e-6);
+      const { velocity } = surfaceAt(seaMoment(pure('open'), t, deep), p.x, p.z, 1e-6);
       expect(velocity.y).toBeCloseTo((b.y - a.y) / (2 * d), 2);
       expect(velocity.x).toBeCloseTo((b.x - a.x) / (2 * d), 2);
       expect(velocity.z).toBeCloseTo((b.z - a.z) / (2 * d), 2);
@@ -177,7 +186,7 @@ describe('surfaceAt', () => {
 
   it('os três estados têm alturas significativas distintas', () => {
     const significant = (id: 'coast' | 'open' | 'storm') => {
-      const heights = samples(6000).map(({ x, z, t }) => surfaceAt(seaMoment(pure(id), t), x, z).height);
+      const heights = samples(6000).map(({ x, z, t }) => surfaceAt(seaMoment(pure(id), t, deep), x, z).height);
       const mean = heights.reduce((a, b) => a + b, 0) / heights.length;
       return 4 * Math.sqrt(heights.reduce((a, b) => a + (b - mean) ** 2, 0) / heights.length);
     };
@@ -188,6 +197,98 @@ describe('surfaceAt', () => {
     within(significant('coast'), 0.2, 0.6);
     within(significant('open'), 3.3, 4.5);
     within(significant('storm'), 7, 9);
+  });
+});
+
+describe('ondas na costa', () => {
+  const STORM = pure('storm');
+
+  it('o mar aberto é o de antes da costa: os valores foram medidos sem ela', () => {
+    const before = [
+      [0, 4900, 'live', 0.6895288596104134, 0.9992346095660198, 0.8491712819181745, -0.35386799790279005, -0.5715780811283223],
+      [0, 4900, 'storm', -0.1986231444675819, 0.9223667628127554, 0.8672549578333834, -0.19618437498809072, -3.614390389932187],
+      [4900, -4900, 'live', -0.3776751095837058, 0.9979621125994811, 1.0213279532719741, 0.39058221809967025, 0.25301483073154934],
+      [4900, -4900, 'storm', -2.102272087028657, 0.9977210276396425, 1.1453768280738357, 1.7257538195336521, 0.2642787589398594],
+      [-4900, 4300, 'live', 0.1313739183865982, 0.9999738880772427, 0.8797839399514633, -0.23028871140060325, -0.15247701740685804],
+      [-4900, 4300, 'storm', 1.247030360230934, 0.9403433985222318, 0.8680774665673281, -0.45994254242447496, -2.9920454920504347],
+      [-1400, 1500, 'live', -0.6228081252448056, 0.9962632810854053, 1.1176571302309646, 0.620932611771016, 0.525767419097939],
+      [-1400, 1500, 'storm', -5.669005323252684, 0.9944846843044907, 1.6811558291174709, 4.609340678197575, 1.2450783450873317],
+    ] as const;
+    for (const [x, z, sea, ...values] of before) {
+      const { height, normal, compression, velocity } = surfaceAt(seaMoment(sea === 'live' ? LIVE_SEA : STORM, NOW + 0.25, { originX: x, originZ: z }), 3, -5);
+      [height, normal.y, compression, velocity.x, velocity.y].forEach((value, i) => expect(value).toBeCloseTo(values[i], 9));
+    }
+    const whole = swellFor(1, only('storm'));
+    const same = swellFor(1, only('storm'));
+    shoal(same, SHOALING_DEPTH);
+    expect(same).toEqual(whole);
+  });
+
+  it('a soma nunca passa de 0,835 da profundidade, em nenhum mar, mistura nem vento', () => {
+    let most = 0;
+    for (let i = 0; i <= 10; i++) {
+      for (const mix of [{ coast: 0, open: i / 10, storm: 1 - i / 10 }, { coast: i / 10, open: 0, storm: 1 - i / 10 }, { coast: i / 10, open: 1 - i / 10, storm: 0 }]) {
+        for (const heading of headings.filter((_, n) => n % 12 === 0)) {
+          for (const depth of [0, 0.1, 0.5, 1, 2, 3, 5, 8, 15, 22, 40]) {
+            const swell = swellFor(heading, mix);
+            shoal(swell, depth);
+            const sum = swell.amplitudes.reduce((a, b) => a + b, 0);
+            if (depth === 0) expect(sum).toBe(0);
+            else most = Math.max(most, sum / depth);
+          }
+        }
+      }
+    }
+    expect(most).toBeLessThan(0.835);
+    expect(most).toBeGreaterThan(0.75);
+  });
+
+  it('cada onda diminui a partir de 1/5 do comprimento dela: a curta ainda está inteira onde a longa some', () => {
+    const [whole, shallow] = [swellFor(1, only('storm')), swellFor(1, only('storm'))];
+    shoal(shallow, 2);
+    WAVES.forEach(({ length }, i) => expect(shallow.amplitudes[2 * i] / whole.amplitudes[2 * i]).toBeCloseTo(Math.min(1, 10 / length), 12));
+  });
+
+  it('na costa e em terra a água é plana, e na lagoa, calma', () => {
+    const relief = reliefOf([SAMPLE]);
+    const { waterDepthAt: sampleDepth } = shoreNodesOf(shoreOf([SAMPLE], relief, landOf(relief)).depthAt);
+    const moment = (t: number) => seaMoment(STORM, t, { originX: SAMPLE.x, originZ: SAMPLE.z, depthAt: sampleDepth });
+    for (let t = NOW; t < NOW + 30; t += 1.3) {
+      expect(surfaceAt(moment(t), 0, 0)).toMatchObject({ height: 0, normal: { y: 1 }, compression: 1 });
+      expect(Math.abs(surfaceAt(moment(t), -110, -40).height)).toBeLessThan(3.4);
+    }
+  });
+
+  it('na Tempestade, em volta de todas as ilhas, a busca acha o ponto, e o cavado não descobre o fundo', () => {
+    let [error, bare, tightest] = [0, 0, 1];
+    ISLANDS.forEach(({ x, z, radius, shoal }, n) => {
+      for (let k = 0; k < 120; k++) {
+        const away = 0.6 * radius + ((k * 37.7) % (0.4 * radius + shoal + 60));
+        const [px, pz] = [x + away * Math.sin(k * 2.399), z + away * Math.cos(k * 2.399)];
+        const depth = depthAt(px, pz);
+        if (depth < -1) continue;
+        const sea = seaMoment(STORM, NOW + 1.7 * k + n, { originX: px, originZ: pz });
+        const exact = surfaceAt(sea, 0, 0, 1e-6);
+        error = Math.max(error, Math.abs(surfaceAt(sea, 0, 0).height - exact.height));
+        bare = Math.max(bare, -exact.height - Math.max(depth, 0));
+        tightest = Math.min(tightest, exact.compression);
+      }
+    });
+    expect(error).toBeLessThan(0.01);
+    expect(bare).toBeLessThan(0.02);
+    expect(tightest).toBeGreaterThan(0.1);
+  });
+
+  it('a água muda aos poucos do mar aberto à praia', () => {
+    const { x, z, radius, shoal } = ISLANDS.find(({ id }) => id === 'porto-palmeira')!;
+    const sea = seaMoment(STORM, NOW, { originX: x, originZ: z });
+    let last = surfaceAt(sea, 0, radius + shoal + 120).height;
+    for (let away = radius + shoal + 119.9; away > 0; away -= 0.1) {
+      const { height } = surfaceAt(sea, 0, away);
+      expect(Math.abs(height - last)).toBeLessThan(0.12);
+      last = height;
+    }
+    expect(waterDepthAt(x, z)).toBe(0);
   });
 });
 
@@ -256,9 +357,10 @@ describe('mar ao vivo, com o vento girando', () => {
       for (let i = 0; i < 4000; i++) run(i);
       return (performance.now() - start) / 4;
     };
-    const sea = seaMoment(LIVE_SEA, NOW);
+    const { x, z } = ISLANDS.find(({ id }) => id === 'porto-palmeira')!;
+    const sea = seaMoment(LIVE_SEA, NOW, { originX: x, originZ: z });
     const [moment, surface] = [time((i) => seaMoment(LIVE_SEA, NOW + i)), time((i) => surfaceAt(sea, i % 300, (3 * i) % 300))];
-    console.info(`Mar: seaMoment ${moment.toFixed(1)} µs, surfaceAt ${surface.toFixed(1)} µs`);
+    console.info(`Mar: seaMoment ${moment.toFixed(1)} µs, surfaceAt na costa ${surface.toFixed(1)} µs`);
     // Folga larga: os testes rodam em paralelo.
     expect(moment).toBeLessThan(100);
     expect(surface).toBeLessThan(50);

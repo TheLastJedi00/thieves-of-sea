@@ -1,7 +1,7 @@
 import { invLerp, smoothstep } from '../core/math';
 
 /**
- * Densidade da textura por distância do casco mais próximo, em texels por metro. Cada faixa
+ * Densidade da textura por distância do casco mais próximo ou do foco, em texels por metro. Cada faixa
  * tem a metade da anterior: o texel dobra, e a repetição da textura também.
  */
 export const WATER_BANDS = [
@@ -32,7 +32,13 @@ const float = (value: number): string => (Number.isInteger(value) ? `${value}.0`
 
 /** `waterBand` e `waterDetail` em GLSL. Precisa de `hullDistance` (`hull-cutouts.ts`). */
 export const WATER_BANDS_GLSL = /* glsl */ `
+uniform vec2 waveFocus;
 const float WATER_BAND_LIMITS[${FAR_BAND}] = float[${FAR_BAND}](${WATER_BANDS.map((b) => float(b.until)).join(', ')});
+
+/** Distância de quem está perto da água: o casco mais próximo ou o foco, a partir do centro da malha. */
+float detailDistance(vec2 point) {
+  return min(hullDistance(point), length(point - waveFocus));
+}
 
 /**
  * Faixa de resolução em \`meters\` e quanto da seguinte já aparece. A distância é a do texel
@@ -45,7 +51,7 @@ int waterBand(vec2 meters, vec2 toPoint, out float share) {
   share = 0.0;
   for (int band = 0; band < ${FAR_BAND}; band++) {
     density *= 0.5;
-    float reach = hullDistance((floor(meters * density) + 0.5) / density + toPoint) / WATER_BAND_LIMITS[band];
+    float reach = detailDistance((floor(meters * density) + 0.5) / density + toPoint) / WATER_BAND_LIMITS[band];
     if (reach >= 1.0) continue;
     share = max(0.0, (reach - ${float(BLEND_START)}) / ${float(1 - BLEND_START)});
     return band;
