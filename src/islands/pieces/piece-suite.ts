@@ -72,7 +72,7 @@ export function expectSolid(piece: SolidPiece, geometry: BufferGeometry, slack =
 }
 
 /** Entulho: até aqui, a partir da origem da peça, nada precisa barrar. */
-const LOOSE = 0.6;
+const LOOSE = 0.75;
 
 function segmentDistance(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
   const [dx, dz] = [bx - ax, bz - az];

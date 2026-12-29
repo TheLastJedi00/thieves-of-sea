@@ -3,12 +3,13 @@ import type { Land } from '../land';
 import type { SolidPiece } from '../solids';
 import { grottoPiece, grottoProblems, type GrottoData, type GrottoPiece } from './grotto';
 import { ruinPiece, ruinProblems, type RuinData, type RuinPiece } from './ruin';
+import { wreckPiece, wreckProblems, type WreckData, type WreckPiece } from './wreck';
 
 /** Uma peça dos kits, como está escrita nos dados da ilha. */
-export type PieceData = GrottoData | RuinData;
+export type PieceData = GrottoData | RuinData | WreckData;
 
 /** Uma peça dos kits, posta no terreno. O desenho sai de `plan`, com as mesmas medidas da colisão. */
-export type KitPiece = GrottoPiece | RuinPiece;
+export type KitPiece = GrottoPiece | RuinPiece | WreckPiece;
 
 export const isKitPiece = (piece: SolidPiece): piece is KitPiece => 'plan' in piece;
 
@@ -19,6 +20,8 @@ export function kitPiece(data: PieceData, island: Island, land: Pick<Land, 'terr
     case 'ruin':
     case 'landmark':
       return ruinPiece(data, island, land);
+    case 'wreck':
+      return wreckPiece(data, island, land);
   }
 }
 
@@ -33,5 +36,7 @@ export function kitProblems(piece: SolidPiece, land: Pick<Land, 'terrainAt'>): s
       return grottoProblems(piece as GrottoPiece, land);
     case 'ruin':
       return ruinProblems(piece as RuinPiece, land);
+    case 'wreck':
+      return wreckProblems(piece as WreckPiece, land);
   }
 }

@@ -78,5 +78,29 @@ export const PIECES_ISLE: Island = {
         { part: 'wall', at: [3.5, 0], length: 3, height: 2, end: 0.75 },
       ],
     },
+    {
+      // Proa da Chalupa meio enterrada, tombada, com um resto de convés.
+      kind: 'wreck', id: 'chalupa', x: 60, z: 40, heading: 60,
+      hull: { ship: 'sloop', from: 0.36, to: 1, buried: 1.5, roll: 14, pitch: 4, deck: [0.7, 1] },
+      parts: [
+        { part: 'spar', at: [-4, 1.5], turn: 60, length: 7 },
+        { part: 'planks', at: [1, 6.5], turn: 25, width: 1.4, length: 2.4 },
+        { part: 'crate', at: [-2.2, 6] },
+        { part: 'crate', at: [3.6, 5], turn: 90 },
+        { part: 'anchor', at: [3.8, -3], turn: 200 },
+      ],
+    },
+    {
+      // Meio casco emborcado, que serve de abrigo.
+      kind: 'wreck', id: 'abrigo', x: 95, z: 70, heading: 130,
+      hull: { ship: 'brigantine', from: 0.5, to: 0.97, buried: 0.6, roll: 176, gaps: 3 },
+      parts: [{ part: 'crate', at: [0.4, -1] }],
+    },
+    {
+      // Popa do Bergantim no fundo do baixio.
+      kind: 'wreck', id: 'afundado', x: -190, z: 20, heading: 10,
+      hull: { ship: 'brigantine', from: 0, to: 0.55, buried: 1.2, roll: -20, deck: [0.05, 0.3] },
+      parts: [{ part: 'spar', at: [-6, -5], turn: 100, length: 8, radius: 0.24 }],
+    },
   ],
 };
