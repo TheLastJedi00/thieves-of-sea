@@ -49,6 +49,8 @@ export interface HandlingConfig {
   turn: number;
   /** Recolher as velas de um mastro; abrir leva metade. */
   sail: EffortConfig;
+  /** Girar as velas de um mastro, de um bordo ao outro. */
+  brace: EffortConfig;
   /** Subir a âncora no cabrestante. */
   anchor: EffortConfig;
 }
@@ -145,6 +147,10 @@ export interface MastConfig {
   s: number;
   height: number;
   radius: number;
+  /** Giro máximo das velas para cada bordo, em radianos. */
+  swing: number;
+  /** Enxárcias: a que distância do mastro, para ré, fica o pé da primeira. O arco das velas passa à vante delas. */
+  shrouds: number;
   /** Altura do cesto da gávea, se houver. */
   top?: number;
   sails: SailConfig[];
@@ -186,7 +192,7 @@ export interface BowspritConfig {
 }
 
 export interface JibConfig {
-  /** Altura da testa da vela no mastro de proa. */
+  /** Altura em que a ponta da vela se prende ao estai de proa. */
   head: number;
 }
 

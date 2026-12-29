@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
-import { CARRIAGE, carriageSweep, PORT_CLEARANCE, portReach, type CannonPlace } from './cannon-geometry';
+import { CARRIAGE, carriageHalf, carriageSweep, PORT_CLEARANCE, portReach, type CannonPlace } from './cannon-geometry';
 import { LINING_INSET, type HullShape } from './hull-shape';
 import { bulkheadOpening, DOOR, DOOR_LANDING, FRAME_WIDTH, sideOpening, transomOpening, type WallOpening } from './openings';
 import type { RoomWindows, ShipConfig } from './types';
@@ -51,6 +51,12 @@ const HAND_HEIGHT = 1.25;
 const ROPE_GAP = 0.12;
 /** Espaço diante de uma corda, para quem a puxa. */
 const STANDING = 0.6;
+/** Altura da ponta do pau de amarração acima do piso, e quanto a corda fica para dentro dele. */
+const BRACE_HEAD = 2.3;
+const BRACE_INSET = 0.09;
+/** Entre cordas do mesmo bordo e delas às beiradas dos castelos, para a mira não se confundir. */
+const BRACE_SPACING = 1;
+const BRACE_EDGE = 0.45;
 /** Passagem livre em volta do cabrestante: até as outras peças e até o costado. */
 const CAPSTAN_CLEARANCE = 0.3;
 const CAPSTAN_PASSAGE = 0.6;
@@ -238,6 +244,20 @@ export interface Halyard {
   dir: Vector3;
 }
 
+/**
+ * Corda que gira as velas de um mastro para um bordo: braço das redondas ou escota das outras. Desce
+ * por um pau de amarração sobre o alcatrate, que a mantém acima de quem passa.
+ */
+export interface Brace {
+  mast: number;
+  side: 1 | -1;
+  /** Onde a mão pega, por dentro da amurada. */
+  position: Vector3;
+  /** Pé e alto do pau de amarração. */
+  foot: Vector3;
+  head: Vector3;
+}
+
 /** Objetos dos interiores. */
 export type PropKind = 'stove' | 'barrel' | 'crate' | 'ammo' | 'chest' | 'planks' | 'mapTable' | 'captainChest' | 'shelf' | 'bunk' | 'bed' | 'desk';
 
@@ -300,6 +320,8 @@ export class ShipLayout {
   readonly companionway: Companionway;
   readonly capstan: Capstan;
   readonly halyards: Halyard[] = [];
+  /** Um por bordo de cada mastro: o de estibordo do mastro `m` é o `2m`, e o de bombordo, o `2m + 1`. */
+  readonly braces: Brace[] = [];
   /** Da popa à proa, primeiro as de fora. */
   readonly lamps: LampSpot[] = [];
   readonly footprints: Footprint[] = [];
@@ -333,6 +355,7 @@ export class ShipLayout {
     this.companionway = this.placeCompanionway();
     this.capstan = this.placeCapstan();
     this.placeHalyards();
+    this.placeBraces();
     this.placeHoldProps();
     this.placeCabinProps();
     this.placeCastleProps();
@@ -841,6 +864,15 @@ export class ShipLayout {
     return { position: new Vector3(0, shape.mainDeckY(s), z), radius, reach, bars };
   }
 
+  /** Primeiro ponto da amurada em `z`, ou para ré dele, fora das canhoneiras. */
+  railSpot(side: number, z: number): number {
+    for (const { center, width } of this.wallOpenings.filter((o) => o.openTop && Math.sign(o.center.x) === side).sort((a, b) => a.center.z - b.center.z)) {
+      const half = width / 2 + FRAME_WIDTH;
+      if (Math.abs(z - center.z) < half) z = center.z + half;
+    }
+    return z;
+  }
+
   /** Adriças ao pé dos mastros, no convés aberto, do primeiro lado com lugar para quem puxa. */
   private placeHalyards(): void {
     const { shape, config } = this;
@@ -848,12 +880,48 @@ export class ShipLayout {
       const level = this.topLevel(mast.s);
       const z = shape.z(mast.s);
       const out = mast.radius + ROPE_GAP;
-      const dir = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, dz]) => new Vector3(x, 0, dz)).find((d) => {
+      // A retranca varre a ré do mastro: ali a corda fica à vante, se couber.
+      const sides = mast.sails[0].type === 'gaff' ? [[0, -1], [1, 0], [-1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const dir = sides.map(([x, dz]) => new Vector3(x, 0, dz)).find((d) => {
         const [cx, cz] = [d.x * (mast.radius + 0.2 + STANDING / 2), z + d.z * (mast.radius + 0.2 + STANDING / 2)];
         return !this.collides({ x0: cx - STANDING / 2, x1: cx + STANDING / 2, z0: cz - STANDING / 2, z1: cz + STANDING / 2 }, level);
       });
       if (!dir) throw new Error(`${config.name}: sem espaço para a adriça do mastro ${i}`);
       this.halyards.push({ mast: i, dir, position: new Vector3(dir.x * out, this.deckAt(mast.s) + HAND_HEIGHT, z + dir.z * out) });
+    });
+  }
+
+  /** Braços e escotas na amurada, à ré de cada mastro, longe de canhões, castelos e escadas. */
+  private placeBraces(): void {
+    const { shape, config } = this;
+    const edges = config.castles.flatMap(({ from, to }) => [shape.z(from), shape.z(to)]);
+    config.masts.forEach((mast, i) => {
+      const z0 = shape.z(mast.s);
+      const [sail] = mast.sails;
+      // O braço fica logo atrás do mastro; a escota da retranca, sob ela; a da latina, onde o castelo permitir.
+      const goal = z0 + (sail.type === 'gaff' ? sail.length * 0.5 : 1.5);
+      const foremost = z0 + (sail.type === 'lateen' ? -2 : 0.5);
+      for (const side of [1, -1] as const) {
+        const free = (z: number) => {
+          const s = shape.sAtZ(z);
+          if (s < 0.02 || s > 0.98 || edges.some((edge) => Math.abs(edge - z) < BRACE_EDGE)) return false;
+          if (this.braces.some((other) => other.side === side && Math.abs(other.position.z - z) < BRACE_SPACING)) return false;
+          if (config.cannons.style === 'deck' && this.guns.some((gun) => gun.side === side && Math.abs(gun.z - z) < carriageHalf(gun.scale) + STANDING / 2)) return false;
+          // O pano passa por cima do pau de amarração.
+          if (sail.type !== 'square' && this.deckAt(s) + BRACE_HEAD > shape.mainDeckY(mast.s) + sail.bottom - 0.1) return false;
+          const inner = shape.halfWidthAt(s, shape.gunwaleY(s)) - 0.15;
+          const [a, b] = [side * inner, side * (inner - STANDING)];
+          return !this.collides({ x0: Math.min(a, b), x1: Math.max(a, b), z0: z - STANDING / 2, z1: z + STANDING / 2 }, this.topLevel(s));
+        };
+        const steps = Array.from({ length: 80 }, (_, k) => k * 0.1);
+        const z = steps.flatMap((d) => [goal + d, goal - d]).find((z) => z > foremost && free(z));
+        if (z === undefined) throw new Error(`${config.name}: sem espaço para o braço do mastro ${i}`);
+        const s = shape.sAtZ(z);
+        const rail = shape.gunwaleY(s);
+        const foot = new Vector3(side * (shape.halfWidthAt(s, rail) - 0.04), rail, z);
+        const head = foot.clone().setY(Math.max(this.deckAt(s) + BRACE_HEAD, rail + 1));
+        this.braces.push({ mast: i, side, foot, head, position: foot.clone().add(new Vector3(-side * BRACE_INSET, 0.25, 0)) });
+      }
     });
   }
 

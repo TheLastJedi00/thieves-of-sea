@@ -4,8 +4,19 @@ import { DataTexture, FloatType, Matrix4, NearestFilter, RGBAFormat } from 'thre
 export const PART_ATTRIBUTE = 'partIndex';
 /** Peça parada, no lugar em que foi construída. É sempre a primeira linha. */
 export const FIXED_PART = 'ship';
-/** Texels por peça: três linhas da matriz e um de ajustes. */
-const COLUMNS = 4;
+/** Texels por peça: três linhas da matriz, um de ajustes e um do vento no pano. */
+const COLUMNS = 5;
+
+/** Vento no pano de uma vela ou bandeira (`sail-shape.ts`). */
+export interface Billow {
+  /** Bojo: 1 cheio, 0 plano, negativo para o outro lado. */
+  readonly fill: number;
+  /** Força da tremulação, de 0 a 1. */
+  readonly flutter: number;
+  /** Fase do relógio, em radianos. */
+  readonly phase: number;
+}
+const FULL: Billow = { fill: 1, flutter: 0, phase: 0 };
 
 /** Ajustes de uma peça além da transformação. */
 export interface PartState {
@@ -38,6 +49,7 @@ export class PartPoses {
     for (const name of names) {
       this.move(name, still);
       this.set(name, 'open', 1);
+      this.blow(name, FULL);
     }
   }
 
@@ -58,6 +70,16 @@ export class PartPoses {
 
   set(name: string, key: keyof PartState, value: number): void {
     this.write(this.row(name) * COLUMNS * 4 + 12 + CHANNEL[key], [value]);
+  }
+
+  /** Como o vento enche o pano da peça. */
+  blow(name: string, { fill, flutter, phase }: Billow): void {
+    this.write(this.row(name) * COLUMNS * 4 + 16, [fill, flutter, phase]);
+  }
+
+  billow(name: string): Billow {
+    const [fill, flutter, phase] = this.data.subarray(this.row(name) * COLUMNS * 4 + 16);
+    return { fill, flutter, phase };
   }
 
   get(name: string, key: keyof PartState): number {

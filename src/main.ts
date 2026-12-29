@@ -22,12 +22,14 @@ import { aimAt } from './player/targeting';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { Spray } from './ocean/spray';
+import { trimsAt } from './controls/sailing';
+import { fullnessLabel } from './sea/sail-trim';
 import { IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { changeSea, mixAt, steadySea } from './sea/sea-state';
-import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
+import { courseAt, shipPose, type ShipPlace, type ShipPose } from './sea/ship-motion';
 import { SEA_STATES, seaMoment, surfaceAt, type SeaStateId } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -102,6 +104,8 @@ interface Vessel {
   /** Baús, fogão e canhões. */
   gear: Gear;
 }
+/** De popa para o vento, a 30° da quilha: o navio já anda, e girar as velas traz ganho visível. */
+const START: ShipPlace = { x: 0, z: 0, heading: Math.PI };
 let vessel: Vessel | null = null;
 let grip: Grip = EMPTY_GRIP;
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
@@ -256,7 +260,7 @@ function handle(own: Vessel, hands: Hands, t: number): void {
 /** Larga tudo: o trabalho em curso para onde está. */
 function letGo(own: Vessel): void {
   const t = clock.now();
-  own.voyage = advance(own.voyage, own.controls, own.data.handling, own.data.motion.speed, t);
+  own.voyage = advance(own.voyage, own.controls, own.data, t);
   ({ gear: own.gear, grip } = letGoGun(own.gear, { ...grip, menu: null }, own.data.traverse, t));
   handle(own, { target: null, actions: operator.steering ? RELEASE : NO_ACTIONS, moveX: 0, people: 1 }, t);
 }
@@ -274,7 +278,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const own = vessel!;
   const { object: ship, data } = own;
-  own.voyage = advance(own.voyage, own.controls, data.handling, data.motion.speed, now);
+  own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
@@ -282,7 +286,7 @@ stage.onUpdate((dt) => {
   stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
-    other.data.parts.pose(other.controls, now);
+    other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
   rain.update(mix, now, atmosphere.rain);
@@ -309,16 +313,17 @@ stage.onUpdate((dt) => {
     for (const event of settled.events) react(other, event, null, now);
   }
   battle.update(now, stage.camera, atmosphere, fighting(own), [own, ...(other ? [other] : [])].map(fighting), worldOf, items!.fuseTip);
-  handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0) }, now);
+  const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
+  handle(own, { target: post, actions: actions.actions, moveX: actions.move.x, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now);
   data.parts.highlight(target);
-  data.parts.pose(own.controls, now);
+  data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
   data.parts.poseStove(own.gear.stove, now);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   data.parts.poseGuns(own.gear.cannons, now);
   items!.hold(grip.item, sight && ship.worldToLocal(stage.camera.position.clone()), firstPerson.state?.yaw ?? 0, firstPerson.state?.pitch ?? 0, room);
   items!.fly(ship, battle.flying(fighting(own), now));
   data.parts.doors.update(feet ? [feet] : [], dt);
-  interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, now));
+  interaction.showPrompt((operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   interaction.update(now);
@@ -355,12 +360,12 @@ hud.createSelector(
     const data = ship.userData as ShipUserData;
     const now = clock.now();
     // O navio novo recomeça parado, no lugar e no rumo do anterior.
-    const place = vessel ? courseAt(vessel.voyage.course, now) : { x: 0, z: 0, heading: 0 };
+    const place = vessel ? courseAt(vessel.voyage.course, now) : START;
     vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length) };
     operator = IDLE_OPERATOR;
     grip = EMPTY_GRIP;
     input.release();
-    data.parts.pose(vessel.controls, now);
+    data.parts.pose(vessel.controls, place, now);
     floatShip(vessel, now);
     showcase.show(ship, config.name);
     items?.dispose();

@@ -66,8 +66,8 @@ O ângulo da vela é medido a partir da posição atual. Positivo é para estibo
 
 O rendimento muda quando o navio vira, mesmo sem ninguém mexer nas velas. Para a rota continuar pura e em fórmula fechada:
 
-- A velocidade pedida pelo vento muda em **degraus de 1/16** da velocidade de cruzeiro.
-- O instante de cada degrau é **calculado** a partir da rota, e não percebido por quadro. Todo cliente encontra os mesmos degraus, em qualquer taxa de quadros.
+- A velocidade pedida pelo vento muda em **degraus de 1/20** da velocidade de cruzeiro, que dão exatamente os 35%, 100% e 110% da tabela.
+- O instante de cada degrau é **calculado** a partir da rota, em passos fixos de 1/20 s, e não percebido por quadro. Todo cliente encontra os mesmos degraus, em qualquer taxa de quadros.
 - As rampas de 4 s da spec 008 escondem os degraus.
 
 ## Cordas
@@ -97,6 +97,8 @@ Nas velas de carangueja e latina, a escota faz o papel do braço.
 | Galeão | 15 s | 7,5 s | 5 s |
 
 **Aparência**: perto da mão, a corda tem espessura e fica presa num cunho. Dali à vela, segue como cabo do cordame. Ela corre enquanto é puxada, e a mirada se destaca. As pontas acompanham vergas, retranca e punhos em qualquer ângulo.
+
+Para isso, cada corda desce por um **pau de amarração** sobre o alcatrate, com a ponta a 2,3 m do piso. Na latina, ela vai ao alto da verga: o punho fica baixo demais sobre a popa.
 
 **Lugar**: as cordas não cruzam passagens a menos de 1,9 m do piso, nem a visão do timoneiro, nem as canhoneiras e canhões da spec 009. Na Chalupa, todas ficam a até 5 m do timão, para um jogador só.
 

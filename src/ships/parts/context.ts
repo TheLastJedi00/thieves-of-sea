@@ -5,6 +5,7 @@ import type { HullShape } from '../hull-shape';
 import { ShipLayout, detailScale } from '../layout';
 import { openingVolume, type WallOpening } from '../openings';
 import { FIXED_PART, PART_ATTRIBUTE } from '../part-poses';
+import { FLUTTER, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePhase, type SailEdges, type SailVertex } from '../sail-shape';
 import type { ShipConfig } from '../types';
 
 const UP = new Vector3(0, 1, 0);
@@ -24,6 +25,8 @@ export const FURLED_UV_ATTRIBUTE = 'furledUv';
 
 /** Vergas e velas de um mastro, que se movem juntas. */
 export const yardsPart = (mast: number): string => `yards_${mast}`;
+/** Bujarrona: abre com o mastro de proa, mas não gira com ele. */
+export const JIB_PART = 'jib';
 
 /** Ponta de um cabo: presa ao navio ou a uma peça móvel e, no punho de uma vela, com o lugar dela recolhida. */
 export type RopeEnd = Vector3 | { readonly at: Vector3; readonly part: string; readonly furled?: Vector3 };
@@ -39,6 +42,7 @@ export interface SailSpec {
   furl: 'head' | 'luff';
   /** Raio do rolo da vela recolhida. */
   roll: number;
+  edges: SailEdges;
 }
 
 /** Tudo o que as peças precisam para se construir: um builder por material, cordame e pontos de referência. */
@@ -57,6 +61,8 @@ export class PartContext {
   private readonly movingParts: number[] = [];
   private readonly sailParts: number[] = [];
   private readonly furled = { position: [] as number[], normal: [] as number[], uv: [] as number[] };
+  /** Bojo e tremulação de cada vértice de `sails`. */
+  private readonly windward = { bulge: [] as number[], flat: [] as number[] };
   private readonly ropeParts: number[] = [];
   private readonly ropeFurled: number[] = [];
   /** Fator de escala de detalhes em relação a um navio de 22 m. */
@@ -87,8 +93,8 @@ export class PartContext {
     this.fill(this.movingParts, this.moving, name);
   }
 
-  /** Geometria solta em `sails` (a bandeira), presa a uma peça e sem forma recolhida. */
-  cloth(part: string, build: (b: MeshBuilder) => void): void {
+  /** Geometria solta em `sails` (bandeira e fitas), presa a uma peça e sem forma recolhida. `wave` dá a tremulação de cada ponto. */
+  cloth(part: string, build: (b: MeshBuilder) => void, wave: (p: Vector3) => Pick<SailVertex, 'flutter' | 'phase'>): void {
     const from = this.sails.vertexCount;
     build(this.sails);
     const geometry = this.sails.toGeometry();
@@ -98,12 +104,14 @@ export class PartContext {
       this.furled.position.push(position.getX(i), position.getY(i), position.getZ(i));
       this.furled.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
       this.furled.uv.push(uv.getX(i), uv.getY(i));
+      const { flutter, phase } = wave(new Vector3().fromBufferAttribute(position, i));
+      this.sway({ bulge: new Vector3(), flat: new Vector3().fromBufferAttribute(normal, i), flutter, phase });
     }
     this.fill(this.sailParts, this.sails, part);
   }
 
   /** Vela com a forma recolhida: um rolo ao longo da borda presa. Retorna os punhos p00 e p10 para os cabos. */
-  sail({ part, corners: [p00, p10, p01, p11], grid, bulge, paint, furl, roll }: SailSpec): [RopeEnd, RopeEnd] {
+  sail({ part, corners: [p00, p10, p01, p11], grid, bulge, paint, furl, roll, edges }: SailSpec): [RopeEnd, RopeEnd] {
     const [from, to] = furl === 'head' ? [p01, p11] : [p00, p01];
     const axis = to.clone().sub(from).normalize();
     // Da borda presa para dentro do pano, no plano da vela.
@@ -127,9 +135,16 @@ export class PartContext {
       this.furled.position.push(...p.toArray());
       this.furled.normal.push(...normal.toArray());
       this.furled.uv.push(...uv);
+      const swell = bulge.clone().multiplyScalar(Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
+      this.sway({ bulge: swell, flat: plane, flutter: flutterAt(edges, u, v) * FLUTTER * p10.distanceTo(p00), phase: ripplePhase(u, v) });
     });
     this.fill(this.sailParts, this.sails, part);
     return [{ at: p00, part, furled: rolled(0, 0).p }, { at: p10, part, furled: rolled(1, 0).p }];
+  }
+
+  private sway({ bulge, flat, flutter, phase }: SailVertex): void {
+    this.windward.bulge.push(...bulge.toArray(), flutter);
+    this.windward.flat.push(...flat.toArray(), phase);
   }
 
   movingGeometry(): BufferGeometry {
@@ -143,7 +158,9 @@ export class PartContext {
       .setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(this.sailParts, 1))
       .setAttribute(FURLED_ATTRIBUTE, new Float32BufferAttribute(position, 3))
       .setAttribute(FURLED_NORMAL_ATTRIBUTE, new Float32BufferAttribute(normal, 3))
-      .setAttribute(FURLED_UV_ATTRIBUTE, new Float32BufferAttribute(uv, 2));
+      .setAttribute(FURLED_UV_ATTRIBUTE, new Float32BufferAttribute(uv, 2))
+      .setAttribute(SAIL_BULGE_ATTRIBUTE, new Float32BufferAttribute(this.windward.bulge, 4))
+      .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(this.windward.flat, 4));
   }
 
   riggingGeometry(): BufferGeometry {

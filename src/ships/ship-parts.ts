@@ -2,20 +2,25 @@ import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
 import { Matrix4 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
-import { anchorAt, helmAt, sailAt, type ShipControls } from '../controls/ship-controls';
+import { anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
 import type { ShipLayout } from './layout';
+import { billowOf, yardTurn } from './sail-shape';
+import { sailAngle, trimsAt } from '../controls/sailing';
+import type { ShipPlace } from '../sea/ship-motion';
+import { relativeWind } from '../sea/wind';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anchor';
-import { yardsPart } from './parts/context';
+import { JIB_PART, yardsPart } from './parts/context';
 import { chestsOf, FIRE_PART, fireSlide, lidPart, lidPose, PAN_PART, panPose, roastPart } from './parts/galley';
 import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
-import { runHalyard } from './parts/tackle';
+import { poseVanes, windVanes, type Vane } from './parts/vanes';
+import { runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
 import type { ShipConfig } from './types';
@@ -30,6 +35,8 @@ export class ShipParts {
   readonly doors: Doors;
   readonly lamps: ShipLamps;
   private readonly anchorY: number;
+  private readonly foremast: number;
+  private readonly vanes: readonly Vane[];
   private highlighted: string | null = null;
   private readonly lids: Record<ChestKind, number> = { food: 0, ammo: 0 };
 
@@ -41,7 +48,9 @@ export class ShipParts {
   ) {
     this.lamps = new ShipLamps(layout.lamps);
     this.doors = new Doors(layout.wallOpenings, poses);
+    this.vanes = windVanes(config, shape, layout);
     this.anchorY = shape.gunwaleY(1);
+    this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
   }
 
   /** Destaca o posto que está na mira, e só ele. */
@@ -96,14 +105,26 @@ export class ShipParts {
     });
   }
 
-  /** Põe velas, timão, luminárias, âncora e cabrestante como estão no instante `t`. */
-  pose(controls: ShipControls, t: number): void {
+  /** Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante `t`. */
+  pose(controls: ShipControls, place: ShipPlace, t: number): void {
     const { poses } = this;
-    this.config.masts.forEach((_, i) => {
+    const { masts, jib } = this.config;
+    const wind = relativeWind(place);
+    const trims = trimsAt(controls, masts, place, t);
+    masts.forEach((mast, i) => {
       const open = sailAt(controls, i, t);
+      const angle = sailAngle(controls, masts, i, t);
+      poses.move(yardsPart(i), yardTurn(mast, this.shape.z(mast.s), angle));
+      poses.blow(yardsPart(i), billowOf(mast.sails[0].type === 'square', trims[i], angle, wind, t));
       poses.set(yardsPart(i), 'open', open);
       runHalyard(poses, i, open);
+      runBraces(poses, i, yardAt(controls, i, t));
     });
+    if (jib) {
+      poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));
+      poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
+    }
+    poseVanes(poses, this.vanes, wind, t);
     this.lamps.update(controls.lamps, poses);
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);

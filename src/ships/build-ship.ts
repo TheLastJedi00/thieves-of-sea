@@ -24,12 +24,13 @@ import { buildGlass } from './parts/glass';
 import { buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
+import { buildVanes } from './parts/vanes';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
 import { buildLamps } from './parts/lamps';
 import { buildSlamPoints } from './parts/slam-points';
-import { buildHalyards } from './parts/tackle';
+import { buildBraces, buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig, StoresConfig } from './types';
@@ -107,6 +108,8 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   buildFrames(ctx);
   buildDoors(ctx);
   buildRig(ctx);
+  buildVanes(ctx);
+  buildBraces(ctx);
   buildHalyards(ctx);
   buildLamps(ctx);
   buildSlamPoints(ctx);
@@ -157,8 +160,9 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   const moving = new Mesh(ctx.movingGeometry(), materials.moving);
   moving.name = 'moving';
   moving.customDepthMaterial = materials.movingDepth;
-  // As peças saem do volume em que foram construídas, e estão sempre junto do navio.
-  moving.frustumCulled = false;
+  moving.userData.mask = materials.movingMask;
+  // Peças, velas e cabos saem do volume em que foram construídos, e estão sempre junto do navio.
+  moving.frustumCulled = sails.frustumCulled = rigging.frustumCulled = false;
 
   const shafts = buildShafts(
     ctx.layout.wallOpenings.filter((o) => o.kind === 'window').flatMap((opening) => {

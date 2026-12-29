@@ -186,4 +186,7 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   reais (`ShipLayout.hullClearance`), incluindo zancas e corrimãos.
 - **Cinta de ferro na madeira**: a camada `mastWood` tem cintas desenhadas. Peças pequenas com UV
   automática podem cair em cima delas: use `darkWood` ou UVs próprias.
+- **Velas giram**: mastro, enxárcia, cesto, estai ou peça alta nova precisa caber fora do que as velas varrem em todos os
+  ângulos e aberturas. Rode os `rig-*.test.ts`; corrija primeiro os cabos (`shrouds`), depois a vela e só então o mastro.
+  Verga e retranca entram na peça do mastro (`yardsPart`), nunca em `ctx.solid`; cabo preso a elas usa `{ at, part }`.
 - **Cabos soltos**: todo cabo do `rigging` começa e termina numa peça ou vela (testado).

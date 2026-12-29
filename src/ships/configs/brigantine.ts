@@ -26,6 +26,8 @@ export const brigantine: ShipConfig = {
       s: 0.7,
       height: 17,
       radius: 0.3,
+      swing: (45 * Math.PI) / 180,
+      shrouds: 2.6,
       top: 7.6,
       sails: [
         { type: 'square', bottom: 2.6, top: 7.4, width: 8.5 },
@@ -37,6 +39,8 @@ export const brigantine: ShipConfig = {
       s: 0.38,
       height: 18,
       radius: 0.3,
+      swing: (60 * Math.PI) / 180,
+      shrouds: -1,
       sails: [{ type: 'gaff', bottom: 4.15, top: 13.2, length: 9, peakRise: 2.8 }],
     },
   ],
@@ -50,7 +54,7 @@ export const brigantine: ShipConfig = {
     hold: { from: 0.3, to: 0.8, depth: 2.0 },
   },
   motion: { lag: 0.4, speed: 6 },
-  handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, anchor: { time: 15, slots: 3 } },
+  handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, brace: { time: 8, slots: 2 }, anchor: { time: 15, slots: 3 } },
   stores: { meat: 3, ball: 24, bomb: 8 },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };
