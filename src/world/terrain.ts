@@ -14,8 +14,11 @@ export const SEA_FLOOR = -40;
 /** Por onde se sai da água escavada, da costa para fora: 24° nos primeiros metros. */
 const EXIT_WIDTH = 3;
 const EXIT_SLOPE = 0.45;
-/** Quanto o corte e o aterro da esplanada sobem ou descem por metro: 27°. */
-const PLAZA_BANK = 0.5;
+/** Quanto o corte e o aterro da esplanada sobem ou descem por metro: 22°, menos que os 25° da rampa do cais. */
+const PLAZA_BANK = 0.4;
+/** Rampa que uma escavação vinda do mar deixa em terra, da água até esta altura. */
+const RAMP_SLOPE = 0.4;
+const RAMP_HEIGHT = 2;
 
 /** Ondulação do chão: parte da altura da ilha e limite, em metros. */
 const ROUGHNESS = 0.02;
@@ -34,6 +37,12 @@ interface Shape {
   readonly sideZ: number;
 }
 
+/** Uma escavação pronta para a conta. */
+interface Dig extends Channel {
+  /** Se algum ponto dela fica no mar. */
+  readonly fromSea: boolean;
+}
+
 /** Uma ilha pronta para a conta. */
 interface Terrain {
   readonly island: Island;
@@ -42,7 +51,7 @@ interface Terrain {
   readonly plaza: Plaza | undefined;
   /** Seno e cosseno do rumo da esplanada. */
   readonly facing: readonly [sin: number, cos: number];
-  readonly channels: readonly Channel[];
+  readonly channels: readonly Dig[];
   readonly trails: readonly Trail[];
   readonly roughness: number;
   /** Até onde ela muda o fundo do mar, a partir do centro. */
@@ -66,7 +75,7 @@ const terrainOf = (island: Island): Terrain => {
     dug: forms.filter(isDug).map(shapeOf),
     plaza,
     facing: [Math.sin(facing), Math.cos(facing)],
-    channels,
+    channels: channels.map((channel) => ({ ...channel, fromSea: channel.path.some(([x, z]) => coastDistance(island.coast, x, z) <= 0) })),
     trails,
     roughness: Math.min(ROUGHNESS * height, MAX_ROUGHNESS),
     reach: radius + shoal + (-SEA_FLOOR - SHOAL_DEPTH) * SLOPE_RUN,
@@ -146,7 +155,7 @@ function islandHeight(terrain: Terrain, x: number, z: number): number {
   const dz = z - island.z;
   if (dx * dx + dz * dz >= reach * reach) return SEA_FLOOR;
   const shore = coastDistance(island.coast, dx, dz);
-  return shore >= 0 ? landHeight(terrain, dx, dz, shore) : Math.max(SEA_FLOOR, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore));
+  return shore >= 0 ? landHeight(terrain, dx, dz, shore) : Math.max(SEA_FLOOR, carved(terrain, seabed(island.shoal, -shore), dx, dz, -shore, false));
 }
 
 /** Fundo a `away` metros da costa, mar adentro. */
@@ -162,7 +171,7 @@ function landHeight(terrain: Terrain, x: number, z: number, shore: number): numb
   height += roughness(terrain, x, z, shore);
   for (const shape of dug) height = lerp(height, shape.form.height, profile(shape, x, z));
   if (plaza) height = levelled(plaza, terrain.facing, height, x, z, shore);
-  return carved(terrain, height, x, z, shore);
+  return carved(terrain, height, x, z, shore, true);
 }
 
 /** Ondulação do chão, em metros: some na costa e nas trilhas. */
@@ -201,11 +210,13 @@ function levelled({ x, z, width, depth, height: level }: Plaza, [sin, cos]: read
 }
 
 /** Altura depois das escavações, a `away` metros da costa, dentro ou fora dela. */
-function carved({ channels }: Terrain, height: number, x: number, z: number, away: number): number {
+function carved({ channels }: Terrain, height: number, x: number, z: number, away: number, land: boolean): number {
   if (channels.length === 0) return height;
   // Perto da costa, o fundo só desce até onde dá para sair andando.
-  const deepest = -EXIT_SLOPE * Math.min(away, EXIT_WIDTH) - Math.max(0, away - EXIT_WIDTH);
-  for (const { path, width, bank = 1 } of channels) {
+  const under = -EXIT_SLOPE * Math.min(away, EXIT_WIDTH) - Math.max(0, away - EXIT_WIDTH);
+  for (const { path, width, bank = 1, fromSea } of channels) {
+    // A que vem do mar não leva água para dentro da costa.
+    const deepest = land && fromSea ? Math.min(RAMP_SLOPE * away, RAMP_HEIGHT) : under;
     let from = path[0];
     for (const to of path) {
       const ex = to[0] - from[0];

@@ -55,7 +55,8 @@ export interface Plaza {
 
 /**
  * Escavação ao longo de um caminho: rio, trilha rebaixada, entrada de porto ou, com um ponto só, bacia.
- * Só tira terreno, nunca põe, e a costa fica em zero: água que liga ao mar está no contorno da ilha.
+ * Só tira terreno, nunca põe, e a costa fica em zero: água que liga ao mar está no contorno da ilha. Em
+ * terra, a que tem algum ponto no mar para numa rampa que sai da água.
  */
 export interface Channel {
   /** Cada ponto com a altura do fundo ali. */
@@ -88,6 +89,23 @@ export interface Berth {
   readonly heading: number;
 }
 
+/** Tipo de um ponto de achado. */
+export type FindKind = 'beach' | 'grotto' | 'ruin' | 'wreck' | 'landmark';
+
+/** Ponto de achado, como está escrito nos dados. */
+export interface FindData {
+  /** Vem depois do id da ilha: `gruta.1`. Nunca muda depois de publicado, porque o progresso é gravado com ele. */
+  readonly id: string;
+  readonly kind: FindKind;
+  /** A partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Altura no mundo; sem ela, a do terreno. */
+  readonly y?: number;
+  /** Em graus de bússola. */
+  readonly heading: number;
+}
+
 /** Uma ilha, como está escrita no arquivo da sua região. */
 export interface IslandData {
   /** Nunca muda depois de publicado: outros dados se referem a ele. */
@@ -112,10 +130,17 @@ export interface IslandData {
   readonly forms: readonly Form[];
   /** Só nos postos avançados. */
   readonly berth?: Berth;
+  /** Raiz do cais, na linha da água, de frente para o mar; sem ela, a costa à proa do navio atracado. */
+  readonly quay?: Berth;
+  /** Entrada do canal; sem ela, o mar aberto à popa do navio atracado. */
+  readonly approach?: Berth;
   readonly plaza?: Plaza;
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
+  readonly finds?: readonly FindData[];
+  /** Lugares de cavar, no terreno. O número de cada um é a ordem aqui: os novos vão no fim. */
+  readonly digs?: readonly Point[];
 }
 
 export interface Island extends IslandData {

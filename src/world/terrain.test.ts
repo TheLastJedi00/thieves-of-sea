@@ -166,6 +166,11 @@ describe('esplanada e escavações', () => {
     }
   });
 
+  it('a escavação que vem do mar não leva água para dentro da costa', () => {
+    for (let dx = -58; dx <= 58; dx += 4) for (let inland = 0.5; inland < 16; inland += 0.5) expect(at(dx, 50 - inland)).toBeGreaterThan(0);
+    for (let dz = 60; dz <= 160; dz += 5) for (const dx of [-90, -70, -61, 61, 70, 90]) if (Math.hypot(dx, dz) < 175) expect(at(dx, dz), `${dx}, ${dz}`).toBeGreaterThan(0);
+  });
+
   it('a bacia de um ponto só aprofunda a lagoa, com o barranco pedido', () => {
     expect(at(-110, -40)).toBeCloseTo(-5, 9);
     expect(at(-110 + 5 + 4, -40)).toBeCloseTo(-3);

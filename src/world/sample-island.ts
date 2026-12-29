@@ -34,4 +34,10 @@ export const SAMPLE: Island = {
     { kind: 'forest', x: 20, z: -85, radius: 60 },
     { kind: 'mud', x: -110, z: -40, radius: 45 },
   ],
+  finds: [
+    { id: 'praia.1', kind: 'beach', x: 90, z: 125, heading: 150 },
+    { id: 'topo.1', kind: 'landmark', x: 20, z: -85, heading: 0 },
+    { id: 'gruta.1', kind: 'grotto', x: 10, z: -60, y: 3, heading: 180 },
+  ],
+  digs: [[100, 60], [110, 20], [-100, 60], [-120, 40], [80, 100]],
 };

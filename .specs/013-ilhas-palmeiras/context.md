@@ -48,7 +48,7 @@ Lógica pura em `src/world/` e desenho em `src/islands/`.
 
 - **Perfil do fundo**: do zero da costa a -3 m na largura do baixio, e daí 1 m a cada 5 m, até **-40 m** em mar aberto. A 011 já o entrega.
 - **Esplanada** (`plaza`): um retângulo plano, uma por ilha, com corte e aterro em volta.
-- **Escavações** (`channels`): um caminho com a altura do fundo em cada ponto. É **canal** (rio, trilha rebaixada ou entrada de porto) e, com um ponto só, **bacia**. Nenhuma escavação abre a costa: água que liga ao mar está no contorno da ilha. A partir da costa, o fundo escavado desce 25° nos 3 primeiros metros, por onde se sai da água, e 45° dali em diante.
+- **Escavações** (`channels`): um caminho com a altura do fundo em cada ponto. É **canal** (rio, trilha rebaixada ou entrada de porto) e, com um ponto só, **bacia**. Nenhuma escavação abre a costa: água que liga ao mar está no contorno da ilha, e a escavação que vem do mar para em terra numa rampa. A partir da costa, o fundo escavado desce 25° nos 3 primeiros metros, por onde se sai da água, e 45° dali em diante.
 - **Trilhas** (`trails`): caminhos sem rugosidade, onde nada nasce.
 - **Rugosidade**: ondulação de até 2% da altura da ilha, no máximo 1 m. Ela é zero na costa, na esplanada e nas trilhas.
 
@@ -346,7 +346,7 @@ O contato do casco com o fundo é da 016. **Até lá, o navio atravessa as ilhas
 
 ### Postos
 
-Valem para os dez, e `harborOf(island)` os devolve:
+Valem para os dez, e `harborOf(island)` os devolve, ou `null` enquanto a esplanada não está nos dados. Sem `quay` e `approach` escritos, o cais é a costa à proa de `berth`, e a entrada, o mar aberto à popa:
 
 ```ts
 interface Harbor {
