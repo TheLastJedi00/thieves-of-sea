@@ -30,6 +30,8 @@ const SHORE_JETS: Record<'wall' | 'blowhole', { count: Span; height: Span; width
   wall: { count: [10, 28], height: [2, 9], width: [2, 4.5], lean: 1 },
   blowhole: { count: [16, 28], height: [4, 12], width: [0.3, 0.6], lean: 0.25 },
 };
+/** Lado de uma partícula da costa, em metros: são poucas para uma parede inteira. As do casco têm 1 m. */
+const SHORE_SIZE = 2.2;
 /** Duração da saída da água, em segundos: o jato sobe como cortina, não como estouro. */
 const EMISSION = 0.3;
 
@@ -95,7 +97,7 @@ void main() {
   vWear = age / life.y;
   vec3 center = origin + velocity * age - vec3(0.0, 0.5 * ${GRAVITY.toFixed(2)} * age * age, 0.0);
   vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
-  mvPosition.xy += position.xy;
+  mvPosition.xy += position.xy * (gl_InstanceID < ${HULL_PARTICLES} ? 1.0 : ${SHORE_SIZE.toFixed(1)});
   gl_Position = projectionMatrix * mvPosition;
   vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);
   float sprite = mod(life.z, ${SPRITES}.0);
