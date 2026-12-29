@@ -59,6 +59,7 @@ import { Stage } from './viewer/stage';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
+import { groundHit } from './world/ground-hit';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -233,7 +234,7 @@ const poseAt = ({ data: { length, beam, motion }, voyage }: Vessel, t: number): 
 
 const shipKey = (ship: Vessel): string => (ship === other ? 'other' : ship.data.id);
 
-/** O que um projétil encontra: a água de verdade e os cascos. */
+/** O que um projétil encontra: a água de verdade, os cascos e a terra. */
 function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
   return {
     waterAt: (x, z, t) => waterHeight(sea, x, z, t),
@@ -249,6 +250,7 @@ function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
       }
       return null;
     },
+    groundAt: groundHit,
   };
 }
 

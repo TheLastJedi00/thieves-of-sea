@@ -3,8 +3,9 @@ import { windAt } from '../climate/climate';
 import { QUALITY } from '../atmosphere/quality';
 import { EFFECTS_BYTES, EFFECT_SPRITES, generateEffectsAtlas } from '../textures/effects-art';
 import { Effects, MAX_EFFECTS } from './effects';
-import { detailAt, explosion, MAX_WORDS, muzzleBlast, splinters, windOn, word, type Burst, type Detail } from './recipes';
+import { detailAt, explosion, groundBurst, MAX_WORDS, muzzleBlast, splinters, windOn, word, type Burst, type Detail } from './recipes';
 import { SHAKE_REACH, SHAKE_TIME, shakeAt, shockFrom } from './shake';
+import { SOIL_KINDS, type SoilKind } from '../world/soil';
 
 const at = { x: 1, y: 2, z: 3 };
 const burst = (detail: Detail): Burst => ({ position: at, t: 100, seed: 7, detail });
@@ -14,7 +15,7 @@ const CALM = { rain: 0 };
 describe('receitas dos efeitos', () => {
   it('a distância decide o detalhe: completo, poucas grandes e um só quad', () => {
     expect([30, 60, 61, 200, 201].map(detailAt)).toEqual(['full', 'full', 'few', 'few', 'single']);
-    for (const make of [(d: Detail) => muzzleBlast(burst(d), AHEAD), (d: Detail) => explosion(burst(d)), (d: Detail) => splinters(burst(d), AHEAD)]) {
+    for (const make of [(d: Detail) => muzzleBlast(burst(d), AHEAD), (d: Detail) => explosion(burst(d)), (d: Detail) => splinters(burst(d), AHEAD), (d: Detail) => groundBurst(burst(d), AHEAD, 'sand')]) {
       const [full, few, single] = (['full', 'few', 'single'] as const).map(make);
       expect(full.length).toBeGreaterThan(few.length * 2);
       expect(few.length).toBeGreaterThan(1);
@@ -22,6 +23,20 @@ describe('receitas dos efeitos', () => {
       const largest = (list: typeof few) => Math.max(...list.map((p) => p.size[1]));
       expect(largest(few)).toBeGreaterThan(largest(full));
     }
+  });
+
+  it('o chão levanta o que ele é: areia clara, terra, lascas com faíscas ou lava acesa', () => {
+    const made = (soil: SoilKind) => groundBurst(burst('full'), AHEAD, soil);
+    const has = (soil: SoilKind, sprite: string) => made(soil).some((p) => p.sprite === sprite);
+    const light = (soil: SoilKind) => made(soil)[0].tint.reduce((sum, v) => sum + v, 0);
+    expect(light('sand')).toBeGreaterThan(light('grass'));
+    expect(light('grass')).toBeGreaterThan(light('cinder'));
+    expect([has('rock', 'spark'), has('rock', 'shard'), has('sand', 'spark'), has('forest', 'chip')]).toEqual([true, true, false, true]);
+    expect(made('lava').some(({ glow, sprite }) => glow === 1 && sprite === 'fire')).toBe(true);
+    for (const kind of new Set(Object.values(SOIL_KINDS).flat())) expect(made(kind).length, kind).toBeGreaterThan(10);
+    // Um arremesso levanta menos.
+    const largest = (scale: number) => Math.max(...groundBurst(burst('full'), AHEAD, 'sand', scale).map((p) => p.size[1]));
+    expect(largest(0.3)).toBeCloseTo(0.3 * largest(1));
   });
 
   it('o mesmo evento dá o mesmo desenho', () => {

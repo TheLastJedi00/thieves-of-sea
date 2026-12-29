@@ -4,7 +4,7 @@ import { BOMB_FUSE, FUSE_TIME, LOAD_TIME, type Outcome } from '../combat/cannon'
 import { launchFrom, MUZZLE_SPEED, turnToWorld, type World } from '../combat/flight';
 import { Projectiles, type Airborne, type Landing } from '../combat/projectiles';
 import { Effects } from '../effects/effects';
-import { cookingSmoke, detailAt, explosion, fuseSpark, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
+import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
 import { settleShocks, shakeAt, shockFrom, type Shock } from '../effects/shake';
 import type { Gear } from '../items/crew';
 import { donenessOf, roasting } from '../items/galley';
@@ -176,7 +176,7 @@ export class Battle {
   }
 
   /** O fim de um voo. */
-  private land({ impact: { kind, position, t, explodes, ship: key }, shot, thrown }: Landing, ships: readonly FightingShip[]): void {
+  private land({ impact: { kind, position, t, explodes, ship: key, soil }, shot, thrown }: Landing, ships: readonly FightingShip[]): void {
     const { velocity: v } = shot;
     const flat = Math.hypot(v.x, v.z) || 1;
     const struck = ships.find((ship) => ship.key === key) ?? null;
@@ -184,10 +184,10 @@ export class Battle {
       const [strength, size] = explodes ? [0.8, 1.1] : thrown ? [0.05, 0.14] : [0.45, 0.8];
       this.spray.burst({ origin: new Vector3(position.x, position.y, position.z), outward: new Vector3(v.x / flat, 0, v.z / flat), carry: new Vector3(), strength, size, seed: seedOf(t), time: t });
     }
-    if (kind === 'hull' && !thrown) {
-      const back = { x: -v.x / flat, y: 0, z: -v.z / flat };
-      this.effects.emit(splinters({ position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) }, back));
-    }
+    const back = { x: -v.x / flat, y: 0, z: -v.z / flat };
+    const burst: Burst = { position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) };
+    if (kind === 'hull' && !thrown) this.effects.emit(splinters(burst, back));
+    if (soil) this.effects.emit(groundBurst(burst, back, soil, thrown ? 0.3 : 1));
     if (explodes) this.explode({ ...position, y: position.y + (kind === 'water' ? 1 : 0) }, { x: 0, y: 0, z: 0 }, t, kind === 'hull' ? 'cabum' : 'bum', struck, struck && struck.data.roomAt(this.inShip(struck, position)));
   }
 

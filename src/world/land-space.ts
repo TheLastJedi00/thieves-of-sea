@@ -50,17 +50,21 @@ class TerrainSupport implements Support {
   }
 
   get soil(): Soil {
-    const { x, y, z } = this;
-    for (const at of this.pieces) {
-      const { soil, soilArea: area } = at.piece;
-      const [px, pz] = [at.localX(x, z), at.localZ(x, z)];
-      if (!soil || !area || px < area.x0 || px > area.x1 || pz < area.z0 || pz > area.z1) continue;
-      // Com um piso dela ali embaixo, é uma gruta: o solo não é o de quem anda por cima.
-      const own = supportOn(at, x, z, y, 0) ? null : soil(x, z);
-      if (own) return own;
-    }
-    return this.land.soilAt(x, z);
+    return terrainSoil(this.land, this.pieces, this.x, this.y, this.z);
   }
+}
+
+/** Solo do terreno num ponto da superfície: o da peça que o cobre com `soilArea` ou o da folha. */
+export function terrainSoil(land: Pick<Land, 'soilAt'>, pieces: readonly PlacedPiece[], x: number, y: number, z: number): Soil {
+  for (const at of pieces) {
+    const { soil, soilArea: area } = at.piece;
+    const [px, pz] = [at.localX(x, z), at.localZ(x, z)];
+    if (!soil || !area || px < area.x0 || px > area.x1 || pz < area.z0 || pz > area.z1) continue;
+    // Com um piso dela ali embaixo, é uma gruta: o solo não é o de quem anda por cima.
+    const own = supportOn(at, x, z, y, 0) ? null : soil(x, z);
+    if (own) return own;
+  }
+  return land.soilAt(x, z);
 }
 
 /** O que uma peça oferece de apoio, com a altura ainda no espaço dela. */

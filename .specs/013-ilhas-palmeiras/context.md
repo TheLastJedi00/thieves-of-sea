@@ -110,17 +110,27 @@ A medida simulou, no catálogo inteiro, 32 pontos por ilha (a 15, 120 e 300 m da
 Tudo o que não cabe no mapa de alturas é uma **peça** (`IslandPiece`): gruta, ruína, naufrágio, paredão, arco, rocha grande.
 
 ```ts
-interface IslandPiece {
-  id: string; island: string;
+/** Parte pura, em `src/world/solids.ts`. */
+interface SolidPiece {
+  id: string; island: string;                      // 'papagaio-rei.gruta', 'papagaio-rei'
   kind: 'grotto' | 'ruin' | 'wreck' | 'rock' | 'landmark';
   x: number; y: number; z: number; heading: number;
-  build(b: MeshBuilder, level: 0 | 1 | 2): void;  // perto, médio, longe
-  nav: ShipNav;                                    // piso e paredes, no espaço da peça
-  obstacles: readonly Obstacle[];                  // cilindros sólidos, no mundo
+  nav: ShipNav;                                    // piso, paredes e teto, no espaço da peça
+  obstacles: readonly Obstacle[];                  // o que barra também o casco, no mundo
   holes: readonly HoleBox[];                       // furos no terreno
-  soil?(x: number, z: number): Soil | null;        // solo próprio, no mundo
+  soil?(x: number, z: number): Soil | null;        // solo próprio, no mundo: o dos pisos dela
+  soilArea?: NavRect;                              // onde ele vale também para o terreno: poça, fenda, derrame
+}
+/** Caixa no mundo, em rumo e metros. Dentro dela, a superfície do terreno não existe. */
+interface HoleBox { x: number; z: number; heading: number; width: number; depth: number; y0: number; y1: number }
+/** Com o desenho, em `src/islands/`. */
+interface IslandPiece extends SolidPiece {
+  build(b: MeshBuilder, level: 0 | 1 | 2): void;  // perto, médio, longe
 }
 ```
+
+- Peças e obstáculos entram no mapa por `SOLID_SOURCES`: funções puras `(island, land) => ...`, chamadas uma vez por ilha, quando alguém chega perto. Não dependem de a ilha estar carregada.
+- Toda peça e todo obstáculo ficam no círculo de raio mais baixio da ilha, porque fora dele `clearanceAt` promete que não há nada.
 
 - Construídas com `MeshBuilder`, como os navios, em três níveis: até 150 m, até 400 m e além. O nível de longe só existe se a peça altera a silhueta, e segue a regra da [ilha distante](#ilha-distante).
 - Todas as peças de todas as ilhas à vista ficam **numa só malha**, com o índice remontado quando um nível muda. Memória de geometria: até 4 MiB.
@@ -129,7 +139,7 @@ interface IslandPiece {
 
 ### Grutas
 
-- O terreno some nas células em que a boca o atravessa, em até **8 furos** perto da câmera. Uma **gola** de rocha cobre uma célula em volta e esconde o recorte.
+- O terreno some dentro da caixa do furo (`inHole`), a mesma conta no desenho e no piso, em até **8 furos** perto da câmera. Uma **gola** de rocha cobre uma célula em volta e esconde o recorte.
 - Além do primeiro nível do terreno, o furo se fecha, e a gola mostra uma face escura no lugar.
 - Os furos também valem para o piso.
 
@@ -307,7 +317,7 @@ interface Soil { kind: SoilKind; heat: number }
 ```
 
 - `shipSpace(nav)` dá o `NavSpace` de um navio, com os resultados de hoje. `landSpace()` dá o do mundo: terreno, peças e obstáculos. `move` e `fall` passam a receber `NavSpace`.
-- `Support` ganha o tipo `terrain`, o solo e a inclinação (`slope`), de que a 016 tira o escorregar.
+- `Support` ganha o tipo `terrain`, o solo e a inclinação (`slope`), de que a 016 tira o escorregar. Acima de 40°, o apoio existe, mas `isFooting` diz que não é chão. `rise` sobe o corpo num salto até o teto, ao lado de `move` e `fall`.
 - Cada peça usa um `ShipNav` no próprio espaço, girado e posto no mundo. Pisos simétricos em volta de um eixo servem a corredores e salas; o que não for assim usa rampas, paredes e blocos.
 - **Troncos e pedras** são `Obstacle`, no formato exato da 016: cilindro a prumo, no mundo. Peça comprida é uma fila deles. Arbusto, capim e coral não bloqueiam.
 - **Subida**: até **40°** no terreno. Acima disso, não é chão: ele barra quem sobe, e não serve de apoio para um salto. Rampas e escadas de peças seguem as regras do navio.
@@ -315,7 +325,8 @@ interface Soil { kind: SoilKind; heat: number }
 - `soilAt(x, z)` devolve `Soil`, `{ kind, heat }`, do **terreno a céu aberto**. `heat` é 0 fora da classe `lava`. O desenho e a consulta usam o mesmo nó.
 - Quem pisa lê o solo do **`Support`** em que está, e não `soilAt`: a lava no chão de uma gruta não pode ferir quem anda por cima dela, nem o contrário.
 - O solo tem um nó a cada 4 m, ou 8 m nas folhas de 4 m. Fenda ou poça mais estreita que isso vem do `soil` de uma peça, que vale antes do da folha.
-- **Balas**: `World` ganha `groundAt`, e o voo, o impacto `ground`, com poeira ou areia de `src/effects/`. Sem isso, as balas atravessariam as ilhas.
+- **Dentro da rocha** não há lugar para o corpo: abaixo do terreno, só no piso de uma peça.
+- **Balas**: `World` ganha `groundAt(from, to)`, que acha o primeiro toque no trecho de um passo, para nenhuma parede sem espessura ou tronco fino escapar, e o voo, o impacto `ground`, com poeira ou areia de `src/effects/`. Sem isso, as balas atravessariam as ilhas.
 
 ### Corrida e salto
 
@@ -323,10 +334,11 @@ A 016 faz o jogador correr a 5 m/s e saltar 0,90 m. `landSpace` já nasce para i
 
 - **Trechos**: a 5 m/s, um passo de 1/60 s tem 8,3 cm, em dois trechos de até 5 cm. Nada tem espessura que se possa pular.
 - **Teto**: `ceilingAt` inclui o teto das peças, com um bloco cuja base é a rocha desenhada, e o terreno por cima delas. No salto, a cabeça chega a 2,7 m: com 3 m, não toca; no corredor e na boca, o corpo para no teto e cai. A câmera nunca sai pela rocha.
-- **Bordas**: do chão se alcança até 1,2 m, e em corrida se vence um vão de 4,3 m. O que precisa barrar tem mais de 1,3 m ou inclinação acima de 40°. Topo mais baixo tem lugar para o corpo ou usa `perch: false`, como no navio.
+- **Bordas**: do chão se alcança até 1,2 m, e em corrida se vence um vão de 4,3 m. O que precisa barrar tem mais de 1,3 m ou inclinação acima de 40°. Topo mais baixo tem lugar para o corpo ou usa `perch: false`, que esta spec acrescenta a `NavBlock` e a 016 usa no navio.
 - **Troncos e pedras**: só servem de apoio com mais de 0,5 m de raio.
 - **Sem armadilha**: de todo lugar alcançado andando, correndo ou saltando, volta-se à praia. Vale para fendas, telhados de ruína, porões de naufrágio e a gola das grutas.
 - Trilhas e achados continuam alcançáveis **sem saltar**.
+- `describeLandNav` (`src/world/land-suite.ts`) verifica tudo isso numa lista de ilhas, com um teste por ilha.
 
 ### O que a 016 usa daqui
 
