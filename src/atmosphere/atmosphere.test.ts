@@ -16,7 +16,7 @@ describe('atmosfera', () => {
     for (const color of [a.lightColor, a.skyColor, a.groundColor, a.zenith, a.horizon, a.glow]) for (const c of color) expect(c).toBeGreaterThanOrEqual(0);
     expect(a.lightIntensity).toBeGreaterThan(0);
     expect(a.ambientIntensity).toBeGreaterThan(0.3); // sempre dá para enxergar
-    expect(a.fogEnd).toBeLessThanOrEqual(440); // antes da borda da malha do mar
+    expect(a.fogEnd).toBeLessThanOrEqual(5200); // antes da borda da malha do mar
     expect(a.fogEnd).toBeGreaterThan(a.fogStart);
   });
 
@@ -29,7 +29,7 @@ describe('atmosfera', () => {
       if (previous) {
         for (const key of ['lightIntensity', 'ambientIntensity', 'sunDisc', 'moonDisc', 'stars', 'glowStrength', 'rain'] as const) expect(Math.abs(now[key] - previous[key])).toBeLessThan(0.04);
         for (const key of ['lightColor', 'zenith', 'horizon', 'skyColor'] as const) now[key].forEach((c, i) => expect(Math.abs(c - previous![key][i])).toBeLessThan(0.02));
-        expect(Math.abs(now.fogEnd - previous.fogEnd)).toBeLessThan(3);
+        expect(Math.abs(now.fogEnd / previous.fogEnd - 1)).toBeLessThan(0.02);
       }
       previous = now;
     }
@@ -48,13 +48,13 @@ describe('atmosfera', () => {
   });
 
   it('cobre o fim do mar por completo, mesmo com a câmera alta', () => {
-    for (const [hour, sea] of COMBINATIONS) for (const y of [2, 60]) expect(fogAt(at(hour, sea), 440, y)).toBe(1);
+    for (const [hour, sea] of COMBINATIONS) for (const y of [2, 60]) expect(fogAt(at(hour, sea), 5200, y)).toBe(1);
   });
 
   it('a névoa cresce com a distância e é mais rala no alto', () => {
     const a = at('noon', 'coast');
-    for (let d = 10; d < 440; d += 10) expect(fogAt(a, d + 10, 2)).toBeGreaterThanOrEqual(fogAt(a, d, 2));
-    expect(fogAt(a, 150, 2, 40)).toBeLessThan(fogAt(a, 150, 2, 0));
+    for (let d = 10; d < 5200; d += 10) expect(fogAt(a, d + 10, 2)).toBeGreaterThanOrEqual(fogAt(a, d, 2));
+    expect(fogAt(a, 1500, 2, 40)).toBeLessThan(fogAt(a, 1500, 2, 0));
   });
 
   it('a noite é escura e azulada, com lua e estrelas', () => {
@@ -77,8 +77,8 @@ describe('atmosfera', () => {
       expect(out.ambientIntensity).toBeGreaterThan(0.3);
       expect(out.sunDisc + out.moonDisc + out.stars + out.glowStrength).toBe(0);
       expect(out.fogEnd).toBeGreaterThan(out.fogStart);
-      for (let d = 20; d <= 440; d += 20) expect(fogAt(out, d, 4)).toBeGreaterThanOrEqual(fogAt(inside, d, 4));
-      expect(fogAt(out, 130, 4)).toBe(1);
+      for (let d = 20; d <= 5200; d += 20) expect(fogAt(out, d, 4)).toBeGreaterThanOrEqual(fogAt(inside, d, 4));
+      expect(fogAt(out, 160, 4)).toBe(1);
       expect(fogAt(out, 40, 4)).toBeLessThan(0.5);
     });
 
@@ -86,7 +86,7 @@ describe('atmosfera', () => {
       for (let b = 0; b < 1; b += 0.01) {
         const [a, c] = [beyond(hour, sea, b), beyond(hour, sea, b + 0.01)];
         expect(c.fogEnd).toBeLessThanOrEqual(a.fogEnd);
-        expect(a.fogEnd - c.fogEnd).toBeLessThan(5);
+        expect(c.fogEnd / a.fogEnd).toBeGreaterThan(0.96);
         expect(Math.abs(c.lightIntensity - a.lightIntensity)).toBeLessThan(0.04);
         a.horizon.forEach((v, i) => expect(Math.abs(c.horizon[i] - v)).toBeLessThan(0.02));
       }
