@@ -92,7 +92,7 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
   - triângulos: Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000;
   - draw calls: ≤ 6 por navio (5 fora dos cômodos);
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
-  - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; quadro
+  - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; mapa da mesa ≤ 256 KiB e 1 draw call; quadro
     completo por nível, conferido no painel: Baixo ≤ 81.000 triângulos e ≤ 17 draw calls, Médio ≤ 96.000
     e ≤ 21, Alto ≤ 111.000 e ≤ 26, com itens, projéteis e efeitos.
 

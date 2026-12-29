@@ -128,6 +128,9 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   mãos entra em `shipStations`, ao alcance de 2 m dos olhos.
 - **Sombras**: `hull`, `sails` e `moving` projetam. Uma peça mais fina que ~6 cm some no mapa ou cintila.
 - **Peça que brilha à noite**: `glowing(paint)` dentro de uma `ctx.part`; acende com o ajuste `open` da peça.
+- **Mesa de navegação**: fica junto à popa, longe de portas e escadas, com o meio a até 6 m da porta da sala (alcance
+  da luminária). As folgas são testadas em `interior.test.ts`. O mapa sobre o tampo (`viewer/chart-view.ts`) tem
+  textura e densidade próprias, fora do catálogo.
 - **Convés ou telhado novo**: precisa entrar em `rainCover` (`src/ships/rain-cover.ts`), ou chove embaixo dele.
 - **Material novo**: passe por `applyAtmosphere()`, ou ele fica sem névoa e fora do céu da hora.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de
