@@ -170,7 +170,7 @@ describe('terreno recuado', () => {
     const ahead: string[] = [];
     for (const wall of walls) {
       const { length, top, foot } = wall.rock;
-      if (top - Math.max(0, foot) < 1.4 * reach + 2) continue;
+      if (top - Math.max(0, foot) < (reach < 16 ? 1.4 : 0.5) * reach + 2) continue;
       for (let along = 1; along < length; along += 1.5) {
         const p = toIsle(wall, new Vector3(-JUT, 0, length / 2 - along));
         const height = coarse(p.x, p.z, reach);
