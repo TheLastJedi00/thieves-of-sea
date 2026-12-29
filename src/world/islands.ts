@@ -165,6 +165,8 @@ export interface IslandData {
   readonly climbs?: readonly Climb[];
   /** Colunas de pedra, em `heightAt` e na colisão, e nunca no terreno desenhado. */
   readonly needles?: readonly Needle[];
+  /** Sopros: fendas perto da costa em que a onda sai por cima da rocha. */
+  readonly blowholes?: readonly Point[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
   readonly reach?: number;
   /** Só nos postos avançados. */
