@@ -9,10 +9,14 @@ import { shaded, SOIL_LAYERS, type SoilPainter } from './soil';
 import { cornersOf, placed, SOLID_SOURCES, type Obstacle, type PlacedPiece, type SolidSources } from './solids';
 import { finish, type Work } from './work-queue';
 
-/** O que nasce nas ilhas. As palmeiras vêm em três curvaturas, e as pedras, em três formas. */
+/**
+ * O que nasce nas ilhas. As palmeiras vêm em três curvaturas, e as pedras, em seis formas: três
+ * arredondadas e três lascadas das falésias. `cairn` é o marco de pedras empilhadas dos caminhos. */
 export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral',
   // Mar das Brasas.
-  'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur', 'pumice'] as const;
+  'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur', 'pumice',
+  // Rochedos do Norte.
+  'block', 'slate', 'shard', 'cairn'] as const;
 export type PlantKind = (typeof PLANT_KINDS)[number];
 
 /** Parte sólida, no tamanho 1: um cilindro no pé. */
@@ -64,6 +68,11 @@ export const HABITS: Readonly<Record<PlantKind, Habit>> = {
   shards: { lowest: 0.6, highest: Infinity, size: [0.95, 1.7], trunk: { radius: 0.38, height: 1.4 } },
   sulfur: plain(0.8, [0.6, 1.3]),
   pumice: rock(0.85, 0.8, [0.7, 1.9]),
+  block: rock(0.85, 1.15, [0.6, 1.8]),
+  slate: rock(1.05, 0.36, [0.6, 1.8]),
+  shard: rock(0.6, 1.7, [0.6, 1.8]),
+  // Fino demais para servir de apoio.
+  cairn: { lowest: 0.3, highest: Infinity, size: [1, 1], trunk: { radius: 0.42, height: 1.05 } },
 };
 
 /**
@@ -130,7 +139,7 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
   const { trails = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
-  const pieces = sources.pieces.flatMap((source) => source(island, bare)).map(placed);
+  const pieces = sources.pieces.flatMap((source) => [...source(island, bare)]).map(placed);
   const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
   const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
   // Uma gruta está debaixo da terra: só a boca precisa de espaço.
@@ -167,11 +176,35 @@ function circleOf(piece: PlacedPiece): { x: number; z: number; radius: number } 
   return { x, z, radius: Math.max(...corners.map((corner) => Math.hypot(corner[0] - x, corner[1] - z))) };
 }
 
+/** Marcos dos caminhos: um a cada tantos metros, ao lado deles, e quanto se procura adiante por um lugar livre. */
+export const CAIRNS = { every: 40, beside: 2.2, search: 14 } as const;
+
+/** Põe os marcos de pedra dos caminhos de uma ilha. `put` diz se o lugar serviu. */
+function markClimbs({ climbs = [] }: Island, put: (x: number, z: number) => boolean): void {
+  for (const { path } of climbs) {
+    // O primeiro fica logo acima da praia.
+    let next = CAIRNS.every / 4;
+    let walked = 0;
+    for (let i = 1; i < path.length; i++) {
+      const [[ax, az], [bx, bz]] = [path[i - 1], path[i]];
+      const length = Math.hypot(bx - ax, bz - az);
+      const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+      for (let along = 0; along < length; along += 1) {
+        const at = walked + along;
+        if (at < next) continue;
+        const [x, z] = [ax + ux * along, az + uz * along];
+        if ([1, -1].some((side) => put(x - uz * side * CAIRNS.beside, z + ux * side * CAIRNS.beside)) || at > next + CAIRNS.search) next = at + CAIRNS.every;
+      }
+      walked += length;
+    }
+  }
+}
+
 /** Preenche as manchas de uma ilha, em fatias. */
 function* grow(island: Island, sources: SolidSources): Work<Plants> {
   const { patches = [], spots = [] } = island.plants ?? {};
   const found: { kind: PlantKind; x: number; y: number; z: number; size: number; turn: number }[] = [];
-  if (patches.length + spots.length > 0) {
+  if (patches.length + spots.length + (island.climbs?.length ?? 0) > 0) {
     // Só esta ilha: a conta não depende de vizinha nem de folha carregada.
     const land = landWith([island]);
     const isClear = clearanceIn(island, land, sources);
@@ -189,22 +222,24 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
       }
       return true;
     };
-    const plant = (kind: PlantKind, x: number, z: number, size: number, turn: number): void => {
+    const plant = (kind: PlantKind, x: number, z: number, size: number, turn: number): boolean => {
       const { lowest, highest, trunk } = HABITS[kind];
       const radius = (trunk?.radius ?? 0) * size;
-      if (!isClear(x, z, radius) || !isApart(x, z, radius, trunk ? PASSAGE : 0)) return;
+      if (!isClear(x, z, radius) || !isApart(x, z, radius, trunk ? PASSAGE : 0)) return false;
       const [wx, wz] = [island.x + x, island.z + z];
       const y = land.terrainAt(wx, wz);
-      if (y < lowest || y > highest || land.slopeAt(wx, wz) > STEEPEST) return;
-      if (radius > BROAD && AROUND.some(([sin, cos]) => land.slopeAt(wx + (radius + PLAYER_RADIUS) * sin, wz + (radius + PLAYER_RADIUS) * cos) > STEEPEST)) return;
+      if (y < lowest || y > highest || land.slopeAt(wx, wz) > STEEPEST) return false;
+      if (radius > BROAD && AROUND.some(([sin, cos]) => land.slopeAt(wx + (radius + PLAYER_RADIUS) * sin, wz + (radius + PLAYER_RADIUS) * cos) > STEEPEST)) return false;
       found.push({ kind, x, y, z, size, turn });
-      if (!trunk) return;
+      if (!trunk) return true;
       const key = keyOf(Math.floor(x / BIN), Math.floor(z / BIN));
       const bin = trunks.get(key);
       if (bin) bin.push({ x, z, radius });
       else trunks.set(key, [{ x, z, radius }]);
+      return true;
     };
 
+    markClimbs(island, (x, z) => (island.climbs ?? []).every(({ path }) => pathDistance(path, x, z) > CAIRNS.beside - 0.1) && plant('cairn', x, z, 1, 2 * Math.PI * lot(seed, Math.round(x), Math.round(z), 91)));
     for (const { kind, x, z, size = 1, turn } of spots) plant(kind, x, z, size, turn === undefined ? 2 * Math.PI * lot(seed, Math.round(x), Math.round(z), 90) : (turn * Math.PI) / 180);
     // Primeiro o que barra a passagem; depois, o que nasce em volta.
     for (const solid of [true, false]) {

@@ -45,13 +45,13 @@ export class Archipelago {
   private readonly near = new Set<RegionId>();
   private arriving = true;
 
-  constructor(solids: Pick<Solids, 'piecesOf'> = SOLIDS) {
+  constructor(solids: Pick<Solids, 'piecesOf'> & Partial<Pick<Solids, 'gather'>> = SOLIDS) {
     const store: SheetStore = { put: (size, slot, sheet) => this.terrain.textures.put(size, slot, sheet) };
     this.loader = new IslandLoader(ISLANDS, PLANTED, store, () => performance.now());
     this.terrain = new Terrain(this.loader.seen, this.textures.uniforms);
     this.flora = new Flora(this.textures.uniforms);
     this.fauna = new Fauna(this.flora);
-    this.pieces = new Pieces(this.loader.seen, solids, this.textures.uniforms, () => performance.now());
+    this.pieces = new Pieces(this.loader.seen, solids, this.textures.uniforms, () => performance.now(), LAND);
     this.pieces.onHoles = (holes, caves) => {
       setCaves(caves);
       this.terrain.setHoles(holes.map(({ x, z, heading, width, depth, y0, y1 }) => ({ x, y: (y0 + y1) / 2, z, heading, width, length: depth, height: y1 - y0 })));

@@ -2,7 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { clamp } from '../../core/math';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../../core/mesh-builder';
 import type { Work } from '../../world/work-queue';
-import { PIECE_LEVELS, type IslandPiece } from './piece';
+import { isFar, PIECE_LEVELS, type IslandPiece } from './piece';
 
 /** Passos por metro das posições e da textura, em 16 bits: 4 mm, e até 128 m da origem da peça. */
 export const PIECE_STEPS = 256;
@@ -13,13 +13,13 @@ const WORDS = VERTEX_BYTES / 4;
 /** A malha de uma peça nos três níveis, pronta para o buffer comum. */
 export interface PackedMesh {
   readonly vertices: number;
-  /** Quatro números por vértice; o quarto sobra. */
+  /** Quatro números por vértice; o quarto é o lugar da peça e do pulso, posto por quem a guarda. */
   readonly position: Int16Array;
   readonly normal: Int8Array;
   /** Raiz da tinta linear, para os tons escuros não perderem degraus; o quarto número é o calor. */
   readonly tint: Uint8Array;
   readonly uv: Int16Array;
-  /** Código da superfície, céu visto de frente e do verso, e o lugar da peça e do pulso, posto por quem a guarda. */
+  /** Código da superfície e céu visto de frente e do verso; o quarto número sobra. */
   readonly look: Uint8Array;
   /** Triângulos de cada nível, contados a partir do primeiro vértice da peça. */
   readonly levels: readonly Uint32Array[];
@@ -37,7 +37,7 @@ export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
   const levels: Uint32Array[] = [];
   const [sin, cos] = [Math.sin(piece.heading), Math.cos(piece.heading)];
   for (const level of PIECE_LEVELS) {
-    if (level === 2 && !piece.skyline) {
+    if (level === 2 && !isFar(piece)) {
       levels.push(new Uint32Array(0));
       continue;
     }
@@ -54,7 +54,7 @@ const point = new Vector3();
 const normal = new Vector3();
 
 /** Vértices por fatia: o céu de cada um pode custar caro numa gruta. */
-const SLICE = 192;
+const SLICE = 6;
 
 function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Work<Uint32Array> {
   const [positions, normals, colors, uvs, layers] = ['position', 'normal', 'color', SURFACE_UV_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE].map((name) => geometry.getAttribute(name).array);
@@ -80,7 +80,7 @@ function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPie
     point.set(x, y, z);
     normal.set(nx, ny, nz);
     const front = skyAt(1);
-    const back = skyAt(-1);
+    const back = piece.closed ? front : skyAt(-1);
     const heat = piece.heat?.(point) ?? 0;
     index[i] = rows.add(
       [x * cos - z * sin, y, x * sin + z * cos],

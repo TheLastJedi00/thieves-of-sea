@@ -88,6 +88,8 @@ export const canopyLooks = (): Color[] => REGION_ORDER.map((region) => new Color
 
 /** Classe da região em que os cinco bits baixos são o calor, e não a sombra das copas. */
 export const LAVA_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('lava');
+/** Rocha íngreme dos Rochedos. */
+export const CLIFF_CODE = REGION_ORDER.indexOf('crags') * KINDS_PER_REGION + SOIL_KINDS.crags.indexOf('cliff');
 /** Classe da região em que eles são a cor e o tom, e o lugar da primeira cor em `soilLooks`. */
 export const CINDER_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('cinder');
 export const CINDER_START = REGION_ORDER.length * KINDS_PER_REGION + 1;
