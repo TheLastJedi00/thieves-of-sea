@@ -146,6 +146,19 @@ describe('solo do terreno', () => {
   const land = landWith([SAMPLE]);
   const kindAt = (dx: number, dz: number) => land.soilAt(SAMPLE.x + dx, SAMPLE.z + dz).kind;
 
+  it('a mancha com altura mínima só pinta dali para cima', () => {
+    const painted = landWith([{ ...SAMPLE, trails: [], soils: [{ kind: 'rock', x: 20, z: -85, radius: 60, above: 20 }] }]);
+    let seen = 0;
+    for (let dz = -130; dz <= -50; dz += 4) {
+      const [x, z] = [SAMPLE.x + 20, SAMPLE.z + dz];
+      const height = painted.terrainAt(x, z);
+      if (Math.abs(height - 20) < 1.5) continue;
+      expect(painted.soilAt(x, z).kind === 'rock', `${dz}: ${height}`).toBe(height > 20);
+      seen |= height > 20 ? 1 : 2;
+    }
+    expect(seen).toBe(3);
+  });
+
   it('é areia na praia e no fundo, capim no chão, mata e lodo onde a ilha pede', () => {
     expect(kindAt(0, 60)).toBe('sand');
     expect(kindAt(0, 47)).toBe('sand');

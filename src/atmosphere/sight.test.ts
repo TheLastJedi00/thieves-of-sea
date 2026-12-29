@@ -3,7 +3,8 @@ import { mixAt, steadySea } from '../sea/sea-state';
 import { SEA_STATES, type SeaStateId } from '../sea/waves';
 import { atmosphereAt, fogAt } from './atmosphere';
 import { HOURS, changeHour, shownDay, steadyHour, type HourId } from './day';
-import { hullSight, lighthouseSight, lightSight } from './sight';
+import { volcanoes } from '../world/volcano';
+import { glowSight, hullSight, lighthouseSight, lightSight } from './sight';
 
 const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 
@@ -92,5 +93,28 @@ describe('luz do farol', () => {
   it('de dia não se vê', () => {
     expect(lighthouseSight(at('noon', 'coast'), 100)).toBe(0);
     expect(lighthouseSight(at('morning', 'open'), 100)).toBe(0);
+  });
+});
+
+describe('brilho das crateras', () => {
+  const reachOf = (id: string) => volcanoes().find((volcano) => volcano.id === id)!.glow!.reach;
+
+  it('o do Monte Trovão se vê a 6 km à noite, o da Garganta a 3 km e o da Boca Quente a 1,2 km', () => {
+    for (const [id, reach] of [['monte-trovao', 6000], ['garganta-do-diabo', 3000], ['boca-quente', 1200]] as const) {
+      expect(reachOf(id)).toBe(reach);
+      expect(glowSight(at('night', 'coast'), 0.5 * reach, reach)).toBe(1);
+      expect(glowSight(at('night', 'coast'), reach, reach)).toBeGreaterThan(0.05);
+      expect(glowSight(at('night', 'coast'), 1.1 * reach, reach)).toBeCloseTo(0);
+      expect(glowSight(at('noon', 'coast'), 100, reach)).toBe(0);
+    }
+  });
+
+  it('na Tempestade, ou atrás de uma, todos chegam a 350 m, e nenhum aumenta com a distância', () => {
+    for (const reach of [1200, 3000, 6000]) {
+      expect(glowSight(at('night', 'storm'), 340, reach)).toBeGreaterThan(0);
+      expect(glowSight(at('night', 'storm'), 350, reach)).toBe(0);
+      expect(glowSight(at('night', 'coast'), 350, reach, 1)).toBe(0);
+      for (let d = 0; d < 7000; d += 50) expect(glowSight(at('night', 'coast'), d + 50, reach, 0.3)).toBeLessThanOrEqual(glowSight(at('night', 'coast'), d, reach, 0.3));
+    }
   });
 });

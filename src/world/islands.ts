@@ -11,7 +11,7 @@ import type { PieceData } from './pieces';
 import type { Arch } from './pieces/arch';
 import type { Walkway } from './pieces/walkway';
 import type { PlantPatch, PlantSpot } from './plants';
-import type { SoilKind } from './soil';
+import type { CinderColor, SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
@@ -58,6 +58,8 @@ export interface Plaza {
   readonly depth: number;
   /** Acima do mar. */
   readonly height: number;
+  /** Quanto o corte sobe por metro; sem ele, 0,4. Com mais, cabe um paredão perto dela. */
+  readonly bank?: number;
 }
 
 /**
@@ -72,6 +74,8 @@ export interface Channel {
   readonly width: number;
   /** Quanto o barranco sobe por metro; sem ele, 1. */
   readonly bank?: number;
+  /** Ladeira: o piso sobe por igual ao longo do caminho todo. Sem isto, cada ponto é um patamar redondo na altura dele. */
+  readonly ramp?: boolean;
 }
 
 /** Caminho a pé: sem rugosidade, e nada nasce nele. */
@@ -90,6 +94,11 @@ export interface SoilPatch extends Area {
   readonly kind: SoilKind;
   /** Só na classe `lava`, de 0 a 1. */
   readonly heat?: number;
+  /** Só na classe `cinder`: a cor, que sem ela é a da cinza, e o tom, de -4 a 3. */
+  readonly cinder?: CinderColor;
+  readonly tone?: number;
+  /** Só acima desta altura, em metros: deixa a praia como está. */
+  readonly above?: number;
 }
 
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
@@ -128,6 +137,9 @@ export interface Islet {
   readonly rise?: number;
   readonly ground?: number;
 }
+
+/** Lava viva a céu aberto: linhas com largura, relativas ao centro da ilha; um ponto só faz um círculo. */
+export interface LavaRun { readonly points: readonly (readonly [x: number, z: number])[]; readonly width: number }
 
 /** Uma ilha, como está escrita no arquivo da sua região. */
 export interface IslandData {
@@ -181,6 +193,9 @@ export interface IslandData {
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
+  readonly lava?: readonly LavaRun[];
+  /** Fumarolas e bocas quentes, de onde sai vapor: a altura é a do terreno, ou a do mar em cima da água. */
+  readonly vents?: readonly Point[];
   /** Grutas, ruínas e naufrágios. */
   readonly pieces?: readonly PieceData[];
   readonly finds?: readonly FindData[];

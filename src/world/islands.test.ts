@@ -129,7 +129,8 @@ describe('relevo', () => {
         expect(Math.hypot(form.x, form.z), `${name}, ${form.kind}`).toBeLessThan(radius);
         // Lagoa ou cratera que tocasse a costa a abriria ao mar.
         if (form.kind === 'lagoon' || form.kind === 'crater') expect(coastDistance(coast, form.x, form.z), `${name}, ${form.kind}`).toBeGreaterThan(form.radius);
-        else expect(coastDistance(coast, form.x, form.z), `${name}, ${form.kind}`).toBeGreaterThan(0);
+        // O meio de um anel pode ser água, com o alto dele em terra.
+        else expect(coastDistance(coast, form.x, form.z) + ('top' in form ? (form.top ?? 0) * form.radius : 0), `${name}, ${form.kind}`).toBeGreaterThan(0);
       }
     }
   });

@@ -24,6 +24,19 @@ export interface Particle {
   /** Largura no começo e no fim, em metros. */
   readonly size: readonly [from: number, to: number];
   readonly tint: readonly [r: number, g: number, b: number];
+  /** Só na fumaça de uma coluna. */
+  readonly plume?: Plume;
+}
+
+/** O que a fumaça de um vulcão guarda dele. */
+export interface Plume {
+  readonly id: string;
+  /** Altura da borda da cratera: até 40 m acima dela, a fumaça recebe o laranja da lava. */
+  readonly rim: number;
+  /** Até onde se vê a coluna, em metros. */
+  readonly reach: number;
+  /** Usa o véu do marco, no lugar da névoa. */
+  readonly landmark: boolean;
 }
 
 /** Quanto se desenha de um efeito, conforme a distância dele à câmera. */

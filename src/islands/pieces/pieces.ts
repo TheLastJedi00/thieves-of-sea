@@ -7,6 +7,7 @@ import type { Island } from '../../world/islands';
 import { stepOf } from '../../world/sheet';
 import { placed, type HoleBox, type PlacedPiece, type Solids } from '../../world/solids';
 import { finish, WorkQueue, type Work } from '../../world/work-queue';
+import { pulseSlot } from '../heat-glow';
 import { MORPH } from '../levels';
 import type { Seen } from '../loader';
 import { reachOf } from '../sight';
@@ -270,7 +271,8 @@ export class Pieces extends Group {
     one.start = start;
     one.slot = this.slots.pop()!;
     one.emerged = 0;
-    for (let i = 0; i < mesh.vertices; i++) mesh.look[4 * i + 3] = one.slot;
+    const place = one.slot + MAX_PIECES * pulseSlot(one.seen.island);
+    for (let i = 0; i < mesh.vertices; i++) mesh.look[4 * i + 3] = place;
     const { attributes } = this.surface.geometry;
     const put = (name: string, from: ArrayLike<number>, width: number): void => {
       const attribute = attributes[name] as BufferAttribute;

@@ -440,11 +440,22 @@ export class LandReach {
       if (!this.from.has(id)) this.from.set(id, id);
       found.push(id);
     }
-    for (const id of found) {
+    const slides: [from: number, to: number][] = [];
+    const reach = (id: number, to: number): void => {
+      if (this.from.has(to) || this.isSea(to)) return;
+      this.from.set(to, id);
+      found.push(to);
+    };
+    for (let i = 0; i < found.length || slides.length > 0; ) {
+      // Como na volta, deslizar fica para o fim.
+      if (i === found.length) {
+        for (const [id, to] of slides.splice(0)) reach(id, to);
+        continue;
+      }
+      const id = found[i++];
       for (const to of this.stepsFrom(id)) {
-        if (this.from.has(to) || this.isSea(to)) continue;
-        this.from.set(to, id);
-        found.push(to);
+        if (to < this.open && (this.flags[id] | this.flags[to]) & STEEP) slides.push([id, to]);
+        else reach(id, to);
       }
     }
     return found;
@@ -562,18 +573,29 @@ export class LandReach {
   /** Volta pelas passagens, a partir de nós que já têm saída. */
   private trace(starts: readonly number[], edges: readonly Map<number, number[]>[]): void {
     const found = [...starts];
+    const slides: [from: number, to: number][] = [];
     const free = (id: number, to: number): void => {
       if (this.back.has(id) || !this.from.has(id)) return;
       this.back.set(id, to);
       found.push(id);
     };
-    for (const to of found) {
+    for (let i = 0; i < found.length || slides.length > 0; ) {
+      // Só desce deslizando quem não tem outro caminho: não se sabe bem onde se vai parar.
+      if (i === found.length) {
+        for (const [id, to] of slides.splice(0)) free(id, to);
+        continue;
+      }
+      const to = found[i++];
       for (const arrivals of edges) for (const id of arrivals.get(to) ?? []) free(id, to);
       if (to >= this.open || this.flags[to] & ZONE) continue;
       for (const [di, dj] of NEIGHBOURS) {
         const id = this.beside(to, di, dj);
         if (id < 0 || this.back.has(id) || this.flags[id] & (ZONE | BLOCKED | SEA)) continue;
-        if (this.flags[to] & SEA || (!this.isWalked(id, to) && this.passes(id, to))) free(id, to);
+        if (this.flags[to] & SEA) free(id, to);
+        else if (!this.isWalked(id, to) && this.passes(id, to)) {
+          if ((this.flags[id] | this.flags[to]) & STEEP) slides.push([id, to]);
+          else free(id, to);
+        }
       }
     }
   }
