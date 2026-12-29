@@ -1,4 +1,4 @@
-import { WAVES, type SeaMix } from './waves';
+import type { SeaMix } from './waves';
 
 /**
  * Vento: de onde o leem a chuva, a bandeira, a fumaça, os riscos e as velas. Puro, como as ondas.
@@ -10,10 +10,9 @@ export interface Wind {
   readonly dirZ: number;
 }
 
-const longest = WAVES.reduce((a, b) => (b.length > a.length ? b : a));
-const STEADY: Wind = { dirX: longest.dirX, dirZ: longest.dirZ };
+const STEADY: Wind = { dirX: -Math.sin(Math.PI / 6), dirZ: Math.cos(Math.PI / 6) };
 
-/** Vento único, na direção das ondas mais longas. O jogo troca este pelo `windAt` de `src/climate/` quando as ondas seguirem o vento. */
+/** Vento único, para 210°. O jogo troca este pelo `windAt` de `src/climate/` quando as ondas seguirem o vento. */
 export const fixedWindAt = (_x: number, _z: number): Wind => STEADY;
 
 /** Rumo para onde o vento vai. */

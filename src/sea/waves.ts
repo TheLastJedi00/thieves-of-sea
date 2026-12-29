@@ -1,3 +1,6 @@
+import { climateAt, type ClimateNodes } from '../climate/climate';
+import { seaNodes, type SeaState } from './sea-state';
+
 /**
  * Matemática das ondas: única fonte da superfície do mar, para a lógica (altura sob o navio)
  * e para o desenho (o GLSL do oceano sai das mesmas constantes). Sem WebGL, DOM nem estado
@@ -14,21 +17,16 @@ export interface Wave {
   k: number;
   /** Frequência angular, pela dispersão em águas profundas. */
   omega: number;
-  /** Direção de propagação, unitária. */
-  dirX: number;
-  dirZ: number;
   /** Quanto ela se desvia do rumo do vento, em radianos. */
   spread: number;
   phase: number;
 }
 
-/** Direção das ondas dominantes: 30° pela amura de estibordo de um navio com a proa em -Z. */
-const WIND_ANGLE = Math.atan2(Math.cos(Math.PI / 6), -Math.sin(Math.PI / 6));
+const deg = (degrees: number): number => (degrees * Math.PI) / 180;
 
 const wave = (length: number, spread: number, phase: number): Wave => {
   const k = TAU / length;
-  const angle = WIND_ANGLE + (spread * Math.PI) / 180;
-  return { length, k, omega: Math.sqrt(GRAVITY * k), dirX: Math.cos(angle), dirZ: Math.sin(angle), spread: (spread * Math.PI) / 180, phase };
+  return { length, k, omega: Math.sqrt(GRAVITY * k), spread: deg(spread), phase };
 };
 
 /** Banco fixo de ondas: os estados de mar só mudam as amplitudes, então as fases nunca saltam. */
@@ -114,29 +112,37 @@ const AMPLITUDES = SEA_STATES.map(({ amplitudes }) => amplitudes);
 /** Peso de cada modelo de mar (soma 1). Amplitudes, cores e espuma saem desta mistura. */
 export type SeaMix = Readonly<Record<SeaStateId, number>>;
 
-/** O mar em um instante: o que basta para calcular a superfície, na CPU ou na GPU. */
-export interface SeaMoment {
-  readonly amplitudes: readonly number[];
-  /**
-   * Fase de cada onda na origem, em [0, 2π). Reduzida em precisão dupla, para o relógio
-   * absoluto e as posições distantes não fazerem a água tremer na GPU.
-   */
-  readonly phases: readonly number[];
-}
-
 /** Soma de k·A: abaixo de 1, a superfície nunca se dobra sobre si mesma. */
 export const steepness = ({ amplitudes }: Swell): number => amplitudes.reduce((sum, amplitude, i) => sum + WAVES[i >> 1].k * amplitude, 0);
 
-/** Mar com a mistura `mix` no instante `t` (segundos), com posições relativas à origem dada. */
-export function seaMoment(mix: SeaMix, t: number, { originX = 0, originZ = 0 } = {}): SeaMoment {
-  return {
-    amplitudes: WAVES.map((_, i) => SEA_STATES.reduce((sum, state) => sum + mix[state.id] * state.amplitudes[i], 0)),
-    phases: WAVES.map((w) => {
-      const phase = (w.k * (originX * w.dirX + originZ * w.dirZ) - w.omega * t + w.phase) % TAU;
-      const positive = phase < 0 ? phase + TAU : phase;
-      return positive < TAU ? positive : 0; // −ε + 2π arredonda para 2π
-    }),
-  };
+/** O mar em um instante, em volta de uma origem: o que basta para calcular a superfície, na CPU ou na GPU. */
+export interface SeaMoment {
+  /**
+   * Fase de cada trem na origem, em [0, 2π). Reduzida em precisão dupla, para o relógio
+   * absoluto e as posições distantes não fazerem a água tremer na GPU.
+   */
+  readonly phases: Float64Array;
+  /** Clima em volta da origem, com posições relativas a ela: cobre pelo menos 500 m para cada lado. */
+  readonly nodes: ClimateNodes;
+}
+
+/**
+ * Mar no instante `t` (segundos), com posições relativas à origem dada: use uma perto dos pontos que vai
+ * consultar. Com `lag`, as ondas são as de `lag` segundos atrás, e o clima, o de agora.
+ */
+export function seaMoment(state: SeaState, t: number, { originX = 0, originZ = 0, lag = 0 } = {}): SeaMoment {
+  const { x, z, size, values } = seaNodes(state, originX, originZ, t);
+  const phases = new Float64Array(TRAINS.length);
+  WAVES.forEach(({ k, omega }, i) => {
+    const past = omega * (t - lag);
+    for (let n = i * FAN; n < (i + 1) * FAN; n++) {
+      const { dirX, dirZ, phase } = TRAINS[n];
+      const turned = (k * (originX * dirX + originZ * dirZ) - past + phase) % TAU;
+      const positive = turned < 0 ? turned + TAU : turned;
+      phases[n] = positive < TAU ? positive : 0; // −ε + 2π arredonda para 2π
+    }
+  });
+  return { phases, nodes: { x: x - originX, z: z - originZ, size, values } };
 }
 
 interface Vec3 {
@@ -157,23 +163,30 @@ export interface SurfaceSample {
 /** Tolerância padrão (metros) e limite de iterações ao procurar o ponto de repouso. */
 const TOLERANCE = 0.005;
 const MAX_ITERATIONS = 12;
+/** Rascunho de `surfaceAt`, para ela não alocar a cada consulta. */
+const swell = createSwell();
 
 /**
- * Superfície da água no ponto (x, z) do mundo. As ondas de Gerstner também deslocam a água na
+ * Superfície da água no ponto (x, z), a partir da origem de `sea`. As ondas de Gerstner também deslocam a água na
  * horizontal: a busca iterativa acha o ponto de repouso que cai em (x, z).
  */
 export function surfaceAt(sea: SeaMoment, x: number, z: number, tolerance = TOLERANCE): SurfaceSample {
-  const { amplitudes, phases } = sea;
+  const { phases, nodes } = sea;
+  const { trains, amplitudes } = swell;
+  const count = trains.length;
   let x0 = x;
   let z0 = z;
   for (let n = 0; n < (tolerance < TOLERANCE ? 60 : MAX_ITERATIONS); n++) {
+    // O clima é o do ponto de repouso, como na GPU.
+    const { heading, mix } = climateAt(nodes, x0, z0);
+    swellFor(heading, mix, swell);
     let nextX = x;
     let nextZ = z;
-    for (let i = 0; i < WAVES.length; i++) {
-      const w = WAVES[i];
-      const shift = amplitudes[i] * Math.sin(w.k * (x0 * w.dirX + z0 * w.dirZ) + phases[i]);
-      nextX += w.dirX * shift;
-      nextZ += w.dirZ * shift;
+    for (let i = 0; i < count; i++) {
+      const { dirX, dirZ } = TRAINS[trains[i]];
+      const shift = amplitudes[i] * Math.sin(WAVES[i >> 1].k * (x0 * dirX + z0 * dirZ) + phases[trains[i]]);
+      nextX += dirX * shift;
+      nextZ += dirZ * shift;
     }
     const error = Math.hypot(nextX - x0, nextZ - z0);
     x0 = nextX;
@@ -184,20 +197,21 @@ export function surfaceAt(sea: SeaMoment, x: number, z: number, tolerance = TOLE
   let height = 0;
   let [xx, xz, zz, yx, yz] = [1, 0, 1, 0, 0]; // derivadas da posição pelo ponto de repouso
   const velocity = { x: 0, y: 0, z: 0 };
-  for (let i = 0; i < WAVES.length; i++) {
-    const w = WAVES[i];
-    const f = w.k * (x0 * w.dirX + z0 * w.dirZ) + phases[i];
+  for (let i = 0; i < count; i++) {
+    const { k, omega } = WAVES[i >> 1];
+    const { dirX, dirZ } = TRAINS[trains[i]];
+    const f = k * (x0 * dirX + z0 * dirZ) + phases[trains[i]];
     const c = amplitudes[i] * Math.cos(f);
     const s = amplitudes[i] * Math.sin(f);
     height += c;
-    xx -= w.k * w.dirX * w.dirX * c;
-    xz -= w.k * w.dirX * w.dirZ * c;
-    zz -= w.k * w.dirZ * w.dirZ * c;
-    yx -= w.k * w.dirX * s;
-    yz -= w.k * w.dirZ * s;
-    velocity.x += w.omega * w.dirX * c;
-    velocity.y += w.omega * s;
-    velocity.z += w.omega * w.dirZ * c;
+    xx -= k * dirX * dirX * c;
+    xz -= k * dirX * dirZ * c;
+    zz -= k * dirZ * dirZ * c;
+    yx -= k * dirX * s;
+    yz -= k * dirZ * s;
+    velocity.x += omega * dirX * c;
+    velocity.y += omega * s;
+    velocity.z += omega * dirZ * c;
   }
   // Produto vetorial das tangentes em z e em x.
   const nx = xz * yz - yx * zz;
@@ -206,3 +220,6 @@ export function surfaceAt(sea: SeaMoment, x: number, z: number, tolerance = TOLE
   const length = Math.hypot(nx, ny, nz);
   return { height, normal: { x: nx / length, y: ny / length, z: nz / length }, velocity, compression: ny };
 }
+
+/** Altura da água num ponto do mundo. Para muitos pontos próximos no mesmo instante, use uma só `seaMoment`. */
+export const waterHeight = (state: SeaState, x: number, z: number, t: number): number => surfaceAt(seaMoment(state, t, { originX: x, originZ: z }), 0, 0).height;

@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { RAIN_VELOCITIES, TUFT_VELOCITY } from '../weather/rain';
 import { fullnessLabel, fullnessOf, trimOf, yieldOf, type SailCut } from './sail-trim';
-import { WAVES } from './waves';
 import { relativeWind, fixedWindAt, windHeading, windStrength, wrapAngle } from './wind';
 
 const deg = (d: number): number => (d * Math.PI) / 180;
 const CUTS: [SailCut, number][] = [['square', deg(45)], ['gaff', deg(60)], ['lateen', deg(50)]];
 
 describe('vento', () => {
-  it('vai para onde vão as ondas mais longas, e a chuva com ele', () => {
+  it('o vento fixo, que a chuva ainda segue, vai para 210°', () => {
     const { dirX, dirZ } = fixedWindAt(300, -80);
-    const longest = [...WAVES].sort((a, b) => b.length - a.length)[0];
-    expect([dirX, dirZ]).toEqual([longest.dirX, longest.dirZ]);
+    expect(wrapAngle(windHeading({ dirX, dirZ }) - deg(210))).toBeCloseTo(0, 9);
     for (const v of [...RAIN_VELOCITIES, TUFT_VELOCITY]) {
       const speed = Math.hypot(v.x, v.z);
       expect([v.x / speed, v.z / speed]).toEqual([expect.closeTo(dirX, 9), expect.closeTo(dirZ, 9)]);
