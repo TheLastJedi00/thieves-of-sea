@@ -1,9 +1,16 @@
 import type { IslandData, Point } from '../../islands';
+import type { PieceData } from '../../pieces';
 import type { PlantSpot } from '../../plants';
 
 /** Coqueiros tortos, quase todos para o rumo `turn`, com tamanhos em volta de `size`. */
 const leaning = (turn: number, size: number, points: readonly Point[]): PlantSpot[] =>
   points.map(([x, z], i) => ({ kind: 'bentPalm', x, z, turn: turn + 14 * ((i % 3) - 1), size: size * (1 - 0.08 * (i % 3)) }));
+
+/** Arquibancada do anfiteatro: degraus retos, cada um mais alto e mais longe do palco, que é a origem. */
+const stand = (id: string, heading: number, x: number, z: number): PieceData => ({
+  kind: 'ruin', id, x, z, heading,
+  parts: [0, 1, 2, 3].map((k) => ({ part: 'slab', at: [0, -10.5 - 1.25 * k], width: 5 + 0.8 * k, depth: 1.25, rise: 0.5 * (k + 1) })),
+});
 
 /** As sete médias do Mar das Palmeiras. */
 export const PALM_MEDIUM: readonly IslandData[] = [
@@ -404,8 +411,73 @@ export const PALM_MEDIUM: readonly IslandData[] = [
     rise: 38, ground: 2.5, shoal: 55,
     coast: [[-12, -173], [63, -161], [118, -160], [123, -102], [181, -57], [167, 3], [151, 62], [114, 93], [92, 124], [50, 139], [-1, 133], [-22, 126], [-117, 139], [-144, 103], [-166, 56], [-176, 14], [-155, -47], [-131, -103], [-111, -135], [-56, -139]],
     forms: [
-      { kind: 'hill', x: 5, z: -15, radius: 171, across: 140, turn: 56, height: 34, top: 0.18 },
+      { kind: 'hill', x: 5, z: -15, radius: 171, across: 140, turn: 56, height: 34, top: 0.22 },
       { kind: 'hill', x: -95, z: 75, radius: 74, across: 60, turn: 127, height: 13 },
+    ],
+    // O chão do anfiteatro, cavado no alto e aberto para o mar do sul.
+    plaza: { x: 5, z: -2, turn: 180, width: 30, depth: 34, height: 30 },
+    channels: [{ path: [[5, 8, 30], [5, 70, 26]], width: 20, bank: 0.4 }],
+    pieces: [
+      ...[-76, -38, 0, 38, 76].map((turn, i) => stand(`arquibancada-${i + 1}`, turn, 5, 0)),
+      {
+        // O palco, com o portal e as colunas abertos para o mar.
+        kind: 'ruin', id: 'palco', x: 5, z: 0, heading: 180, skyline: true,
+        parts: [
+          { part: 'slab', at: [0, -5], width: 9, depth: 6, rise: 0.25 },
+          { part: 'portal', at: [0, -7.25], up: 0.25, width: 2, height: 3 },
+          { part: 'column', at: [-3.75, -7.25], up: 0.25, height: 5 },
+          { part: 'column', at: [3.75, -7.25], up: 0.25, height: 5 },
+          { part: 'column', at: [-8, -7], height: 5 },
+          { part: 'column', at: [8, -7], height: 2, broken: true },
+          { part: 'fallen-column', at: [9.5, -12], turn: 90, length: 4.5 },
+          { part: 'block', at: [-7.5, -2.5], symbol: true },
+        ],
+      },
+    ],
+    trails: [{ path: [[9, 128], [-9, 90], [12, 66], [6, 48], [6, 24], [-22, 10], [-26, -20], [14, -46]], width: 2.4 }],
+    // Um anel de mata em volta da clareira.
+    soils: [
+      { kind: 'forest', x: -47, z: 46, radius: 37 },
+      { kind: 'forest', x: -69, z: -6, radius: 37 },
+      { kind: 'forest', x: -47, z: -58, radius: 37 },
+      { kind: 'forest', x: 5, z: -80, radius: 37 },
+      { kind: 'forest', x: 57, z: -58, radius: 37 },
+      { kind: 'forest', x: 79, z: -6, radius: 37 },
+      { kind: 'forest', x: 57, z: 46, radius: 37 },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -150, z: 70, heading: 250 },
+      { id: 'ruina.1', kind: 'ruin', x: 5, z: 3.5, y: 30.25, heading: 180 },
+      { id: 'ruina.2', kind: 'ruin', x: 5, z: -22, heading: 180 },
+    ],
+    digs: [[30, -30], [-30, 34], [60, 118], [-96, 76], [90, 108], [140, 54], [-150, 10]],
+    plants: {
+      patches: [
+        { kinds: 'tree', x: -47, z: 46, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -47, z: 46, radius: 34, every: 18 },
+        { kinds: 'tree', x: -69, z: -6, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -69, z: -6, radius: 34, every: 18 },
+        { kinds: 'tree', x: -47, z: -58, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -47, z: -58, radius: 34, every: 18 },
+        { kinds: 'tree', x: 5, z: -80, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 5, z: -80, radius: 34, every: 18 },
+        { kinds: 'tree', x: 57, z: -58, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 57, z: -58, radius: 34, every: 18 },
+        { kinds: 'tree', x: 79, z: -6, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 79, z: -6, radius: 34, every: 18 },
+        { kinds: 'tree', x: 57, z: 46, radius: 34, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 57, z: 46, radius: 34, every: 18 },
+        { kinds: { grass: 7, flowers: 2 }, x: 5, z: -6, radius: 42, every: 6 },
+        { kinds: { palm: 3, bentPalm: 1 }, x: 0, z: 0, radius: 195, every: 300 },
+        { kinds: { grass: 6, flowers: 1 }, x: -95, z: 75, radius: 40, every: 8 },
+        { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 118, z: -128, radius: 34, across: 18, every: 60 },
+        { kinds: 'coral', x: 0, z: 0, radius: 245, every: 260 },
+      ],
+    },
+    animals: [
+      { kind: 'gull', x: 60, z: 110, radius: 40, count: 6 },
+      { kind: 'gull', x: 5, z: -4, radius: 30, count: 4 },
+      { kind: 'pig', x: -95, z: 75, radius: 34, count: 6 },
     ],
   },
 ];
