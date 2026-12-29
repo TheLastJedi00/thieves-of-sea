@@ -109,6 +109,9 @@ export interface FindData {
   readonly heading: number;
 }
 
+/** Lava viva a céu aberto: linhas com largura, relativas ao centro da ilha; um ponto só faz um círculo. */
+export interface LavaRun { readonly points: readonly (readonly [x: number, z: number])[]; readonly width: number }
+
 /** Uma ilha, como está escrita no arquivo da sua região. */
 export interface IslandData {
   /** Nunca muda depois de publicado: outros dados se referem a ele. */
@@ -143,6 +146,7 @@ export interface IslandData {
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
+  readonly lava?: readonly LavaRun[];
   /** Grutas, ruínas e naufrágios. */
   readonly pieces?: readonly PieceData[];
   readonly finds?: readonly FindData[];
