@@ -100,13 +100,49 @@ export const PALM_OUTPOSTS: readonly IslandData[] = [
     ],
   },
   {
+    // Praia comprida a leste. O raso ao sul do canal, de (85, 45) a (130, 110), fica vazio: é das palafitas da spec 019.
     id: 'porto-mare-alta', name: 'Porto Maré Alta', kind: 'outpost', x: -4150, z: -900, radius: 160, height: 25,
     rise: 32, ground: 2.5, shoal: 50,
     coast: [[-7, -155], [59, -129], [78, -91], [89, -46], [98, -26], [97, 23], [83, 47], [68, 87], [40, 133], [4, 159], [-45, 129], [-75, 104], [-90, 51], [-95, 13], [-101, -24], [-89, -52], [-72, -79], [-40, -129]],
     forms: [
-      { kind: 'hill', x: -35, z: -55, radius: 75, across: 58, turn: 5, height: 25 },
-      { kind: 'hill', x: -25, z: 75, radius: 60, across: 42, turn: 10, height: 12 },
+      { kind: 'hill', x: -35, z: -55, radius: 80, across: 68, turn: 5, height: 25 },
+      { kind: 'hill', x: -25, z: 75, radius: 60, across: 46, turn: 10, height: 12 },
     ],
     berth: { x: 150, z: 13, heading: 275 },
+    plaza: { x: 59, z: 4, turn: 95, width: 64, depth: 36, height: 2.5 },
+    channels: [
+      { path: [[150, 13, -9]], width: 86 },
+      { path: [[150, 13, -9], [340, 30, -9]], width: 46 },
+    ],
+    trails: [
+      { path: [[96, 8], [59, 4], [30, -8], [8, -36], [-4, -74], [-28, -82], [-35, -57]], width: 3 },
+      { path: [[59, 4], [36, 62], [22, 110], [6, 144]], width: 3 },
+      { path: [[61, -20], [57, 28]], width: 42 },
+    ],
+    soils: [
+      { kind: 'forest', x: -48, z: -58, radius: 50, across: 34, turn: 5 },
+      { kind: 'sand', x: 60, z: 10, radius: 80, across: 26, turn: 5 },
+    ],
+    finds: [{ id: 'praia.1', kind: 'beach', x: 4, z: 150, heading: 180 }],
+    plants: {
+      patches: [
+        // Coqueiros em fila ao longo da praia.
+        { kinds: { uprightPalm: 5, palm: 2, bentPalm: 1 }, x: 72, z: -20, radius: 125, across: 24, turn: 5, every: 90 },
+        { kinds: { uprightPalm: 5, palm: 2 }, x: 30, z: 105, radius: 48, across: 20, turn: 35, every: 110 },
+        { kinds: 'tree', x: -48, z: -58, radius: 56, across: 40, turn: 5, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -48, z: -58, radius: 56, across: 42, turn: 5, every: 26 },
+        { kinds: { grass: 7, flowers: 1 }, x: -30, z: 70, radius: 58, across: 42, turn: 10, every: 12 },
+        { kinds: { palm: 1, bentPalm: 1 }, x: -55, z: 60, radius: 70, across: 34, turn: 5, every: 300 },
+        { kinds: { crag: 1, boulder: 2 }, x: -20, z: -146, radius: 20, across: 10, turn: 80, every: 34 },
+        // Coral só a oeste e ao norte: o raso do leste é do canal e das palafitas.
+        { kinds: 'coral', x: -130, z: 0, radius: 160, across: 60, every: 260 },
+      ],
+    },
+    animals: [
+      { kind: 'gull', x: 110, z: -40, radius: 60, count: 8 },
+      { kind: 'crab', x: 82, z: -62, radius: 20, count: 5 },
+      { kind: 'crab', x: 45, z: 118, radius: 18, count: 5 },
+      { kind: 'hen', x: 18, z: 30, radius: 20, count: 6 },
+    ],
   },
 ];
