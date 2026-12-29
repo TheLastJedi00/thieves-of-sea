@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { QUALITY, type QualityLevel } from '../atmosphere/quality';
 import { IslandTextures } from '../textures/island-textures';
 import { animalsAt, residentsOf } from '../world/animals';
-import type { Island } from '../world/islands';
+import { ISLANDS, type Island } from '../world/islands';
 import { SAMPLE } from '../world/sample-island';
 import { ANIMAL_MODELS } from './animal-models';
 import { Fauna } from './fauna';
@@ -54,6 +54,52 @@ describe('animais nas malhas', () => {
     expect(flora.builds).toBe(builds);
     expect(flora.small.count).toBe(12);
     expect(flora.small.data[0]).toBeCloseTo(animalsAt(ISLAND, T + 1)[0].x - flora.position.x, 3);
+  });
+
+  it('no Mar das Brasas os peixes são escuros', () => {
+    const tintOf = (island: Island): number => {
+      const flora = new Flora(uniforms);
+      const fauna = new Fauna(flora);
+      flora.limits = QUALITY.high.plants;
+      flora.bedReach = QUALITY.high.seabedReach;
+      residentsOf(island);
+      camera.position.set(island.x + 30, 5, island.z);
+      const gardens = [{ island, away: 0 }];
+      fauna.reserve(gardens);
+      flora.update(camera, gardens, () => 1);
+      fauna.update(camera, gardens, T, () => 1);
+      expect(flora.wet.count).toBe(8);
+      return flora.wet.data[8];
+    };
+    expect(tintOf({ ...ISLAND, id: 'peixes-escuros', region: 'embers' })).not.toBe(tintOf({ ...ISLAND, id: 'peixes-claros', region: 'palms' }));
+  });
+
+  it('o lagarto foge de quem chega perto, só neste cliente, e volta sozinho', () => {
+    const island = ISLANDS.find(({ id }) => id === 'pedra-morna')!;
+    const flora = new Flora(uniforms);
+    const fauna = new Fauna(flora);
+    flora.limits = QUALITY.high.plants;
+    fauna.asleep = false;
+    residentsOf(island);
+    const lizard = animalsAt(island, T, false).find(({ kind }) => kind === 'lizard')!;
+    const gardens = [{ island, away: 0 }];
+    /** Distância do lagarto desenhado mais perto do lugar que o relógio dá a este. */
+    const strayed = (away: number, seconds: number): number => {
+      camera.position.set(lizard.x + away, lizard.y + 1.7, lizard.z);
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        fauna.reserve(gardens);
+        flora.update(camera, gardens, () => 1);
+        fauna.update(camera, gardens, T, () => 1, 1 / 30);
+      }
+      const { data, count, stride } = flora.large;
+      let least = Infinity;
+      for (let i = 0; i < count; i++) least = Math.min(least, Math.hypot(data[i * stride] + flora.position.x - lizard.x, data[i * stride + 2] + flora.position.z - lizard.z));
+      return least;
+    };
+    expect(strayed(6, 0.1)).toBeLessThan(0.01);
+    expect(strayed(2, 1.5)).toBeGreaterThan(1);
+    expect(strayed(14, 20)).toBeLessThan(0.01);
+    expect(animalsAt(island, T, false).find(({ id }) => id === lizard.id)).toEqual(lizard);
   });
 
   it('a faixa enviada à placa de vídeo não se acumula com a malha fora da vista', () => {

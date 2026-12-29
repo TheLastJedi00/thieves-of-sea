@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Island } from './islands';
 import { landWith } from './land';
+import { lavaEdge } from './lava';
 import { pathDistance } from './path';
-import { HABITS, PASSAGE, PLANT_KINDS, plantsOf, trunksOf, type Plants } from './plants';
+import { CLEAR, HABITS, PASSAGE, PLANT_KINDS, plantsOf, trunksOf, type Plants } from './plants';
 
 /** Plantas numa ilha só: mais que isto pesa na carga. */
 const MOST = 12_000;
@@ -10,7 +11,7 @@ const STEEPEST = (35 * Math.PI) / 180;
 
 /** O que há de errado com as plantas de uma ilha. Vazio se está tudo certo. */
 export function plantProblems(island: Island, plants: Plants = plantsOf(island)): string[] {
-  const { trails = [], plaza, digs = [], finds = [], radius, shoal } = island;
+  const { trails = [], plaza, digs = [], finds = [], lava = [], radius, shoal } = island;
   const { patches = [], spots = [] } = island.plants ?? {};
   const problems: string[] = [];
   const land = landWith([island]);
@@ -30,6 +31,7 @@ export function plantProblems(island: Island, plants: Plants = plantsOf(island))
     if (trails.some(({ path, width }) => pathDistance(path, x, z) < width / 2 + body)) wrong('na trilha');
     if (digs.some(([dx, dz]) => Math.hypot(x - dx, z - dz) < 1.5 + body)) wrong('num lugar de cavar');
     if (finds.some((find) => Math.hypot(x - find.x, z - find.z) < 2 + body)) wrong('num achado');
+    if (lava.length > 0 && lavaEdge(lava, x, z) < CLEAR.lava + body - 0.01) wrong('junto à lava viva');
     if (plaza) {
       const [dx, dz] = [x - plaza.x, z - plaza.z];
       if (Math.abs(dx * sin - dz * cos) < plaza.depth / 2 + body && Math.abs(dx * cos + dz * sin) < plaza.width / 2 + body) wrong('na esplanada');

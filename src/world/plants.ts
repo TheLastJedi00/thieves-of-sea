@@ -1,6 +1,8 @@
 import { lerp } from '../core/math';
+import { PLAYER_RADIUS } from '../player/nav';
 import type { Area, Island } from './islands';
 import { landWith, type Land } from './land';
+import { lavaEdge } from './lava';
 import { pathDistance } from './path';
 import { lot, seedOf } from './random';
 import { shaded, SOIL_LAYERS, type SoilPainter } from './soil';
@@ -8,7 +10,9 @@ import { cornersOf, placed, SOLID_SOURCES, type Obstacle, type PlacedPiece, type
 import { finish, type Work } from './work-queue';
 
 /** O que nasce nas ilhas. As palmeiras vêm em três curvaturas, e as pedras, em três formas. */
-export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral'] as const;
+export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral',
+  // Mar das Brasas.
+  'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur', 'pumice'] as const;
 export type PlantKind = (typeof PLANT_KINDS)[number];
 
 /** Parte sólida, no tamanho 1: um cilindro no pé. */
@@ -48,6 +52,18 @@ export const HABITS: Readonly<Record<PlantKind, Habit>> = {
   flatRock: rock(1.05, 0.5, [0.7, 1.6]),
   crag: rock(0.75, 1.7, [0.8, 1.8]),
   coral: { lowest: -6, highest: -0.9, size: [0.7, 1.6] },
+  burntGrass: plain(1.5, [0.7, 1.25]),
+  redFern: plain(1.8, [0.7, 1.25]),
+  heather: plain(1.8, [0.7, 1.25]),
+  // Só perto do mar.
+  succulent: { lowest: 1.2, highest: 18, size: [0.7, 1.3] },
+  snag: { lowest: 1.5, highest: Infinity, size: [0.75, 1.3], trunk: { radius: 0.2, height: 2.2 } },
+  // O meio do tronco caído: nas pontas, passa-se por cima.
+  log: { lowest: 1.5, highest: Infinity, size: [0.85, 1.2], trunk: { radius: 0.62, height: 0.34 } },
+  windTree: { lowest: 2.5, highest: Infinity, size: [0.8, 1.35], trunk: { radius: 0.27, height: 2.4 }, crown: { radius: 2.4, shade: 0.7 } },
+  shards: { lowest: 0.6, highest: Infinity, size: [0.95, 1.7], trunk: { radius: 0.38, height: 1.4 } },
+  sulfur: plain(0.8, [0.6, 1.3]),
+  pumice: rock(0.85, 0.8, [0.7, 1.9]),
 };
 
 /**
@@ -61,6 +77,8 @@ export interface PlantPatch extends Area {
   readonly every: number;
   /** Tamanhos, em vezes o do modelo, no lugar dos da espécie. */
   readonly size?: readonly [least: number, most: number];
+  /** Rumo para onde o vento de sempre as entortou, em graus, com pouca variação. Sem ele, cada uma tem o seu. */
+  readonly lean?: number;
 }
 
 /** Uma planta posta à mão. */
@@ -90,12 +108,17 @@ export interface Plants {
 
 /** Acima disto nada nasce. */
 const STEEPEST = (35 * Math.PI) / 180;
+/** Pedra ou tronco mais largo que isto, em metros de raio, pede chão andável em toda a volta: contra um barranco, prenderia quem caísse entre os dois. */
+const BROAD = 0.5;
+const AROUND = Array.from({ length: 12 }, (_, i) => [Math.sin((Math.PI * i) / 6), Math.cos((Math.PI * i) / 6)] as const);
 /** Passagem que sobra entre dois troncos ou pedras, em metros: o corpo tem 0,5 m, e assim nada vira cercado. */
 export const PASSAGE = 1;
-/** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar e dos achados, em metros. */
-export const CLEAR = { trail: 0.4, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1 } as const;
+/** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
+export const CLEAR = { trail: 0.4, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1, lava: 4 } as const;
 /** Quanto cada planta sai do meio do quadrado dela, em partes dele. */
 const JITTER = 0.8;
+/** Variação do rumo das que o vento entortou, em radianos. */
+const LEAN_SPREAD = 0.7;
 /** Candidatos por fatia da fila de carga. */
 const SLICE = 24;
 /** Lado das células em que se procuram os troncos vizinhos, em metros. */
@@ -104,7 +127,7 @@ const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x
 
 /** Diz se um círculo, a partir do centro da ilha, está fora de tudo o que precisa ficar livre. */
 function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: number, z: number, radius: number) => boolean {
-  const { trails = [], plaza, digs = [], finds = [], radius: reach, shoal } = island;
+  const { trails = [], plaza, digs = [], finds = [], lava = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
   const pieces = sources.pieces.flatMap((source) => source(island, bare)).map(placed);
@@ -123,6 +146,7 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
       const margin = CLEAR.plaza + radius;
       if (Math.abs(dx * sin - dz * cos) < plaza.depth / 2 + margin && Math.abs(dx * cos + dz * sin) < plaza.width / 2 + margin) return false;
     }
+    if (lava.length > 0 && lavaEdge(lava, x, z) < CLEAR.lava + radius) return false;
     if (digs.some(([dx, dz]) => near(x, z, dx, dz, CLEAR.dig + radius))) return false;
     if (finds.some((find) => near(x, z, find.x, find.z, CLEAR.find + radius))) return false;
     const [wx, wz] = [island.x + x, island.z + z];
@@ -171,6 +195,7 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
       const [wx, wz] = [island.x + x, island.z + z];
       const y = land.terrainAt(wx, wz);
       if (y < lowest || y > highest || land.slopeAt(wx, wz) > STEEPEST) return;
+      if (radius > BROAD && AROUND.some(([sin, cos]) => land.slopeAt(wx + (radius + PLAYER_RADIUS) * sin, wz + (radius + PLAYER_RADIUS) * cos) > STEEPEST)) return;
       found.push({ kind, x, y, z, size, turn });
       if (!trunk) return;
       const key = keyOf(Math.floor(x / BIN), Math.floor(z / BIN));
@@ -183,7 +208,7 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
     // Primeiro o que barra a passagem; depois, o que nasce em volta.
     for (const solid of [true, false]) {
       for (const [n, patch] of patches.entries()) {
-        const { x, z, radius, across = radius, turn = 0, every } = patch;
+        const { x, z, radius, across = radius, turn = 0, every, lean } = patch;
         const kinds = Object.entries(typeof patch.kinds === 'string' ? { [patch.kinds]: 1 } : patch.kinds) as [PlantKind, number][];
         if (kinds.every(([kind]) => Boolean(HABITS[kind].trunk) !== solid)) continue;
         const total = kinds.reduce((sum, [, weight]) => sum + weight, 0);
@@ -205,7 +230,7 @@ function* grow(island: Island, sources: SolidSources): Work<Plants> {
             if (((dx * sin - dz * cos) / radius) ** 2 + ((dx * cos + dz * sin) / across) ** 2 > 1 - 0.3 * lot(own, i, j, 2)) continue;
             const kind = pick(lot(own, i, j, 3));
             if (Boolean(HABITS[kind].trunk) !== solid) continue;
-            plant(kind, x + dx, z + dz, lerp(...(patch.size ?? HABITS[kind].size), lot(own, i, j, 4)), 2 * Math.PI * lot(own, i, j, 5));
+            plant(kind, x + dx, z + dz, lerp(...(patch.size ?? HABITS[kind].size), lot(own, i, j, 4)), lean === undefined ? 2 * Math.PI * lot(own, i, j, 5) : (lean * Math.PI) / 180 + LEAN_SPREAD * (lot(own, i, j, 5) - 0.5));
             if (++tried % SLICE === 0) yield;
           }
         }
