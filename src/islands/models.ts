@@ -40,7 +40,7 @@ export const SKINS = {
   pigBody: skin('pigBody'), pigHead: skin('pigHead'), henBody: skin('henBody'), henHead: skin('henHead'),
   comb: skin('comb'), beak: skin('beak'), reefFish: skin('reefFish'), slimFish: skin('slimFish'),
   // Mar das Brasas.
-  scrubCrown: skin('treeCrown', 'clamp', [1.875, 0.875, 0.875]), windTreeFar: skin('windTreeFar', 'leaning'),
+  scrubCrown: skin('treeCrown', 'clamp', [1.875, 0.75, 0.875]), windTreeFar: skin('windTreeFar', 'leaning'),
   burntTuft: skin('burntTuft'), redFern: skin('redFern'), heather: skin('heather'), succulent: skin('succulent'),
   charredBark: skin('charredBark', 'repeat'), charredEnd: skin('charredEnd'), obsidianBlades: skin('obsidianBlades'), sulfurCrystals: skin('sulfurCrystals'),
 } as const satisfies Record<string, Skin>;

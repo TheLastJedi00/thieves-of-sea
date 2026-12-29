@@ -241,9 +241,8 @@ function crossed(b: ModelBuilder, name: SkinName, count: number, width: number, 
   }
 }
 
-/** Frondes em roda, cada uma dobrada no meio. */
-const fronds = (name: SkinName): Model => buildModel('small', (b) => {
-  const { w, h } = SKINS[name];
+const fern = buildModel('small', (b) => {
+  const { w, h } = SKINS.fern;
   for (let i = 0; i < 4; i++) {
     const angle = (i / 4) * 2 * Math.PI + (i % 2) * 0.35;
     const [out, side] = [around(angle), around(angle + Math.PI / 2)];
@@ -251,7 +250,7 @@ const fronds = (name: SkinName): Model => buildModel('small', (b) => {
     for (let k = 0; k < 2; k++) {
       const [p, q] = [spots[k], spots[k + 1]];
       const edge = (at: Vector3, s: number): Vector3 => at.clone().addScaledVector(side, s * 0.24);
-      b.quad(name, [edge(p, 1), edge(q, 1), edge(q, -1), edge(p, -1)], { uvs: [[(k * w) / 2, 0], [((k + 1) * w) / 2, 0], [((k + 1) * w) / 2, h], [(k * w) / 2, h]], normals: out.clone().multiplyScalar(k * 0.6).add(UP), sway: [k * 0.08, 0.08 + k * 0.08, 0.08 + k * 0.08, k * 0.08], shade: [0.55 + k * 0.35, 0.9 + k * 0.1, 0.9 + k * 0.1, 0.55 + k * 0.35] });
+      b.quad('fern', [edge(p, 1), edge(q, 1), edge(q, -1), edge(p, -1)], { uvs: [[(k * w) / 2, 0], [((k + 1) * w) / 2, 0], [((k + 1) * w) / 2, h], [(k * w) / 2, h]], normals: out.clone().multiplyScalar(k * 0.6).add(UP), sway: [k * 0.08, 0.08 + k * 0.08, 0.08 + k * 0.08, k * 0.08], shade: [0.55 + k * 0.35, 0.9 + k * 0.1, 0.9 + k * 0.1, 0.55 + k * 0.35] });
     }
   }
 });
@@ -304,8 +303,20 @@ const clump = (name: SkinName, width: number, height: number, sway: number): Mod
       b.quad(name, [low.clone().sub(side), low.clone().add(side), high.clone().add(side), high.clone().sub(side)], { normals: out.clone().multiplyScalar(0.5).add(UP), sway: [0, 0, sway, sway].map((v) => v * 0.6), shade: [0.6, 0.6, 1, 1] });
     }
   });
-const heather = clump('heather', 0.95, 0.72, 0.1);
-const succulent = clump('succulent', 0.72, 0.46, 0);
+const heather = clump('heather', 1.3, 0.95, 0.12);
+const succulent = clump('succulent', 0.8, 0.5, 0);
+
+/** Samambaia rubra: oito frondes retas em roda, umas quase em pé e outras abertas. */
+const redFern = buildModel('small', (b) => {
+  const { w, h } = SKINS.redFern;
+  for (let i = 0; i < 8; i++) {
+    const high = i % 2 === 0;
+    const angle = (i / 8) * 2 * Math.PI + (i % 3) * 0.16;
+    const [out, side] = [around(angle), around(angle + Math.PI / 2).multiplyScalar(high ? 0.15 : 0.18)];
+    const [low, tip] = [out.clone().multiplyScalar(0.03).setY(0.02), out.clone().multiplyScalar(high ? 0.5 : 0.82).setY(high ? 0.72 : 0.36)];
+    b.quad('redFern', [low.clone().add(side), tip.clone().add(side), tip.clone().sub(side), low.clone().sub(side)], { uvs: [[0, 0], [w, 0], [w, h], [0, h]], normals: out.clone().multiplyScalar(high ? 0.7 : 0.4).add(UP), sway: [0, 0.14, 0.14, 0], shade: [0.45, high ? 1 : 0.85, high ? 1 : 0.85, 0.45] });
+  }
+});
 
 /** Farpas de vidro: três tábuas que se abrem do pé, cada uma com o seu tombo. */
 const shards = buildModel('small', (b) => {
@@ -321,7 +332,7 @@ const sulfur = buildModel('small', (b) => crossed(b, 'sulfurCrystals', 3, 0.7, 0
 /** Tronco morto em pé, partido no alto, com dois tocos de galho. */
 const snag = buildModel('small', (b) => {
   const ring = (x: number, y: number, z: number, radius: number, shade = 1) => ({ at: v3(x, y, z), radius, v: y * PX, shade });
-  b.tube('charredBark', [ring(0, -0.3, 0, 0.27, 0.8), ring(0.05, 1.3, -0.08, 0.17), ring(-0.02, 2.75, -0.3, 0.08)], 4, 4);
+  b.tube('charredBark', [ring(0, -0.3, 0, 0.27, 0.8), ring(0.14, 1.35, -0.05, 0.16), ring(-0.04, 2.75, -0.38, 0.06)], 4, 4);
   for (const [y, angle, reach, rise] of [[1.45, 0.9, 0.85, 0.6], [2, 3.7, 0.6, 0.55]]) {
     const [from, out] = [v3(0.03, y, -0.12), around(angle)];
     const to = from.clone().addScaledVector(out, reach).addScaledVector(UP, rise);
@@ -381,10 +392,10 @@ export const PLANT_MODELS = {
   bentPalmNear: palmNear(PALMS.bentPalm), bentPalmMiddle: palmMiddle(PALMS.bentPalm), bentPalmFar: palmFar(PALMS.bentPalm),
   treeNear, treeMiddle, treeFar: card('treeFar', 8.1, 8.4, { sway: 0.3, sink: 0.3, shade: 0.72 }),
   mangroveNear, mangroveMiddle, mangroveFar: card('mangroveFar', 6.4, 5.9, { sway: 0.22, sink: 0.5, shade: 0.66 }),
-  fern: fronds('fern'), bush, coral,
+  fern, bush, coral,
   boulder: stone(51, 1, 0.95, 0.72), flatRock: stone(52, 1.2, 0.5, 0.82), crag: stone(57, 0.95, 1.7, 0.55),
   grass: card('grassTuft', 0.95, 0.85, { sway: 0.2, sink: 0.04 }), flowers: card('flowers', 0.42, 0.75, { sway: 0.16, sink: 0.04 }),
-  burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern: fronds('redFern'), heather, succulent, snag, log, shards, sulfur,
+  burntGrass: card('burntTuft', 0.9, 0.7, { sway: 0.16, sink: 0.04 }), redFern, heather, succulent, snag, log, shards, sulfur,
   windTreeNear, windTreeMiddle, windTreeFar,
 } as const satisfies Record<string, Model>;
 export type PlantModelName = keyof typeof PLANT_MODELS;
