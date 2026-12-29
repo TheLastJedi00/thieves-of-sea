@@ -1,3 +1,4 @@
+import type { ShipPlace } from '../sea/ship-motion';
 import type { RegionId } from './map';
 import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
@@ -6,6 +7,39 @@ import { PALMS } from './islands/palms';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
+
+/** Ponto em metros, a partir do centro da ilha. */
+export type Point = readonly [x: number, z: number];
+
+/**
+ * Forma de relevo, numa elipse. Onde duas se cruzam, vale a mais alta. `crater` e `lagoon` são
+ * cavadas depois, até a altura delas.
+ */
+export interface Form {
+  readonly kind: 'hill' | 'cone' | 'crater' | 'plateau' | 'ridge' | 'spire' | 'lagoon';
+  /** Centro, a partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Meio comprimento no eixo do rumo `turn`. */
+  readonly radius: number;
+  /** Meia largura; sem ela, a forma é redonda. */
+  readonly across?: number;
+  /** Rumo do eixo, em graus de bússola. */
+  readonly turn?: number;
+  /** Altura do topo, ou do fundo nas cavadas, em metros acima do mar. */
+  readonly height: number;
+  /** Parte plana no meio, de 0 a 1 do raio. Dela até a beira, a forma desce. */
+  readonly top?: number;
+}
+
+/** Onde o navio para e com que rumo chega. */
+export interface Harbor {
+  /** A partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  /** Em graus de bússola. */
+  readonly heading: number;
+}
 
 /** Uma ilha, como está escrita no arquivo da sua região. */
 export interface IslandData {
@@ -20,6 +54,17 @@ export interface IslandData {
   readonly radius: number;
   /** Ponto mais alto, acima do mar. */
   readonly height: number;
+  /** Largura da faixa em que a terra sobe da água: larga nas praias, estreita nos paredões. */
+  readonly rise: number;
+  /** Altura do chão fora das formas de relevo. */
+  readonly ground: number;
+  /** Largura da água rasa em volta da costa. */
+  readonly shoal: number;
+  /** Polígono da costa, em sentido horário no mapa. */
+  readonly coast: readonly Point[];
+  readonly forms: readonly Form[];
+  /** Só nos postos avançados. */
+  readonly harbor?: Harbor;
 }
 
 export interface Island extends IslandData {
@@ -30,3 +75,8 @@ const inRegion = (region: RegionId, islands: readonly IslandData[]): Island[] =>
 
 /** As 82 ilhas do mapa, na ordem do catálogo da spec 011. */
 export const ISLANDS: readonly Island[] = [...inRegion('middle', MIDDLE), ...inRegion('palms', PALMS), ...inRegion('embers', EMBERS), ...inRegion('crags', CRAGS)];
+
+/** Lugar de chegada do navio num posto avançado, no espaço do mar. */
+export function berthOf({ x, z, harbor }: Island): ShipPlace | null {
+  return harbor ? { x: x + harbor.x, z: z + harbor.z, heading: (harbor.heading * Math.PI) / 180 } : null;
+}
