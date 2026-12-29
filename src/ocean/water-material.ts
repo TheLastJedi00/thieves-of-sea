@@ -12,6 +12,7 @@ import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FULL_FOG, WAVES_REACH } from './ocean-grid';
 import { SHORE_GLSL } from './shore-map';
 import { REGION_WATER, SHALLOWS_GLSL, SHALLOW_STOPS, WATER_BLEND, linear } from './shallows';
+import { SURF_DEPTH, SURF_GLSL } from './surf';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
@@ -58,6 +59,8 @@ export function createWaterUniforms() {
     waterEye: { value: new Vector3() },
     /** Quanto cada leitura das marolas já andou, em metros, módulo `WATER_PERIOD`. */
     waterDrift: { value: new Vector4() },
+    /** Parte do período das vagas da praia (`surfPhase`). */
+    surfPhase: { value: 0 },
     /** Profundidade em que a água já é opaca, em metros. */
     waterOpaqueDepth: { value: REGION_WATER.middle.opaqueDepth },
     mirrorStrength: { value: 1 },
@@ -136,6 +139,7 @@ uniform vec3 foamLight;
 ${HULL_CUTOUTS_GLSL}
 ${SHORE_GLSL}
 ${SHALLOWS_GLSL}
+${SURF_GLSL}
 ${WATER_BANDS_GLSL}
 const float WATER_DENSITIES[${FAR_BAND + 1}] = float[${FAR_BAND + 1}](${[...WATER_BANDS.map((b) => b.density), FAR_DENSITY].map((d) => `${d}.0`).join(', ')});
 
@@ -154,15 +158,20 @@ vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec
   return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
 }
 
+/** Metros de água que o olhar atravessa em \`uv\`, da superfície ao que há dentro dela: negativo se está à frente, e enorme se não há nada. */
+float submergedReach(vec2 uv, float surfaceDepth) {
+  float depth = texture(submergedDepth, uv).x;
+  if (depth >= 1.0) return 1e5;
+  return waterDepthRange.x * waterDepthRange.y / (waterDepthRange.y - depth * (waterDepthRange.y - waterDepthRange.x)) - surfaceDepth;
+}
+
 /**
  * O que está dentro da água em \`uv\`: cor e quanto dela sobra depois de atravessar a água. \`descent\` é quanto
  * o olhar desce por metro, e \`bed\`, a profundidade ali: o fundo toma a cor do baixio antes do que boia sobre ele.
  */
 vec4 readSubmerged(vec2 uv, float surfaceDepth, float descent, float bed) {
-  float depth = texture(submergedDepth, uv).x;
-  if (depth >= 1.0) return vec4(0.0);
-  float hullDepth = waterDepthRange.x * waterDepthRange.y / (waterDepthRange.y - depth * (waterDepthRange.y - waterDepthRange.x));
-  float water = hullDepth - surfaceDepth;
+  float water = submergedReach(uv, surfaceDepth);
+  if (water > 1e4) return vec4(0.0);
   // À frente da superfície: é a parte seca do casco, que não está dentro da água.
   if (water < 0.0) return vec4(0.0, 0.0, 0.0, -1.0);
   float below = water * max(descent, ${SIDE_ABSORPTION});
@@ -248,8 +257,26 @@ float rampTone = 2.0 * clamp(mix(waterTone, steppedTone, (1.0 - waterSoft) * wat
 diffuseColor.rgb = rampTone < 1.0 ? mix(waterTrough, waterBase, rampTone) : mix(waterBase, waterCrest, rampTone - 1.0);
 
 // Espuma: a quantidade vem da onda e o desenho, do limiar de cada texel, com borda recortada.
+// O lugar do ponto na tela dos renders extras e quanto o olhar desce por metro.
+vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
+vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
+float descent = (waterEye.y - waterPoint.y) / clip.w;
 vec3 foamAmounts = clamp((foamRange.x - AT_TEXEL(vOceanCompression, compressionDx, compressionDy)) / (foamRange.x - foamRange.y), 0.0, 1.0) * FOAM_STRENGTH;
 float foamAmount = max(foamAmounts.x, max(foamAmounts.y, foamAmounts.z)) * waterDetailLeft;
+// Espuma da praia: a beira, de perto, sai da água que se vê sobre o fundo; o resto, da janela.
+if (waterBed < ${float(SURF_DEPTH)} + 1.0) {
+  float shallow = waterBed + waterPoint.y;
+  float edgeDepth = shallow;
+  // De longe ou de raspão, um pixel do render extra já cobre mais que a beira.
+  float close = waterPasses * (1.0 - smoothstep(0.03, 0.1, waterPixel));
+  if (close > 0.0) {
+    float seen = submergedReach(screen, clip.w) * descent;
+    if (seen < shallow) edgeDepth = mix(shallow, max(seen, 0.0), close);
+  }
+  // Menor que um pixel, a linha só cintilaria.
+  float surf = surfFoam(shallow, edgeDepth, waterCenter + waterPoint.xz) * (1.0 - smoothstep(1.0, 5.0, waterPixel));
+  foamAmount = max(foamAmount, surf * dot(SHALLOW_FOAM, vOceanRegions));
+}
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
   vec3 pattern = readWater(1.0, waterMeters, vec2(0.0), waterDensity, waterDx, waterDy).xyz;
@@ -270,10 +297,7 @@ if (foamAmount > 0.0) {
 const FRAGMENT_SURFACE = /* glsl */ `
 // Longe dos cascos, o olhar entra na água longe demais para alcançar um deles, e o fundo dá lugar à cor do baixio.
 if (waterPasses > 0.0 && !waterFar) {
-  vec4 clip = waterViewProjection * vec4(waterPoint, 1.0);
-  vec2 screen = clip.xy / clip.w * 0.5 + 0.5;
   vec2 bend = (viewMatrix * vec4(waterNormal - vec3(0.0, 1.0, 0.0), 0.0)).xy;
-  float descent = (waterEye.y - waterPoint.y) / clip.w;
   vec4 submerged = readSubmerged(screen + bend * 0.35 / clip.w, clip.w, descent, waterBed);
   if (submerged.a < 0.0) submerged = readSubmerged(screen, clip.w, descent, waterBed);
   float seen = max(submerged.a, 0.0) * 0.85 * waterDetailLeft * (1.0 - foamCover);

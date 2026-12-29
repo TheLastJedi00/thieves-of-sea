@@ -5,6 +5,7 @@ import { seaMoment, surfaceAt, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid, drawnIndices } from './ocean-grid';
 import { SHORE } from './shore-map';
+import { surfPhase } from './surf';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
 import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -58,6 +59,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     setWaveUniforms(this.uniforms, sea);
     this.uniforms.waveFocus.value.set(focus.x - x, focus.z - z);
     updateWaterUniforms(this.uniforms, seaWeather(state, t, focus.x, focus.z), t - (this.last ?? t), x, z);
+    this.uniforms.surfPhase.value = surfPhase(t);
     this.last = t;
     this.cutouts.update(this.position);
     this.passes.center.copy(this.position);
