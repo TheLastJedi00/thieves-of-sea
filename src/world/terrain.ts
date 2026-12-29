@@ -199,14 +199,14 @@ function hash(x: number, z: number): number {
 }
 
 /** Corta e aterra até o nível da esplanada. Junto à costa, ela desce até a água. */
-function levelled({ x, z, width, depth, height: level }: Plaza, [sin, cos]: readonly [number, number], height: number, px: number, pz: number, shore: number): number {
+function levelled({ x, z, width, depth, height: level, bank: cut = PLAZA_BANK }: Plaza, [sin, cos]: readonly [number, number], height: number, px: number, pz: number, shore: number): number {
   const dx = px - x;
   const dz = pz - z;
   const along = Math.max(0, Math.abs(dx * sin - dz * cos) - depth / 2);
   const side = Math.max(0, Math.abs(dx * cos + dz * sin) - width / 2);
-  const bank = PLAZA_BANK * Math.sqrt(along * along + side * side);
+  const away = Math.sqrt(along * along + side * side);
   const floor = Math.min(level, PLAZA_BANK * shore);
-  return clamp(height, floor - bank, floor + bank);
+  return clamp(height, floor - PLAZA_BANK * away, floor + cut * away);
 }
 
 /** Altura depois das escavações, a `away` metros da costa, dentro ou fora dela. */

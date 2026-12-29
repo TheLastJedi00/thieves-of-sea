@@ -7,7 +7,7 @@ import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
 import type { PieceData } from './pieces';
 import type { PlantPatch, PlantSpot } from './plants';
-import type { SoilKind } from './soil';
+import type { CinderColor, SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
@@ -54,6 +54,8 @@ export interface Plaza {
   readonly depth: number;
   /** Acima do mar. */
   readonly height: number;
+  /** Quanto o corte sobe por metro; sem ele, 0,4. Com mais, cabe um paredão perto dela. */
+  readonly bank?: number;
 }
 
 /**
@@ -81,6 +83,17 @@ export interface SoilPatch extends Area {
   readonly kind: SoilKind;
   /** Só na classe `lava`, de 0 a 1. */
   readonly heat?: number;
+  /** Só na classe `cinder`: a cor e o tom, do escuro (0) ao claro (1). Sem eles, cinza a 0,7. */
+  readonly color?: CinderColor;
+  readonly tone?: number;
+  /** Só acima desta altura, em metros: deixa a praia como está. */
+  readonly above?: number;
+}
+
+/** Lava viva a céu aberto: linhas com largura, relativas ao centro da ilha; um ponto só faz um círculo. */
+export interface LavaRun {
+  readonly points: readonly (readonly [x: number, z: number])[];
+  readonly width: number;
 }
 
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
@@ -143,6 +156,7 @@ export interface IslandData {
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
+  readonly lava?: readonly LavaRun[];
   /** Grutas, ruínas e naufrágios. */
   readonly pieces?: readonly PieceData[];
   readonly finds?: readonly FindData[];
