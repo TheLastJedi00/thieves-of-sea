@@ -1,14 +1,14 @@
 import { Object3D, OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { transformSingle } from '../core/single-precision';
-import { HOURS, astroAt, dayAt, steadyHour } from '../atmosphere/day';
+import { HOURS, astroAt, shownDay, steadyHour } from '../atmosphere/day';
 import { SHIPS, buildShip } from '../ships';
 import { placeShip } from '../viewer/ship-placement';
 import { boundsOf } from './lighting';
 import { snapShadowCenter } from './shadow-frame';
 
 const lights = HOURS.map(({ id }) => {
-  const { x, y, z } = astroAt(dayAt(steadyHour(id), 0)).direction;
+  const { x, y, z } = astroAt(shownDay(steadyHour(id), 0)).direction;
   return new Vector3(x, y, z);
 });
 

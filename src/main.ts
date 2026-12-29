@@ -2,7 +2,7 @@ import { Vector3, type Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
-import { HOURS, changeHour, dayAt, steadyHour, type HourId } from './atmosphere/day';
+import { HOURS, changeHour, shownDay, steadyHour, type HourChoice } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
 import type { Airborne } from './combat/projectiles';
@@ -102,8 +102,7 @@ stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
 let sea = steadySea(SEA_STATES[0].id);
-const FIRST_HOUR: HourId = 'noon';
-let day = steadyHour(FIRST_HOUR);
+let day = steadyHour('clock');
 /** O navio do jogador. */
 interface Vessel {
   readonly object: Object3D;
@@ -302,7 +301,7 @@ stage.onUpdate((dt) => {
   floatShip(own, now);
   const mix = mixAt(sea, now);
   ocean.update(mix, now, ship.position);
-  const atmosphere = atmosphereAt(dayAt(day, now), mix, borderAt(ship.position.x, ship.position.z));
+  const atmosphere = atmosphereAt(shownDay(day, now), mix, borderAt(ship.position.x, ship.position.z));
   stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
@@ -430,12 +429,10 @@ hud.createSelector(
 
 hud.createSelector(
   'Hora',
-  HOURS.map(({ id, label }) => ({ id, label })),
+  [{ id: 'clock', label: 'Do relógio' }, ...HOURS.map(({ id, label }) => ({ id, label }))],
   (id) => {
-    day = changeHour(day, id as HourId, clock.now());
+    day = changeHour(day, id as HourChoice, clock.now());
   },
-  hud.top,
-  FIRST_HOUR,
 );
 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);

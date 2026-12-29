@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { atmosphereAt, fogAt } from '../atmosphere/atmosphere';
-import { HOURS, dayAt, steadyHour } from '../atmosphere/day';
+import { HOURS, shownDay, steadyHour } from '../atmosphere/day';
 import { SEA_STATES, WAVES, type SeaMix } from '../sea/waves';
 import { CENTER_STEP, FULL_FOG, INNER_REACH, OCEAN_REACH, createOceanGrid, outerRingHidden, waveReach } from './ocean-grid';
 
@@ -65,7 +65,7 @@ describe('malha do oceano', () => {
 });
 
 describe('corte do anel externo', () => {
-  const NOON = dayAt(steadyHour('noon'), 0);
+  const NOON = shownDay(steadyHour('noon'), 0);
   const mixOf = (storm: number): SeaMix => ({ coast: 0, open: 1 - storm, storm });
 
   it('os índices finais são exatamente os do anel externo', () => {
@@ -81,7 +81,7 @@ describe('corte do anel externo', () => {
   });
 
   it('corta na Tempestade, a qualquer hora, com a câmera perto do navio', () => {
-    for (const { id } of HOURS) expect(outerRingHidden(atmosphereAt(dayAt(steadyHour(id), 0), mixOf(1)), 20, -20, 5), id).toBe(true);
+    for (const { id } of HOURS) expect(outerRingHidden(atmosphereAt(shownDay(steadyHour(id), 0), mixOf(1)), 20, -20, 5), id).toBe(true);
   });
 
   it('não corta no Litoral nem no Alto mar', () => {

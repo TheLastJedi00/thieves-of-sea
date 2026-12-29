@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { changeSea, mixAt, steadySea } from '../sea/sea-state';
 import { SEA_STATES } from '../sea/waves';
 import { atmosphereAt, fogAt, type Atmosphere } from './atmosphere';
-import { HOURS, changeHour, dayAt, steadyHour } from './day';
+import { HOURS, changeHour, shownDay, steadyHour } from './day';
 
-const at = (hour: (typeof HOURS)[number]['id'], sea: (typeof SEA_STATES)[number]['id']) => atmosphereAt(dayAt(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
+const at = (hour: (typeof HOURS)[number]['id'], sea: (typeof SEA_STATES)[number]['id']) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 const COMBINATIONS = HOURS.flatMap((h) => SEA_STATES.map((s) => [h.id, s.id] as const));
 const numbers = (a: Atmosphere): number[] => Object.values(a).flatMap((v) => (typeof v === 'number' ? [v] : typeof v === 'string' ? [] : Object.values(v as Record<string, number>)));
 const luma = ([r, g, b]: readonly number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -25,7 +25,7 @@ describe('atmosfera', () => {
     const sea = changeSea(steadySea('storm'), 'coast', 1);
     let previous: Atmosphere | null = null;
     for (let t = 0; t <= 10; t += 0.02) {
-      const now = atmosphereAt(dayAt(day, t), mixAt(sea, t));
+      const now = atmosphereAt(shownDay(day, t), mixAt(sea, t));
       if (previous) {
         for (const key of ['lightIntensity', 'ambientIntensity', 'sunDisc', 'moonDisc', 'stars', 'glowStrength', 'rain'] as const) expect(Math.abs(now[key] - previous[key])).toBeLessThan(0.04);
         for (const key of ['lightColor', 'zenith', 'horizon', 'skyColor'] as const) now[key].forEach((c, i) => expect(Math.abs(c - previous![key][i])).toBeLessThan(0.02));
@@ -66,7 +66,7 @@ describe('atmosfera', () => {
   });
 
   describe('nas Águas Negras', () => {
-    const beyond = (hour: (typeof HOURS)[number]['id'], sea: (typeof SEA_STATES)[number]['id'], border: number) => atmosphereAt(dayAt(steadyHour(hour), 0), mixAt(steadySea(sea), 0), border);
+    const beyond = (hour: (typeof HOURS)[number]['id'], sea: (typeof SEA_STATES)[number]['id'], border: number) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0), border);
 
     it.each(COMBINATIONS)('%s com %s escurece e fecha a névoa, sem esconder o navio', (hour, sea) => {
       const [inside, out] = [at(hour, sea), beyond(hour, sea, 1)];
