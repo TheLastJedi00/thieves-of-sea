@@ -47,6 +47,15 @@ export const toWorld = (view: ChartView, { x, y }: ChartPoint): Spot => ({
   z: view.z + (y - CHART.height / 2) * metersPerPixel(view),
 });
 
+/**
+ * A vista que se desenha: com o centro na grade de pixels do mundo, a menos de meio pixel do pedido. O
+ * desenho anda em pixels inteiros, sem tremer, e o que se põe sobre ele usa a mesma vista.
+ */
+export function snapView(view: ChartView): ChartView {
+  const meters = metersPerPixel(view);
+  return { ...view, x: Math.round(view.x / meters) * meters, z: Math.round(view.z / meters) * meters };
+}
+
 /** Se o ponto cai dentro do desenho. */
 export const inChart = ({ x, y }: ChartPoint): boolean => x >= 0 && x <= CHART.width && y >= 0 && y <= CHART.height;
 
