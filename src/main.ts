@@ -9,7 +9,7 @@ import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
 import { toShip, type World } from './combat/flight';
 import type { Airborne } from './combat/projectiles';
 import { ActionButtons } from './input/action-buttons';
-import { NO_ACTIONS, NO_CHOICE, NO_LOOK, NO_MOVE, type ActionStates } from './input/actions';
+import { NO_ACTIONS, NO_CHOICE, NO_INPUT, NO_LOOK, NO_MOVE, type ActionStates } from './input/actions';
 import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
@@ -21,6 +21,7 @@ import { hullSight } from './atmosphere/sight';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
+import { Archipelago } from './islands/archipelago';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { SHORE_MAP_BYTES } from './ocean/shore-map';
@@ -61,6 +62,7 @@ import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
 import { groundHit } from './world/ground-hit';
+import { terrainAt } from './world/land';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -84,6 +86,10 @@ hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB 
 const rain = new Rain();
 stage.scene.add(rain);
 
+const islands = new Archipelago();
+stage.scene.add(islands.terrain);
+hud.stats.setLine('islands', () => islands.summary);
+
 let effects: QualitySettings;
 let battle: Battle;
 let particles = 0;
@@ -92,6 +98,7 @@ const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matche
   rain.dropLimit = settings.rainDrops;
   particles = settings.particles;
   if (battle) battle.effects.limit = particles;
+  islands.quality = settings;
   effects = settings;
 });
 hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
@@ -184,6 +191,7 @@ const dev =
           if (!vessel) return;
           const now = clock.now();
           battle.reset();
+          islands.arrive();
           vessel.voyage = startVoyage(to === 'storm' ? stormPlace(courseAt(vessel.voyage.course, now), now) : to, now);
         },
         changeSea: (id) => {
@@ -218,9 +226,12 @@ const dev =
         give: (kind) => {
           grip = fillHands(grip, kind);
         },
-        orbiting: (on) => {
-          input.enabled = !on;
-          interaction.visible = !on;
+        showLevels: (on) => {
+          islands.terrain.uniforms.terrainLevels.value = Number(on);
+        },
+        watching: (view) => {
+          input.enabled = view !== 'orbit';
+          interaction.visible = view === null;
         },
       })
     : null;
@@ -319,7 +330,7 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  ocean.update(sea, now, ship.position);
+  ocean.update(sea, now, dev?.flying ? stage.camera.position : ship.position);
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
@@ -327,9 +338,12 @@ stage.onUpdate((dt) => {
   }
 
   touch.pinching = operator.reading;
-  const actions = input.read();
-  if (dev?.orbiting) {
-    dev.orbit.update(ship, (x, z) => waterHeight(sea, x, z, now));
+  const read = input.read();
+  // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
+  const actions = dev?.flying ? NO_INPUT : read;
+  if (dev?.outside) {
+    const waterAt = (x: number, z: number): number => waterHeight(sea, x, z, now);
+    dev.update(dt, ship, read, waterAt, (x, z) => Math.max(terrainAt(x, z), waterAt(x, z)));
   } else {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
@@ -344,7 +358,7 @@ stage.onUpdate((dt) => {
   const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share: liveShare(sea, now) });
   stage.lighting.update(atmosphere, sky);
   rain.update(sea, weather, now, atmosphere.rain);
-  const feet = dev?.orbiting ? null : firstPerson.feet;
+  const feet = dev?.outside ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;
   const target = sight && !holdsBody(operator) && grip.gun === null ? aimAt(data.stations, sight.eye, sight.look, room) : null;
@@ -398,12 +412,14 @@ stage.onUpdate((dt) => {
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
 
   if (feet) battle.shakeCamera(stage.camera, now);
+  islands.update(stage.camera, atmosphere, now, dt);
 
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = room !== null;
   ocean.passes.enabled = !indoors;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && !indoors;
+  stage.lighting.rays.covered = islands.sunCover;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, data.parts.lamps.litIn(room), dt);
 });
 
@@ -445,6 +461,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, volley } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, volley } });
 
 stage.start();

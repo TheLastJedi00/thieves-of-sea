@@ -128,6 +128,8 @@ export interface IslandData {
   /** Polígono da costa, em sentido horário no mapa. */
   readonly coast: readonly Point[];
   readonly forms: readonly Form[];
+  /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
+  readonly reach?: number;
   /** Só nos postos avançados. */
   readonly berth?: Berth;
   /** Raiz do cais, na linha da água, de frente para o mar; sem ela, a costa à proa do navio atracado. */

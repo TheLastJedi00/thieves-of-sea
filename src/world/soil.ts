@@ -70,6 +70,8 @@ const ROCK_SLOPE = Math.tan((35 * Math.PI) / 180);
 /** A praia vai até esta altura, ou até esta parte da altura do chão, se for menos. */
 const BEACH_HEIGHT = 3;
 const BEACH_SHARE = 0.75;
+/** Até que altura vai a areia que ninguém pôs à mão, em metros. */
+export const beachOf = ({ ground }: Pick<Island, 'ground'>): number => Math.min(BEACH_HEIGHT, BEACH_SHARE * ground);
 
 const PAINTERS = new WeakMap<Island, (site: SoilSite) => number>();
 
@@ -81,9 +83,9 @@ export function soilOf(island: Island): (site: SoilSite) => number {
 }
 
 function painterOf(island: Island): (site: SoilSite) => number {
-  const { region, ground, soils = [], trails = [] } = island;
+  const { region, soils = [], trails = [] } = island;
   const [sand, grass, forest, rock] = (['sand', 'grass', 'forest', 'rock'] as const).map((kind) => soilNode(region, kind));
-  const beach = Math.min(BEACH_HEIGHT, BEACH_SHARE * ground);
+  const beach = beachOf(island);
   const patches = soils.map((patch) => ({
     inside: insideOf(patch),
     node: soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),

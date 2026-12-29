@@ -12,12 +12,16 @@ export interface QualitySettings {
   readonly rainDrops: number;
   /** Partículas de tiros e explosões ao mesmo tempo. */
   readonly particles: number;
+  /** Uma célula do terreno é usada até tantas vezes o tamanho dela. */
+  readonly terrainDetail: number;
+  /** Até onde se vê o fundo do mar através da água, em metros da câmera. */
+  readonly seabedReach: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128 },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256 },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256 },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80 },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150 },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150 },
 };
 
 const MIN_FPS = 30;

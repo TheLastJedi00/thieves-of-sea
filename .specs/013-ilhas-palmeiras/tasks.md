@@ -48,7 +48,7 @@ Sem Three.js nem DOM.
 1. Retalhos instanciados com nível por distância e passagem contínua. Testes: escolha dos retalhos, encaixe entre níveis e triângulos por nível em todo o catálogo. `measure()` passa a contar instâncias.
 2. Material do terreno: projeção, recorte entre solos, manchas de tom e areia molhada.
 3. Carga e descarga das folhas. Testes: 5 folhas e memória estável em 50 voltas.
-4. Ilhas distantes, com limite por altura e por `fogEnd`, pontilhado e uma superfície só. Testes: contagem à vista no catálogo inteiro, 24 e 48 formas, e nós abaixo do mar.
+4. Ilhas distantes, com limite por altura e por `fogEnd`, pontilhado e uma superfície só. Testes: contagem à vista no catálogo inteiro, 24 e 48 formas, e o alto da ilha em todas elas.
 5. Terreno no render submerso. Raios de sol encobertos pelo relevo.
 6. `DevPanel`: 82 destinos, câmera livre e visualização de níveis.
 7. Conferir no navegador uma ilha crua de cada tipo e região, de 5 km até a praia, do convés e do alto do mastro, de dia, à noite e na Tempestade, procurando superfícies que piscam.

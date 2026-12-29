@@ -75,9 +75,9 @@ Cada ilha é uma **folha** de 257 × 257 nós alinhados ao mundo:
 
 | | Baixo | Médio | Alto |
 |---|---|---|---|
-| `k` | 24 | 40 | 64 |
-| Célula de 2 m até | 48 m | 80 m | 128 m |
-| Pior caso medido, com o fundo do mar e as ilhas distantes | 15.300 | 21.300 | 30.800 |
+| `k` | 24 | 40 | 60 |
+| Célula de 2 m até | 48 m | 80 m | 120 m |
+| Pior caso medido, com o fundo do mar e as ilhas distantes | 14.600 | 21.300 | 29.000 |
 
 A medida simulou, no catálogo inteiro, 32 pontos por ilha (a 15, 120 e 300 m da costa e em terra) e 8 direções de olhar.
 
@@ -94,7 +94,7 @@ A medida simulou, no catálogo inteiro, 32 pontos por ilha (a 15, 120 e 300 m da
 - Os nós são os mesmos da folha, de 8 em 8 ou de 16 em 16, e o ponto mais alto da ilha é sempre um deles: a folha é posta no mundo de modo que ele caia num múltiplo de 16. A passagem é contínua, como entre os níveis de perto.
 - **Uma superfície só além de 1.000 m.** A profundidade confunde superfícies a menos de 0,6 m uma da outra a 1 km, 2,5 m a 2 km e 15 m a 5 km. Por isso:
   - as copas deixam de ser cartões entre 900 e 1.000 m e passam a elevar o próprio terreno, em até 8 m, pela sombra das copas no solo;
-  - os nós abaixo do mar descem a -40 m, e o terreno recebe `polygonOffset` a favor dele: a linha da costa não pisca contra a água;
+  - o terreno recebe `polygonOffset` a favor dele, em passos fixos da profundidade: a linha da costa não pisca contra a água. Os nós abaixo do mar ficam na altura real, porque afundá-los encolheria o contorno da ilha na troca de forma;
   - uma peça só é desenhada onde sai do terreno mais que a folga da distância. Arco e agulha ficam; parede rente ao terreno vira a cor dele.
 
 ### Aparência

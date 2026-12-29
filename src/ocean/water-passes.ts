@@ -17,7 +17,7 @@ import {
 } from 'three';
 
 /** Camadas de visibilidade do que aparece por baixo da água e no reflexo. As luzes da cena precisam estar nelas. */
-const SUBMERGED_LAYER = 1;
+export const SUBMERGED_LAYER = 1;
 const MIRROR_LAYER = 2;
 /**
  * Quanto do navio abaixo do plano do espelho ainda é refletido, em metros: nos vales, a água
