@@ -419,7 +419,7 @@ stage.onUpdate((dt) => {
 
   if (feet) battle.shakeCamera(stage.camera, now);
   islands.fauna.asleep = day.to === 'clock' ? 'clock' : day.to === 'night';
-  islands.update(stage.camera, atmosphere, weather.mix, now, dt);
+  volcanoes.drawLandmark(islands.terrain, eye, () => islands.update(stage.camera, atmosphere, weather.mix, now, dt));
 
   // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
   const indoors = room !== null;

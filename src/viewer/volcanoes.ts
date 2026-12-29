@@ -8,10 +8,13 @@ import { Effects } from '../effects/effects';
 import { VolcanoField } from '../effects/volcanoes';
 import { isPulsing, setPulse } from '../islands/heat-glow';
 import type { Beacon } from '../lighting/lamp-glow';
+import type { Terrain } from '../islands/terrain';
+import { Silhouette } from '../islands/silhouette';
 import { setLandmark } from '../lighting/landmark-glsl';
-import { terrainAt } from '../world/land';
+import { LAND } from '../world/land';
 import { GLOW_PEAK, haloRadius, LANDMARK_ID, volcanoAt, volcanoes } from '../world/volcano';
 
+const MOUNTAIN = volcanoes().find(({ id }) => id === LANDMARK_ID)!;
 /** Lugares das partículas: 168 ocupados no pior caso, ou 88 no nível Baixo. */
 export const VOLCANO_PARTICLES = 192;
 
@@ -30,7 +33,9 @@ export interface VolcanoWeather {
 export class Volcanoes {
   readonly effects: Effects;
   private readonly field: VolcanoField;
-  private readonly peak = volcanoes().find(({ id }) => id === LANDMARK_ID)!.mouth!;
+  readonly silhouette = new Silhouette(MOUNTAIN.island, LAND);
+  private view: LandmarkView | null = null;
+  private readonly peak = MOUNTAIN.mouth!;
   private readonly pulsing = volcanoes().map(({ id }) => id).filter(isPulsing);
   private last = -Infinity;
   /** O brilho de cada boca, para `LampGlow`. */
@@ -38,9 +43,9 @@ export class Volcanoes {
 
   constructor(scene: Scene, start: number, coarse = false) {
     this.effects = new Effects(start, { capacity: VOLCANO_PARTICLES, volcanic: true });
-    this.field = new VolcanoField(volcanoes(), terrainAt, coarse);
+    this.field = new VolcanoField(volcanoes(), LAND.terrainAt, coarse);
     this.low = coarse;
-    scene.add(this.effects);
+    scene.add(this.effects, this.silhouette);
   }
 
   /** Metade das partículas, no nível Baixo. */
@@ -58,6 +63,7 @@ export class Volcanoes {
     const { peak, effects, field } = this;
     const top = { x: peak.x, y: peak.rim, z: peak.z };
     const view: LandmarkView = { atmosphere, weather, border, cover: coverTo(storms, eye, top, share), eyeY: eye.y };
+    this.view = view;
     setLandmark(view, coverTo(storms.filter(({ id }) => !sky.walls.some((wall) => wall.id === id)), eye, top, share));
 
     this.beacons = volcanoes().flatMap(({ id, glow }): Beacon[] => {
@@ -72,5 +78,13 @@ export class Volcanoes {
     effects.follow(eye);
     effects.put(field.advance(t, eye));
     effects.update(t, atmosphere);
+  }
+
+  /** Desenha as ilhas com `draw`, com o marco na distância dele, e deixa à silhueta o que falta dele. */
+  drawLandmark(terrain: Terrain, eye: Vector3, draw: () => void): void {
+    const { silhouette, view } = this;
+    terrain.landmark = { island: silhouette.island, sight: silhouette.sightAt(view!, eye) };
+    draw();
+    silhouette.update(view!, eye, terrain.sightOf(silhouette.island));
   }
 }
