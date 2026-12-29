@@ -124,6 +124,11 @@ export class LandReach {
     return this.from.size;
   }
 
+  /** Todo lugar em terra a que se chega. */
+  *reached(): Iterable<Vec3> {
+    for (const id of this.from.keys()) if (!this.isSea(id)) yield this.at(id);
+  }
+
   /** Alguns lugares alcançados, espalhados, com os de perto das peças em primeiro lugar em cada par. */
   sample(count: number): Vec3[] {
     const ids = [...this.from.keys()].filter((id) => !this.isSea(id) && this.at(id).y > 0);
