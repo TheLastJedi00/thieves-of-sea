@@ -182,6 +182,17 @@ describe('esplanada e escavações', () => {
     expect(cut(SAMPLE.x + 20, SAMPLE.z - 85)).toBeCloseTo(4, 9);
     for (let dx = -170; dx <= 170; dx += 6) for (let dz = -170; dz <= 170; dz += 6) expect(cut(SAMPLE.x + dx, SAMPLE.z + dz)).toBeLessThanOrEqual(bare(SAMPLE.x + dx, SAMPLE.z + dz));
   });
+
+  it('a rampa sobe por igual ao longo do caminho, sem degrau na largura', () => {
+    const ramp = reliefOf([{ ...SAMPLE, channels: [{ path: [[0, -85, 1], [40, -85, 13]], width: 6, ramp: true }] }]).heightAt;
+    for (const along of [0, 10, 20, 30]) for (const side of [-2, 0, 2]) expect(ramp(SAMPLE.x + along, SAMPLE.z - 85 + side), `${along}, ${side}`).toBeCloseTo(1 + along * 0.3, 1);
+  });
+
+  it('o barranco da esplanada tem a inclinação pedida', () => {
+    const behind = (bank?: number) => reliefOf([{ ...SAMPLE, plaza: { x: 20, z: -85, turn: 180, width: 20, depth: 10, height: 1, bank } }]).heightAt(SAMPLE.x + 20, SAMPLE.z - 85 - 5 - 4);
+    expect(behind()).toBeCloseTo(1 + 4 * 0.4, 9);
+    expect(behind(2)).toBeCloseTo(1 + 4 * 2, 9);
+  });
 });
 
 describe('ilha num ponto', () => {
