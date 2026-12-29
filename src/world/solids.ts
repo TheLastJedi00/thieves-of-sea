@@ -1,6 +1,7 @@
 import { shipSpace, type NavRect, type NavSpace, type ShipNav } from '../player/nav';
 import type { FindKind, Island, Point } from './islands';
 import { LAND, type Land } from './land';
+import { trunksOf } from './plants';
 import type { Soil } from './soil';
 import { RELIEF, type Relief } from './terrain';
 
@@ -65,7 +66,7 @@ export interface SolidSources {
  * De onde vêm as peças e os obstáculos do mapa. Cada spec acrescenta aqui os seus. Tudo fica no círculo de
  * raio mais baixio da ilha, porque fora dele `clearanceAt` promete que não há nada.
  */
-export const SOLID_SOURCES: SolidSources = { pieces: [], obstacles: [] };
+export const SOLID_SOURCES: SolidSources = { pieces: [], obstacles: [(island) => trunksOf(island)] };
 
 /** Uma peça posta no mundo. */
 export interface PlacedPiece {

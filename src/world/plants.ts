@@ -1,0 +1,281 @@
+import { lerp } from '../core/math';
+import type { Area, Island } from './islands';
+import { landWith, type Land } from './land';
+import { pathDistance } from './path';
+import { lot, seedOf } from './random';
+import { shaded, SOIL_LAYERS, type SoilPainter } from './soil';
+import { cornersOf, placed, SOLID_SOURCES, type Obstacle, type PlacedPiece, type SolidSources } from './solids';
+import { finish, type Work } from './work-queue';
+
+/** O que nasce nas ilhas. As palmeiras vêm em três curvaturas, e as pedras, em três formas. */
+export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral'] as const;
+export type PlantKind = (typeof PLANT_KINDS)[number];
+
+/** Parte sólida, no tamanho 1: um cilindro no pé. */
+interface Trunk {
+  readonly radius: number;
+  readonly height: number;
+}
+
+export interface Habit {
+  /** Alturas do chão em que nasce, em metros acima do mar. */
+  readonly lowest: number;
+  readonly highest: number;
+  /** Tamanhos, em vezes o do modelo. */
+  readonly size: readonly [least: number, most: number];
+  /** Sem ele, não barra ninguém. */
+  readonly trunk?: Trunk;
+  /** Raio da copa e quanto ela escurece o chão, de 0 a 1. */
+  readonly crown?: { readonly radius: number; readonly shade: number };
+}
+
+const PALM: Habit = { lowest: 0.7, highest: Infinity, size: [0.8, 1.2], trunk: { radius: 0.24, height: 6 }, crown: { radius: 2.6, shade: 0.55 } };
+const plain = (lowest: number, size: Habit['size']): Habit => ({ lowest, highest: Infinity, size });
+const rock = (radius: number, height: number, size: Habit['size']): Habit => ({ lowest: -1.5, highest: Infinity, size, trunk: { radius, height } });
+
+export const HABITS: Readonly<Record<PlantKind, Habit>> = {
+  palm: PALM,
+  uprightPalm: { ...PALM, size: [0.9, 1.35] },
+  // O tronco sai quase deitado: só o pé barra.
+  bentPalm: { ...PALM, size: [0.85, 1.1], trunk: { radius: 0.24, height: 1.6 } },
+  tree: { lowest: 2, highest: Infinity, size: [0.8, 1.3], trunk: { radius: 0.32, height: 5 }, crown: { radius: 3.4, shade: 0.9 } },
+  mangrove: { lowest: -0.5, highest: 0.9, size: [0.8, 1.2], trunk: { radius: 0.5, height: 4 }, crown: { radius: 2.9, shade: 0.8 } },
+  fern: plain(1.8, [0.7, 1.2]),
+  bush: plain(1.2, [0.7, 1.25]),
+  grass: plain(1.5, [0.7, 1.2]),
+  flowers: plain(1.8, [0.8, 1.2]),
+  boulder: rock(0.85, 0.95, [0.7, 1.7]),
+  flatRock: rock(1.05, 0.5, [0.7, 1.6]),
+  crag: rock(0.75, 1.7, [0.8, 1.8]),
+  coral: { lowest: -6, highest: -0.9, size: [0.7, 1.6] },
+};
+
+/**
+ * Mancha de plantas ou de pedras. Pode passar da costa, da trilha e da esplanada: cada espécie só pega
+ * onde vive, e nada nasce onde se passa.
+ */
+export interface PlantPatch extends Area {
+  /** Uma espécie, ou várias com o peso de cada uma. */
+  readonly kinds: PlantKind | Readonly<Partial<Record<PlantKind, number>>>;
+  /** Uma planta a cada tantos metros quadrados. */
+  readonly every: number;
+  /** Tamanhos, em vezes o do modelo, no lugar dos da espécie. */
+  readonly size?: readonly [least: number, most: number];
+}
+
+/** Uma planta posta à mão. */
+export interface PlantSpot {
+  readonly kind: PlantKind;
+  /** A partir do centro da ilha. */
+  readonly x: number;
+  readonly z: number;
+  readonly size?: number;
+  /** Rumo para onde se inclina, em graus de bússola. */
+  readonly turn?: number;
+}
+
+/** As plantas de uma ilha, em listas de números: uma ilha grande tem milhares. */
+export interface Plants {
+  readonly count: number;
+  /** Índice em `PLANT_KINDS`. */
+  readonly kind: Uint8Array;
+  /** A partir do centro da ilha; a altura é a do terreno no mundo. */
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  readonly size: Float32Array;
+  /** Rumo, em radianos. */
+  readonly turn: Float32Array;
+}
+
+/** Acima disto nada nasce. */
+const STEEPEST = (35 * Math.PI) / 180;
+/** Passagem que sobra entre dois troncos ou pedras, em metros: o corpo tem 0,5 m, e assim nada vira cercado. */
+export const PASSAGE = 1;
+/** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar e dos achados, em metros. */
+export const CLEAR = { trail: 0.4, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1 } as const;
+/** Quanto cada planta sai do meio do quadrado dela, em partes dele. */
+const JITTER = 0.8;
+/** Candidatos por fatia da fila de carga. */
+const SLICE = 24;
+/** Lado das células em que se procuram os troncos vizinhos, em metros. */
+const BIN = 4;
+const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x8000);
+
+/** Diz se um círculo, a partir do centro da ilha, está fora de tudo o que precisa ficar livre. */
+function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: number, z: number, radius: number) => boolean {
+  const { trails = [], plaza, digs = [], finds = [], radius: reach, shoal } = island;
+  const pieces = sources.pieces.flatMap((source) => source(island, land)).map(placed);
+  const facing = ((plaza?.turn ?? 0) * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
+  // Uma gruta está debaixo da terra: só a boca precisa de espaço.
+  const buildings = pieces.filter(({ piece }) => piece.kind !== 'grotto').map((piece) => ({ piece, ...circleOf(piece) }));
+  const holes = pieces.flatMap(({ piece }) => piece.holes);
+  const near = (x: number, z: number, px: number, pz: number, distance: number): boolean => (x - px) ** 2 + (z - pz) ** 2 < distance ** 2;
+
+  return (x, z, radius) => {
+    if (Math.hypot(x, z) + radius > reach + shoal) return false;
+    if (trails.some(({ path, width }) => pathDistance(path, x, z) < width / 2 + CLEAR.trail + radius)) return false;
+    if (plaza) {
+      const [dx, dz] = [x - plaza.x, z - plaza.z];
+      const margin = CLEAR.plaza + radius;
+      if (Math.abs(dx * sin - dz * cos) < plaza.depth / 2 + margin && Math.abs(dx * cos + dz * sin) < plaza.width / 2 + margin) return false;
+    }
+    if (digs.some(([dx, dz]) => near(x, z, dx, dz, CLEAR.dig + radius))) return false;
+    if (finds.some((find) => near(x, z, find.x, find.z, CLEAR.find + radius))) return false;
+    const [wx, wz] = [island.x + x, island.z + z];
+    for (const { piece: { area, localX, localZ }, x: cx, z: cz, radius: around } of buildings) {
+      const margin = CLEAR.piece + radius;
+      if (!near(wx, wz, cx, cz, around + margin)) continue;
+      const [px, pz] = [localX(wx, wz), localZ(wx, wz)];
+      if (px > area.x0 - margin && px < area.x1 + margin && pz > area.z0 - margin && pz < area.z1 + margin) return false;
+    }
+    return !holes.some((hole) => near(wx, wz, hole.x, hole.z, Math.hypot(hole.width, hole.depth) / 2 + CLEAR.hole + radius));
+  };
+}
+
+function circleOf(piece: PlacedPiece): { x: number; z: number; radius: number } {
+  const corners = cornersOf(piece);
+  const [x, z] = [0, 1].map((k) => corners.reduce((sum, corner) => sum + corner[k], 0) / corners.length);
+  return { x, z, radius: Math.max(...corners.map((corner) => Math.hypot(corner[0] - x, corner[1] - z))) };
+}
+
+/** Preenche as manchas de uma ilha, em fatias. */
+function* grow(island: Island, sources: SolidSources): Work<Plants> {
+  const { patches = [], spots = [] } = island.plants ?? {};
+  const found: { kind: PlantKind; x: number; y: number; z: number; size: number; turn: number }[] = [];
+  if (patches.length + spots.length > 0) {
+    // Só esta ilha: a conta não depende de vizinha nem de folha carregada.
+    const land = landWith([island]);
+    const isClear = clearanceIn(island, land, sources);
+    const seed = seedOf(island.id);
+    const trunks = new Map<number, { x: number; z: number; radius: number }[]>();
+
+    const isApart = (x: number, z: number, radius: number, gap: number): boolean => {
+      const [i, j] = [Math.floor(x / BIN), Math.floor(z / BIN)];
+      for (let di = -1; di <= 1; di++) {
+        for (let dj = -1; dj <= 1; dj++) {
+          for (const other of trunks.get(keyOf(i + di, j + dj)) ?? []) if ((x - other.x) ** 2 + (z - other.z) ** 2 < (radius + other.radius + gap) ** 2) return false;
+        }
+      }
+      return true;
+    };
+    const plant = (kind: PlantKind, x: number, z: number, size: number, turn: number): void => {
+      const { lowest, highest, trunk } = HABITS[kind];
+      const radius = (trunk?.radius ?? 0) * size;
+      if (!isClear(x, z, radius) || !isApart(x, z, radius, trunk ? PASSAGE : 0)) return;
+      const [wx, wz] = [island.x + x, island.z + z];
+      const y = land.terrainAt(wx, wz);
+      if (y < lowest || y > highest || land.slopeAt(wx, wz) > STEEPEST) return;
+      found.push({ kind, x, y, z, size, turn });
+      if (!trunk) return;
+      const key = keyOf(Math.floor(x / BIN), Math.floor(z / BIN));
+      const bin = trunks.get(key);
+      if (bin) bin.push({ x, z, radius });
+      else trunks.set(key, [{ x, z, radius }]);
+    };
+
+    for (const { kind, x, z, size = 1, turn } of spots) plant(kind, x, z, size, turn === undefined ? 2 * Math.PI * lot(seed, Math.round(x), Math.round(z), 90) : (turn * Math.PI) / 180);
+    // Primeiro o que barra a passagem; depois, o que nasce em volta.
+    for (const solid of [true, false]) {
+      for (const [n, patch] of patches.entries()) {
+        const { x, z, radius, across = radius, turn = 0, every } = patch;
+        const kinds = Object.entries(typeof patch.kinds === 'string' ? { [patch.kinds]: 1 } : patch.kinds) as [PlantKind, number][];
+        if (kinds.every(([kind]) => Boolean(HABITS[kind].trunk) !== solid)) continue;
+        const total = kinds.reduce((sum, [, weight]) => sum + weight, 0);
+        const pick = (share: number): PlantKind => {
+          let left = share * total;
+          return (kinds.find(([, weight]) => (left -= weight) < 0) ?? kinds[kinds.length - 1])[0];
+        };
+        const own = seed + 7919 * (n + 1);
+        const side = Math.sqrt(every);
+        const count = Math.ceil(Math.max(radius, across) / side);
+        const [sin, cos] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+        let tried = 0;
+        for (let i = -count; i <= count; i++) {
+          for (let j = -count; j <= count; j++) {
+            // Uma fila sim, outra não, meio passo adiante: nenhum alinhamento atravessa a mancha.
+            const dx = (i + (lot(own, i, j, 0) - 0.5) * JITTER) * side;
+            const dz = (j + (i & 1) / 2 + (lot(own, i, j, 1) - 0.5) * JITTER) * side;
+            // A beira é irregular.
+            if (((dx * sin - dz * cos) / radius) ** 2 + ((dx * cos + dz * sin) / across) ** 2 > 1 - 0.3 * lot(own, i, j, 2)) continue;
+            const kind = pick(lot(own, i, j, 3));
+            if (Boolean(HABITS[kind].trunk) !== solid) continue;
+            plant(kind, x + dx, z + dz, lerp(...(patch.size ?? HABITS[kind].size), lot(own, i, j, 4)), 2 * Math.PI * lot(own, i, j, 5));
+            if (++tried % SLICE === 0) yield;
+          }
+        }
+      }
+    }
+  }
+  const list = (pick: (plant: (typeof found)[number]) => number): Float32Array => Float32Array.from(found, pick);
+  return {
+    count: found.length,
+    kind: Uint8Array.from(found, ({ kind }) => PLANT_KINDS.indexOf(kind)),
+    x: list(({ x }) => x), y: list(({ y }) => y), z: list(({ z }) => z),
+    size: list(({ size }) => size), turn: list(({ turn }) => turn),
+  };
+}
+
+const KNOWN = new WeakMap<Island, Plants>();
+
+/** As plantas de uma ilha, em fatias, para a fila de carga: depois disto, `plantsOf` responde na hora. */
+export function* growing(island: Island): Work<Plants> {
+  let plants = KNOWN.get(island);
+  if (!plants) KNOWN.set(island, (plants = yield* grow(island, SOLID_SOURCES)));
+  return plants;
+}
+
+/** As plantas e pedras de uma ilha: sempre as mesmas, em qualquer cliente. */
+export const plantsOf = (island: Island): Plants => finish(growing(island));
+/** O mesmo, com outras peças no caminho, para os testes. */
+export const plantsAmong = (island: Island, sources: SolidSources): Plants => finish(grow(island, sources));
+
+/** Troncos e pedras, que barram o corpo e o casco. */
+export function trunksOf(island: Island, plants: Plants = plantsOf(island)): Obstacle[] {
+  const trunks: Obstacle[] = [];
+  for (let i = 0; i < plants.count; i++) {
+    const { trunk } = HABITS[PLANT_KINDS[plants.kind[i]]];
+    if (!trunk) continue;
+    const [y, size] = [plants.y[i], plants.size[i]];
+    trunks.push({ x: island.x + plants.x[i], z: island.z + plants.z[i], radius: trunk.radius * size, y0: y - 0.5, y1: y + trunk.height * size });
+  }
+  return trunks;
+}
+
+/** Lado das células em que se procuram as copas de um nó do solo, em metros. */
+const SHADE_BIN = 16;
+/** Os nós do solo ficam a até 8 m um do outro: a sombra passa um pouco da copa, para nenhuma se perder entre eles. */
+const SHADE_SPREAD = 1.5;
+
+/** Escurece o solo embaixo das copas. */
+export function canopyShade(island: Island, plants: Plants = plantsOf(island)): SoilPainter | null {
+  const bins = new Map<number, number[]>();
+  for (let i = 0; i < plants.count; i++) {
+    const { crown } = HABITS[PLANT_KINDS[plants.kind[i]]];
+    if (!crown) continue;
+    const reach = crown.radius * plants.size[i] + SHADE_SPREAD;
+    const [x, z] = [plants.x[i], plants.z[i]];
+    // Cada copa entra em toda célula que toca.
+    for (let a = Math.floor((x - reach) / SHADE_BIN); a <= Math.floor((x + reach) / SHADE_BIN); a++) {
+      for (let b = Math.floor((z - reach) / SHADE_BIN); b <= Math.floor((z + reach) / SHADE_BIN); b++) {
+        const bin = bins.get(keyOf(a, b));
+        if (bin) bin.push(i);
+        else bins.set(keyOf(a, b), [i]);
+      }
+    }
+  }
+  if (bins.size === 0) return null;
+  return (site, node) => {
+    const [x, z] = [site.x - island.x, site.z - island.z];
+    let light = 1;
+    for (const i of bins.get(keyOf(Math.floor(x / SHADE_BIN), Math.floor(z / SHADE_BIN))) ?? []) {
+      const { radius, shade } = HABITS[PLANT_KINDS[plants.kind[i]]].crown!;
+      const away = Math.hypot(x - plants.x[i], z - plants.z[i]) / (radius * plants.size[i] + SHADE_SPREAD);
+      if (away < 1) light *= 1 - shade * (1 - away * away);
+    }
+    return light < 1 ? shaded(island.region, node, 1 - light) : node;
+  };
+}
+
+SOIL_LAYERS.push((island) => canopyShade(island));

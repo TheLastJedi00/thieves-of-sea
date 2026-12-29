@@ -63,7 +63,7 @@ export type SoilPainter = (site: SoilSite, node: number) => number;
  * O que cada spec põe por cima do solo básico, em ordem: solos da região, sombra das copas. A camada é
  * preparada uma vez por ilha e devolve `null` onde não muda nada.
  */
-export const SOIL_LAYERS: readonly ((island: Island) => SoilPainter | null)[] = [];
+export const SOIL_LAYERS: ((island: Island) => SoilPainter | null)[] = [];
 
 /** Acima disto, o chão é rocha: 35°. */
 const ROCK_SLOPE = Math.tan((35 * Math.PI) / 180);

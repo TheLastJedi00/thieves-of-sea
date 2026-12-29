@@ -40,4 +40,27 @@ export const SAMPLE: Island = {
     { id: 'gruta.1', kind: 'grotto', x: 10, z: -60, y: 3, heading: 180 },
   ],
   digs: [[100, 60], [110, 20], [-100, 60], [-120, 40], [80, 100]],
+  plants: {
+    patches: [
+      // Mata na colina: uma árvore a cada 60 m², com samambaias e arbustos embaixo.
+      { kinds: 'tree', x: 20, z: -85, radius: 60, every: 60 },
+      { kinds: { fern: 3, bush: 1 }, x: 20, z: -85, radius: 55, every: 14 },
+      // Palmeiras em volta da ilha toda: na água, na trilha e na esplanada, nada nasce.
+      { kinds: { palm: 3, uprightPalm: 1, bentPalm: 2 }, x: 0, z: 0, radius: 180, every: 260 },
+      { kinds: { grass: 6, flowers: 1 }, x: 85, z: 30, radius: 45, every: 6 },
+      { kinds: 'mangrove', x: -110, z: -40, radius: 45, every: 30 },
+      { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 150, z: -60, radius: 45, across: 25, every: 90 },
+      { kinds: 'coral', x: 0, z: 0, radius: 215, every: 220 },
+    ],
+    // Cinco palmeiras em roda, inclinadas para fora.
+    spots: [0, 72, 144, 216, 288].map((turn) => ({ kind: 'bentPalm', x: -100 + 5 * Math.sin((turn * Math.PI) / 180), z: 100 - 5 * Math.cos((turn * Math.PI) / 180), turn })),
+  },
+  animals: [
+    { kind: 'gull', x: 60, z: 60, radius: 60, count: 12 },
+    { kind: 'crab', x: 110, z: 90, radius: 45, count: 12 },
+    { kind: 'pig', x: 90, z: 20, radius: 50, count: 6 },
+    { kind: 'hen', x: 0, z: 14, radius: 18, count: 8 },
+    { kind: 'fish', x: -200, z: 0, radius: 15, count: 8 },
+    { kind: 'fish', x: 190, z: 60, radius: 15, count: 8 },
+  ],
 };

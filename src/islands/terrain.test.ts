@@ -64,7 +64,7 @@ describe('terreno', () => {
     camera.position.set(one.x + one.radius + away, 5, one.z);
     camera.lookAt(one.x, 5, one.z);
     islands.arrive();
-    islands.update(camera, atmosphere, 31_000_000, 1 / 60);
+    islands.update(camera, atmosphere, { coast: 1, open: 0, storm: 0 }, 31_000_000, 1 / 60);
   };
   const [ground, seabed] = [() => islands.terrain.getObjectByName('ground')!, () => islands.terrain.getObjectByName('seabed')!];
 
