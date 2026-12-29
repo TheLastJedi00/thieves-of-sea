@@ -1,4 +1,5 @@
 import { lerp } from '../core/math';
+import { GLOW_REACH, HEAT, warmthAt } from './heat';
 import type { Island, LavaRun } from './islands';
 import type { Land } from './land';
 import { pathDistance } from './path';
@@ -11,10 +12,7 @@ import type { SolidPiece } from './solids';
  */
 
 /** Calor na beira e no meio da lava viva. */
-export const LIVE_HEAT = [0.7, 1] as const;
-/** Calor da pedra encostada na viva, e a quantos metros dela ele chega a zero. */
-export const WARM_HEAT = 0.4;
-export const WARM_REACH = 6;
+export const LIVE_HEAT = [HEAT.live, 1] as const;
 
 /** Distância à beira da lava viva mais próxima, em metros: negativa dentro dela. */
 export function lavaEdge(runs: readonly LavaRun[], x: number, z: number): number {
@@ -33,8 +31,8 @@ export function liveHeat(runs: readonly LavaRun[], x: number, z: number): number
   return heat;
 }
 
-/** Calor da pedra em volta da lava viva, que nunca fere. */
-export const warmthOf = (runs: readonly LavaRun[], x: number, z: number): number => WARM_HEAT * Math.min(1, Math.max(0, 1 - lavaEdge(runs, x, z) / WARM_REACH));
+/** Calor da pedra em volta da lava viva, que nunca fere: vai até onde vai o clarão dela. */
+export const warmthOf = (runs: readonly LavaRun[], x: number, z: number, reach: number): number => warmthAt(lavaEdge(runs, x, z), reach);
 
 /**
  * O `soil` de uma peça com lava viva. As linhas partem de `from`, no mundo. Fora da lava, vale `null`, e quem
@@ -44,7 +42,7 @@ export function lavaSoil(runs: readonly LavaRun[], from: { readonly x: number; r
 export function lavaSoil(runs: readonly LavaRun[], from: { readonly x: number; readonly z: number }, floor: Soil): (x: number, z: number) => Soil;
 export function lavaSoil(runs: readonly LavaRun[], from: { readonly x: number; readonly z: number }, floor: Soil | null = null): (x: number, z: number) => Soil | null {
   return (x, z) => {
-    const heat = liveHeat(runs, x - from.x, z - from.z) || (floor ? warmthOf(runs, x - from.x, z - from.z) : 0);
+    const heat = liveHeat(runs, x - from.x, z - from.z) || (floor ? warmthOf(runs, x - from.x, z - from.z, GLOW_REACH.piece) : 0);
     return heat > 0 ? { kind: 'lava', heat } : floor;
   };
 }

@@ -1,5 +1,6 @@
 import type { Area, Island } from './islands';
-import { WARM_HEAT, warmthOf } from './lava';
+import { GLOW_REACH, HEAT } from './heat';
+import { warmthOf } from './lava';
 import type { RegionId } from './map';
 import { pathDistance } from './path';
 import { stepOf } from './sheet';
@@ -83,7 +84,7 @@ export const SOIL_LAYERS: ((island: Island) => SoilPainter | null)[] = [lavaWarm
 function lavaWarmth({ x, z, region, lava }: Island): SoilPainter | null {
   if (!lava?.length) return null;
   return (site, node) => {
-    const heat = Math.max(warmthOf(lava, site.x - x, site.z - z), Math.min(soilFrom(region, node).heat, WARM_HEAT));
+    const heat = Math.max(warmthOf(lava, site.x - x, site.z - z, GLOW_REACH.terrain), Math.min(soilFrom(region, node).heat, HEAT.warm));
     // O que não chega a um passo de calor continua como estava.
     return heat * LEVELS < 0.5 ? node : soilNode(region, 'lava', heat);
   };

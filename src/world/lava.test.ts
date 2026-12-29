@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { NavFloor } from '../player/nav';
+import { GLOW_REACH, HEAT } from './heat';
 import type { Island, LavaRun } from './islands';
 import { landWith } from './land';
 import { landSpaceOf } from './land-space';
-import { isLavaPiece, lavaEdge, lavaPieces, lavaSoil, liveHeat, WARM_HEAT, warmthOf } from './lava';
+import { isLavaPiece, lavaEdge, lavaPieces, lavaSoil, liveHeat, warmthOf } from './lava';
 import { SAMPLE } from './sample-island';
 import { soilFrom } from './soil';
 import { solidsOf, type SolidPiece, type SolidSources } from './solids';
@@ -24,13 +25,13 @@ const space = spaceOf();
 const under = (dx: number, dz: number, on = space) => on.supportAt(FIELD.x + dx, FIELD.z + dz, 50, 0)!.soil!;
 
 describe('contorno da lava', () => {
-  it('a viva vai de 0,7 na beira a 1 no meio, e a morna cai a zero em 6 m', () => {
+  it('a viva vai de 0,7 na beira a 1 no meio, e a morna acaba onde acaba o clarão', () => {
     expect(liveHeat([POOL], 110, 60)).toBe(1);
     expect(liveHeat([POOL], 116, 60)).toBeCloseTo(0.7);
     expect(liveHeat([POOL], 116.001, 60)).toBe(0);
-    expect(warmthOf([POOL], 116, 60)).toBeCloseTo(WARM_HEAT);
-    expect(warmthOf([POOL], 119, 60)).toBeCloseTo(0.2);
-    for (const x of [122, 130]) expect(warmthOf([POOL], x, 60)).toBe(0);
+    expect(warmthOf([POOL], 116, 60, GLOW_REACH.piece)).toBeCloseTo(HEAT.warm);
+    expect(warmthOf([POOL], 119, 60, GLOW_REACH.piece)).toBeCloseTo(0.3);
+    for (const x of [122, 130]) expect(warmthOf([POOL], x, 60, GLOW_REACH.piece)).toBe(0);
     expect(lavaEdge([CRACK, POOL], 113, 60)).toBeCloseTo(-3);
   });
 
@@ -38,12 +39,12 @@ describe('contorno da lava', () => {
     for (const z of [26, 30, 35]) {
       for (const side of [-1, 1]) {
         expect(under(92 + side * 0.49, z).heat).toBeGreaterThanOrEqual(0.7);
-        expect(under(92 + side * 0.51, z).heat).toBeLessThanOrEqual(WARM_HEAT);
+        expect(under(92 + side * 0.51, z).heat).toBeLessThanOrEqual(HEAT.warm);
       }
     }
     // Ponta e cotovelo, redondos.
     expect(under(92, 40.49).heat).toBeGreaterThanOrEqual(0.7);
-    expect(under(92, 40.51).heat).toBeLessThanOrEqual(WARM_HEAT);
+    expect(under(92, 40.51).heat).toBeLessThanOrEqual(HEAT.warm);
     expect(under(92.3, 21.7).heat).toBeGreaterThanOrEqual(0.7);
   });
 });
@@ -55,7 +56,7 @@ describe('calor do piso', () => {
         const { kind, heat } = under(dx, dz);
         expect(heat >= 0.5).toBe(lavaEdge(FIELD.lava!, dx, dz) <= 0);
         if (heat > 0) expect(kind).toBe('lava');
-        if (heat < 0.7) expect(heat).toBeLessThanOrEqual(WARM_HEAT);
+        if (heat < 0.7) expect(heat).toBeLessThanOrEqual(HEAT.warm);
       }
     }
   });
@@ -70,7 +71,7 @@ describe('calor do piso', () => {
     const sheet = finish(land.build(FIELD, 257));
     const heats = [...sheet.soil].map((node) => soilFrom('embers', node).heat);
     expect(Math.max(...heats)).toBeGreaterThan(0.35);
-    expect(Math.max(...heats)).toBeLessThanOrEqual(WARM_HEAT);
+    expect(Math.max(...heats)).toBeLessThanOrEqual(HEAT.warm);
     const [x, z] = [FIELD.x + 117, FIELD.z + 60];
     const before = land.soilAt(x, z);
     land.keep(sheet);
@@ -103,7 +104,7 @@ describe('peças de lava', () => {
     expect(on.supportAt(x, z, -4, 0.3)!.soil!.heat).toBeCloseTo(1);
     const beside = on.supportAt(at.x - 1.5, z, -4, 0.3)!.soil!;
     expect(beside.heat).toBeGreaterThan(0);
-    expect(beside.heat).toBeLessThan(WARM_HEAT);
+    expect(beside.heat).toBeLessThan(HEAT.warm);
     expect(lavaSoil([POOL], at, { kind: 'basalt', heat: 0 })(at.x, at.z)).toEqual({ kind: 'basalt', heat: 0 });
   });
 });
