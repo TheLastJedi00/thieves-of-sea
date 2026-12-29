@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { climateAt, climateNodes, weatherAt } from '../climate/climate';
-import { LIVE_SEA, changeSea, mixAt, seaNodes, steadySea, type SeaState } from './sea-state';
+import { LIVE_SEA, changeSea, mixAt, seaNodes, seaWeather, steadySea, type SeaState } from './sea-state';
 import { waterHeight } from './waves';
 
 const total = (state: SeaState, t: number) => Object.values(mixAt(state, t)).reduce((a, b) => a + b, 0);
@@ -51,6 +51,8 @@ describe('estado do mar', () => {
       expect(mix.storm).toBeCloseTo(1, 12);
       expect(heading).toBeCloseTo(here.heading, 9);
       expect(ash).toBeCloseTo(here.ash, 9);
+      expect(seaWeather(forced, t, x, z)).toEqual({ ...here, mix: mixAt(forced, t, x, z) });
+      expect(seaWeather(LIVE_SEA, t, x, z)).toEqual(here);
     }
   });
 

@@ -97,6 +97,12 @@ const NIGHT_CLOUD = 0.6;
 /** Raiz de -ln(0,02): leva a visibilidade à densidade de uma névoa exponencial quadrática. */
 const VEIL = Math.sqrt(-Math.log(0.02));
 
+/** Cor do ar com cinza, em relação à claridade, e quanto ela toma do céu e da luz. */
+const ASH_TINT: LinearRGB = [1.2, 0.97, 0.66];
+const ASH_SHARE = { sky: 0.6, light: 0.4 };
+/** Quanto da luz direta a cinza cheia segura. */
+const ASH_SHADE = 0.15;
+
 /** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu e até onde se vê, em metros. */
 const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, visibility: 105, fogHeight: 250, fogStart: 80, fogEnd: 115 };
 
@@ -104,10 +110,26 @@ const HOUR_IDS = Object.keys(LOOKS) as HourId[];
 const SEA_IDS = Object.keys(CLIMATES) as SeaStateId[];
 const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-/** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa. */
-export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0): Atmosphere {
-  const inside = insideMap(day, sea);
+/** Atmosfera da hora `day` com a mistura de mar `sea`, a `border` (0 a 1, de `borderAt`) além da borda do mapa e com `ash` (0 a 1) de cinza no ar. */
+export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0, ash = 0): Atmosphere {
+  const clean = insideMap(day, sea);
+  const inside = ash > 0 ? ashen(clean, ash) : clean;
   return border > 0 ? blackened(inside, border) : inside;
+}
+
+/** Cinza no ar: céu e luz pardos, e um pouco menos de sol. */
+function ashen(a: Atmosphere, ash: number): Atmosphere {
+  const tint = (color: LinearRGB, share: number): LinearRGB => [0, 1, 2].map((i) => lerp(color[i], luma(color) * ASH_TINT[i], share * ash)) as unknown as LinearRGB;
+  const { sky, light } = ASH_SHARE;
+  return {
+    ...a,
+    lightColor: tint(a.lightColor, light),
+    lightIntensity: a.lightIntensity * (1 - ASH_SHADE * ash),
+    skyColor: tint(a.skyColor, light),
+    zenith: tint(a.zenith, sky),
+    horizon: tint(a.horizon, sky),
+    glow: tint(a.glow, light),
+  };
 }
 
 /** Águas Negras: o céu apaga, e a névoa, já escura, fecha em volta do navio. */

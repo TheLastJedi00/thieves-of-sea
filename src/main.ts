@@ -31,7 +31,7 @@ import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
 import { advance, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
-import { LIVE_SEA, changeSea, mixAt, type SeaChoice } from './sea/sea-state';
+import { LIVE_SEA, changeSea, seaWeather, type SeaChoice } from './sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
 import { SEA_STATES, waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
@@ -299,16 +299,12 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  const mix = mixAt(sea, now, ship.position.x, ship.position.z);
   ocean.update(sea, now, ship.position);
-  const atmosphere = atmosphereAt(shownDay(day, now), mix, borderAt(ship.position.x, ship.position.z));
-  stage.lighting.update(atmosphere);
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
-  rain.update(sea, mix, now, atmosphere.rain);
 
   touch.pinching = operator.reading;
   const actions = input.read();
@@ -320,6 +316,12 @@ stage.onUpdate((dt) => {
     firstPerson.update(dt, { move: holdsBody(operator) || grip.gun !== null ? NO_MOVE : actions.move, look: reading ? NO_LOOK : actions.look });
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
+  // Luz, céu, névoa e chuva são os do lugar de quem olha.
+  const { x: eyeX, z: eyeZ } = stage.camera.position;
+  const weather = seaWeather(sea, now, eyeX, eyeZ);
+  const atmosphere = atmosphereAt(shownDay(day, now), weather.mix, borderAt(eyeX, eyeZ), weather.ash);
+  stage.lighting.update(atmosphere);
+  rain.update(sea, weather.mix, now, atmosphere.rain);
   const feet = dev?.orbiting ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;

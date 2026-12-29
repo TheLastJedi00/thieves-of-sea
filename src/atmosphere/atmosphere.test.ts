@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeSea, mixAt, steadySea } from '../sea/sea-state';
+import { stormsAt } from '../climate/storms';
+import { LIVE_SEA, changeSea, mixAt, seaWeather, steadySea } from '../sea/sea-state';
 import { SEA_STATES } from '../sea/waves';
 import { atmosphereAt, fogAt, type Atmosphere } from './atmosphere';
 import { HOURS, changeHour, shownDay, steadyHour } from './day';
@@ -63,6 +64,52 @@ describe('atmosfera', () => {
     expect(night.skyColor[2]).toBeGreaterThan(night.skyColor[0]);
     expect([night.moonDisc, night.sunDisc, night.stars, night.night]).toEqual([1, 0, 1, 1]);
     expect([noon.moonDisc, noon.stars, noon.night]).toEqual([0, 0, 0]);
+  });
+
+  it.each(COMBINATIONS)('%s com %s e cinza: céu e luz mais pardos, sem escurecer a cena nem mudar a chuva', (hour, sea) => {
+    const [clean, ash] = [at(hour, sea), atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0), 0, 1)];
+    const warmth = ([r, , b]: readonly number[]) => r / b;
+    for (const key of ['zenith', 'horizon', 'skyColor', 'lightColor'] as const) {
+      // O que já é alaranjado, como o pôr do sol, só fica mais apagado.
+      expect(warmth(ash[key]), key).toBeGreaterThan(Math.min(warmth(clean[key]), 1.5));
+      expect(luma(ash[key]) / luma(clean[key]), key).toBeCloseTo(1, 1);
+    }
+    expect(ash.lightIntensity).toBeLessThan(clean.lightIntensity);
+    expect(ash.lightIntensity).toBeGreaterThan(clean.lightIntensity * 0.8);
+    expect(ash.rain).toBe(clean.rain);
+  });
+
+  describe('ao navegar', () => {
+    const now = 31_000_000;
+    const inside = stormsAt(now).find(({ strength }) => strength === 1)!;
+    const PATHS: [string, number, number, number, number][] = [
+      ['do Meio às Brasas', 0, 0, 2600, 1500],
+      ['dos Rochedos às Brasas', 2600, -3000, 2600, 0],
+      ['das Palmeiras às Brasas', -1500, 3500, 1500, 3500],
+      ['por dentro de uma tempestade', inside.x - 1500, inside.z, inside.x + 1500, inside.z],
+    ];
+    const noon = (x: number, z: number): Atmosphere => {
+      const { mix, ash } = seaWeather(LIVE_SEA, now, x, z);
+      return atmosphereAt(shownDay(steadyHour('noon'), 0), mix, 0, ash);
+    };
+
+    it.each(PATHS)('%s: luz, céu e chuva não saltam', (_, x0, z0, x1, z1) => {
+      const STEPS = 1000; // cerca de 3 m por passo
+      let previous = noon(x0, z0);
+      for (let i = 1; i <= STEPS; i++) {
+        const a = noon(x0 + ((x1 - x0) * i) / STEPS, z0 + ((z1 - z0) * i) / STEPS);
+        for (const key of ['lightIntensity', 'ambientIntensity', 'sunDisc', 'rain'] as const) expect(Math.abs(a[key] - previous[key])).toBeLessThan(0.03);
+        for (const key of ['lightColor', 'zenith', 'horizon', 'skyColor'] as const) a[key].forEach((c, k) => expect(Math.abs(c - previous[key][k])).toBeLessThan(0.01));
+        previous = a;
+      }
+    });
+
+    it('chove em quem está na tempestade, e o céu das Brasas é o mais pardo', () => {
+      expect(noon(inside.x, inside.z).rain).toBeGreaterThan(0.8);
+      expect(noon(inside.x + 1600, inside.z).rain).toBeLessThan(0.1);
+      const warmth = ({ horizon: [r, , b] }: Atmosphere) => r / b;
+      expect(warmth(noon(3464, 2000))).toBeGreaterThan(1.2 * warmth(noon(-3464, 2000)));
+    });
   });
 
   describe('nas Águas Negras', () => {
