@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_TRANSITION, HOURS, astroAt, changeHour, dayAt, hourAt, shownDay, steadyHour, type DayMoment, type DayState, type HourId } from './day';
+import { DAY_TRANSITION, HOURS, astroAt, changeHour, dayAt, hourAt, nextDawn, shownDay, steadyHour, type DayMoment, type DayState, type HourId } from './day';
 
 const samples = (state: DayState, from: number, to: number, step = 0.05) =>
   Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => shownDay(state, from + i * step));
@@ -80,6 +80,30 @@ describe('dia de 24 minutos', () => {
     dayAt(at(2));
     expect(dayAt(at(17))).toEqual(later);
     expect(dayAt(at(17 + 24 * 50))).toEqual(later);
+  });
+});
+
+describe('próxima manhã', () => {
+  it('é o primeiro 05:30 depois do instante, nunca o próprio', () => {
+    const dawn = at(5, 30);
+    for (const t of [dawn - 1, dawn - 1e-6, dawn - 2 ** -28]) expect(nextDawn(t)).toBe(dawn);
+    for (const t of [dawn, dawn + 2 ** -28, dawn + 1]) expect(nextDawn(t)).toBe(dawn + 1440);
+    expect(nextDawn(0)).toBe(330);
+  });
+
+  it('a luz acesa de dia arde até a manhã seguinte; a da madrugada, só até a mesma', () => {
+    expect(nextDawn(at(14))).toBe(at(29, 30));
+    expect(nextDawn(at(22))).toBe(at(29, 30));
+    expect(nextDawn(at(3))).toBe(at(5, 30));
+  });
+
+  it('é sempre 05:30, a até 24 minutos', () => {
+    for (let t = at(0) + 0.37; t < at(72); t += 13.7) {
+      const dawn = nextDawn(t);
+      expect(hourAt(dawn)).toBe(5.5);
+      expect(dawn - t).toBeGreaterThan(0);
+      expect(dawn - t).toBeLessThanOrEqual(1440);
+    }
   });
 });
 

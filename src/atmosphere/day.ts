@@ -73,6 +73,14 @@ const bodyOf = ({ night }: HourMix): Body => (night >= 0.5 ? 'moon' : 'sun');
 /** Hora do jogo, de 0 a 24, no instante `t` do relógio do mar. */
 export const hourAt = (t: number): number => (((t / HOUR_LENGTH) % 24) + 24) % 24;
 
+/** O primeiro instante depois de `t`, no relógio do mar, em que são 05:30. */
+export function nextDawn(t: number): number {
+  const [first, day] = [SUNRISE * HOUR_LENGTH, 24 * HOUR_LENGTH];
+  const dawn = first + day * Math.floor((t - first) / day);
+  // Um triz antes da hora, a divisão arredonda para cima e já dá a manhã certa.
+  return dawn > t ? dawn : dawn + day;
+}
+
 /** Horas misturadas e lugar do astro numa hora do jogo. */
 function momentAt(hour: number): DayMoment {
   const next = PHASES.findIndex(([end]) => hour < end);
