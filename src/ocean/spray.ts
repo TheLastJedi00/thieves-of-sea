@@ -8,7 +8,7 @@ import {
   NearestFilter,
   SRGBColorSpace,
   ShaderMaterial,
-  type Vector3,
+  Vector3,
 } from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { recenter } from '../core/local-origin';
@@ -17,11 +17,21 @@ import { GRAVITY } from '../sea/waves';
 import { Rng } from '../textures/pixel-art';
 import { SPRAY_GRID, generateSprayAtlas } from '../textures/spray-art';
 
-/** Partículas vivas ao mesmo tempo, somando todos os navios. */
-export const MAX_PARTICLES = 256;
+/** Partículas vivas ao mesmo tempo: a faixa dos navios e dos projéteis e a da costa. Uma nunca ocupa lugar da outra. */
+export const HULL_PARTICLES = 256;
+export const SHORE_PARTICLES = 128;
+export const MAX_PARTICLES = HULL_PARTICLES + SHORE_PARTICLES;
 /** Partículas e altura do jato (metros, em um navio de 22 m) no impacto mais fraco e no mais forte. */
 const COUNT = [20, 90] as const;
 const HEIGHT = [1.5, 6] as const;
+/** O mesmo num paredão, em metros, e num sopro, que sai estreito por cima da rocha. A largura é a metade do leque. */
+type Span = readonly [weak: number, strong: number];
+const SHORE_JETS: Record<'wall' | 'blowhole', { count: Span; height: Span; width: Span; lean: number }> = {
+  wall: { count: [10, 28], height: [2, 9], width: [2, 4.5], lean: 1 },
+  blowhole: { count: [16, 28], height: [4, 12], width: [0.3, 0.6], lean: 0.25 },
+};
+/** Lado de uma partícula da costa, em metros: são poucas para uma parede inteira. As do casco têm 1 m. */
+const SHORE_SIZE = 2.2;
 /** Duração da saída da água, em segundos: o jato sobe como cortina, não como estouro. */
 const EMISSION = 0.3;
 
@@ -44,6 +54,28 @@ export interface SprayBurst {
   time: number;
 }
 
+/** Uma onda que estoura na costa. */
+export interface ShoreBurst extends Pick<SprayBurst, 'origin' | 'outward' | 'strength' | 'seed' | 'time'> {
+  readonly blowhole: boolean;
+}
+
+/** O que muda de um jato para outro, já em metros e m/s. */
+interface Jet {
+  count: number;
+  speed: number;
+  width: number;
+  /** Quanto a água se abre para os lados e para fora. */
+  lean: number;
+}
+
+/** Faixa de partículas: a próxima a usar, a partir da primeira. */
+interface Band {
+  readonly first: number;
+  readonly size: number;
+  next: number;
+}
+
+const STILL = new Vector3();
 const SPRITES = SPRAY_GRID * SPRAY_GRID;
 
 const VERTEX = /* glsl */ `
@@ -65,7 +97,7 @@ void main() {
   vWear = age / life.y;
   vec3 center = origin + velocity * age - vec3(0.0, 0.5 * ${GRAVITY.toFixed(2)} * age * age, 0.0);
   vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
-  mvPosition.xy += position.xy;
+  mvPosition.xy += position.xy * (gl_InstanceID < ${HULL_PARTICLES} ? 1.0 : ${SHORE_SIZE.toFixed(1)});
   gl_Position = projectionMatrix * mvPosition;
   vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);
   float sprite = mod(life.z, ${SPRITES}.0);
@@ -95,10 +127,11 @@ void main() {
 
 /**
  * Jatos de água dos impactos: partículas instanciadas em um só draw call, para todos os
- * navios. A CPU só grava o lançamento; a trajetória sai da idade, no vertex shader.
+ * navios e a costa. A CPU só grava o lançamento; a trajetória sai da idade, no vertex shader.
  */
 export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
-  private next = 0;
+  private readonly hull: Band = { first: 0, size: HULL_PARTICLES, next: 0 };
+  private readonly shore: Band = { first: HULL_PARTICLES, size: SHORE_PARTICLES, next: 0 };
 
   /** `start`: instante do relógio do mar a partir do qual a GPU conta o tempo (o relógio absoluto não cabe em 32 bits). */
   constructor(private readonly start: number) {
@@ -155,23 +188,31 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     return count;
   }
 
-  /** Lança o jato de um impacto, reaproveitando as partículas mais antigas. */
-  burst({ origin, outward, carry, strength, size, seed, time }: SprayBurst): void {
+  /** Lança o jato de um impacto, reaproveitando as partículas mais antigas dos navios. */
+  burst(burst: SprayBurst): void {
+    const { origin, outward, strength, size } = burst;
+    this.launch(this.hull, { ...burst, origin: origin.clone().addScaledVector(outward, 0.5) }, { count: lerp(...COUNT, strength), speed: speedTo(size * lerp(...HEIGHT, strength)), width: size * lerp(0.8, 2, strength), lean: 1 });
+  }
+
+  /** Lança o jato de uma onda na costa, na faixa dela. */
+  splash({ strength, blowhole, ...burst }: ShoreBurst): void {
+    const { count, height, width, lean } = SHORE_JETS[blowhole ? 'blowhole' : 'wall'];
+    this.launch(this.shore, { ...burst, carry: STILL }, { count: lerp(...count, strength), speed: speedTo(lerp(...height, strength)), width: lerp(...width, strength), lean });
+  }
+
+  private launch(band: Band, { origin, outward, carry, seed, time }: Pick<SprayBurst, 'origin' | 'outward' | 'carry' | 'seed' | 'time'>, { count, speed, width, lean }: Jet): void {
     const rng = new Rng(seed);
     const { origin: from, velocity, life } = this.geometry.attributes;
-    const count = Math.round(lerp(COUNT[0], COUNT[1], strength));
-    const speed = Math.sqrt(2 * GRAVITY * size * lerp(HEIGHT[0], HEIGHT[1], strength));
-    const width = size * lerp(0.8, 2, strength);
-    for (let n = 0; n < count; n++) {
-      const i = this.next;
-      this.next = (this.next + 1) % MAX_PARTICLES;
+    for (let n = 0; n < Math.round(count); n++) {
+      const i = band.first + band.next;
+      band.next = (band.next + 1) % band.size;
       // Ao longo do costado (perpendicular à direção para fora), em leque.
       const side = rng.range(-1, 1);
       const reach = rng.range(0.4, 1) * (1 - 0.25 * side * side);
       const up = carry.y + speed * reach;
-      const out = speed * rng.range(0.18, 0.5);
-      const along = speed * 0.45 * side;
-      from.setXYZ(i, origin.x - this.position.x + outward.x * 0.5 - outward.z * side * width, origin.y, origin.z - this.position.z + outward.z * 0.5 + outward.x * side * width);
+      const out = lean * speed * rng.range(0.18, 0.5);
+      const along = lean * speed * 0.45 * side;
+      from.setXYZ(i, origin.x - this.position.x - outward.z * side * width, origin.y, origin.z - this.position.z + outward.x * side * width);
       velocity.setXYZ(i, carry.x * 0.75 + outward.x * out - outward.z * along, up, carry.z * 0.75 + outward.z * out + outward.x * along);
       // Cortina embaixo, respingos no alto.
       const sprite = reach > 0.82 ? 2 + rng.int(2) : reach > 0.65 ? 1 + rng.int(3) : rng.int(3);
@@ -180,3 +221,6 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     for (const attribute of [from, velocity, life]) attribute.needsUpdate = true;
   }
 }
+
+/** Velocidade para subir até `height` metros. */
+const speedTo = (height: number): number => Math.sqrt(2 * GRAVITY * height);
