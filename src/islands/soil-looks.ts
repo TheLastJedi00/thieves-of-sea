@@ -55,16 +55,16 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   },
   crags: {
     soils: {
-      sand: look('sand', '#a39d90'),
+      sand: look('sand', '#9a958a'),
       grass: look('grass', '#6c7d48'),
       forest: look('forestFloor', '#5c5b40'),
       rock: look('islandRock', '#8d8e8c'),
       mud: look('forestFloor', '#4c4439'),
-      cliff: look('cliffRock', '#767a7e'),
-      slab: look('rockTop', '#9c9d97'),
-      heath: look('heath', '#7d6a78'),
+      cliff: look('cliffRock', '#6f7474'),
+      slab: look('rockTop', '#908f86'),
+      heath: look('heath', '#69625d'),
     },
-    canopy: '#34503a',
+    canopy: '#2f4a3c',
   },
 };
 
