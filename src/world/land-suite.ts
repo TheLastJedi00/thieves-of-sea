@@ -80,9 +80,6 @@ function hike(space: NavSpace, path: readonly Vec3[], goal: Vec3): Vec3 {
   return at;
 }
 
-/** Achado mais fundo que isto se alcança a nado, e não a pé. */
-const SWIM = -0.9;
-
 /** Lugares a que se deve chegar a pé, com nome. */
 export type Goal = Vec3 & { readonly name: string };
 
