@@ -1,10 +1,10 @@
 import { clamp, lerp } from '../core/math';
-import { MAX_MOVE, STEP_HEIGHT, fall, move, supportAt, type Moved, type ShipNav, type Vec3 } from './nav';
+import { MAX_MOVE, STEP_HEIGHT, fall, move, spaceOf, type Moved, type Place, type Vec3 } from './nav';
 import { LOST_DEPTH } from './reach';
 
 /**
  * Movimento do jogador: estado + entrada → novo estado, em passos fixos. Puro e no espaço do
- * navio, que leva o jogador consigo. A mesma sequência de entradas dá sempre a mesma trajetória.
+ * lugar: o navio leva o jogador consigo. A mesma sequência de entradas dá sempre a mesma trajetória.
  */
 
 /** Olhos acima dos pés, em metros. */
@@ -74,8 +74,9 @@ export function turn(state: PlayerState, yaw: number, pitch: number): PlayerStat
 }
 
 /** Avança `STEP_TIME` segundos. */
-export function stepPlayer(state: PlayerState, input: PlayerInput, nav: ShipNav): PlayerState {
-  const under = state.grounded ? supportAt(nav, state.x, state.z, state.y, STEP_HEIGHT) : null;
+export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place): PlayerState {
+  const space = spaceOf(place);
+  const under = state.grounded ? space.supportAt(state.x, state.z, state.y, STEP_HEIGHT) : null;
   const { vx, vz } = accelerate(state, input, under?.kind === 'ramp' ? MOVE_SPEED * RAMP_SPEED : MOVE_SPEED);
 
   // No plano, em trechos curtos, para não pular paredes sem espessura.
@@ -84,10 +85,10 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, nav: ShipNav)
   const parts = Math.max(1, Math.ceil((Math.hypot(vx, vz) * STEP_TIME) / MAX_MOVE - 1e-9));
   for (let i = 0; i < parts; i++) {
     const dt = STEP_TIME / parts;
-    const next = move(nav, at, at.x + vx * dt, at.z + vz * dt, grounded);
+    const next = move(space, at, at.x + vx * dt, at.z + vz * dt, grounded);
     if (!next) {
       // Sem saída neste trecho: fica onde está, no chão em que já estava.
-      at = { ...at, ground: grounded ? supportAt(nav, at.x, at.z, at.y, 0) : null };
+      at = { ...at, ground: grounded ? space.supportAt(at.x, at.z, at.y, 0) : null };
       break;
     }
     at = next;
@@ -103,11 +104,11 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, nav: ShipNav)
   if (at.ground) return land(at, { x: at.x, y: at.y, z: at.z });
 
   const vy = state.vy - GRAVITY * STEP_TIME;
-  const next = fall(nav, at, -vy * STEP_TIME);
+  const next = fall(space, at, -vy * STEP_TIME);
   // Apoiado em quinas: parado, mas livre para andar.
   if (!next) return land(at, state.firm);
   if (next.ground) return land(next, { x: next.x, y: next.y, z: next.z });
-  if (next.y < state.firm.y - LOST_DEPTH && !supportAt(nav, next.x, next.z, next.y, 0)) {
+  if (next.y < state.firm.y - LOST_DEPTH && !space.supportAt(next.x, next.z, next.y, 0)) {
     return { ...createPlayer(state.firm.x, state.firm.y, state.firm.z, state.yaw), pitch: state.pitch };
   }
   return { x: next.x, y: next.y, z: next.z, ...plane, vy, grounded: false, firm: state.firm };
@@ -133,7 +134,7 @@ export class PlayerSim {
   private pending = 0;
 
   constructor(
-    public nav: ShipNav,
+    public nav: Place,
     private current: PlayerState,
   ) {
     this.previous = current;

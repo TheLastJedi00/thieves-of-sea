@@ -60,7 +60,7 @@ describe('canhão', () => {
   });
 });
 
-const CALM: World = { waterAt: () => 0, hullAt: () => null };
+const CALM: World = { waterAt: () => 0, hullAt: () => null, groundAt: () => null };
 const FLAT: ShipPose = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0 };
 const fire = (elevation: number, poseAt: (t: number) => ShipPose = () => FLAT, explodesAt: number | null = null, y = 1.75): Shot => ({
   id: 'a',
@@ -89,7 +89,7 @@ describe('voo', () => {
 
   it('o impacto não depende da taxa de quadros', () => {
     const sea = steadySea('storm');
-    const world: World = { waterAt: (x, z, t) => waterHeight(sea, x, z, t), hullAt: () => null };
+    const world: World = { waterAt: (x, z, t) => waterHeight(sea, x, z, t), hullAt: () => null, groundAt: () => null };
     const shot = fire(8 * DEGREE);
     const once = land(shot, world);
     for (const fps of [13, 60, 144]) {
@@ -108,7 +108,7 @@ describe('voo', () => {
     const sea = steadySea(id);
     const waterAt = (x: number, z: number, t: number) => waterHeight(sea, x, z, t);
     for (const e of [-5, 0, 5, 15]) {
-      const { position: p, t, kind } = land(fire(e * DEGREE, undefined, null, 4), { waterAt, hullAt: () => null });
+      const { position: p, t, kind } = land(fire(e * DEGREE, undefined, null, 4), { waterAt, hullAt: () => null, groundAt: () => null });
       expect(kind).toBe('water');
       expect(Math.abs(p.y - waterAt(p.x, p.z, t))).toBeLessThan(0.05);
     }
@@ -118,7 +118,7 @@ describe('voo', () => {
     for (const [x, z] of [[4900, -4900], [-4900, 4900]]) {
       const start = fire(5 * DEGREE, undefined, null, 4);
       const shot = { ...start, t: 31_000_000, position: { x, y: 4, z } };
-      const { position: p, t } = advanceFlight(launch(shot), 31_000_060, { waterAt: (x, z, t) => waterHeight(LIVE_SEA, x, z, t), hullAt: () => null }).impact!;
+      const { position: p, t } = advanceFlight(launch(shot), 31_000_060, { waterAt: (x, z, t) => waterHeight(LIVE_SEA, x, z, t), hullAt: () => null, groundAt: () => null }).impact!;
       expect(Math.abs(p.y - waterHeight(LIVE_SEA, p.x, p.z, t))).toBeLessThan(0.05);
     }
   });
@@ -132,7 +132,7 @@ describe('voo', () => {
   });
 
   it('para no casco de outro navio', () => {
-    const world: World = { waterAt: () => 0, hullAt: (p) => (p.x > 60 && p.x < 66 && p.y < 6 ? 'outro' : null) };
+    const world: World = { waterAt: () => 0, hullAt: (p) => (p.x > 60 && p.x < 66 && p.y < 6 ? 'outro' : null), groundAt: () => null };
     const impact = land(fire(6 * DEGREE), world);
     expect(impact).toMatchObject({ kind: 'hull', ship: 'outro' });
     expect(impact.position.x).toBeCloseTo(60, 0);

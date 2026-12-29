@@ -1,4 +1,4 @@
-import { MAX_MOVE, STEP_HEIGHT, fall, move, supportAt, type Moved, type ShipNav, type Vec3 } from './nav';
+import { MAX_MOVE, STEP_HEIGHT, fall, move, spaceOf, type Moved, type NavSpace, type Place, type Vec3 } from './nav';
 
 /** Queda, sem nada embaixo, a partir da qual o corpo saiu do navio. */
 export const LOST_DEPTH = 6;
@@ -53,10 +53,11 @@ export class Reach {
  * posição real, já empurrada para fora das paredes: passagens pouco mais largas que o corpo não
  * dependem de cair no centro de uma célula. Com `allowFall`, também segue as quedas das bordas.
  */
-export function reachable(nav: ShipNav, start: Vec3, cell = 0.15, { allowFall = false }: { allowFall?: boolean } = {}): Reach {
+export function reachable(place: Place, start: Vec3, cell = 0.15, { allowFall = false }: { allowFall?: boolean } = {}): Reach {
+  const space = spaceOf(place);
   const reach = new Reach(cell);
-  const first = supportAt(nav, start.x, start.z, start.y, STEP_HEIGHT) ? move(nav, start, start.x, start.z, true) : null;
-  const landed = first?.ground ? first : drop(nav, start);
+  const first = space.supportAt(start.x, start.z, start.y, STEP_HEIGHT) ? move(space, start, start.x, start.z, true) : null;
+  const landed = first?.ground ? first : drop(space, start);
   if (!landed) return reach;
   reach.add(landed);
 
@@ -66,11 +67,11 @@ export function reachable(nav: ShipNav, start: Vec3, cell = 0.15, { allowFall = 
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
         if (i === 0 && j === 0) continue;
-        const to = walk(nav, from, (ix + i + 0.5) * cell, (iz + j + 0.5) * cell);
+        const to = walk(space, from, (ix + i + 0.5) * cell, (iz + j + 0.5) * cell);
         if (to.ground) {
           reach.add(to);
         } else if (allowFall) {
-          const end = drop(nav, to);
+          const end = drop(space, to);
           if (end) reach.add(end);
           else reach.leaks.push({ ...from });
         }
@@ -81,14 +82,14 @@ export function reachable(nav: ShipNav, start: Vec3, cell = 0.15, { allowFall = 
 }
 
 /** Anda em passos curtos rumo a (x, z), até chegar, travar ou perder o chão. */
-function walk(nav: ShipNav, from: Vec3, x: number, z: number): Vec3 & { ground: unknown } {
+export function walk(space: NavSpace, from: Vec3, x: number, z: number): Vec3 & { ground: unknown } {
   let at: Vec3 & { ground: unknown } = { ...from, ground: true };
   // Um passo além do necessário, para compensar os empurrões das paredes.
   for (let left = Math.ceil(Math.hypot(x - from.x, z - from.z) / MAX_MOVE) + 1; left > 0 && at.ground; left--) {
     const distance = Math.hypot(x - at.x, z - at.z);
     if (distance < 1e-6) break;
     const t = Math.min(1, MAX_MOVE / distance);
-    const next: Moved | null = move(nav, at, at.x + (x - at.x) * t, at.z + (z - at.z) * t, true);
+    const next: Moved | null = move(space, at, at.x + (x - at.x) * t, at.z + (z - at.z) * t, true);
     if (!next) break;
     at = next;
   }
@@ -96,10 +97,10 @@ function walk(nav: ShipNav, from: Vec3, x: number, z: number): Vec3 & { ground: 
 }
 
 /** Cai na vertical até pousar (ou ficar apoiado em quinas); `null` se não houver nada embaixo. */
-function drop(nav: ShipNav, from: Vec3): Vec3 | null {
+export function drop(space: NavSpace, from: Vec3): Vec3 | null {
   let at = from;
-  while (at.y > from.y - LOST_DEPTH || supportAt(nav, at.x, at.z, at.y, 0)) {
-    const next = fall(nav, at, FALL_STEP);
+  while (at.y > from.y - LOST_DEPTH || space.supportAt(at.x, at.z, at.y, 0)) {
+    const next = fall(space, at, FALL_STEP);
     if (!next || next.ground) return next ?? at;
     at = next;
   }

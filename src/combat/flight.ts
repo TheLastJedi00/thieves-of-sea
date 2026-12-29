@@ -1,6 +1,8 @@
 import type { AmmoKind } from '../items/items';
 import type { Vec3 } from '../player/nav';
 import type { ShipPose } from '../sea/ship-motion';
+import type { GroundHit } from '../world/ground-hit';
+import type { SoilKind } from '../world/soil';
 
 export const GRAVITY = 9.81;
 /** Arrasto do ar, proporcional à velocidade, por segundo. */
@@ -34,16 +36,20 @@ export interface World {
   waterAt(x: number, z: number, t: number): number;
   /** Casco de um navio que não é o de quem atirou, com o ponto dentro dele em `t`; o nome dele, ou `null`. */
   hullAt(point: Vec3, t: number): string | null;
+  /** Primeiro toque no terreno, numa peça ou num obstáculo, no trecho reto de um passo, ou `null`. */
+  groundAt(from: Vec3, to: Vec3): GroundHit | null;
 }
 
 export interface Impact {
-  readonly kind: 'water' | 'hull' | 'air';
+  readonly kind: 'water' | 'hull' | 'ground' | 'air';
   readonly t: number;
   readonly position: Vec3;
   /** Se a bomba explode aqui. */
   readonly explodes: boolean;
   /** Navio atingido. */
   readonly ship: string | null;
+  /** Solo atingido. */
+  readonly soil: SoilKind | null;
 }
 
 /** Progresso da busca: quantos passos fixos já foram verificados. */
@@ -55,20 +61,21 @@ export const launch = (shot: Shot): Flight => ({ shot, step: 0 });
 
 /**
  * Procura o impacto até `t`, em passos contados desde o disparo: o resultado não depende da taxa de
- * quadros. No passo em que há contato, a bisseção acha o instante.
+ * quadros. No passo em que há contato, a bisseção acha o instante; o do chão vem do trecho reto do passo.
  */
 export function advanceFlight({ shot, step }: Flight, t: number, world: World): { flight: Flight; impact: Impact | null } {
-  const touch = (at: number): { kind: 'water' | 'hull'; ship: string | null } | null => {
+  type Hit = Pick<Impact, 'kind' | 'ship' | 'soil'>;
+  const touch = (at: number): Hit | null => {
     const p = flightAt(shot, at);
     const ship = world.hullAt(p, at);
-    if (ship !== null) return { kind: 'hull', ship };
-    return p.y <= world.waterAt(p.x, p.z, at) ? { kind: 'water', ship: null } : null;
+    if (ship !== null) return { kind: 'hull', ship, soil: null };
+    return p.y <= world.waterAt(p.x, p.z, at) ? { kind: 'water', ship: null, soil: null } : null;
   };
   const end = Math.min(t, shot.t + MAX_FLIGHT);
   while (shot.t + (step + 1) * FLIGHT_STEP <= end) {
     const from = shot.t + step * FLIGHT_STEP;
     const to = from + FLIGHT_STEP;
-    const hit = touch(to);
+    let hit = touch(to);
     let [low, high] = [from, to];
     if (hit) {
       for (let i = 0; i < 8; i++) {
@@ -77,14 +84,19 @@ export function advanceFlight({ shot, step }: Flight, t: number, world: World): 
         else low = middle;
       }
     }
+    const ground = world.groundAt(flightAt(shot, from), flightAt(shot, to));
+    if (ground && (!hit || from + ground.along * FLIGHT_STEP <= high)) {
+      hit = { kind: 'ground', ship: null, soil: ground.soil };
+      high = from + ground.along * FLIGHT_STEP;
+    }
     if (shot.explodesAt !== null && shot.explodesAt <= high) {
       const at = Math.max(shot.explodesAt, shot.t);
-      return { flight: { shot, step }, impact: { kind: 'air', t: at, position: flightAt(shot, at), explodes: true, ship: null } };
+      return { flight: { shot, step }, impact: { kind: 'air', t: at, position: flightAt(shot, at), explodes: true, ship: null, soil: null } };
     }
     if (hit) return { flight: { shot, step }, impact: { ...hit, t: high, position: flightAt(shot, high), explodes: shot.explodesAt !== null } };
     step += 1;
   }
-  if (t >= shot.t + MAX_FLIGHT) return { flight: { shot, step }, impact: { kind: 'air', t: end, position: flightAt(shot, end), explodes: false, ship: null } };
+  if (t >= shot.t + MAX_FLIGHT) return { flight: { shot, step }, impact: { kind: 'air', t: end, position: flightAt(shot, end), explodes: false, ship: null, soil: null } };
   return { flight: { shot, step }, impact: null };
 }
 

@@ -3,6 +3,7 @@ import type { Vec3 } from '../player/nav';
 import { velocityTo } from '../sea/wind';
 import type { EffectSprite } from '../textures/effects-art';
 import { Rng } from '../textures/pixel-art';
+import type { SoilKind } from '../world/soil';
 
 /** De que partículas cada efeito é feito. Lógica pura: o mesmo evento, a mesma semente, o mesmo desenho. */
 
@@ -116,6 +117,44 @@ export function splinters({ position, t, seed, detail }: Burst, back: Vec3): Par
     list.push({ ...BASE, position, velocity: mix(anywhere(rng), 4, mix(back, rng.range(1, 6), up)), birth: t, life: rng.range(0.7, 1.4), sprite: rng.chance(0.6) ? 'splinter' : 'chip', drag: 0.5, gravity: 9.8, size: [0.32 * big, 0.28 * big] });
   }
   for (let i = 0; i < counts[1]; i++) list.push({ ...BASE, position, velocity: mix(back, 2, anywhere(rng)), birth: t, life: rng.range(0.7, 1.1), sprite: 'puff', drag: 3, wind: 1, tint: [0.72, 0.58, 0.42], size: [0.5 * big, 1.3 * big] });
+  return list;
+}
+
+/** O que um tiro levanta de cada solo: a poeira, o que voa junto e se saem faíscas. */
+interface Debris {
+  readonly dust: Particle['tint'];
+  readonly bits: EffectSprite;
+  readonly tint: Particle['tint'];
+  readonly sparks?: boolean;
+}
+const STONE: Debris = { dust: [0.74, 0.71, 0.66], bits: 'shard', tint: [1.15, 1.1, 1], sparks: true };
+const EARTH: Debris = { dust: [0.5, 0.4, 0.28], bits: 'chip', tint: [0.7, 0.62, 0.5] };
+const DEBRIS: Readonly<Record<SoilKind, Debris>> = {
+  sand: { dust: [0.98, 0.86, 0.62], bits: 'puff', tint: [0.95, 0.8, 0.54] },
+  grass: { ...EARTH, dust: [0.56, 0.5, 0.33] },
+  forest: EARTH,
+  heath: { ...EARTH, dust: [0.52, 0.44, 0.38] },
+  mud: { dust: [0.34, 0.3, 0.24], bits: 'puff', tint: [0.28, 0.24, 0.18] },
+  rock: STONE,
+  cliff: STONE,
+  slab: STONE,
+  basalt: { ...STONE, dust: [0.4, 0.38, 0.38], tint: [0.6, 0.58, 0.6] },
+  cinder: { dust: [0.3, 0.28, 0.28], bits: 'puff', tint: [0.2, 0.18, 0.18] },
+  lava: { dust: SOOT, bits: 'fire', tint: WHITE, sparks: true },
+};
+
+/** Poeira, areia, terra ou lascas de rocha que saltam do chão, mais para o lado de onde veio a bala. `scale` é menor num arremesso. */
+export function groundBurst({ position, t, seed, detail }: Burst, back: Vec3, soil: SoilKind, scale = 1): Particle[] {
+  const rng = new Rng(seed);
+  const { dust, bits, tint, sparks } = DEBRIS[soil];
+  const big = scale * (detail === 'full' ? 1 : detail === 'few' ? 2 : 4);
+  const [clouds, pieces] = { full: [6, 12], few: [2, 3], single: [1, 0] }[detail];
+  const toss = (spread: number, out: number, up: number): Vec3 => mix(mix(anywhere(rng), spread, mix(back, out, { x: 0, y: up, z: 0 })), scale, ZERO);
+  const list: Particle[] = [];
+  for (let i = 0; i < clouds; i++) list.push({ ...BASE, position, velocity: toss(1.6, rng.range(0, 1.5), rng.range(1.5, 5)), birth: t, life: rng.range(0.8, 1.7), sprite: detail === 'full' ? 'puff' : 'smokeWide', drag: 3, gravity: 0.4, wind: 1, tint: dust, size: [0.5 * big, rng.range(1.3, 2) * big] });
+  const glow = soil === 'lava' ? 1 : 0;
+  for (let i = 0; i < pieces; i++) list.push({ ...BASE, position, velocity: toss(3, rng.range(0, 3), rng.range(3, 7)), birth: t, life: rng.range(0.6, 1.2), sprite: bits, drag: 0.4, gravity: 9.8, glow, tint, size: [0.26 * big, 0.2 * big] });
+  if (sparks && detail === 'full') for (let i = 0; i < 4; i++) list.push({ ...BASE, position, velocity: toss(5, 3, 3), birth: t, life: rng.range(0.2, 0.5), sprite: 'spark', drag: 1.5, gravity: 9.8, glow: 1, size: [0.12 * scale, 0.05 * scale] });
   return list;
 }
 
