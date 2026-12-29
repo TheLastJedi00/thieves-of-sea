@@ -1,5 +1,9 @@
 import { Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { EMPTY_CHART, handleChart } from '../controls/chart-table';
+import { IDLE_OPERATOR } from '../controls/operator';
+import { DRAG_LOOK_SPEED, lookFromDrag, NO_ACTIONS, NO_CHOICE, NO_MOVE } from '../input/actions';
+import { MAP_HALF } from '../world/map';
 import { FIRST_PERSON_FOV } from './first-person';
 import { CHART_SIZE } from './chart-view';
 import { READING_TIME, ReadingCamera } from './reading-camera';
@@ -58,6 +62,19 @@ describe('câmera de leitura', () => {
     expect(reader.amount).toBeCloseTo(0);
     expect(camera.position.distanceTo(EYE)).toBeLessThan(1e-6);
     expect(camera.fov).toBeCloseTo(FIRST_PERSON_FOV);
+  });
+
+  it.each([[16 / 9, 720], [390 / 844, 844]])('arrastar leva o mapa junto com o dedo (tela %f)', (aspect, height) => {
+    const { reader, frame, onScreen } = setup(aspect);
+    frame(true, READING_TIME);
+    const place = { x: 0, z: 0, heading: 0 };
+    const operator = { ...IDLE_OPERATOR, reading: true };
+    const chart = { ...EMPTY_CHART, view: { ...place, zoom: 1 as const } };
+    const hands = { actions: NO_ACTIONS, move: NO_MOVE, choice: NO_CHOICE, people: 1, look: reader.drag(lookFromDrag(0, 20, DRAG_LOOK_SPEED), height) };
+    const { z } = handleChart(chart, operator, operator, hands, place, 0).chart.view!;
+    // O ponto que estava na mira, 20 pixels de tela abaixo dela.
+    const north = z / MAP_HALF;
+    expect((-onScreen(0, north).y * height) / 2).toBeCloseTo(20, 0);
   });
 
   it('acompanha o navio e o balanço dele', () => {

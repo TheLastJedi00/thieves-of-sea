@@ -391,6 +391,52 @@ body {
   margin-left: auto;
 }
 
+/* Mapa aberto: as ações e a aproximação vão para os cantos de baixo, fora dele. */
+.reading .prompt-actions {
+  left: auto;
+  right: calc(var(--safe-right) + 16px);
+  top: auto;
+  bottom: calc(var(--safe-bottom) + 16px);
+  transform: none;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+.chart-zoom {
+  position: absolute;
+  left: calc(var(--safe-left) + 16px);
+  bottom: calc(var(--safe-bottom) + 16px);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--parchment);
+}
+
+.chart-zoom span {
+  padding: 2px 8px;
+  background: rgba(42, 29, 20, 0.78);
+}
+
+.chart-zoom button {
+  pointer-events: auto;
+  touch-action: none;
+  width: 36px;
+  height: 36px;
+  font: inherit;
+  font-size: 20px;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.chart-zoom button:active {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
 /* No toque, as ações ficam ao alcance do polegar direito. */
 @media (pointer: coarse) {
   .prompt-actions {
@@ -412,6 +458,12 @@ body {
 
   .prompt-actions kbd {
     display: none;
+  }
+
+  .chart-zoom button {
+    width: 56px;
+    height: 56px;
+    font-size: 26px;
   }
 
   /* À esquerda, longe dos botões de ação: até nove linhas, em duas colunas. */

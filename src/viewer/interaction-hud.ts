@@ -33,6 +33,9 @@ export class InteractionHud {
   private readonly toast: HTMLElement;
   /** Lista do baú aberto. */
   readonly list: HTMLElement;
+  /** Botões + e − do mapa aberto, com a aproximação entre eles. */
+  readonly zoom: HTMLElement;
+  private readonly level: HTMLElement;
   private shown = '';
   private listed = '';
   private toastUntil = 0;
@@ -64,11 +67,26 @@ export class InteractionHud {
     this.gun = div('gun-gauge', this.root);
     this.list = div('chest-list', this.root);
     this.list.setAttribute('role', 'listbox');
+    this.zoom = div('chart-zoom', this.root);
+    const step = (text: string, label: string, scroll: number) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.tabIndex = -1;
+      element.textContent = text;
+      element.setAttribute('aria-label', label);
+      // Como a roda do mouse: para a frente, aproxima.
+      element.dataset.scroll = String(scroll);
+      element.addEventListener('contextmenu', (event) => event.preventDefault());
+      return element;
+    };
+    this.level = document.createElement('span');
+    this.zoom.append(step('+', 'Aproximar', -1), this.level, step('−', 'Afastar', 1));
     this.toast = div('toast', this.root);
     this.toast.setAttribute('role', 'status');
     this.showHelm(null);
     this.showGun(null);
     this.showList(null);
+    this.showChart(null);
     this.showPrompt(null);
     this.toast.hidden = true;
   }
@@ -105,6 +123,14 @@ export class InteractionHud {
   showGun(text: string | null): void {
     this.gun.hidden = text === null;
     if (text !== null && this.gun.textContent !== text) this.gun.textContent = text;
+  }
+
+  /** Mapa aberto, na aproximação `zoom`, ou `null` fora da mesa. */
+  showChart(state: { readonly zoom: number } | null): void {
+    this.root.classList.toggle('reading', state !== null);
+    this.zoom.hidden = !state;
+    const text = state ? `${state.zoom}×` : '';
+    if (this.level.textContent !== text) this.level.textContent = text;
   }
 
   /** Itens do baú aberto, com a linha escolhida. */

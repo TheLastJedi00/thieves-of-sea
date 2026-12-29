@@ -1,5 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
+import { DRAG_SPAN } from '../controls/chart-table';
 import { clamp, lerp, smoothstep } from '../core/math';
+import { DRAG_LOOK_SPEED, type Look } from '../input/actions';
 import { CHART_SIZE } from './chart-view';
 import { FIRST_PERSON_FOV } from './first-person';
 
@@ -42,6 +44,13 @@ export class ReadingCamera {
   /** Quanto já se inclinou, de 0 a 1. */
   get amount(): number {
     return smoothstep(0, 1, this.progress);
+  }
+
+  /** Ajusta o giro de um arrasto para o mapa seguir o dedo, seja qual for a tela, de `height` pixels de altura. */
+  drag({ yaw, pitch }: Look, height: number): Look {
+    const chartHeight = (height * CHART_SIZE.z) / (2 * DISTANCE * Math.tan((this.camera.fov * Math.PI) / 360));
+    const scale = DRAG_SPAN / (DRAG_LOOK_SPEED * chartHeight);
+    return { yaw: yaw * scale, pitch: pitch * scale };
   }
 
   /** `table`: meio do tampo, no espaço do navio. */
