@@ -40,5 +40,9 @@ export const CRAG_ISLE: Island = {
   ],
   channels: [{ path: [[89.5, -170, -12], [89.5, 130, -12]], width: 20 }],
   trails: [{ path: [[-36, 77], [-95, 32], [-95, -40]], width: 3 }],
+  plants: { patches: [
+    { kinds: { block: 3, shard: 2, slate: 2 }, x: -40, z: 28, radius: 40, across: 10, every: 60 },
+    { kinds: { block: 1, slate: 2 }, x: -90, z: -50, radius: 30, every: 150 },
+  ] },
   finds: [{ id: 'enseada.1', kind: 'beach', x: -40, z: 66, heading: 0 }],
 };

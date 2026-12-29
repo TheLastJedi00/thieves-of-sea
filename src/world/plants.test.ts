@@ -3,8 +3,10 @@ import { ISLANDS, type Island } from './islands';
 import { landWith, type Land } from './land';
 import { describeLandNav, summitOf } from './land-suite';
 import { describePlants, plantProblems } from './plant-suite';
-import { canopyShade, HABITS, PASSAGE, PLANT_KINDS, plantsAmong, plantsOf, trunksOf, type PlantKind, type Plants } from './plants';
+import { CAIRNS, canopyShade, HABITS, PASSAGE, PLANT_KINDS, plantsAmong, plantsOf, trunksOf, type PlantKind, type Plants } from './plants';
 import { SAMPLE } from './sample-island';
+import { CRAG_ISLE } from './sample-crags';
+import { pathDistance } from './path';
 import { GROTTO, inGrotto, SAMPLE_GROTTO, SAMPLE_SOLIDS } from './sample-solids';
 import { soilNode } from './soil';
 import { solidsOf, type SolidPiece } from './solids';
@@ -23,7 +25,20 @@ describeLandNav('ilha de exemplo com plantas', [SAMPLE], {
   goals: (island) => [summitOf(island, land)],
 });
 
+describePlants('paredões de exemplo', [CRAG_ISLE]);
+
 describe('plantas', () => {
+  it('marcos de pedra ao longo do caminho principal, ao lado dele e nunca nele', () => {
+    const plants = plantsOf(CRAG_ISLE);
+    const cairns = Array.from(plants.x, (x, i) => ({ x, z: plants.z[i], kind: PLANT_KINDS[plants.kind[i]] })).filter(({ kind }) => kind === 'cairn');
+    expect(cairns.length).toBeGreaterThan(5);
+    for (const { x, z } of cairns) {
+      const away = Math.min(...CRAG_ISLE.climbs!.map(({ path }) => pathDistance(path, x, z)));
+      expect(away).toBeGreaterThan(CAIRNS.beside - 0.2);
+      expect(away).toBeLessThan(CAIRNS.beside + 0.1);
+    }
+  });
+
   it('são as mesmas em toda carga', () => {
     const [once, again] = [plantsAmong(SAMPLE, ALONE), plantsAmong({ ...SAMPLE }, ALONE)];
     expect(again).toEqual(once);
@@ -47,9 +62,9 @@ describe('plantas', () => {
   });
 
   it('cada uma na altura em que vive, com os tamanhos pedidos', () => {
-    const plants = plantsOf(SAMPLE);
-    for (const kind of PLANT_KINDS) expect(count(plants, kind), kind).toBeGreaterThan(0);
-    plants.kind.forEach((kind, i) => {
+    const all = [plantsOf(SAMPLE), plantsOf(CRAG_ISLE)];
+    for (const kind of PLANT_KINDS) expect(all.reduce((sum, plants) => sum + count(plants, kind), 0), kind).toBeGreaterThan(0);
+    for (const plants of all) plants.kind.forEach((kind, i) => {
       const { lowest, highest, size } = HABITS[PLANT_KINDS[kind]];
       expect(plants.y[i]).toBeGreaterThanOrEqual(lowest - 1e-4);
       expect(plants.y[i]).toBeLessThanOrEqual(highest);

@@ -82,7 +82,7 @@ describe('paredões desenhados', () => {
       const ray = rayOn(meshOf(wall, 0));
       for (let along = 0.5; along < length; along += 1.7) {
         const y = foot + 1 - wall.y;
-        expect(ray(new Vector3(-6, y, length / 2 - along), new Vector3(0, y, length / 2 - along)), wall.id).toBeLessThan(6 - JUT + 0.5);
+        expect(ray(new Vector3(-6, y, length / 2 - along), new Vector3(0, y, length / 2 - along)), wall.id).toBeLessThan(6 - JUT + 0.45);
       }
     }
   });

@@ -48,8 +48,8 @@ const HARD = 1.3;
 /** Espessura da laje do topo e da garganta debaixo de uma bancada. */
 const CAP = 1.3;
 const THROAT = 0.9;
-/** Da base até onde a rocha segue junto da saliência máxima. */
-const SKIRT = 3;
+/** Do pé até onde a rocha segue junto da saliência máxima: a altura do corpo. */
+const SKIRT = 2.2;
 
 /** Fileira: uma altura fixa numa camada. */
 interface Row {
@@ -81,11 +81,11 @@ export function rockFace(b: MeshBuilder, columns: readonly FaceColumn[], options
     for (let j = 0; j + 1 < rows; j++) {
       const [a, c, d, e] = [left[j], right[j], right[j + 1], left[j + 1]];
       const [rise0, rise1] = [e.y - a.y, d.y - c.y];
-      const long = Math.hypot((rise0 + rise1) / 2, (e.out + d.out - a.out - c.out) / 2);
+      const long = Math.hypot((rise0 + rise1) / 2, (flatly(a.p, e.p) + flatly(c.p, d.p)) / 2);
       if (Math.max(rise0, rise1, long) < 0.02) continue;
       const next = arc + long;
       // Na quina, a face se alonga com a saliência: cada fileira tem a própria largura.
-      const uv = (at: Knot, from: Knot, base: number, middle: number): UV => [u0 + Math.hypot(at.p.x - from.p.x, at.p.z - from.p.z), v0 + base + at.y - middle];
+      const uv = (at: Knot, from: Knot, base: number, middle: number): UV => [u0 + flatly(at.p, from.p), v0 + base + at.y - middle];
       const [low, high] = [(a.y + c.y) / 2, (e.y + d.y) / 2];
       const [ua, uc, ud, ue] = [uv(a, a, arc, low), uv(c, a, arc, low), uv(d, e, next, high), uv(e, e, next, high)];
       const normal = d.p.clone().sub(a.p).cross(e.p.clone().sub(c.p)).normalize();
@@ -100,6 +100,7 @@ export function rockFace(b: MeshBuilder, columns: readonly FaceColumn[], options
   }
 }
 
+const flatly = (a: Vector3, b: Vector3): number => Math.hypot(a.x - b.x, a.z - b.z);
 const areaOf = (a: Vector3, b: Vector3, c: Vector3): number => b.clone().sub(a).cross(c.clone().sub(a)).length() / 2;
 
 interface Knot {
@@ -124,12 +125,14 @@ function gridOf(columns: readonly FaceColumn[], { level, jitter, cap = false, fo
     const knots: Knot[] = [];
     const add = (y: number, out: number): void => void knots.push({ y, out, p: place(y, out) });
     add(bottom, BASE);
+    const skirt = level === 0 ? Math.min(roof, Math.max(bottom, foot + SKIRT)) : bottom;
+    if (level === 0) add(skirt, BASE);
     for (const { index, end, shift, out } of rows) {
       const { jut, y0, y1 } = stratumOf(index, x, z);
-      const own = Math.min(roof, Math.max(bottom, (end === 0 ? y0 : y1) + shift));
+      const own = Math.min(roof, Math.max(skirt, (end === 0 ? y0 : y1) + shift));
       const room = mod(index, STRATA_COUNT);
       const wide = out === 'hard' ? jut - 0.35 * lot(room, index) : SOFT + (out === 'shelf' ? 0.3 : 0.4 * (lot(room, index, 1) - 0.5));
-      add(own, own < foot + SKIRT ? Math.max(BASE, wide - gully) : Math.max(0.15, wide - gully));
+      add(own, own > skirt ? Math.max(0.15, wide - gully) : BASE);
     }
     if (cap) add(roof, edge - 0.08);
     else add(top, edge);

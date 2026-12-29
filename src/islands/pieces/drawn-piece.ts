@@ -2,12 +2,14 @@ import { isKitPiece } from '../../world/pieces';
 import { isRockPiece, type RockPiece } from '../../world/pieces/rock';
 import type { CliffPiece } from '../../world/pieces/cliff';
 import type { GrottoPiece } from '../../world/pieces/grotto';
+import type { NeedlePiece } from '../../world/pieces/needle';
 import type { RuinPiece } from '../../world/pieces/ruin';
 import type { WreckPiece } from '../../world/pieces/wreck';
 import type { SolidPiece } from '../../world/solids';
 import { drawnCliff } from './cliff-mesh';
 import { drawnGrotto } from './grotto-mesh';
 import type { IslandPiece } from './piece';
+import { drawnNeedle } from './needle-mesh';
 import { drawnRuin } from './ruin-mesh';
 import { drawnWreck } from './wreck-mesh';
 
@@ -26,11 +28,13 @@ export function drawnPiece(piece: SolidPiece): IslandPiece | null {
   }
 }
 
-/** Paredão. */
+/** Paredão ou agulha. */
 function drawnRock(piece: RockPiece): IslandPiece | null {
   switch (piece.rock.kind) {
     case 'cliff':
       return drawnCliff(piece as CliffPiece);
+    case 'needle':
+      return drawnNeedle(piece as NeedlePiece);
     default:
       return null;
   }

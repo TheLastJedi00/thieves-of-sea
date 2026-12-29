@@ -29,7 +29,7 @@ export const SKINS = {
   palmFrond: skin('palmFrond'), palmFar: skin('palmFar'), palmTrunk: skin('palmTrunk', 'repeat'),
   treeCrown: skin('treeCrown'), treeFar: skin('treeFar'), mangroveFar: skin('mangroveFar'), bark: skin('bark', 'repeat'),
   bush: skin('bush'), fern: skin('fern'), grassTuft: skin('grassTuft'), flowers: skin('flowers'), coral: skin('coral'),
-  rock: layer('islandRock'),
+  rock: layer('islandRock'), cliff: layer('cliffRock'),
   gullBody: skin('gullBody'), gullWing: skin('gullWing'), crab: skin('crab'),
   pigBody: skin('pigBody'), pigHead: skin('pigHead'), henBody: skin('henBody'), henHead: skin('henHead'),
   comb: skin('comb'), beak: skin('beak'), reefFish: skin('reefFish'), slimFish: skin('slimFish'),
