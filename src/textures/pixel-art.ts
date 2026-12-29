@@ -128,6 +128,8 @@ const inside = (x: number, y: number, r: Rect) => x >= r.x && x < r.x + r.w && y
 export class PixelArt {
   readonly color: Uint8Array;
   readonly height: Float32Array;
+  /** Quanto cada pixel brilha com o calor, de 0 a 1; `null` na superfície que não brilha. */
+  glow: Float32Array | null = null;
 
   constructor(readonly size: number) {
     this.color = new Uint8Array(size * size * 4);
@@ -162,6 +164,11 @@ export class PixelArt {
   /** Opacidade de um pixel (0–1); tudo começa opaco. */
   setAlpha(x: number, y: number, alpha: number): void {
     this.color[this.index(x, y) * 4 + 3] = Math.round(alpha * 255);
+  }
+
+  setGlow(x: number, y: number, glow: number): void {
+    this.glow ??= new Float32Array(this.size * this.size);
+    this.glow[this.index(x, y)] = glow;
   }
 
   rect(x: number, y: number, w: number, h: number, paint: PixelPaint): void {

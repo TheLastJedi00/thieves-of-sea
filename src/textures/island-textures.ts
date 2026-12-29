@@ -1,5 +1,6 @@
 import { Color, Vector4, type DataArrayTexture } from 'three';
 import { REGIONS, type RegionId } from '../world/map';
+import { EMBER_SURFACES } from './ember-surfaces';
 import { CUTOUT } from './foliage-art';
 import { ISLAND_DECALS, ISLAND_SURFACES, type IslandDecalName } from './island-surfaces';
 import type { Rect } from './pixel-art';
@@ -12,11 +13,11 @@ export const MAX_REGION_LAYERS = 4;
 /** Superfícies só de uma região, na memória apenas com ilha dela por perto. */
 export type RegionSurfaces = Readonly<Record<RegionId, readonly SurfaceDef[]>>;
 
-/** Mar do Meio e Palmeiras usam só as comuns; as das Brasas e dos Rochedos entram aqui. */
+/** Mar do Meio e Palmeiras usam só as comuns; as dos Rochedos entram aqui. */
 export const REGION_SURFACES = {
   middle: [],
   palms: [],
-  embers: [],
+  embers: EMBER_SURFACES,
   crags: [],
 } as const satisfies RegionSurfaces;
 

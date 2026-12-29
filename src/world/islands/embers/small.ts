@@ -16,8 +16,8 @@ export const EMBER_SMALL: readonly IslandData[] = [
     soils: [
       { kind: 'lava', x: 14, z: -6, radius: 25, across: 18, turn: 20, above: 3 },
       { kind: 'lava', x: -19, z: 8, radius: 21, across: 15, turn: 15, above: 3 },
-      { kind: 'cinder', color: 'scoria', tone: 0.6, x: 14, z: -6, radius: 13, across: 9, turn: 20, above: 15 },
-      { kind: 'cinder', color: 'scoria', tone: 0.6, x: -19, z: 8, radius: 12, across: 8, turn: 15, above: 10 },
+      { kind: 'cinder', cinder: 'scoria', tone: 0, x: 14, z: -6, radius: 13, across: 9, turn: 20, above: 15 },
+      { kind: 'cinder', cinder: 'scoria', tone: 0, x: -19, z: 8, radius: 12, across: 8, turn: 15, above: 10 },
     ],
   },
   {
@@ -44,8 +44,8 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'plateau', x: 10, z: 8, radius: 38, across: 24, turn: 140, top: 0.8, height: 8 },
     ],
     soils: [
-      { kind: 'cinder', color: 'pumice', tone: 0.8, x: 0, z: 0, radius: 62 },
-      { kind: 'cinder', color: 'pumice', tone: 1, x: 0, z: 0, radius: 60, above: 7 },
+      { kind: 'cinder', cinder: 'pumice', tone: 2, x: 0, z: 0, radius: 62 },
+      { kind: 'cinder', cinder: 'pumice', tone: 3, x: 0, z: 0, radius: 60, above: 7 },
     ],
   },
   {
@@ -59,7 +59,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     ],
     soils: [
       { kind: 'lava', x: -14, z: 0, radius: 60, across: 32, turn: 82, above: 3 },
-      { kind: 'cinder', tone: 0.6, x: -28, z: 2, radius: 26, across: 18, turn: 80, above: 14 },
+      { kind: 'cinder', tone: 0, x: -28, z: 2, radius: 26, across: 18, turn: 80, above: 14 },
     ],
   },
   {
@@ -75,7 +75,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     trails: [{ path: [[-52, 1], [-80, 1]], width: 6 }],
     soils: [
       { kind: 'grass', x: 50, z: 38, radius: 40, across: 14, turn: 140 },
-      { kind: 'cinder', color: 'scoria', tone: 0.6, x: 40, z: -50, radius: 44, across: 16, turn: 55, above: 5 },
+      { kind: 'cinder', cinder: 'scoria', tone: 0, x: 40, z: -50, radius: 44, across: 16, turn: 55, above: 5 },
     ],
   },
   {
@@ -89,7 +89,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     ],
     channels: [{ path: [[2, -6, 21], [2, 14, 17], [4, 40, 5]], width: 5, bank: 0.7 }],
     soils: [
-      { kind: 'cinder', color: 'scoria', tone: 0.7, x: 0, z: -2, radius: 62, above: 2.4 },
+      { kind: 'cinder', cinder: 'scoria', tone: 1, x: 0, z: -2, radius: 62, above: 2.4 },
       { kind: 'lava', x: 4, z: 26, radius: 26, across: 7, turn: 176, above: 2 },
     ],
   },
@@ -107,8 +107,8 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'lava', x: 10, z: -54, radius: 46, across: 15, turn: 100, above: 3 },
       { kind: 'lava', x: 42, z: -20, radius: 46, across: 14, turn: 165, above: 3 },
       { kind: 'lava', x: 26, z: 34, radius: 48, across: 10, turn: 212, above: 2 },
-      { kind: 'cinder', tone: 0.8, x: 12, z: -56, radius: 34, across: 7, turn: 100, above: 9 },
-      { kind: 'cinder', tone: 0.8, x: 42, z: -20, radius: 30, across: 7, turn: 165, above: 7 },
+      { kind: 'cinder', tone: 2, x: 12, z: -56, radius: 34, across: 7, turn: 100, above: 9 },
+      { kind: 'cinder', tone: 2, x: 42, z: -20, radius: 30, across: 7, turn: 165, above: 7 },
     ],
   },
   {
@@ -123,7 +123,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
     channels: [{ path: [[12, 18, -1], [18, 30, 1.2], [28, 56, 1.4]], width: 12, bank: 0.32 }],
     trails: [{ path: [[18, 30], [29, 58]], width: 5 }],
     soils: [
-      { kind: 'cinder', color: 'sulfur', tone: 0.7, x: 2, z: 0, radius: 34, above: 1.2 },
+      { kind: 'cinder', cinder: 'sulfur', tone: 1, x: 2, z: 0, radius: 34, above: 1.2 },
       { kind: 'grass', x: -40, z: -26, radius: 30, across: 12, turn: 40 },
     ],
     vents: [[-10, -6], [6, -12], [4, 8]],
@@ -136,7 +136,7 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'cone', x: 2, z: -2, radius: 42, top: 0.07, height: 35 },
     ],
     soils: [
-      { kind: 'cinder', color: 'scoria', tone: 0.55, x: 2, z: -2, radius: 9, above: 20 },
+      { kind: 'cinder', cinder: 'scoria', tone: 0, x: 2, z: -2, radius: 9, above: 20 },
       { kind: 'grass', x: 8, z: 30, radius: 26, across: 10, turn: 100 },
     ],
   },
@@ -153,8 +153,8 @@ export const EMBER_SMALL: readonly IslandData[] = [
     trails: [{ path: [[-20, -30], [-4, -8], [2, 6], [12, 38]], width: 2 }],
     soils: [
       { kind: 'lava', heat: 0.2, x: 0, z: 0, radius: 60, above: 1.5 },
-      { kind: 'cinder', tone: 0.9, x: 12, z: -6, radius: 16, across: 10, turn: 20, above: 12 },
-      { kind: 'cinder', tone: 0.9, x: -14, z: 8, radius: 14, across: 9, turn: 30, above: 8 },
+      { kind: 'cinder', tone: 2, x: 12, z: -6, radius: 16, across: 10, turn: 20, above: 12 },
+      { kind: 'cinder', tone: 2, x: -14, z: 8, radius: 14, across: 9, turn: 30, above: 8 },
     ],
   },
   {
@@ -190,8 +190,8 @@ export const EMBER_SMALL: readonly IslandData[] = [
       { kind: 'plateau', x: 0, z: 8, radius: 36, across: 28, turn: 170, top: 0.7, height: 5 },
     ],
     soils: [
-      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: -8, z: 4, radius: 13, across: 10, turn: 40 },
-      { kind: 'cinder', color: 'sulfur', tone: 0.6, x: 8, z: 24, radius: 11, across: 9, turn: 100 },
+      { kind: 'cinder', cinder: 'sulfur', tone: 0, x: -8, z: 4, radius: 13, across: 10, turn: 40 },
+      { kind: 'cinder', cinder: 'sulfur', tone: 0, x: 8, z: 24, radius: 11, across: 9, turn: 100 },
       { kind: 'lava', heat: 0.2, x: -8, z: 4, radius: 6 },
       { kind: 'lava', heat: 0.2, x: 8, z: 24, radius: 5 },
     ],

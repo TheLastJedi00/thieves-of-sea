@@ -23,7 +23,7 @@ export const EMBER_OUTPOSTS: readonly IslandData[] = [
     // Liso também em volta da esplanada.
     trails: [{ path: [[-20, 44], [8, 44]], width: 46 }],
     soils: [
-      { kind: 'cinder', color: 'scoria', tone: 0.55, x: -5, z: -66, radius: 78, across: 60, turn: 80, above: 12 },
+      { kind: 'cinder', cinder: 'scoria', tone: 0, x: -5, z: -66, radius: 78, across: 60, turn: 80, above: 12 },
       { kind: 'basalt', x: 0, z: -72, radius: 54, across: 18, turn: 82, above: 40 },
       { kind: 'grass', x: 60, z: -20, radius: 48, across: 22, turn: 140 },
       { kind: 'grass', x: -66, z: -10, radius: 44, across: 20, turn: 200 },
@@ -48,9 +48,9 @@ export const EMBER_OUTPOSTS: readonly IslandData[] = [
     trails: [{ path: [[-99, -5], [-68, -4]], width: 6 }],
     soils: [
       { kind: 'lava', x: 45, z: 0, radius: 125, across: 88, above: 10 },
-      { kind: 'cinder', tone: 0.75, x: 58, z: -8, radius: 78, across: 56, turn: 5, above: 30 },
+      { kind: 'cinder', tone: 1, x: 58, z: -8, radius: 78, across: 56, turn: 5, above: 30 },
       { kind: 'lava', x: 85, z: -20, radius: 56, across: 36, turn: 10, above: 40 },
-      { kind: 'cinder', tone: 0.9, x: 85, z: -20, radius: 40, across: 25, turn: 10, above: 50 },
+      { kind: 'cinder', tone: 2, x: 85, z: -20, radius: 40, across: 25, turn: 10, above: 50 },
       { kind: 'grass', x: 20, z: 100, radius: 60, across: 26, turn: 100 },
     ],
   },
@@ -73,10 +73,10 @@ export const EMBER_OUTPOSTS: readonly IslandData[] = [
     ],
     trails: [{ path: [[-68, 16], [-30, 12]], width: 6 }],
     soils: [
-      { kind: 'cinder', color: 'scoria', tone: 0.65, x: 66, z: -6, radius: 124, across: 58, turn: 4, above: 8 },
-      { kind: 'cinder', color: 'scoria', tone: 0.45, x: 72, z: -18, radius: 88, across: 15, turn: 4, above: 38 },
-      { kind: 'cinder', color: 'scoria', tone: 0.8, x: -22, z: -104, radius: 30, above: 8 },
-      { kind: 'cinder', color: 'scoria', tone: 0.8, x: -28, z: 106, radius: 28, above: 6 },
+      { kind: 'cinder', cinder: 'scoria', tone: 1, x: 66, z: -6, radius: 124, across: 58, turn: 4, above: 8 },
+      { kind: 'cinder', cinder: 'scoria', tone: -1, x: 72, z: -18, radius: 88, across: 15, turn: 4, above: 38 },
+      { kind: 'cinder', cinder: 'scoria', tone: 2, x: -22, z: -104, radius: 30, above: 8 },
+      { kind: 'cinder', cinder: 'scoria', tone: 2, x: -28, z: 106, radius: 28, above: 6 },
       { kind: 'sand', x: -30, z: 12, radius: 48, across: 34, turn: 356 },
     ],
   },

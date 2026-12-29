@@ -1,6 +1,6 @@
-import { clamp } from '../core/math';
 import type { Area, Island } from './islands';
-import { WARM_HEAT, warmthOf } from './lava';
+import { GLOW_REACH, HEAT } from './heat';
+import { warmthOf } from './lava';
 import type { RegionId } from './map';
 import { pathDistance } from './path';
 import { stepOf } from './sheet';
@@ -23,24 +23,23 @@ export const SOIL_KINDS: Readonly<Record<RegionId, readonly SoilKind[]>> = {
   crags: [...COMMON, ...CRAGS],
 };
 
-/** Cores da classe `cinder`: cinza, escória, enxofre e pedra-pomes. A posição na lista é o número guardado no nó. */
-export const CINDER_COLORS = ['ash', 'scoria', 'sulfur', 'pumice'] as const;
-export type CinderColor = (typeof CINDER_COLORS)[number];
-
 export interface Soil {
   readonly kind: SoilKind;
   /** Calor, de 0 a 1. Zero fora da classe `lava`. */
   readonly heat: number;
-  /** Só na classe `cinder`: a cor e o tom dela, do escuro (0) ao claro (1). */
-  readonly color?: CinderColor;
+  /** Só na classe `cinder`: a cor e o tom, de -4 a 3. */
+  readonly cinder?: CinderColor;
   readonly tone?: number;
 }
 
+/** Cor do solo solto das Brasas: cinza vulcânica, escória, enxofre e pedra-pomes. A posição é o número guardado no nó. */
+export const CINDER_COLORS = ['ash', 'scoria', 'sulfur', 'pumice'] as const;
+export type CinderColor = (typeof CINDER_COLORS)[number];
+
 /** Maior valor dos cinco bits baixos: calor na `lava`, cor e tom na `cinder` e sombra das copas nas outras. */
 const LEVELS = 31;
-/** Na `cinder`, a cor fica nos dois bits de cima dos cinco e o tom, nos três de baixo. */
-const TONE_BITS = 3;
-const TONES = 7;
+/** Tom da `cinder`, em três bits com sinal: do mais escuro ao mais claro, com 0 na cor média. */
+export const CINDER_TONES = { darkest: -4, lightest: 3 } as const;
 
 /** Nó do solo: a classe nos três bits altos e `level`, de 0 a 1, nos outros cinco. */
 export function soilNode(region: RegionId, kind: SoilKind, level = 0): number {
@@ -49,22 +48,22 @@ export function soilNode(region: RegionId, kind: SoilKind, level = 0): number {
   return (index << 5) | Math.round(level * LEVELS);
 }
 
-/** Nó de `cinder` na cor e no tom pedidos. */
-export const cinderNode = (region: RegionId, color: CinderColor, tone: number): number =>
-  soilNode(region, 'cinder') | (CINDER_COLORS.indexOf(color) << TONE_BITS) | Math.round(clamp(tone, 0, 1) * TONES);
+/** Nó de `cinder`: dois bits de cor e três de tom. */
+export function cinderNode(color: CinderColor, tone = 0): number {
+  const step = Math.min(CINDER_TONES.lightest, Math.max(CINDER_TONES.darkest, Math.round(tone)));
+  return soilNode('embers', 'cinder') | (CINDER_COLORS.indexOf(color) << 3) | (step & 7);
+}
 
 export function soilFrom(region: RegionId, node: number): Soil {
   const kind = SOIL_KINDS[region][node >> 5];
-  if (kind === 'cinder') return { kind, heat: 0, color: CINDER_COLORS[(node & LEVELS) >> TONE_BITS], tone: (node & TONES) / TONES };
+  if (kind === 'cinder') return { kind, heat: 0, cinder: CINDER_COLORS[(node & LEVELS) >> 3], tone: ((node & 7) ^ 4) - 4 };
   return { kind, heat: kind === 'lava' ? (node & LEVELS) / LEVELS : 0 };
 }
 
-/** O mesmo nó à sombra de uma copa, de 0 a 1. A lava não muda: ali os bits são o calor. A cinza só escurece de tom. */
+/** O mesmo nó à sombra de uma copa, de 0 a 1. A lava e a cinza não mudam: ali os bits são o calor, ou a cor. */
 export function shaded(region: RegionId, node: number, shade: number): number {
   const kind = SOIL_KINDS[region][node >> 5];
-  if (kind === 'lava') return node;
-  if (kind === 'cinder') return (node & ~TONES) | Math.min(node & TONES, Math.round((1 - shade) * TONES));
-  return (node & ~LEVELS) | Math.max(node & LEVELS, Math.round(shade * LEVELS));
+  return kind === 'lava' || kind === 'cinder' ? node : (node & ~LEVELS) | Math.max(node & LEVELS, Math.round(shade * LEVELS));
 }
 
 /** Lugar de um nó, no mundo. */
@@ -89,7 +88,7 @@ export const SOIL_LAYERS: ((island: Island) => SoilPainter | null)[] = [lavaWarm
 function lavaWarmth({ x, z, region, lava }: Island): SoilPainter | null {
   if (!lava?.length) return null;
   return (site, node) => {
-    const heat = Math.max(warmthOf(lava, site.x - x, site.z - z), Math.min(soilFrom(region, node).heat, WARM_HEAT));
+    const heat = Math.max(warmthOf(lava, site.x - x, site.z - z, GLOW_REACH.terrain), Math.min(soilFrom(region, node).heat, HEAT.warm));
     // O que não chega a um passo de calor continua como estava.
     return heat * LEVELS < 0.5 ? node : soilNode(region, 'lava', heat);
   };
@@ -117,7 +116,7 @@ const NATURAL: Readonly<Record<RegionId, NaturalSoil>> = {
   middle: GREEN,
   palms: GREEN,
   // Cinza, mais clara no alto; as trilhas são a mais clara de todas, para se verem do mar.
-  embers: { ground: (region, share) => cinderNode(region, 'ash', 0.5 + 0.4 * share), steep: 'basalt', trail: (region) => cinderNode(region, 'ash', 1), bareTrails: true },
+  embers: { ground: (_, share) => cinderNode('ash', 2.5 * share), steep: 'basalt', trail: () => cinderNode('ash', 3), bareTrails: true },
   crags: GREEN,
 };
 
@@ -137,7 +136,7 @@ function painterOf(island: Island): (site: SoilSite) => number {
   const beach = beachOf(island);
   const patches = soils.map((patch) => ({
     inside: insideOf(patch),
-    node: patch.kind === 'cinder' ? cinderNode(region, patch.color ?? 'ash', patch.tone ?? 0.7) : soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),
+    node: patch.kind === 'cinder' ? cinderNode(patch.cinder ?? 'ash', patch.tone) : soilNode(region, patch.kind, patch.kind === 'lava' ? patch.heat : 0),
     // O que cresce fica fora da praia, do fundo e da rocha.
     grows: patch.kind === 'forest' || patch.kind === 'grass',
     above: patch.above ?? -Infinity,

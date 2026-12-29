@@ -1,43 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { expectSeamless, hash, mean } from './art-suite';
 import { CUTOUT, cutoutLevels, coverage, cutAlpha } from './foliage-art';
 import { ISLAND_DECALS, ISLAND_SURFACES, type IslandDecalDef } from './island-surfaces';
-import type { PixelArt, Rect } from './pixel-art';
 import { generateSurfaceData } from './surface-textures';
 import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
 
 /** Camadas que se repetem no chão, sem atlas. */
 const GROUNDS = ['sand', 'grass', 'forestFloor', 'islandRock'];
 const surfaceNamed = (name: string): SurfaceDef => ISLAND_SURFACES.find((s) => s.name === name)!;
-
-/** FNV-1a, para comparar imagens sem guardá-las. */
-const hash = (bytes: Uint8Array): string => {
-  let h = 0x811c9dc5;
-  for (const byte of bytes) h = Math.imul(h ^ byte, 0x01000193) >>> 0;
-  return h.toString(16);
-};
-
-/** Diferença média de cor entre a linha (ou coluna) k do recorte e a seguinte, dando a volta nele. */
-const step = (art: PixelArt, cut: Rect, k: number, alongU: boolean): number => {
-  const at = (along: number, i: number) =>
-    alongU ? art.getColor(cut.x + (along % cut.w), cut.y + i) : art.getColor(cut.x + i, cut.y + (along % cut.h));
-  return mean(
-    Array.from({ length: alongU ? cut.h : cut.w }, (_, i) => {
-      const [a, b] = [at(k, i), at(k + 1, i)];
-      return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-    }),
-  );
-};
-
-/** A emenda não muda mais que a maior troca de dentro do desenho. */
-const expectSeamless = (art: PixelArt, cut: Rect, name: string, slack = 1.1): void => {
-  for (const alongU of [true, false]) {
-    const last = (alongU ? cut.w : cut.h) - 1;
-    const inner = Array.from({ length: last }, (_, k) => step(art, cut, k, alongU));
-    expect(step(art, cut, last, alongU), `${name} em ${alongU ? 'u' : 'v'}`).toBeLessThanOrEqual(Math.max(...inner) * slack);
-  }
-};
-
-const mean = (values: readonly number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
 
 describe('texturas dos navios', () => {
   it('continuam idênticas, byte a byte', () => {
@@ -97,7 +67,8 @@ describe('superfícies das ilhas', () => {
 });
 
 describe('recortes das ilhas', () => {
-  const decals = Object.entries(ISLAND_DECALS) as [string, IslandDecalDef][];
+  // Os de cada região têm o próprio teste.
+  const decals = (Object.entries(ISLAND_DECALS) as [string, IslandDecalDef][]).filter(([, d]) => ISLAND_SURFACES.some((s) => s.name === d.surface));
   const foliage = drawSurface(surfaceNamed('foliage'));
   const masonry = drawSurface(surfaceNamed('masonry'));
   const artOf = (decal: IslandDecalDef) => (decal.surface === 'foliage' ? foliage : masonry);

@@ -85,8 +85,8 @@ export interface SoilPatch extends Area {
   readonly kind: SoilKind;
   /** Só na classe `lava`, de 0 a 1. */
   readonly heat?: number;
-  /** Só na classe `cinder`: a cor e o tom, do escuro (0) ao claro (1). Sem eles, cinza a 0,7. */
-  readonly color?: CinderColor;
+  /** Só na classe `cinder`: a cor, que sem ela é a da cinza, e o tom, de -4 a 3. */
+  readonly cinder?: CinderColor;
   readonly tone?: number;
   /** Só acima desta altura, em metros: deixa a praia como está. */
   readonly above?: number;

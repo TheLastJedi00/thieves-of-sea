@@ -31,7 +31,7 @@ describe('tons claros das Brasas', () => {
             if (terrainAt(x, z) <= 0) continue;
             const { kind, tone = 0 } = soilAt(x, z);
             land++;
-            if (kind === 'grass' || (kind === 'cinder' && tone >= 0.5)) light++;
+            if (kind === 'grass' || (kind === 'cinder' && tone >= 0)) light++;
           }
         }
       });
