@@ -24,6 +24,9 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
       room: config.cannons.style === 'port' ? 'hold' : null,
     }),
   ),
+  ...layout.cabinProps
+    .filter(({ kind }) => kind === 'mapTable')
+    .map(({ position }, index): Station => ({ kind: 'mapTable', index, position: position.clone().add(new Vector3(0, PROP_SIZE.mapTable.y, 0)), room: 'cabin' })),
   ...(['food', 'ammo'] as const).flatMap((chest) =>
     chestsOf(layout, chest).map(
       ({ kind, position }, index): Station => ({ kind: chest === 'food' ? 'foodChest' : 'ammoChest', index, position: position.clone().add(new Vector3(0, PROP_SIZE[kind].y, 0)), room: 'hold' }),
@@ -35,8 +38,8 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
   ...layout.lamps.map(({ position, room }, index): Station => ({ kind: 'lamp', index, position, room })),
 ];
 
-/** Peça móvel que se destaca quando o posto está na mira. */
-export function stationPart({ kind, index }: Station): string {
+/** Peça móvel que se destaca quando o posto está na mira. A mesa de mapas não tem nenhuma. */
+export function stationPart({ kind, index }: Station): string | null {
   switch (kind) {
     case 'helm':
       return HELM_PART;
@@ -56,5 +59,7 @@ export function stationPart({ kind, index }: Station): string {
       return lidPart('ammo', index);
     case 'stove':
       return PAN_PART;
+    case 'mapTable':
+      return null;
   }
 }

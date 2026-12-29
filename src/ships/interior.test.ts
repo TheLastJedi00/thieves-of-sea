@@ -10,6 +10,7 @@ import { buildHull } from './parts/hull';
 import { boxesOverlap, PROP_SIZE, ShipLayout, type Box2, type PropSpot } from './layout';
 import { LAMP_REACH } from './lamps';
 import { shipNav } from './nav';
+import type { ShipUserData } from './build-ship';
 
 /** Pé-direito mínimo dos cômodos onde a tripulação anda em pé. */
 const MIN_HEADROOM = 2.0;
@@ -125,6 +126,16 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
     const cabin = new Set(layout.cabinProps.map((p) => p.kind));
     expect(cabin).toContain('mapTable');
     expect(cabin).toContain('captainChest');
+  });
+
+  it('a mesa de mapas é um posto da sala, no tampo, e pode ficar na mira', () => {
+    const { stations, parts } = ship.userData as ShipUserData;
+    const tables = stations.filter(({ kind }) => kind === 'mapTable');
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toMatchObject({ index: 0, room: 'cabin' });
+    expect(new Vector3().copy(tables[0].position).distanceTo(ship.getObjectByName('map_table')!.position)).toBeLessThan(1e-6);
+    expect(() => parts.highlight(tables[0])).not.toThrow();
+    parts.highlight(null);
   });
 
   it('os objetos não se sobrepõem, cabem no casco e ficam na faixa do cômodo', () => {

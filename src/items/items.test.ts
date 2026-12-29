@@ -120,7 +120,7 @@ describe('regras das mãos', () => {
 
   it('com as mãos vazias, opera o navio, abre baús, tira a carne e assume canhões', () => {
     expect(both(null, null)).toEqual([null, null]);
-    for (const kind of ['sail', 'capstan', 'helm'] as const) expect(both(null, at(kind))).toEqual(['operate', 'operate']);
+    for (const kind of ['sail', 'capstan', 'helm', 'mapTable'] as const) expect(both(null, at(kind))).toEqual(['operate', 'operate']);
     expect(both(null, at('lamp'))).toEqual(['operate', null]);
     expect(both(null, at('foodChest'))).toEqual(['open', null]);
     expect(both(null, at('stove'))).toEqual([null, null]);
@@ -132,7 +132,7 @@ describe('regras das mãos', () => {
 
   it('com um item, só as luminárias entre os trabalhos do navio', () => {
     for (const hand of [raw, ball]) {
-      for (const kind of ['sail', 'capstan', 'helm'] as const) expect(both(hand, at(kind))).toEqual([null, 'throw']);
+      for (const kind of ['sail', 'capstan', 'helm', 'mapTable'] as const) expect(both(hand, at(kind))).toEqual([null, 'throw']);
       expect(both(hand, at('lamp'))).toEqual(['operate', 'throw']);
       expect(both(hand, null)).toEqual([null, 'throw']);
     }
@@ -167,7 +167,7 @@ describe('regras das mãos', () => {
   });
 
   it('tem resposta para toda combinação de item e alvo', () => {
-    const kinds: StationKind[] = ['lamp', 'sail', 'capstan', 'helm', 'foodChest', 'ammoChest', 'stove', 'cannon'];
+    const kinds: StationKind[] = ['lamp', 'sail', 'capstan', 'helm', 'foodChest', 'ammoChest', 'stove', 'cannon', 'mapTable'];
     for (const hand of [null, raw, { kind: 'fish', cooked: 9 } as Meat, ball, bomb, lit]) {
       for (const kind of kinds) for (const filled of [true, false]) for (const busy of [true, false]) {
         for (const deed of both(hand, at(kind, filled, busy))) if (deed === 'throw' || deed === 'store' || deed === 'cook' || deed === 'load') expect(hand).not.toBeNull();

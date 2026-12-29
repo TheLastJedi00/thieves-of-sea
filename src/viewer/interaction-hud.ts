@@ -1,15 +1,9 @@
 import type { Prompt } from '../controls/operator';
 import type { MenuEntry } from '../items/crew';
 import type { Action } from '../input/actions';
+import { headingLabel } from '../sea/heading';
 
 const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
-const WINDS = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
-
-/** Rumo em graus e na rosa dos ventos: 0 = norte (-Z), crescendo para estibordo. */
-export function headingLabel(heading: number): string {
-  const degrees = ((Math.round((heading * 180) / Math.PI) % 360) + 360) % 360;
-  return `${String(degrees).padStart(3, '0')}° ${WINDS[Math.round(degrees / 45) % 8]}`;
-}
 
 export function helmLabel(helm: number): string {
   const notches = Math.round(helm * 8);
