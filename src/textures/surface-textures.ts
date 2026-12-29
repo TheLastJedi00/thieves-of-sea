@@ -14,7 +14,7 @@ import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
 export interface SurfaceData {
   /** RGBA sRGB, camadas em sequência. */
   color: Uint8Array;
-  /** RGBA, normal de espaço tangente. */
+  /** RGBA, normal de espaço tangente. O alfa diz quanto o pixel não brilha com o calor: 255 na superfície comum. */
   normal: Uint8Array;
   size: number;
   layers: number;
@@ -36,7 +36,9 @@ export function generateSurfaceData(defs: readonly SurfaceDef[] = SURFACES): Sur
   defs.forEach((def, i) => {
     const art = drawSurface(def);
     color.set(art.color, i * layerBytes);
-    heightToNormals(art.height, size, def.normalStrength, normal.subarray(i * layerBytes, (i + 1) * layerBytes));
+    const own = normal.subarray(i * layerBytes, (i + 1) * layerBytes);
+    heightToNormals(art.height, size, def.normalStrength, own);
+    art.glow?.forEach((glow, k) => (own[4 * k + 3] = 255 - Math.round(255 * glow)));
   });
   return { color, normal, size, layers: defs.length };
 }

@@ -7,7 +7,7 @@ import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
 import type { PieceData } from './pieces';
 import type { PlantPatch, PlantSpot } from './plants';
-import type { SoilKind } from './soil';
+import type { CinderColor, SoilKind } from './soil';
 
 /** Posto avançado, grande, média e pequena. */
 export type IslandKind = 'outpost' | 'large' | 'medium' | 'small';
@@ -81,6 +81,9 @@ export interface SoilPatch extends Area {
   readonly kind: SoilKind;
   /** Só na classe `lava`, de 0 a 1. */
   readonly heat?: number;
+  /** Só na classe `cinder`: a cor, que sem ela é a da cinza, e o tom, de -4 a 3. */
+  readonly cinder?: CinderColor;
+  readonly tone?: number;
 }
 
 /** Onde o navio para e com que rumo chega, como está escrito nos dados. O porto inteiro é `harborOf`. */
