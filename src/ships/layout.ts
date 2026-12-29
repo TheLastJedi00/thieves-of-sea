@@ -51,6 +51,8 @@ const HAND_HEIGHT = 1.25;
 const ROPE_GAP = 0.12;
 /** Espaço diante de uma corda, para quem a puxa. */
 const STANDING = 0.6;
+/** Entre a mesa do capitão e o forro da popa: o corpo dá a volta nela e chega ao baú. */
+const TABLE_AISLE = 0.75;
 /** Altura da ponta do pau de amarração acima do piso, e quanto a corda fica para dentro dele. */
 const BRACE_HEAD = 2.3;
 const BRACE_INSET = 0.09;
@@ -955,7 +957,7 @@ export class ShipLayout {
     };
     for (const room of this.rooms) {
       const middle = shape.z((room.from + room.to) / 2);
-      if (room.id === 'cabin') hang(room, 0.45, this.cabinProps.find((p) => p.kind === 'mapTable')?.position.z ?? middle);
+      if (room.id === 'cabin') hang(room, 0.45, this.cabinProps.find((p) => p.kind === 'mapTable')!.position.z);
       else if (room.id === 'hold') {
         const low = this.holdProps.filter((p) => p.kind !== 'stove');
         const targets = config.hull.length < 15 ? [0.5] : [0.25, 0.75];
@@ -999,22 +1001,19 @@ export class ShipLayout {
     }
   }
 
-  /** Mesa de mapas no meio da sala, baú encostado a estibordo e, no Galeão, estante a bombordo. */
+  /** Mesa de mapas no eixo, diante das janelas de popa; baú encostado a estibordo e, no Galeão, estante a bombordo. */
   private placeCabinProps(): void {
     const { config, shape } = this;
     const { from, to } = this.cabinRange;
     const level = this.cabinLevel;
     const floor = (s: number) => this.cabinFloorY(s);
-    // Mesa: no eixo, logo a vante do meio da sala, livre de mastros e com passagem até o baú.
     const size = PROP_SIZE.mapTable;
-    for (let s = (from + to) / 2 + 0.25 / shape.length; s > from + 0.03; s -= 0.005) {
-      const z = shape.z(s);
-      const box = { x0: -size.x / 2, x1: size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
-      if (this.collides(box, level)) continue;
-      this.add('prop', 'mapTable', level, box);
-      this.cabinProps.push({ kind: 'mapTable', position: new Vector3(0, floor(s), z), side: 0 });
-      break;
-    }
+    // O espelho se inclina para fora: o lugar mais estreito é ao pé dele.
+    const z = shape.transomZ(0, floor(0)) - LINING_INSET - TABLE_AISLE - size.z / 2;
+    const box = { x0: -size.x / 2, x1: size.x / 2, z0: z - size.z / 2, z1: z + size.z / 2 };
+    if (this.collides(box, level)) throw new Error(`${config.name}: sem espaço para a mesa do capitão`);
+    this.add('prop', 'mapTable', level, box);
+    this.cabinProps.push({ kind: 'mapTable', position: new Vector3(0, floor(0.5 - z / shape.length), z), side: 0 });
     const chest = this.findWallSpot('captainChest', from, to, level, floor, [1]);
     if (chest) this.cabinProps.push(chest);
     if (config.hull.length >= 30) {
