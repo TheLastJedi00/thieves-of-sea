@@ -211,10 +211,75 @@ export const PALM_MEDIUM: readonly IslandData[] = [
   {
     id: 'rede', name: 'Ilha da Rede', kind: 'medium', x: -4300, z: 4200, radius: 165, height: 37,
     rise: 30, ground: 2.5, shoal: 55,
-    coast: [[1, -124], [51, -109], [93, -81], [124, -60], [134, -3], [155, 54], [124, 103], [53, 120], [5, 140], [-53, 119], [-92, 108], [-129, 57], [-134, 9], [-143, -54], [-110, -93], [-46, -128]],
+    coast: [[1, -124], [51, -109], [93, -86], [130, -66], [150, -6], [155, 54], [124, 103], [53, 120], [5, 140], [-53, 119], [-92, 108], [-129, 57], [-134, 9], [-143, -54], [-110, -93], [-46, -128]],
+    // Dois patamares e o alto, em escada de oeste para leste.
     forms: [
-      { kind: 'hill', x: 25, z: -5, radius: 120, across: 98, turn: 95, height: 37 },
-      { kind: 'plateau', x: -45, z: 5, radius: 85, across: 70, turn: 120, top: 0.55, height: 14 },
+      { kind: 'plateau', x: -86, z: 5, radius: 60, across: 50, turn: 0, top: 0.5, height: 9 },
+      { kind: 'plateau', x: -15, z: 0, radius: 86, across: 84, turn: 0, top: 0.38, height: 20 },
+      { kind: 'hill', x: 58, z: -4, radius: 96, across: 94, turn: 95, height: 37 },
+    ],
+    trails: [{ path: [[-22, 122], [-39, 72], [-84, 6], [-64, -14], [-44, -8], [-15, 3], [10, 3], [32, -10], [58, -4]], width: 2.4 }],
+    soils: [
+      { kind: 'forest', x: 84, z: -8, radius: 80, across: 56, turn: 0 },
+      // A terra à mostra nos degraus separa os patamares, de capim.
+      { kind: 'forest', x: -14, z: 0, radius: 62, across: 59 },
+      { kind: 'grass', x: -92, z: 5, radius: 44, across: 26 },
+      { kind: 'grass', x: -12, z: 0, radius: 37, across: 35 },
+      { kind: 'grass', x: 58, z: -4, radius: 24 },
+    ],
+    pieces: [
+      {
+        // Viveiro: quatro tanques de pedra na água rasa, como a malha de uma rede, com um passadiço no meio e portais para o mar.
+        kind: 'ruin', id: 'viveiro', x: -27, z: 134.5, heading: 200, skyline: true,
+        parts: [
+          { part: 'slab', at: [0, -2.5], up: -2, width: 2, depth: 21, rise: 2.75 },
+          { part: 'slab', at: [0, -15], up: -2, width: 5, depth: 4, rise: 2.75 },
+          { part: 'wall', at: [-11, -4], up: -2, turn: 90, length: 18, height: 2.75 },
+          { part: 'wall', at: [11, -4], up: -2, turn: 270, length: 18, height: 2.75, end: 2.25 },
+          { part: 'wall', at: [-3, -4], up: -2, length: 4, height: 2.75 },
+          { part: 'wall', at: [-8.875, -4], up: -2, length: 3.75, height: 2.75 },
+          { part: 'wall', at: [3, -4], up: -2, length: 4, height: 2.75 },
+          { part: 'wall', at: [9, -4], up: -2, length: 3.5, height: 2.75, end: 2.25 },
+          { part: 'wall', at: [-3.475, -13.5], up: -2, length: 1.95, height: 2.75 },
+          { part: 'portal', at: [-6, -13.5], up: -2, height: 4.75 },
+          { part: 'wall', at: [-9.15, -13.5], up: -2, length: 3.2, height: 2.75 },
+          { part: 'wall', at: [3.475, -13.5], up: -2, length: 1.95, height: 2.75 },
+          { part: 'portal', at: [6, -13.5], up: -2, height: 4.75 },
+          { part: 'column', at: [-2.4, 12], height: 4 },
+          { part: 'column', at: [2.4, 12], height: 1.75, broken: true },
+          { part: 'fallen-column', at: [6, 13], turn: 0, length: 4.5 },
+          { part: 'block', at: [-5.5, 13], symbol: true },
+          { part: 'block', at: [0, -16.2], up: 0.75, symbol: true },
+        ],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 128, z: 62, heading: 120 },
+      { id: 'ruina.1', kind: 'ruin', x: -22, z: 122, heading: 200 },
+      { id: 'ruina.2', kind: 'ruin', x: -32.1, z: 147.4, y: 0.44, heading: 200 },
+    ],
+    digs: [[-96, 0], [-14, -12], [60, 108], [-100, 66], [-100, -80], [118, 78], [6, -106]],
+    plants: {
+      patches: [
+        { kinds: 'tree', x: 88, z: -8, radius: 76, across: 50, turn: 0, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: 88, z: -8, radius: 72, across: 48, turn: 0, every: 16 },
+        // Os patamares são de capim, e a borda de cada um, de arbustos.
+        { kinds: { grass: 8, flowers: 1 }, x: -90, z: 5, radius: 36, across: 24, every: 5 },
+        { kinds: { grass: 8, flowers: 1 }, x: -14, z: 0, radius: 32, every: 5 },
+        { kinds: { bush: 2, fern: 1 }, x: -34, z: 2, radius: 88, across: 58, turn: 90, every: 24 },
+        { kinds: { palm: 3, uprightPalm: 1, bentPalm: 1 }, x: 40, z: 0, radius: 125, across: 130, turn: 90, every: 380 },
+        { kinds: { boulder: 2, flatRock: 1 }, x: -118, z: -60, radius: 34, across: 20, turn: 10, every: 70 },
+        { kinds: 'coral', x: 0, z: 0, radius: 210, every: 220 },
+      ],
+      spots: [[54, -14], [66, -13], [70, -2], [62, 8], [50, 6]].map(([x, z], i): PlantSpot => ({ kind: 'uprightPalm', x, z, size: 1.2, turn: 72 * i })),
+    },
+    animals: [
+      { kind: 'gull', x: -30, z: 140, radius: 40, count: 7 },
+      { kind: 'hen', x: -90, z: 4, radius: 18, count: 5 },
+      { kind: 'hen', x: -12, z: -2, radius: 16, count: 3 },
+      { kind: 'fish', x: -39, z: 167, radius: 9, count: 8 },
+      { kind: 'fish', x: -62, z: 156, radius: 9, count: 8 },
+      { kind: 'fish', x: 6, z: 172, radius: 9, count: 8 },
     ],
   },
   {
