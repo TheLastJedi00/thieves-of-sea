@@ -1,7 +1,7 @@
 /**
- * Mapa de navegação de um navio e as consultas de piso, teto e colisão do corpo do jogador.
- * Tudo em metros e no espaço do navio (proa em -Z, Y para cima), então o balanço não entra na
- * conta. Puro: sem Three.js, DOM nem hora do sistema.
+ * Piso, teto e colisão do corpo do jogador, e o andar e o cair sobre eles. `NavSpace` é o que um lugar
+ * responde; `ShipNav`, o mapa de navegação de um navio, em metros e no espaço dele (proa em -Z, Y para
+ * cima), então o balanço não entra na conta. Puro: sem Three.js, DOM nem hora do sistema.
  */
 
 /** Retângulo no plano do convés. */
@@ -87,6 +87,28 @@ export interface Support {
   readonly y: number;
 }
 
+/** Lugar livre mais próximo. `clear` é falso quando o corpo não cabe ali. */
+export interface Resolved {
+  readonly x: number;
+  readonly z: number;
+  readonly clear: boolean;
+}
+
+/** O que `move` e `fall` precisam saber de um lugar. */
+export interface NavSpace {
+  /** Superfície mais alta até `feetY + step` sob o centro do corpo, ou `null` se não houver nada embaixo. */
+  supportAt(x: number, z: number, feetY: number, step: number): Support | null;
+  /** Superfície mais baixa acima de `feetY + step`; `Infinity` a céu aberto. */
+  ceilingAt(x: number, z: number, feetY: number, step: number): number;
+  /** Empurra o corpo para fora do que o bloqueia. Onde ele já cabe, devolve o mesmo ponto. */
+  resolve(x: number, z: number, feetY: number): Resolved;
+  /** Se o centro do corpo, indo de `from` a `to`, atravessa algo sem espessura que o bloqueia. */
+  crosses(from: Vec3, to: Vec3): boolean;
+}
+
+/** Um lugar por onde se anda: o mapa de um navio ou qualquer outro espaço. */
+export type Place = ShipNav | NavSpace;
+
 /** Lado das células do índice e alcance garantido das consultas em volta de um ponto. */
 const CELL = 1;
 const REACH = 0.75;
@@ -94,30 +116,6 @@ const REACH = 0.75;
 interface Nearby {
   readonly walls: readonly NavWall[];
   readonly blocks: readonly NavBlock[];
-}
-
-const indexes = new WeakMap<ShipNav, Map<string, Nearby>>();
-
-/** Paredes e blocos a até `REACH` do ponto, com as células montadas sob demanda. */
-function nearby(nav: ShipNav, x: number, z: number): Nearby {
-  let index = indexes.get(nav);
-  if (!index) indexes.set(nav, (index = new Map()));
-  const ix = Math.floor(x / CELL);
-  const iz = Math.floor(z / CELL);
-  const key = `${ix},${iz}`;
-  let cell = index.get(key);
-  if (!cell) {
-    const cx = (ix + 0.5) * CELL;
-    const cz = (iz + 0.5) * CELL;
-    const reach = REACH + CELL * Math.SQRT1_2;
-    const near = (p: Point) => Math.hypot(cx - p.x, cz - p.z) <= reach;
-    cell = {
-      walls: nav.walls.filter((w) => near(closestOnWall(w, cx, cz))),
-      blocks: nav.blocks.filter((b) => near(closestOnRect(b, cx, cz))),
-    };
-    index.set(key, cell);
-  }
-  return cell;
 }
 
 interface Point {
@@ -151,98 +149,139 @@ function rampHeight(r: NavRamp, x: number, z: number): number {
   return r.from + (r.to - r.from) * t;
 }
 
-/**
- * Superfície mais alta até `feetY + step` sob o centro do corpo, entre pisos, rampas e topos de
- * blocos, ou `null` se não houver nada embaixo.
- */
-export function supportAt(nav: ShipNav, x: number, z: number, feetY: number, step: number): Support | null {
-  const limit = feetY + step + EPSILON;
-  let best: Support | null = null;
-  const offer = (kind: Support['kind'], id: string, y: number) => {
-    if (y <= limit && (!best || y > best.y)) best = { kind, id, y };
-  };
-  for (const f of nav.floors) if (onFloor(f, x, z)) offer('floor', f.id, f.height(z));
-  for (const r of nav.ramps) if (inRect(r, x, z)) offer('ramp', r.id, rampHeight(r, x, z));
-  for (const b of nearby(nav, x, z).blocks) if (inRect(b, x, z)) offer('block', '', b.y1);
-  return best;
-}
-
-/** Piso, rampa ou base de bloco mais baixa acima de `feetY + step`; `Infinity` a céu aberto. */
-export function ceilingAt(nav: ShipNav, x: number, z: number, feetY: number, step: number): number {
-  const limit = feetY + step + EPSILON;
-  let lowest = Infinity;
-  const offer = (y: number) => {
-    if (y > limit && y < lowest) lowest = y;
-  };
-  for (const f of nav.floors) if (onFloor(f, x, z)) offer(f.height(z));
-  for (const r of nav.ramps) if (inRect(r, x, z)) offer(rampHeight(r, x, z));
-  for (const b of nearby(nav, x, z).blocks) if (inRect(b, x, z)) offer(b.y0);
-  return lowest;
-}
-
 /** Se algo entre `y0` e `y1` pega o corpo entre o degrau e a cabeça. */
 const blocksBody = (o: { readonly y0: number; readonly y1: number }, feetY: number): boolean =>
   o.y1 > feetY + STEP_HEIGHT + EPSILON && o.y0 < feetY + PLAYER_HEIGHT - EPSILON;
 
-/** Se o corpo, com os pés em `feetY`, se sobrepõe a alguma parede ou lado de bloco. */
-export function overlaps(nav: ShipNav, x: number, z: number, feetY: number): boolean {
-  const { walls, blocks } = nearby(nav, x, z);
-  const touches = (p: Point) => Math.hypot(x - p.x, z - p.z) < PLAYER_RADIUS - EPSILON;
-  return (
-    walls.some((w) => blocksBody(w, feetY) && touches(closestOnWall(w, x, z))) ||
-    blocks.some((b) => blocksBody(b, feetY) && touches(closestOnRect(b, x, z)))
-  );
+/** De que lado da reta de `a` a `b` está o ponto. */
+const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number): number => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+
+const spaces = new WeakMap<ShipNav, NavSpace>();
+
+/** O espaço de um navio ou de qualquer mapa no formato dele. É sempre o mesmo para o mesmo mapa. */
+export function shipSpace(nav: ShipNav): NavSpace {
+  let space = spaces.get(nav);
+  if (!space) spaces.set(nav, (space = createShipSpace(nav)));
+  return space;
 }
 
-/**
- * Empurra o corpo para fora das paredes e dos blocos pelo menor caminho, em rodadas, para
- * resolver cantos. `clear` é falso quando ele não cabe ali.
- */
-export function resolve(nav: ShipNav, x: number, z: number, feetY: number): Point & { clear: boolean } {
-  const pushFrom = (p: Point): boolean => {
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const distance = Math.hypot(dx, dz);
-    if (distance >= PLAYER_RADIUS - EPSILON || distance === 0) return false;
-    x = p.x + (dx / distance) * PLAYER_RADIUS;
-    z = p.z + (dz / distance) * PLAYER_RADIUS;
-    return true;
-  };
-  for (let i = 0; i < MAX_PUSHES; i++) {
-    const { walls, blocks } = nearby(nav, x, z);
-    let pushed = false;
-    for (const b of blocks) {
-      if (!blocksBody(b, feetY)) continue;
-      if (inRect(b, x, z)) {
-        leaveRect(b);
-        pushed = true;
-      } else pushed = pushFrom(closestOnRect(b, x, z)) || pushed;
+export const spaceOf = (place: Place): NavSpace => ('floors' in place ? shipSpace(place) : place);
+
+function createShipSpace(nav: ShipNav): NavSpace {
+  const index = new Map<string, Nearby>();
+
+  /** Paredes e blocos a até `REACH` do ponto, com as células montadas sob demanda. */
+  function nearby(x: number, z: number): Nearby {
+    const ix = Math.floor(x / CELL);
+    const iz = Math.floor(z / CELL);
+    const key = `${ix},${iz}`;
+    let cell = index.get(key);
+    if (!cell) {
+      const cx = (ix + 0.5) * CELL;
+      const cz = (iz + 0.5) * CELL;
+      const reach = REACH + CELL * Math.SQRT1_2;
+      const near = (p: Point) => Math.hypot(cx - p.x, cz - p.z) <= reach;
+      cell = {
+        walls: nav.walls.filter((w) => near(closestOnWall(w, cx, cz))),
+        blocks: nav.blocks.filter((b) => near(closestOnRect(b, cx, cz))),
+      };
+      index.set(key, cell);
     }
-    for (const w of walls) if (blocksBody(w, feetY)) pushed = pushFrom(closestOnWall(w, x, z)) || pushed;
-    if (!pushed) break;
+    return cell;
   }
-  return { x, z, clear: !overlaps(nav, x, z, feetY) };
 
-  /** Centro dentro do bloco: sai pelo lado mais próximo. */
-  function leaveRect(b: NavBlock): void {
-    const sides = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z];
-    const side = sides.indexOf(Math.min(...sides));
-    if (side === 0) x = b.x0 - PLAYER_RADIUS;
-    else if (side === 1) x = b.x1 + PLAYER_RADIUS;
-    else if (side === 2) z = b.z0 - PLAYER_RADIUS;
-    else z = b.z1 + PLAYER_RADIUS;
+  return {
+    supportAt(x, z, feetY, step) {
+      const limit = feetY + step + EPSILON;
+      let best: Support | null = null;
+      const offer = (kind: Support['kind'], id: string, y: number) => {
+        if (y <= limit && (!best || y > best.y)) best = { kind, id, y };
+      };
+      for (const f of nav.floors) if (onFloor(f, x, z)) offer('floor', f.id, f.height(z));
+      for (const r of nav.ramps) if (inRect(r, x, z)) offer('ramp', r.id, rampHeight(r, x, z));
+      for (const b of nearby(x, z).blocks) if (inRect(b, x, z)) offer('block', '', b.y1);
+      return best;
+    },
+
+    ceilingAt(x, z, feetY, step) {
+      const limit = feetY + step + EPSILON;
+      let lowest = Infinity;
+      const offer = (y: number) => {
+        if (y > limit && y < lowest) lowest = y;
+      };
+      for (const f of nav.floors) if (onFloor(f, x, z)) offer(f.height(z));
+      for (const r of nav.ramps) if (inRect(r, x, z)) offer(rampHeight(r, x, z));
+      for (const b of nearby(x, z).blocks) if (inRect(b, x, z)) offer(b.y0);
+      return lowest;
+    },
+
+    /** Pelo menor caminho, em rodadas, para resolver cantos. */
+    resolve(x, z, feetY) {
+      // Bem em cima de uma parede não há para onde empurrar.
+      let stuck = false;
+      let pushed = true;
+      const pushFrom = (p: Point): void => {
+        const dx = x - p.x;
+        const dz = z - p.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= PLAYER_RADIUS - EPSILON) return;
+        if (distance === 0) {
+          stuck = true;
+          return;
+        }
+        x = p.x + (dx / distance) * PLAYER_RADIUS;
+        z = p.z + (dz / distance) * PLAYER_RADIUS;
+        pushed = true;
+      };
+      /** Centro dentro do bloco: sai pelo lado mais próximo. */
+      const leaveRect = (b: NavBlock): void => {
+        const sides = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z];
+        const nearest = sides.indexOf(Math.min(...sides));
+        if (nearest === 0) x = b.x0 - PLAYER_RADIUS;
+        else if (nearest === 1) x = b.x1 + PLAYER_RADIUS;
+        else if (nearest === 2) z = b.z0 - PLAYER_RADIUS;
+        else z = b.z1 + PLAYER_RADIUS;
+        pushed = true;
+      };
+      for (let i = 0; i < MAX_PUSHES && pushed; i++) {
+        const { walls, blocks } = nearby(x, z);
+        stuck = pushed = false;
+        for (const b of blocks) {
+          if (!blocksBody(b, feetY)) continue;
+          if (inRect(b, x, z)) leaveRect(b);
+          else pushFrom(closestOnRect(b, x, z));
+        }
+        for (const w of walls) if (blocksBody(w, feetY)) pushFrom(closestOnWall(w, x, z));
+      }
+      // Sem empurrão na última rodada, só resta o caso de cima; com ele, é preciso conferir.
+      return { x, z, clear: pushed ? !touches(x, z, feetY) : !stuck };
+    },
+
+    crosses: (from, to) =>
+      nearby(from.x, from.z).walls.some(
+        (w) =>
+          (blocksBody(w, from.y) || blocksBody(w, to.y)) &&
+          side(w.ax, w.az, w.bx, w.bz, from.x, from.z) * side(w.ax, w.az, w.bx, w.bz, to.x, to.z) < 0 &&
+          side(from.x, from.z, to.x, to.z, w.ax, w.az) * side(from.x, from.z, to.x, to.z, w.bx, w.bz) <= 0,
+      ),
+  };
+
+  function touches(x: number, z: number, feetY: number): boolean {
+    const { walls, blocks } = nearby(x, z);
+    const near = (p: Point) => Math.hypot(x - p.x, z - p.z) < PLAYER_RADIUS - EPSILON;
+    return walls.some((w) => blocksBody(w, feetY) && near(closestOnWall(w, x, z))) || blocks.some((b) => blocksBody(b, feetY) && near(closestOnRect(b, x, z)));
   }
 }
 
-/** Se o centro do corpo, indo de `from` a `to`, atravessa uma parede que o bloqueia. */
-function crossesWall(nav: ShipNav, from: Vec3, to: Vec3): boolean {
-  const side = (ax: number, az: number, bx: number, bz: number, x: number, z: number) => (bx - ax) * (z - az) - (bz - az) * (x - ax);
-  return nearby(nav, from.x, from.z).walls.some(
-    (w) =>
-      (blocksBody(w, from.y) || blocksBody(w, to.y)) &&
-      side(w.ax, w.az, w.bx, w.bz, from.x, from.z) * side(w.ax, w.az, w.bx, w.bz, to.x, to.z) < 0 &&
-      side(from.x, from.z, to.x, to.z, w.ax, w.az) * side(from.x, from.z, to.x, to.z, w.bx, w.bz) <= 0,
-  );
+/** As consultas de `NavSpace`, também direto no mapa de um navio. */
+export const supportAt = (place: Place, x: number, z: number, feetY: number, step: number): Support | null => spaceOf(place).supportAt(x, z, feetY, step);
+export const ceilingAt = (place: Place, x: number, z: number, feetY: number, step: number): number => spaceOf(place).ceilingAt(x, z, feetY, step);
+export const resolve = (place: Place, x: number, z: number, feetY: number): Resolved => spaceOf(place).resolve(x, z, feetY);
+
+/** Se o corpo, com os pés em `feetY`, se sobrepõe a algo que o bloqueia. */
+export function overlaps(place: Place, x: number, z: number, feetY: number): boolean {
+  const p = resolve(place, x, z, feetY);
+  return !p.clear || p.x !== x || p.z !== z;
 }
 
 /** Posição alcançada por um `move`. `ground` é `null` no ar. */
@@ -251,24 +290,25 @@ export interface Moved extends Vec3 {
 }
 
 /** Põe o corpo em (x, z) e na altura do que o sustenta, ou `null` se ele não couber ali. */
-function settle(nav: ShipNav, from: Vec3, x: number, z: number, snapDown: number): Moved | null {
+function settle(space: NavSpace, from: Vec3, x: number, z: number, snapDown: number): Moved | null {
   let y = from.y;
   let ground: Support | null = null;
+  let settled = false;
   // O empurrão muda o que está embaixo, e a altura muda o que empurra: repete até assentar.
-  for (let i = 0; i < 4; i++) {
-    const p = resolve(nav, x, z, y);
+  for (let i = 0; i < 4 && !settled; i++) {
+    const p = space.resolve(x, z, y);
     if (!p.clear) return null;
     ({ x, z } = p);
-    const support = supportAt(nav, x, z, from.y, STEP_HEIGHT);
+    const support = space.supportAt(x, z, from.y, STEP_HEIGHT);
     ground = support && support.y >= from.y - snapDown - EPSILON ? support : null;
     const nextY = ground ? ground.y : from.y;
-    if (nextY === y && i > 0) break;
+    settled = nextY === y && i > 0;
     y = nextY;
   }
-  if (overlaps(nav, x, z, y)) return null;
-  if (ceilingAt(nav, x, z, y, STEP_HEIGHT) < y + PLAYER_HEIGHT - EPSILON) return null;
+  if (!settled && overlaps(space, x, z, y)) return null;
+  if (space.ceilingAt(x, z, y, STEP_HEIGHT) < y + PLAYER_HEIGHT - EPSILON) return null;
   const to = { x, y, z, ground };
-  return crossesWall(nav, from, to) ? null : to;
+  return space.crosses(from, to) ? null : to;
 }
 
 /**
@@ -276,20 +316,20 @@ function settle(nav: ShipNav, from: Vec3, x: number, z: number, snapDown: number
  * rampas e, com `grounded`, desce colado ao chão. Onde o corpo não cabe, tenta um eixo de cada
  * vez. Devolve `null` quando não há como se mover.
  */
-export function move(nav: ShipNav, from: Vec3, x: number, z: number, grounded: boolean): Moved | null {
+export function move(space: NavSpace, from: Vec3, x: number, z: number, grounded: boolean): Moved | null {
   const snapDown = grounded ? STEP_HEIGHT : 0;
-  const direct = settle(nav, from, x, z, snapDown);
+  const direct = settle(space, from, x, z, snapDown);
   if (direct || (x === from.x && z === from.z)) return direct;
   const [first, second] = Math.abs(x - from.x) >= Math.abs(z - from.z) ? [[x, from.z], [from.x, z]] : [[from.x, z], [x, from.z]];
-  return settle(nav, from, first[0], first[1], snapDown) ?? settle(nav, from, second[0], second[1], snapDown);
+  return settle(space, from, first[0], first[1], snapDown) ?? settle(space, from, second[0], second[1], snapDown);
 }
 
 /**
  * Cai `distance` metros. Pousa na primeira superfície do trajeto, sem atravessá-la. Entre
  * obstáculos apertados demais para o corpo, devolve `null`: ele fica apoiado nas quinas.
  */
-export function fall(nav: ShipNav, from: Vec3, distance: number): Moved | null {
-  const support = supportAt(nav, from.x, from.z, from.y, 0);
+export function fall(space: NavSpace, from: Vec3, distance: number): Moved | null {
+  const support = space.supportAt(from.x, from.z, from.y, 0);
   if (support && support.y >= from.y - distance) return { x: from.x, y: support.y, z: from.z, ground: support };
-  return settle(nav, { x: from.x, y: from.y - distance, z: from.z }, from.x, from.z, 0);
+  return settle(space, { x: from.x, y: from.y - distance, z: from.z }, from.x, from.z, 0);
 }
