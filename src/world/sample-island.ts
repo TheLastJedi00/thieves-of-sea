@@ -62,6 +62,9 @@ export const SAMPLE: Island = {
     { kind: 'pig', x: 90, z: 20, radius: 50, count: 6 },
     { kind: 'hen', x: 0, z: 14, radius: 18, count: 8 },
     { kind: 'fish', x: -200, z: 0, radius: 15, count: 8 },
+    { kind: 'lizard', x: 120, z: 40, radius: 45, count: 6 },
+    { kind: 'frigate', x: 20, z: -85, radius: 40, count: 3 },
+    { kind: 'bat', x: 10, z: -10, radius: 1, count: 8, heading: 0 },
     { kind: 'fish', x: 190, z: 60, radius: 15, count: 8 },
   ],
 };

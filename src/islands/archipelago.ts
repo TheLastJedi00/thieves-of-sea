@@ -114,7 +114,7 @@ export class Archipelago {
     const sightOf = (island: Island): number => terrain.sightOf(island);
     this.fauna.reserve(loader.seen);
     this.flora.update(camera, loader.seen, sightOf);
-    this.fauna.update(camera, loader.seen, t, sightOf);
+    this.fauna.update(camera, loader.seen, t, sightOf, dt);
     const view = { eye: camera.position, detail: terrain.detail, farthest: atmosphere.fogEnd, bedReach: terrain.bedReach, sightOf };
     pieces.update(view, terrain.position, dt);
     this.skyline.update(camera.position, atmosphere.lightDirection, dt);
