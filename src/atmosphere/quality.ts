@@ -16,12 +16,14 @@ export interface QualitySettings {
   readonly terrainDetail: number;
   /** Até onde se vê o fundo do mar através da água, em metros da câmera. */
   readonly seabedReach: number;
+  /** Triângulos das peças das ilhas (grutas, ruínas, naufrágios) num quadro. */
+  readonly pieceTriangles: number;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80 },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150 },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150 },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, terrainDetail: 24, seabedReach: 80, pieceTriangles: 6_000 },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, terrainDetail: 40, seabedReach: 150, pieceTriangles: 10_000 },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, terrainDetail: 60, seabedReach: 150, pieceTriangles: 16_000 },
 };
 
 const MIN_FPS = 30;

@@ -195,12 +195,12 @@ export class LandReach {
         else if (away <= LEAP_REACH + ZONE_MARGIN) this.flags[id] |= TEMPTING;
       });
     };
-    for (const { z0, z1, height, halfWidth } of floors) {
+    for (const { z0, z1, height, halfWidth, center = () => 0 } of floors) {
       const parts = Math.max(1, Math.ceil((z1 - z0) / 4));
       for (let i = 0; i < parts; i++) {
         const [a, b] = [z0 + ((z1 - z0) * i) / parts, z0 + ((z1 - z0) * (i + 1)) / parts];
-        const half = Math.max(halfWidth(a), halfWidth((a + b) / 2), halfWidth(b));
-        stamp({ x0: -half, x1: half, z0: a, z1: b }, piece.y + Math.max(height(a), height(b)));
+        const spots = [a, (a + b) / 2, b];
+        stamp({ x0: Math.min(...spots.map((z) => center(z) - halfWidth(z))), x1: Math.max(...spots.map((z) => center(z) + halfWidth(z))), z0: a, z1: b }, piece.y + Math.max(height(a), height(b)));
       }
     }
     for (const ramp of ramps) stamp(ramp, piece.y + Math.max(ramp.from, ramp.to));

@@ -119,10 +119,10 @@ export const inHole = (hole: HoleBox, x: number, y: number, z: number): boolean 
 function areaOf({ nav, soilArea }: SolidPiece): NavRect {
   const rects: NavRect[] = [...nav.ramps, ...nav.blocks, ...(soilArea ? [soilArea] : [])];
   for (const { ax, az, bx, bz } of nav.walls) rects.push({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) });
-  for (const { z0, z1, halfWidth } of nav.floors) {
-    // A largura muda ao longo do piso: 16 trechos bastam para o alcance do índice.
-    const half = Math.max(...Array.from({ length: 17 }, (_, i) => halfWidth(z0 + ((z1 - z0) * i) / 16)));
-    rects.push({ x0: -half, x1: half, z0, z1 });
+  for (const { z0, z1, halfWidth, center = () => 0 } of nav.floors) {
+    // A largura e o meio mudam ao longo do piso: 16 trechos bastam para o alcance do índice.
+    const spots = Array.from({ length: 17 }, (_, i) => z0 + ((z1 - z0) * i) / 16);
+    rects.push({ x0: Math.min(...spots.map((z) => center(z) - halfWidth(z))), x1: Math.max(...spots.map((z) => center(z) + halfWidth(z))), z0, z1 });
   }
   const all = (pick: (rect: NavRect) => number): number[] => rects.map(pick);
   return { x0: Math.min(...all((r) => r.x0)), x1: Math.max(...all((r) => r.x1)), z0: Math.min(...all((r) => r.z0)), z1: Math.max(...all((r) => r.z1)) };
@@ -147,7 +147,6 @@ export const cornersOf = ({ area: { x0, x1, z0, z1 }, worldX, worldZ }: PlacedPi
   [[x0, z0], [x0, z1], [x1, z1], [x1, z0]].map(([x, z]): Point => [worldX(x, z), worldZ(x, z)]);
 
 interface IslandSolids {
-  readonly pieces: readonly SolidPiece[];
   readonly placed: readonly PlacedPiece[];
   readonly holes: readonly HoleBox[];
   readonly obstacles: readonly Obstacle[];
@@ -159,12 +158,20 @@ interface IslandSolids {
 /** O que há de sólido nas ilhas de um relevo. */
 export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources: SolidSources = SOLID_SOURCES): Solids {
   const known = new Map<Island, IslandSolids>();
+  const pieces = new Map<Island, readonly SolidPiece[]>();
   const cells = new Map<number, NearSolids>();
+
+  /** Só as peças: quem as desenha ao longe não precisa dos milhares de troncos. */
+  const piecesOf = (island: Island): readonly SolidPiece[] => {
+    let own = pieces.get(island);
+    if (!own) pieces.set(island, (own = sources.pieces.flatMap((source) => source(island, land))));
+    return own;
+  };
 
   const solidsOn = (island: Island): IslandSolids => {
     let solids = known.get(island);
     if (!solids) {
-      const pieces = sources.pieces.flatMap((source) => source(island, land));
+      const pieces = piecesOf(island);
       const obstacles = [...sources.obstacles.flatMap((source) => source(island, land)), ...pieces.flatMap((piece) => piece.obstacles)];
       const bins = new Map<number, Obstacle[]>();
       for (const obstacle of obstacles) {
@@ -174,7 +181,7 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
         else bins.set(key, [obstacle]);
       }
       const widest = obstacles.reduce((widest, { radius }) => Math.max(widest, radius), 0);
-      solids = { pieces, placed: pieces.map(placed), holes: pieces.flatMap(({ holes }) => holes), obstacles, bins, widest };
+      solids = { placed: pieces.map(placed), holes: pieces.flatMap(({ holes }) => holes), obstacles, bins, widest };
       known.set(island, solids);
     }
     return solids;
@@ -219,7 +226,7 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
       }
       return cell;
     },
-    piecesOf: (island) => solidsOn(island).pieces,
+    piecesOf,
     obstaclesOf: (island) => solidsOn(island).obstacles,
   };
 }
