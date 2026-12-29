@@ -8,8 +8,17 @@ import { SHIPS, buildShip } from './index';
 import { ShipLayout } from './layout';
 import { shipNav } from './nav';
 
-/** Circulação e altura do piso de um navio. Um arquivo de teste por navio, para rodarem em paralelo. */
-export function describeNav(id: string): void {
+/** Partes da suíte: até onde se chega, a volta e o piso, e as caminhadas longas. */
+type NavPart = 'reach' | 'back' | 'walk';
+
+/**
+ * Circulação e altura do piso de um navio. Um arquivo de teste por navio, e por parte nos grandes,
+ * para rodarem em paralelo. Sem `part`, roda tudo.
+ */
+export function describeNav(id: string, part?: NavPart): void {
+  const test = (of: NavPart, name: string, run: () => void, timeout?: number) => {
+    if (part === undefined || part === of) it(name, run, timeout);
+  };
   const config = SHIPS.find((c) => c.id === id)!;
   describe(`Mapa de navegação: ${config.name}`, () => {
     const shape = new HullShape(config);
@@ -26,13 +35,13 @@ export function describeNav(id: string): void {
       places.push([`castelo ${i}`, new Vector3((x.x0 + x.x1) / 2, shape.mainDeckY(s) + c.height, shape.z(s))]);
     });
 
-    it('do convés se chega andando a todos os cômodos e conveses', () => {
+    test('reach', 'do convés se chega andando a todos os cômodos e conveses', () => {
       const reach = reachable(nav, start);
       expect(reach.has(deck.x, deck.y, deck.z, 1.5), 'convés').toBe(true);
       for (const [name, p] of places) expect(reach.has(p.x, p.y, p.z, 0.4), name).toBe(true);
     }, 60000);
 
-    it('sala e porão se ligam por dentro, e o canto da escada dá na porta da sala', () => {
+    test('reach', 'sala e porão se ligam por dentro, e o canto da escada dá na porta da sala', () => {
       // Sem a outra rota, que esconderia uma ligação bloqueada.
       const without = (...ids: string[]) => ({ ...nav, ramps: nav.ramps.filter((r) => !ids.includes(r.id)) });
       const { hole } = (layout.passage ?? layout.cabinStair)!;
@@ -47,7 +56,7 @@ export function describeNav(id: string): void {
       expect(reachable(without('passage', 'cabin_stair'), top, 0.2).has(start.x, start.y, start.z, 0.4), 'da escada interna à porta').toBe(true);
     }, 60000);
 
-    it('toda escada se sobe e se desce em linha reta, sem nada no caminho', () => {
+    test('reach', 'toda escada se sobe e se desce em linha reta, sem nada no caminho', () => {
       for (const ramp of nav.ramps) {
         const alongX = ramp.axis === 'x';
         const [low, high] = [Math.min(ramp.from, ramp.to), Math.max(ramp.from, ramp.to)];
@@ -71,15 +80,15 @@ export function describeNav(id: string): void {
       }
     });
 
-    it('de cada cômodo e convés se volta ao convés principal', () => {
+    test('back', 'de cada cômodo e convés se volta ao convés principal', () => {
       for (const [name, p] of places) expect(reachable(nav, p, 0.25).has(start.x, start.y, start.z, 0.4), name).toBe(true);
     }, 120000);
 
-    it('nem caindo das bordas se sai do navio', () => {
+    test('back', 'nem caindo das bordas se sai do navio', () => {
       expect(reachable(nav, start, 0.2, { allowFall: true }).leaks).toEqual([]);
     }, 60000);
 
-    it('em caminhadas aleatórias longas, não atravessa parede, não sai do casco nem fica preso', () => {
+    test('walk', 'em caminhadas aleatórias longas, não atravessa parede, não sai do casco nem fica preso', () => {
       const random = (seed: number) => () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 2 ** 32;
@@ -117,7 +126,7 @@ export function describeNav(id: string): void {
       });
     }, 120000);
 
-    it('a altura do mapa é a do piso desenhado', () => {
+    test('back', 'a altura do mapa é a do piso desenhado', () => {
       const position = (ship.getObjectByName('hull') as Mesh).geometry.getAttribute('position');
       const point = (i: number) => new Vector3().fromBufferAttribute(position, i);
       const triangles = Array.from({ length: position.count / 3 }, (_, t) => [point(3 * t), point(3 * t + 1), point(3 * t + 2)]);
