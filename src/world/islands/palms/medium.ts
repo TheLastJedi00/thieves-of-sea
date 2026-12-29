@@ -284,10 +284,62 @@ export const PALM_MEDIUM: readonly IslandData[] = [
   },
   {
     id: 'mangue-fundo', name: 'Mangue Fundo', kind: 'medium', x: -4350, z: 2250, radius: 140, height: 27,
-    rise: 20, ground: 1.2, shoal: 55,
+    rise: 20, ground: 0.7, shoal: 55,
     coast: [[8, -114], [28, -93], [37, -64], [94, -80], [122, -58], [134, -18], [121, 22], [122, 55], [84, 82], [33, 56], [32, 94], [-9, 126], [-33, 133], [-79, 108], [-89, 76], [-100, 39], [-80, 7], [-89, -8], [-124, -60], [-110, -85], [-70, -95], [-42, -117]],
     forms: [
-      { kind: 'hill', x: -12, z: 2, radius: 87, across: 71, turn: 142, height: 27 },
+      { kind: 'hill', x: -16, z: 6, radius: 87, across: 71, turn: 142, height: 27 },
+      { kind: 'hill', x: -36, z: 96, radius: 50, across: 40, turn: 90, height: 2.6 },
+    ],
+    channels: [
+      // Na ponta de leste, um canal de enseada a enseada, com um braço até a costa.
+      { path: [[40, -61, -1.6], [58, -40, -1.6], [64, -12, -1.6], [80, 10, -1.6], [70, 34, -1.6], [36, 55, -1.6]], width: 4, bank: 0.5 },
+      { path: [[64, -12, -1.6], [96, -22, -1.6], [130, -20, -1.6]], width: 3, bank: 0.5 },
+      { path: [[80, 10, -1.6], [102, 34, -1.6], [118, 40, -1.6]], width: 3, bank: 0.5 },
+      // E outro atravessa a do noroeste.
+      { path: [[-87, -10, -1.6], [-92, -44, -1.6], [-72, -66, -1.6], [-68, -93, -1.6]], width: 4, bank: 0.5 },
+    ],
+    trails: [{ path: [[-30, 126], [-12, 72], [-16, 58], [-12, 51], [-6, 42], [-3, 21], [-15, 6]], width: 2.4 }],
+    soils: [
+      { kind: 'mud', x: 88, z: -8, radius: 78, across: 56 },
+      { kind: 'mud', x: -92, z: -52, radius: 52, across: 40 },
+      { kind: 'mud', x: 28, z: 78, radius: 30, across: 12 },
+      { kind: 'forest', x: -16, z: 6, radius: 70, across: 56, turn: 142 },
+    ],
+    pieces: [
+      {
+        // Chalupa que a maré levou canal adentro: tombou, e o mangue cresceu em volta.
+        kind: 'wreck', id: 'naufragio', x: 73, z: 0, heading: 322,
+        hull: { ship: 'sloop', from: 0, to: 0.88, buried: 0.4, roll: -22, pitch: 5, gaps: 1 },
+        parts: [
+          { part: 'spar', at: [5, 1], turn: 12, length: 8 },
+          { part: 'planks', at: [-4.5, 4.5], turn: 50, width: 1.4, length: 2.4 },
+        ],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -38, z: 122, heading: 200 },
+      { id: 'naufragio.1', kind: 'wreck', x: 82, z: -7, heading: 230 },
+      { id: 'canal.1', kind: 'landmark', x: -78, z: -78, heading: 160 },
+    ],
+    digs: [[-32, 108], [-50, 96], [-22, 88], [-24, -10], [-42, 84]],
+    plants: {
+      patches: [
+        { kinds: 'mangrove', x: 88, z: -8, radius: 80, across: 56, every: 17 },
+        { kinds: 'mangrove', x: -92, z: -52, radius: 54, across: 42, every: 17 },
+        { kinds: 'mangrove', x: 28, z: 78, radius: 32, across: 16, every: 17 },
+        { kinds: 'tree', x: -16, z: 6, radius: 66, across: 52, turn: 142, every: 60 },
+        { kinds: { fern: 3, bush: 1 }, x: -16, z: 6, radius: 66, across: 52, turn: 142, every: 14 },
+        { kinds: { palm: 3, bentPalm: 2 }, x: -36, z: 96, radius: 48, across: 38, turn: 90, every: 110 },
+        { kinds: { palm: 2, bentPalm: 1 }, x: -10, z: -92, radius: 44, across: 24, turn: 90, every: 110 },
+        { kinds: 'coral', x: 0, z: 0, radius: 185, every: 260 },
+      ],
+    },
+    animals: [
+      { kind: 'crab', x: -40, z: 120, radius: 26, count: 5 },
+      { kind: 'crab', x: 100, z: 4, radius: 30, count: 7 },
+      { kind: 'fish', x: -24, z: 160, radius: 9, count: 8 },
+      { kind: 'fish', x: 62, z: -108, radius: 9, count: 8 },
+      { kind: 'fish', x: 60, z: 106, radius: 9, count: 8 },
     ],
   },
   {
