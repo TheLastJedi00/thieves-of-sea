@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { headingLabel, helmLabel } from './interaction-hud';
+import { headingLabel } from '../sea/heading';
+import { helmLabel } from './interaction-hud';
 
 it('o rumo sai em graus e na rosa dos ventos, em qualquer volta', () => {
   expect(headingLabel(0)).toBe('000° N');

@@ -1,11 +1,16 @@
 import { Ray, Vector3, type BufferGeometry, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
+import { overlaps } from '../player/nav';
+import { reachable } from '../player/reach';
 import { surfaceLayer } from '../textures/surfaces';
 import { SHIPS, buildShip } from './index';
 import { HullShape } from './hull-shape';
 import { buildHull } from './parts/hull';
-import { boxesOverlap, PROP_SIZE, ShipLayout, type PropSpot } from './layout';
+import { boxesOverlap, PROP_SIZE, ShipLayout, type Box2, type PropSpot } from './layout';
+import { LAMP_REACH } from './lamps';
+import { shipNav } from './nav';
+import type { ShipUserData } from './build-ship';
 
 /** Pé-direito mínimo dos cômodos onde a tripulação anda em pé. */
 const MIN_HEADROOM = 2.0;
@@ -15,6 +20,10 @@ const boxOf = (p: PropSpot) => {
   const size = PROP_SIZE[p.kind];
   return { x0: p.position.x - size.x / 2, x1: p.position.x + size.x / 2, z0: p.position.z - size.z / 2, z1: p.position.z + size.z / 2 };
 };
+
+/** Distância em planta entre duas caixas, ou de um ponto a uma caixa. */
+const gapBetween = (a: Box2, b: Box2) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.z0 - b.z1, b.z0 - a.z1, 0));
+const pointBox = (x: number, z: number): Box2 => ({ x0: x, x1: x, z0: z, z1: z });
 
 describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, config) => {
   const shape = new HullShape(config);
@@ -119,6 +128,16 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
     expect(cabin).toContain('captainChest');
   });
 
+  it('a mesa de mapas é um posto da sala, no tampo, e pode ficar na mira', () => {
+    const { stations, parts } = ship.userData as ShipUserData;
+    const tables = stations.filter(({ kind }) => kind === 'mapTable');
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toMatchObject({ index: 0, room: 'cabin' });
+    expect(new Vector3().copy(tables[0].position).distanceTo(ship.getObjectByName('map_table')!.position)).toBeLessThan(1e-6);
+    expect(() => parts.highlight(tables[0])).not.toThrow();
+    parts.highlight(null);
+  });
+
   it('os objetos não se sobrepõem, cabem no casco e ficam na faixa do cômodo', () => {
     for (const props of [layout.holdProps, layout.cabinProps]) {
       props.forEach((a, i) => props.slice(i + 1).forEach((b) => expect(boxesOverlap(boxOf(a), boxOf(b)), `${a.kind} × ${b.kind}`).toBe(false)));
@@ -141,5 +160,66 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Interiores: %s', (_name, 
   it('os objetos do porão não ocupam o pé da escada nem os mastros', () => {
     const blockers = layout.footprints.filter((f) => f.level === -2 && f.kind !== 'prop');
     for (const p of layout.holdProps) for (const f of blockers) expect(boxesOverlap(boxOf(p), f), `${p.kind} × ${f.name}`).toBe(false);
+  });
+});
+
+describe.each(SHIPS.map((c) => [c.name, c] as const))('Mesa do capitão: %s', (_name, config) => {
+  const shape = new HullShape(config);
+  const layout = new ShipLayout(config, shape);
+  const nav = shipNav(config, shape, layout);
+  const prop = (kind: PropSpot['kind']) => layout.cabinProps.find((p) => p.kind === kind)!;
+  const table = boxOf(prop('mapTable'));
+  const doorZ = shape.z(layout.cabinRange.to);
+  const { hole } = (layout.passage ?? layout.cabinStair)!;
+  // A passagem chega à sala pela popa; a escada do Galeão, pela proa.
+  const arrivalZ = layout.passage ? hole.z1 : hole.z0;
+
+  it('fica a pelo menos 2 m da porta, 0,70 m da chegada do porão e 0,50 m dos mastros', () => {
+    expect(table.z0 - doorZ, 'porta').toBeGreaterThanOrEqual(2);
+    expect(gapBetween(table, hole), 'chegada do porão').toBeGreaterThanOrEqual(0.7);
+    for (const { s, radius } of config.masts) {
+      const z = shape.z(s);
+      expect(gapBetween(table, pointBox(0, z)) - radius, `mastro em s = ${s}`).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+
+  it('fica perto das janelas de popa ou, em sala comprida, a 6 m da porta', () => {
+    const stern = shape.transomZ(0, layout.cabinFloorY(0));
+    const fromDoor = prop('mapTable').position.z - doorZ;
+    expect(fromDoor).toBeLessThanOrEqual(6 + 1e-9);
+    if (fromDoor < 6 - 1e-9) expect(stern - table.z1).toBeLessThan(1);
+  });
+
+  it('a luminária da sala fica sobre ela e alcança a porta, do piso ao alto, com folga', () => {
+    const lamp = layout.lamps.find((l) => l.room === 'cabin')!.position;
+    expect(gapBetween(table, pointBox(lamp.x, lamp.z))).toBe(0);
+    const door = layout.wallOpenings.find((o) => o.kind === 'door' && o.name === 'cabin')!;
+    for (const y of [-door.height / 2, door.height / 2]) {
+      expect(lamp.distanceTo(door.center.clone().add(new Vector3(0, y, 0)))).toBeLessThan(LAMP_REACH.inside - 0.5);
+    }
+  });
+
+  it('o caminho entre a porta e a chegada do porão é livre em linha reta', () => {
+    const z = arrivalZ + (layout.passage ? 0.3 : -0.3);
+    const x = (hole.x0 + hole.x1) / 2;
+    const free = (px: number, pz: number) =>
+      expect(overlaps(nav, px, pz, layout.cabinFloorY(0.5 - pz / shape.length)), `(${px.toFixed(2)}, ${pz.toFixed(2)})`).toBe(false);
+    for (let k = 0; k <= 20; k++) {
+      free((x * k) / 20, z);
+      free(0, doorZ + 0.3 + ((z - doorZ - 0.3) * k) / 20);
+    }
+  });
+
+  it('há lugar em pé dos dois lados da mesa e diante do baú, com chegada pela porta', () => {
+    const z = doorZ + 0.45;
+    const floorAt = (pz: number) => layout.cabinFloorY(0.5 - pz / shape.length);
+    const { positions } = reachable(nav, { x: 0, y: floorAt(z), z });
+    const stands = (box: Box2, side: (p: { x: number; z: number }) => boolean) =>
+      positions.some((p) => Math.abs(p.y - floorAt(p.z)) < 0.1 && gapBetween(box, pointBox(p.x, p.z)) < 0.4 && side(p));
+    const inFront = (p: { x: number }) => Math.abs(p.x) < 0.4;
+    expect(stands(table, (p) => p.z < table.z0 && inFront(p)), 'a vante da mesa').toBe(true);
+    expect(stands(table, (p) => p.z > table.z1 && inFront(p)), 'a ré da mesa').toBe(true);
+    const chest = boxOf(prop('captainChest'));
+    expect(stands(chest, (p) => p.x < chest.x0 && p.z > chest.z0 && p.z < chest.z1), 'diante do baú').toBe(true);
   });
 });

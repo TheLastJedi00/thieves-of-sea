@@ -63,7 +63,8 @@ body {
   gap: 8px;
 }
 
-.hud button {
+.hud button,
+.hud select {
   pointer-events: auto;
   min-height: 44px;
   padding: 0 14px;
@@ -215,18 +216,26 @@ body {
   opacity: 1;
 }
 
-.prompt-title {
+.prompt-text {
   position: absolute;
   left: 50%;
   top: calc(50% + 28px);
   transform: translateX(-50%);
+  width: max-content;
   max-width: 90vw;
-  padding: 4px 10px;
   font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
   color: var(--parchment);
   background: rgba(42, 29, 20, 0.78);
+}
+
+.prompt-title {
+  padding: 4px 10px;
+  font-weight: 700;
+}
+
+.prompt-route {
+  padding: 0 10px 4px;
 }
 
 .prompt-actions {
@@ -335,10 +344,12 @@ body {
   left: 50%;
   top: 30%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
   padding: 8px 18px;
   font-size: 20px;
   font-weight: 700;
-  white-space: nowrap;
+  text-align: center;
   color: var(--ink);
   background: var(--parchment);
   border: 3px solid var(--ink);
@@ -391,6 +402,92 @@ body {
   margin-left: auto;
 }
 
+/* Mapa aberto: os seletores saem de cima dele, e a mira se destaca no pergaminho. */
+.hud:not(.hud-open):has(~ .reading) > .hud-row {
+  display: none;
+}
+
+.reading .crosshair {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  background: none;
+  border: 2px solid var(--ink);
+  outline: 2px solid var(--parchment);
+  opacity: 1;
+}
+
+/* O texto sai de cima do ponto que descreve. */
+.reading .prompt-text {
+  top: auto;
+  bottom: calc(var(--safe-bottom) + 16px);
+}
+
+/* Em paisagem ele fica na margem à esquerda do mapa, que tem a altura da tela. */
+@media (min-aspect-ratio: 8 / 5) {
+  .reading .prompt-text {
+    left: calc(var(--safe-left) + 16px);
+    top: 35%;
+    bottom: auto;
+    transform: translateY(-50%);
+    max-width: calc(50vw - 66vh - 16px);
+  }
+}
+
+/* Em retrato sobra tela: o texto fica logo abaixo do mapa, que tem a largura dela. */
+@media (max-aspect-ratio: 1 / 1) {
+  .reading .prompt-text {
+    top: calc(50% + 38vw);
+    bottom: auto;
+  }
+}
+
+/* As ações e a aproximação vão para os cantos de baixo, fora do mapa. */
+.reading .prompt-actions {
+  left: auto;
+  right: calc(var(--safe-right) + 16px);
+  top: auto;
+  bottom: calc(var(--safe-bottom) + 16px);
+  transform: none;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}
+
+.chart-zoom {
+  position: absolute;
+  left: calc(var(--safe-left) + 16px);
+  bottom: calc(var(--safe-bottom) + 16px);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--parchment);
+}
+
+.chart-zoom span {
+  padding: 2px 8px;
+  background: rgba(42, 29, 20, 0.78);
+}
+
+.chart-zoom button {
+  pointer-events: auto;
+  touch-action: none;
+  width: 36px;
+  height: 36px;
+  font: inherit;
+  font-size: 20px;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.chart-zoom button:active {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
 /* No toque, as ações ficam ao alcance do polegar direito. */
 @media (pointer: coarse) {
   .prompt-actions {
@@ -412,6 +509,12 @@ body {
 
   .prompt-actions kbd {
     display: none;
+  }
+
+  .chart-zoom button {
+    width: 56px;
+    height: 56px;
+    font-size: 26px;
   }
 
   /* À esquerda, longe dos botões de ação: até nove linhas, em duas colunas. */

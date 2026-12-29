@@ -1,0 +1,110 @@
+# Spec 017: Tasks
+
+Cada fase vira uma branch `feat/<...>` e cada task vira um commit. No fim, as fases são mergeadas em `release/017-multiplayer`. A spec parte da `main` com a spec 016 mergeada.
+
+Ordem das branches: `feat/017-contract` parte da base. Dela partem, **em paralelo**, `feat/017-session-core`, `feat/017-backend` e `feat/017-fleet`. `feat/017-lobby` parte da junção de `feat/017-session-core` e `feat/017-backend`. `feat/017-shared-ship` parte da junção de `feat/017-lobby` e `feat/017-fleet`. `feat/017-crew-combat` parte de `feat/017-shared-ship`. `feat/017-deploy` parte de `feat/017-backend`, **em paralelo** com as três últimas.
+
+**Antes da fase 3**, o usuário instala o JDK 25. **Antes da fase 8**, cria os projetos e segredos listados no `context.md`. As demais fases não dependem de conta nenhuma.
+
+Em `src/net/`, `server/` e `firebase/`, os testes são escritos antes da implementação e entram no mesmo commit ou em um anterior. Na fase 4, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas.
+
+## Fase 1: Contrato (`feat/017-contract`)
+
+Sem Three.js, DOM nem Firebase.
+
+1. `src/net/schema.ts`: caminhos, tipos, limites e leitura segura de cada nó, com os nomes reservados da 018 e da 019. Testes: ida e volta, e dado inválido descartado.
+2. Posição em 24 caracteres. Testes: precisão de 1 cm em todo o mapa e nas Águas Negras, do fundo ao ponto mais alto, volta do instante e as sete posturas.
+3. Interfaces de sessão e de transporte, com o transporte em memória: vários clientes, atraso, retenção, queda, `onDisconnect`, transações e hora do servidor.
+4. Conferir nas specs 012, 015 e 016 já mergeadas os nomes e formatos de `hullSight`, `litAt`, `Body`, `Vitals`, `damageFrom`, `Voyage` e `Ladder`, e ajustar o contrato.
+
+## Fase 2: Sessão, lógica (`feat/017-session-core`)
+
+Sem Three.js, DOM nem Firebase. Vários clientes simulados no transporte em memória.
+
+1. Relógio: amostras, correção suave e volta de aba escondida. Testes: atraso desigual e relógio do sistema errado.
+2. Mãos: soma por posto e lado, aplicada às funções da 008 e da 010, e previsão de quem puxa. Testes: tabela de tempos com 1 a 4 pessoas, bordos opostos, queda, trabalho largado ao correr ou saltar e âncora solta durante a troca de responsável.
+3. Concessão do responsável: prazo, renovação, saída, disputa e retomada da rota. Testes: nunca dois ao mesmo tempo e rota sem salto.
+4. Itens, fogão, canhões e postos por transação, separando o que `crew.ts` faz com o navio e com a mão. Testes: toda ordem de dois pedidos e de quedas, sem item duplicado.
+5. Envio da posição por erro previsto, interpolação e troca de espaço. Testes: limite de 5 por segundo, parado sem envio, corrida em reta, salto em até 4 envios, queda de penhasco, nado na onda e troca entre navio e mundo sem salto.
+6. Interesse por distância e contador de tráfego. Testes: folga na fronteira e limites de MB por hora nas quatro situações, com o volume previsto para a 018.
+7. Navio sem ninguém e volta em até 10 min. Testes: mesmo instante em todos os clientes.
+8. Transporte local do modo sozinho. Testes: mesmo comportamento da 016.
+
+## Fase 3: Backend (`feat/017-backend`)
+
+TDD, nos emuladores.
+
+1. `firebase.json`, pasta `firebase/`, projeto `demo-` e comando de teste das regras. Regras fechadas: tudo negado.
+2. Testes de permissão e de recusa de cada nó. Eles começam falhando.
+3. Regras do RTDB até os testes passarem. Regras do Firestore negando tudo ao cliente.
+4. `server/`: Express, conferência do token, CORS, limite de pedidos, erros e `/v1/health`, em `localhost:3000`, com o código dividido empacotado. Testes: importa `courseAt` e responde depois de empacotado. Medir a CPU ao acordar.
+5. Perfil: apelido, filtro, exclusão e escolha entre dois progressos. Testes: acentos, disfarces, tamanho, falsos positivos comuns em português, prova de posse das duas contas e falha no meio.
+6. Tripulação: criar, entrar, trocar de navio, sair e capitão ausente. Testes: última vaga disputada, lotação e código errado.
+7. Zarpar: escolha do mapa, semente, posto inicial, reserva e limpeza. Testes: 20 pedidos ao mesmo tempo, reserva vencida e versões diferentes.
+8. Limites de conexões e cota esgotada. Testes: 84, 85, 94 e 95 conexões.
+
+## Fase 4: Frota e jogadores (`feat/017-fleet`)
+
+1. `main.ts` de `vessel` e `other` para uma frota de até 4 navios, com o jogo igual ao de antes. Separar a montagem em módulos menores.
+2. Navio nos níveis médio e longe, a partir da mesma configuração. Testes: triângulos, 1 draw call, velas na mesma posição do modelo completo e silhueta até 2.400 m.
+3. Escolha do nível, pontilhado na troca, malhas divididas e geradas antes. Testes: folga e um só navio completo.
+4. Camada `folk`, com a área reservada da 019, corpo do jogador e variações. Testes: triângulos, densidade, altura, área reservada vazia e catálogo dentro dos 4 MiB.
+5. Poses e animações pela velocidade e postura, com item na mão, incluindo correr, saltar, nadar, mergulhar e escada. Testes: pés no piso e mãos na corda, no timão e no canhão.
+6. Nomes e avisos, com as regras de distância, mira e cômodo.
+7. Jogadores e navios simulados no `DevPanel`, e conferência dos tetos com quatro navios e 12 jogadores.
+
+## Fase 5: Entrada e contas (`feat/017-lobby`)
+
+1. Transporte do Firebase, baixado sob demanda, ligado aos emuladores. Testes: a mesma suíte do transporte em memória.
+2. Conta anônima, apelido, vínculo com Google e escolha quando as duas contas têm progresso.
+3. Tela de entrada, com o modo sozinho, e abertura por link.
+4. Cais: membros, código, compartilhar, navio, capitão e zarpar.
+5. Reconexão, aba duplicada, inatividade, mar cheio, cota esgotada e versão antiga.
+6. `npm run dev:net`, com um comando para tudo.
+
+## Fase 6: Navio compartilhado (`feat/017-shared-ship`)
+
+1. Rota, encalhe, velas, vergas, timão e âncora pela sessão, com previsão e correção suave.
+2. Baús, fogão, canhões, luminárias e portas com vários jogadores.
+3. Mesa do capitão: marcadores e vista compartilhados.
+4. Outros jogadores no navio, no mar e em terra, com a passagem entre espaços da 016.
+5. Navios de outras tripulações na água, nas luzes e nos jatos, conforme a distância.
+6. Farol do Norte: acender por transação e estado para todo o mapa.
+7. Atraso, perda, queda e contador de tráfego no `DevPanel`.
+
+## Fase 7: Combate (`feat/017-crew-combat`)
+
+1. `Shot` com identidade global, publicado e recebido, e projéteis iguais em todos. Testes: mesmo impacto com atrasos diferentes e evento velho ignorado.
+2. `damageFrom` (016) ligado aos tiros recebidos. Testes: resultado igual ao da 016 no modo sozinho, bala entre dois passos, própria tripulação e uma vez por tiro.
+3. Vida, morte e volta da 016 vistas pelos outros, com causa e autor nos avisos, também por queda, lava e afogamento.
+
+## Fase 8: Deploy (`feat/017-deploy`)
+
+1. Workflow de verificação nos PRs, com Java, emuladores e as três suítes.
+2. Workflow de deploy: regras e depois Hosting, por ambiente, com conta de serviço.
+3. Configuração da Vercel para `server/`, com prévias no projeto de teste, e prova do pacote numa prévia.
+4. `.env.example` e passo a passo de criação de projetos e segredos no `README.md`, sem nenhum valor real.
+
+## Fase 9: Release
+
+1. Simulação longa nos emuladores: 4 tripulações, 12 clientes, 30 min de jogo acelerado, com quedas, trocas de responsável, disputas e combate. Conferir estoque, vagas, tráfego e divergência entre clientes.
+2. Atualizar `CLAUDE.md` (rede, backend, comandos, deploy, orçamentos e o Firestore só pela API) e as skills afetadas, com as cópias em `~/.gemini/config/skills/`.
+3. Merge das fases em `release/017-multiplayer` e envio das branches ao `origin`.
+4. Subir o front em `localhost:4200` e a API em `localhost:3000`, com emuladores, e testar no Chrome com três ou mais janelas, em desktop e em emulação de celular:
+   - criar, entrar por código e link, trocar de navio, zarpar, convidar, sair e voltar;
+   - dois e três na mesma corda, em bordos opostos, no cabrestante e no timão;
+   - o último item, o mesmo canhão, o fogão e a mesa disputados;
+   - fechar a aba do responsável, escondê-la e derrubar a rede em viagem, em curva e com pavio aceso;
+   - navio vazio que some e volta;
+   - correr, saltar, nadar, mergulhar e subir a escada, vistos da outra janela;
+   - farol aceso por um e visto por outro navio;
+   - um navio alheio a 100, 400, 1.000 e 2.000 m, de dia e à noite;
+   - vincular um Google que já tem progresso, pelos dois caminhos;
+   - combate entre dois navios, e na água e em terra, de dia, à noite e na Tempestade;
+   - subir a bordo de um navio alheio e ver que nada dele responde;
+   - atraso de 300 ms e perda;
+   - modo sozinho com a rede desligada;
+   - toque em retrato e paisagem, em todas as telas;
+   - FPS, tempo de GPU, triângulos e draw calls com quatro navios e 12 jogadores, comparados com a spec 016.
+5. No projeto de teste real: uma sessão de 30 min com dois aparelhos em redes diferentes, latência medida e tráfego do contador comparado com o do console.
+6. Abrir o PR `release/017-multiplayer` → `main`, com as decisões tomadas, o tráfego medido, o que se aceita de trapaça, o que o usuário precisa criar, as medidas por nível e o aviso de que não houve teste em celular real no topo. O merge dispara o primeiro deploy: só com os segredos criados.

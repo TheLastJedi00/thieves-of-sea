@@ -1,3 +1,3 @@
 import { describeNav } from './nav-suite';
 
-describeNav('galleon');
+describeNav('brigantine', 'back');

@@ -9,7 +9,7 @@ export const MAX_LAMPS = 10;
 /** Até onde chega o clarão de um tiro. */
 const FLASH_REACH = 16;
 /** Até onde a luz chega, em metros. */
-const REACH = { inside: 7, outside: 10 };
+export const LAMP_REACH = { inside: 7, outside: 10 };
 
 export const lampPart = (index: number): string => `lamp_${index}`;
 
@@ -51,7 +51,7 @@ export class ShipLamps {
     surfaceLampZones.value.forEach((zone, k) => {
       const first = next;
       this.spots.forEach(({ room, position: { x, y, z } }, i) => {
-        if (lit[i] && zoneOf(room) === k) surfaceLamps.value[next++].set(x, y, z, room === null ? REACH.outside : REACH.inside);
+        if (lit[i] && zoneOf(room) === k) surfaceLamps.value[next++].set(x, y, z, room === null ? LAMP_REACH.outside : LAMP_REACH.inside);
       });
       if (this.burst && zoneOf(this.burst.room) === k) {
         const { x, y, z } = this.burst.position;

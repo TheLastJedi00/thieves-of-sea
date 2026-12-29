@@ -56,7 +56,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.uniforms.wavePhases.value = [...sea.phases];
     this.uniforms.waveFocus.value.set(focus.x - x, focus.z - z);
     updateWaterUniforms(this.uniforms, mix, t, x, z, sea.amplitudes);
-    this.cutouts.update();
+    this.cutouts.update(this.position);
+    this.passes.center.copy(this.position);
     this.passes.mirrorHeight = this.waterUnderShip(sea);
   }
 
@@ -65,6 +66,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     const [x, y, z] = camera.matrixWorld.elements.slice(12, 15);
     const { x: fogDensity, y: fogHeight, z: fogStart, w: fogEnd } = ATMOSPHERE_UNIFORMS.atmosphereFog.value;
     const hidden = outerRingHidden({ fogDensity, fogHeight, fogStart, fogEnd }, x - this.position.x, z - this.position.z, y);
+    this.uniforms.waterEye.value.set(x, y, z).sub(this.position);
     this.geometry.setDrawRange(0, hidden ? this.innerCount : Infinity);
   };
 

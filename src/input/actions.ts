@@ -68,6 +68,7 @@ export const DRAG_LOOK_SPEED = 0.0045;
 export const LOCKED_LOOK_SPEED = 0.0022;
 
 export const NO_MOVE: Move = { x: 0, y: 0 };
+export const NO_LOOK: Look = { yaw: 0, pitch: 0 };
 
 /** Posição física da tecla (`event.code`) → direção. */
 const KEYS: Readonly<Record<string, Move>> = {

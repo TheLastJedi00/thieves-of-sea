@@ -1,6 +1,7 @@
 import { DataTexture, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, Mesh, NearestFilter, SRGBColorSpace, ShaderMaterial, Vector3 } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import { lightReach } from '../atmosphere/sight';
+import { recenter } from '../core/local-origin';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { EFFECTS_ATLAS, EFFECT_SPRITES, generateEffectsAtlas } from '../textures/effects-art';
 import { MAX_WORDS, WIND, WORD_GLOW, type Particle } from './recipes';
@@ -13,7 +14,7 @@ const UNUSED = 2 ** 30;
 
 const VERTEX = /* glsl */ `
 #include <common>
-attribute vec3 origin;
+attribute vec3 origin; // a partir da malha, que fica perto da câmera
 attribute vec3 velocity;
 attribute vec4 span; // nascimento, duração, quadros, luz própria
 attribute vec4 motion; // arrasto, queda, vento, largura final
@@ -39,7 +40,7 @@ void main() {
   vec3 center = origin + velocity * reach + wind * motion.z * (age - reach) - vec3(0.0, 0.5 * motion.y * age * age, 0.0);
   float width = mix(look.w, motion.w, sqrt(wear));
   if (word) width *= min(wear / 0.1, 1.0) * (1.0 + 0.3 * sin(min(wear / 0.28, 1.0) * PI));
-  vec4 mvPosition = viewMatrix * vec4(center, 1.0);
+  vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
   mvPosition.xy += position.xy * width * vec2(1.0, rect.w / rect.z);
   // Mais perto da câmera, no mesmo lugar da tela: nem a fumaça nem um mastro tapam a palavra.
   if (word) mvPosition.xyz *= 0.5;
@@ -138,7 +139,7 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
         i = MAX_EFFECTS + this.nextWord;
         this.nextWord = (this.nextWord + 1) % MAX_WORDS;
       } else this.next = (this.next + 1) % this.capacity;
-      origin.setXYZ(i, p.position.x, p.position.y, p.position.z);
+      origin.setXYZ(i, p.position.x - this.position.x, p.position.y, p.position.z - this.position.z);
       velocity.setXYZ(i, p.velocity.x, p.velocity.y, p.velocity.z);
       span.setXYZW(i, p.birth - this.start, p.life, p.frames, p.glow);
       motion.setXYZW(i, p.drag, p.gravity, p.wind, p.size[1]);
@@ -148,6 +149,19 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       this.ends[i] = p.birth + p.life;
     }
     for (const attribute of [origin, velocity, span, motion, rect, look]) attribute.needsUpdate = true;
+  }
+
+  /** Mantém a malha perto de `focus`, a câmera. */
+  follow(focus: Vector3): void {
+    recenter(this, this.geometry.getAttribute('origin'), focus);
+  }
+
+  /** Tira do ar tudo o que já foi lançado. */
+  reset(): void {
+    this.ends.fill(0);
+    const span = this.geometry.getAttribute('span');
+    for (let i = 0; i < SLOTS; i++) span.setX(i, UNUSED);
+    span.needsUpdate = true;
   }
 
   update(t: number, atmosphere: Pick<Atmosphere, 'rain'>): void {

@@ -2,6 +2,8 @@ import type { Object3D } from 'three';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
+import type { ShipPlace } from '../sea/ship-motion';
+import { DESTINATIONS } from '../world/destinations';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
 import type { Stage } from './stage';
@@ -11,6 +13,8 @@ const ORBIT_FOV = 50;
 export interface DevHooks {
   /** Leva o jogador a um ponto de partida do navio. */
   goTo(view: FirstPersonView): void;
+  /** Leva o navio, parado, a outro lugar do mapa. */
+  travel(place: ShipPlace): void;
   /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
   testShip(distance: number | null): void;
   /** Acende ou apaga todas as luzes do navio de teste. */
@@ -25,9 +29,24 @@ export interface DevHooks {
   orbiting(on: boolean): void;
 }
 
+/** Lista de lugares do mapa. Volta ao título depois de cada escolha, para o mesmo lugar poder ser escolhido de novo. */
+function createTravelList(travel: (place: ShipPlace) => void): HTMLSelectElement {
+  const list = document.createElement('select');
+  list.setAttribute('aria-label', 'Lugar no mapa');
+  list.append(new Option('Ir para…', ''), ...DESTINATIONS.map(({ id, label }) => new Option(label, id)));
+  list.addEventListener('change', () => {
+    const { place } = DESTINATIONS.find(({ id }) => id === list.value)!;
+    list.value = '';
+    // Com o foco na lista, as teclas do jogo trocariam de lugar.
+    list.blur();
+    travel(place);
+  });
+  return list;
+}
+
 /**
  * Painel de desenvolvimento, só com `?dev` no endereço e fora do build de produção: câmera em
- * órbita, pontos de partida e ajudantes simulados nos postos.
+ * órbita, pontos de partida, lugares do mapa e ajudantes simulados nos postos.
  */
 export class DevPanel {
   /** Pessoas que ajudam o jogador no posto em que ele trabalha. */
@@ -55,7 +74,7 @@ export class DevPanel {
       },
       hud.dev,
     );
-    hud.createSelector(
+    const other = hud.createSelector(
       'Navio de teste',
       [{ id: '', label: 'Sem navio' }, ...[60, 250, 400].map((m) => ({ id: String(m), label: `${m} m` }))],
       (id) => hooks.testShip(id === '' ? null : Number(id)),
@@ -68,6 +87,13 @@ export class DevPanel {
       (id) => hooks.testLights(id === 'on'),
       hud.dev,
       'on',
+    );
+    hud.dev.append(
+      createTravelList((place) => {
+        // O navio de teste ficaria para trás.
+        other.select('');
+        hooks.travel(place);
+      }),
     );
     hud.createSelector(
       'Itens',

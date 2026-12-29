@@ -49,6 +49,14 @@ describe('Effects', () => {
     expect(effects.visible).toBe(false);
   });
 
+  it('não deixa rastro quando o navio muda de lugar', () => {
+    const effects = new Effects(0);
+    effects.emit(explosion(burst('full')));
+    effects.reset();
+    effects.update(100.1, CALM);
+    expect(effects.visible).toBe(false);
+  });
+
   it('o atlas cabe em 128 KiB, e cada recorte tem desenho dentro dele', () => {
     expect(EFFECTS_BYTES).toBeLessThanOrEqual(128 * 1024);
     const { size, data } = generateEffectsAtlas();

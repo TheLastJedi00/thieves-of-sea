@@ -14,10 +14,15 @@ interface Task {
 /** O que o jogador faz com as mãos. */
 export interface Operator {
   readonly steering: boolean;
+  /** Lendo o mapa da mesa. */
+  readonly reading: boolean;
   readonly task: Task | null;
 }
 
-export const IDLE_OPERATOR: Operator = { steering: false, task: null };
+export const IDLE_OPERATOR: Operator = { steering: false, reading: false, task: null };
+
+/** Se o posto assumido prende o corpo: a direção pedida vai para ele, e não para os pés. */
+export const holdsBody = ({ steering, reading }: Operator): boolean => steering || reading;
 
 /** O que chega às mãos neste quadro. */
 export interface Hands {
@@ -68,21 +73,22 @@ function apply(controls: ShipControls, handling: HandlingConfig, { kind, index, 
  */
 export function operate(operator: Operator, controls: ShipControls, handling: HandlingConfig, hands: Hands, t: number): { operator: Operator; controls: ShipControls } {
   const { target, actions, ideals = [] } = hands;
-  let { steering } = operator;
+  let { steering, reading } = operator;
   let next = controls;
   if (actions.interact.pressed) {
-    if (steering) steering = false;
+    if (steering || reading) steering = reading = false;
     else if (target?.kind === 'helm') steering = true;
+    else if (target?.kind === 'mapTable') reading = true;
     else if (target?.kind === 'lamp') next = toggleLamp(next, target.index);
   }
-  const task = taskOf(steering, hands);
+  const task = reading ? null : taskOf(steering, hands);
   if (!sameTask(task, operator.task)) {
     if (operator.task) next = apply(next, handling, operator.task, false, ideals, t);
     if (task) next = apply(next, handling, task, true, ideals, t);
   }
-  if (!steering && target?.kind === 'capstan' && actions.interactAlt.pressed && !task) next = dropAnchor(next, t);
-  if (steering === operator.steering && sameTask(task, operator.task)) return { operator, controls: next };
-  return { operator: { steering, task }, controls: next };
+  if (!steering && !reading && target?.kind === 'capstan' && actions.interactAlt.pressed && !task) next = dropAnchor(next, t);
+  if (steering === operator.steering && reading === operator.reading && sameTask(task, operator.task)) return { operator, controls: next };
+  return { operator: { steering, reading, task }, controls: next };
 }
 
 /** Ação oferecida: o verbo e se é preciso segurar. */
@@ -118,13 +124,15 @@ export function sailName(masts: readonly { readonly s: number }[], index: number
   return `Velas do ${['traquete', 'mastro grande', 'mastro de mezena'][order]}`;
 }
 
-/** O que mostrar para o que está na mira, ou para quem segura o timão. `fullness` diz como o vento enche as velas de cada mastro. */
+/** O que mostrar para o que está na mira, ou para quem segura o timão; para quem lê o mapa, vale `chartPrompt`. `fullness` diz como o vento enche as velas de cada mastro. */
 export function promptFor(operator: Operator, target: Hands['target'], controls: ShipControls, masts: readonly { readonly s: number }[], fullness: readonly string[], t: number): Prompt | null {
   if (operator.steering) return { title: 'Timão', interact: { label: 'Largar', hold: false } };
-  if (!target) return null;
+  if (!target || operator.reading) return null;
   switch (target.kind) {
     case 'helm':
       return { title: 'Timão', interact: { label: 'Assumir', hold: false } };
+    case 'mapTable':
+      return { title: 'Mesa de navegação', interact: { label: 'Ver o mapa', hold: false } };
     case 'lamp': {
       const lit = controls.lamps[target.index];
       return { title: `Luminária · ${lit ? 'acesa' : 'apagada'}`, interact: { label: lit ? 'Apagar' : 'Acender', hold: false } };

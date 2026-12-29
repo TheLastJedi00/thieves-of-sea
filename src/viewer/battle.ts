@@ -100,6 +100,8 @@ export class Battle {
   /** Leva tudo até `t`. `handFuse`: ponta do pavio da bomba acesa na mão, no espaço do navio `own`. */
   update(t: number, camera: Camera, atmosphere: Atmosphere, own: FightingShip, ships: readonly FightingShip[], worldOf: (from: Pick<Airborne, 'from' | 'thrown'>) => World, handFuse: Vec3 | null): void {
     this.eye.copy(camera.position);
+    this.effects.follow(this.eye);
+    this.spray.follow(this.eye);
     for (const landing of this.projectiles.advance(t, worldOf)) this.land(landing, ships);
     for (const ship of ships) this.smolder(ship, t);
     if (handFuse) this.sparks(own, handFuse, t, 99);
@@ -114,6 +116,15 @@ export class Battle {
     this.shocks = settleShocks(this.shocks, t);
     this.effects.update(t, atmosphere);
     this.last = t;
+  }
+
+  /** Some com tudo o que voa, brilha ou treme: o navio foi para outro lugar do mapa. */
+  reset(): void {
+    this.projectiles.reset();
+    this.effects.reset();
+    this.spray.reset();
+    this.shocks = [];
+    this.flashes.clear();
   }
 
   /** Treme a câmera, depois que ela já está nos olhos do jogador. */

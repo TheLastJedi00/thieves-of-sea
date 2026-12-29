@@ -56,6 +56,27 @@ describe('jatos de água', () => {
     expect(alive(spray, 1000.4)).toBe(MAX_PARTICLES);
   });
 
+  it('fica no mesmo lugar do mundo quando a malha segue a câmera', () => {
+    const [still, moved] = [new Spray(1000), new Spray(1000)];
+    const far = burst({ origin: new Vector3(4900, 0, -5200) });
+    moved.follow(new Vector3(4880, 3, -5190));
+    for (const spray of [still, moved]) spray.burst(far);
+    expect(moved.position.toArray()).toEqual([4880, 0, -5190]);
+    moved.follow(new Vector3(4400, 3, -5190));
+    const [a, b] = [still, moved].map((spray) => spray.geometry.getAttribute('origin'));
+    for (let i = 0; i < 90; i++) {
+      expect(b.getX(i) + moved.position.x).toBeCloseTo(a.getX(i), 2);
+      expect(b.getZ(i) + moved.position.z).toBeCloseTo(a.getZ(i), 2);
+    }
+  });
+
+  it('não deixa rastro quando o navio muda de lugar', () => {
+    const spray = new Spray(1000);
+    spray.burst(burst());
+    spray.reset();
+    expect(alive(spray, 1000.1)).toBe(0);
+  });
+
   it('some ao cair de volta na água', () => {
     const spray = new Spray(1000);
     spray.burst(burst());

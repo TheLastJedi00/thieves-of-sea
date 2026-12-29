@@ -134,6 +134,8 @@ Ao criar qualquer variação tonal num gerador procedural:
 - **Normal map equilibrado**: evite `normalStrength` exagerado que cria brilho
   "plástico" em pixel art; fique na faixa do catálogo (`0.6–1.6`), com alturas
   suaves nos chanfros.
+- **Mapa da mesa** (`chart-art.ts`): única exceção à densidade, com textura própria de 208 KiB. Nome de mar
+  não pode ficar sob uma ilha em nenhuma aproximação (testado).
 - **Orçamento de VRAM**: ≤ 4 MiB no total, com ~171 KiB por camada (cor + normal +
   mipmaps). Agrupe decalques pequenos nos atlas temáticos existentes (`window`,
   `door`, `quarters`, `cargo`, `furniture`, `ornament`) antes de criar camada nova.
