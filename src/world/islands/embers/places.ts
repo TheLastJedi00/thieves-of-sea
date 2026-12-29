@@ -12,7 +12,7 @@ interface Places extends Pick<IslandData, 'pieces' | 'finds' | 'digs'> {
   readonly hotMouths?: readonly Point[];
 }
 
-export const EMBER_PLACES: Readonly<Record<string, Places>> = {
+const EMBER_PLACES: Readonly<Record<string, Places>> = {
   'monte-trovao': {
     hotMouths: [[97, -46], [35, -4]],
     pieces: [
@@ -273,3 +273,9 @@ export const EMBER_PLACES: Readonly<Record<string, Places>> = {
     ],
   },
 };
+
+/** A ilha com o que há nela. */
+export function withPlaces(island: IslandData): IslandData {
+  const { hotMouths = [], ...places } = EMBER_PLACES[island.id] ?? {};
+  return { ...island, ...places, ...(hotMouths.length > 0 && { vents: [...(island.vents ?? []), ...hotMouths] }) };
+}

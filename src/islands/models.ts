@@ -13,16 +13,22 @@ import type { Rect } from '../textures/pixel-art';
 export const MODEL_QUADS = { large: 48, small: 12, card: 1 } as const;
 export type ModelSize = keyof typeof MODEL_QUADS;
 
-/** Como um recorte se comporta além da beira dele. */
-type Wrap = 'clamp' | 'repeat' | 'scaled';
+/** Como um recorte se comporta além da beira dele. `leaning` é o do cartão torto, que se espelha para a copa ficar no rumo da planta. */
+type Wrap = 'clamp' | 'repeat' | 'scaled' | 'leaning';
+type Tint = readonly [r: number, g: number, b: number];
 interface Skin extends Rect {
   readonly surface: IslandSurfaceName;
   readonly wrap: Wrap;
+  /** Outra cor para um recorte que já existe: multiplica a dele, de 0 a 1,875, em passos de 1/8. */
+  readonly tint?: Tint;
 }
-const WRAPS: readonly Wrap[] = ['clamp', 'repeat', 'scaled'];
+const WRAPS: readonly Wrap[] = ['clamp', 'repeat', 'scaled', 'leaning'];
+/** Passos por unidade de cada cor da tinta, em quatro bits. */
+const TINT_STEPS = 8;
+const packSkin = (wrap: Wrap, tint: Tint = [1, 1, 1]): number => tint.reduce((bits, v, i) => bits | (Math.min(15, Math.round(v * TINT_STEPS)) << (4 + 4 * i)), WRAPS.indexOf(wrap));
 
-const skin = (name: keyof typeof ISLAND_DECALS, wrap: Wrap = 'clamp'): Skin => ({ ...ISLAND_DECALS[name], wrap });
-const layer = (surface: IslandSurfaceName): Skin => ({ surface, x: 0, y: 0, w: LAYER_SIZE, h: LAYER_SIZE, wrap: 'scaled' });
+const skin = (name: keyof typeof ISLAND_DECALS, wrap: Wrap = 'clamp', tint?: Tint): Skin => ({ ...ISLAND_DECALS[name], wrap, tint });
+const layer = (surface: IslandSurfaceName, tint?: Tint): Skin => ({ tint, surface, x: 0, y: 0, w: LAYER_SIZE, h: LAYER_SIZE, wrap: 'scaled' });
 
 /** Peles que os modelos usam. As de `layer` são superfícies inteiras, com 64 px/m em qualquer tamanho da planta. */
 export const SKINS = {
@@ -33,12 +39,18 @@ export const SKINS = {
   gullBody: skin('gullBody'), gullWing: skin('gullWing'), crab: skin('crab'),
   pigBody: skin('pigBody'), pigHead: skin('pigHead'), henBody: skin('henBody'), henHead: skin('henHead'),
   comb: skin('comb'), beak: skin('beak'), reefFish: skin('reefFish'), slimFish: skin('slimFish'),
+  // Mar das Brasas.
+  scrubCrown: skin('treeCrown', 'clamp', [1.875, 0.875, 0.875]), windTreeFar: skin('windTreeFar', 'leaning'),
+  burntTuft: skin('burntTuft'), redFern: skin('redFern'), heather: skin('heather'), succulent: skin('succulent'),
+  charredBark: skin('charredBark', 'repeat'), charredEnd: skin('charredEnd'), obsidianBlades: skin('obsidianBlades'), sulfurCrystals: skin('sulfurCrystals'),
+  lizardSkin: skin('lizardSkin'), lizardHead: skin('lizardHead'), batBody: skin('batBody'), batWing: skin('batWing'), frigateBody: skin('frigateBody'), frigateWing: skin('frigateWing'),
+  pumice: layer('cinder', [1.125, 1, 0.875]),
 } as const satisfies Record<string, Skin>;
 export type SkinName = keyof typeof SKINS;
 const SKIN_NAMES = Object.keys(SKINS) as SkinName[];
 
-/** Parte do corpo que se mexe sozinha: `step` são as patas que andam de lado. A ordem é a do shader (`JOINTS_GLSL`). */
-export const JOINT_KINDS = ['none', 'stepA', 'stepB', 'legA', 'legB', 'head', 'wingLeft', 'wingRight', 'tail'] as const;
+/** Parte do corpo que se mexe sozinha: `step` são as patas que andam de lado, e `sweep`, as que remam rente ao chão, como as do lagarto. A ordem é a do shader (`JOINTS_GLSL`). */
+export const JOINT_KINDS = ['none', 'stepA', 'stepB', 'legA', 'legB', 'head', 'wingLeft', 'wingRight', 'tail', 'sweepA', 'sweepB'] as const;
 export type JointKind = (typeof JOINT_KINDS)[number];
 export interface Joint {
   readonly kind: JointKind;
@@ -191,8 +203,8 @@ export class ModelBook<Name extends string> {
     const data = new Int16Array(MODELS_WIDTH * rows * 4);
     if (SKIN_NAMES.length > JOINTS_AT) throw new Error('Peles demais');
     SKIN_NAMES.forEach((name, i) => {
-      const { x, y, w, h, surface, wrap } = SKINS[name];
-      data.set([pair(x, y), pair(w, h), islandLayer(surface), WRAPS.indexOf(wrap)], 4 * i);
+      const { x, y, w, h, surface, wrap, tint }: Skin = SKINS[name];
+      data.set([pair(x, y), pair(w, h), islandLayer(surface), packSkin(wrap, tint)], 4 * i);
     });
     let start = 0;
     for (const [name, { size, quads: own }] of entries) {
@@ -237,7 +249,7 @@ vec2 modelPair(int packed) {
   return vec2(packed & 255, (packed >> 8) & 255);
 }
 
-struct ModelVertex { vec3 at; vec3 normal; vec2 uv; float sway; float shade; int joint; vec4 rect; float surface; int wrap; };
+struct ModelVertex { vec3 at; vec3 normal; vec2 uv; float sway; float shade; int joint; vec4 rect; float surface; int wrap; vec3 tint; };
 
 bool modelAt(float model, int vertex, out ModelVertex m) {
   int packed = int(model + 0.5);
@@ -257,7 +269,8 @@ bool modelAt(float model, int vertex, out ModelVertex m) {
   m.joint = ${JOINTS_AT} + ((b.w >> 8) & 255);
   m.rect = vec4(modelPair(skin.x), modelPair(skin.y));
   m.surface = float(skin.z);
-  m.wrap = skin.w;
+  m.wrap = skin.w & 15;
+  m.tint = vec3((skin.w >> 4) & 15, (skin.w >> 8) & 15, (skin.w >> 12) & 15) / ${TINT_STEPS}.0;
   return true;
 }
 `;
@@ -291,9 +304,10 @@ void poseModel(inout ModelVertex m, vec4 pose, float beat, float roll) {
     p *= mix(vec3(1.0), vec3(0.6, 1.0, 0.35), pose.z);
     p = turnY(turnZ(p, lift), fold);
     m.normal = turnY(turnZ(m.normal, lift), fold);
-  } else if (joint.w == ${JOINT_KINDS.indexOf('tail')}) {
-    p = turnY(p, 0.55 * swing);
-    m.normal = turnY(m.normal, 0.55 * swing);
+  } else if (joint.w >= ${JOINT_KINDS.indexOf('tail')}) {
+    float side = joint.w == ${JOINT_KINDS.indexOf('sweepB')} ? -0.55 : 0.55;
+    p = turnY(p, side * swing);
+    m.normal = turnY(m.normal, side * swing);
   }
   m.at = turnX(turnZ(p + pivot, -roll), pose.w);
   m.normal = turnX(turnZ(m.normal, -roll), pose.w);
