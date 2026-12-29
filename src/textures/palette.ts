@@ -41,6 +41,11 @@ export const PALETTE = {
   seaCoast: material('#1d7480', '#2f98a0', '#74cbbf'),
   seaOpen: material('#153c62', '#23618c', '#5196b8'),
   seaStorm: material('#14222d', '#2b4351', '#61808a'),
+  /** Água rasa de cada região: do fundo do baixio à beira, sobre a areia. */
+  shoalMiddle: material('#2f93a2', '#4cbcb8', '#aee2d0'),
+  shoalPalms: material('#2f98a0', '#4fc4b8', '#b5ead0'),
+  shoalEmbers: material('#1c4a55', '#2d6c70', '#6c9488'),
+  shoalCrags: material('#22525f', '#417f82', '#9dbcae'),
   /** Espuma: sombra azulada entre as bolhas e branco levemente quente. */
   foam: material('#8fb5c0', '#d3e6e4', '#f6faf4'),
   /** Areia e rocha das ilhas, claras e neutro-quentes: a cor da praia e da região vem da tinta. */
