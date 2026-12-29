@@ -5,7 +5,7 @@ import { courseAt } from '../sea/ship-motion';
 import { relativeWind, windHeading } from '../sea/wind';
 import { SHIPS } from '../ships';
 import { braceYards, createControls, driveAt, dropAnchor, haulSail, raiseAnchor, steer, type ShipControls } from './ship-controls';
-import { advance, startVoyage, type Voyage } from './voyage';
+import { advance, postpone, startVoyage, type Voyage } from './voyage';
 import { atRest } from './work';
 
 const [sloop, , galleon] = SHIPS;
@@ -45,6 +45,20 @@ describe('viagem', () => {
   it('ancorado, o navio para de andar e de girar', () => {
     const { course } = sail(sloop, 1 / 30);
     expect(courseAt(course, 2000)).toEqual(courseAt(course, 1070));
+  });
+
+  it('adiar a viagem adianta o relógio sem mover o navio, nem no meio de uma rampa', () => {
+    const config = sloop;
+    const controls = haulSail(createControls(config, 0), config.handling, 0, 1, 1, 1000);
+    for (const t of [1000.5, 1003.21, 1040]) {
+      const voyage = advance(startVoyage({ x: 5, z: 6, heading: 1 }, 1000), controls, config, t);
+      const later = postpone(voyage, 600);
+      for (const dt of [0, 0.7, 5]) {
+        const [a, b] = [courseAt(voyage.course, t + dt), courseAt(later.course, t + 600 + dt)];
+        for (const key of ['x', 'z', 'heading'] as const) expect(b[key]).toBeCloseTo(a[key], 6);
+      }
+      expect(advance(later, controls, config, t + 600)).toEqual(later);
+    }
   });
 
   it('sem ordem nova, a rota não muda', () => {

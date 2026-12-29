@@ -23,6 +23,12 @@ export const startVoyage = ({ x, z, heading }: ShipPlace, t: number): Voyage => 
   tick: Math.floor(t / VOYAGE_TICK),
 });
 
+/** A mesma viagem, contada `seconds` mais tarde: adianta o relógio sem mover o navio (painel de desenvolvimento). */
+export const postpone = ({ course, tick }: Voyage, seconds: number): Voyage => {
+  const { startedAt, speedAt = startedAt, turnAt = startedAt } = course;
+  return { course: { ...course, startedAt: startedAt + seconds, speedAt: speedAt + seconds, turnAt: turnAt + seconds }, tick: tick + Math.round(seconds * TICKS) };
+};
+
 /**
  * Leva a rota até `t` com os controles de agora. Chame também logo antes de cada ordem nova, para
  * os passos anteriores a ela valerem com os controles antigos. O vento nas velas muda com o rumo, com o
