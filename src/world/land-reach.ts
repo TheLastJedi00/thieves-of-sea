@@ -505,6 +505,8 @@ export class LandReach {
   private isKnown(p: Vec3): boolean {
     const id = this.nodeInGrid(p.x, p.z);
     if (id < 0 || this.flags[id] & SEA) return true;
+    // Debaixo de um piso largo, atrás da face dele: ninguém entra.
+    if (this.flags[id] & DECK && !(this.flags[id] & ZONE) && p.y < this.heights[id] - SAME_GROUND) return true;
     if (!(this.flags[id] & (ZONE | BLOCKED)) && Math.abs(p.y - this.heights[id]) <= SAME_GROUND) return this.from.has(id);
     for (const [di, dj] of [[0, 0], ...NEIGHBOURS]) {
       const near = this.fineAt({ x: p.x + di * FINE, y: p.y, z: p.z + dj * FINE }, 2 * SAME_LEVEL);
