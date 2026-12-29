@@ -1,10 +1,12 @@
 import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
 import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
-import { WAVES, seaMoment, surfaceAt, type SeaMix, type SeaMoment } from '../sea/waves';
+import { mixAt, type SeaState } from '../sea/sea-state';
+import { seaMoment, surfaceAt, type SeaMoment } from '../sea/waves';
 import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid, outerRingHidden } from './ocean-grid';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
+import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
 
 /**
  * Superfície do mar: uma malha em anéis, deslocada no vertex shader pelas mesmas ondas que a
@@ -21,8 +23,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     ...this.cutouts.uniforms,
     ...this.passes.uniforms,
     ...createWaterUniforms(),
-    waveAmplitudes: { value: new Array<number>(WAVES.length).fill(0) },
-    wavePhases: { value: new Array<number>(WAVES.length).fill(0) },
+    ...createWaveUniforms(),
     /** Navio em foco, relativo ao centro da malha. */
     waveFocus: { value: new Vector2() },
   };
@@ -46,16 +47,15 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   }
 
   /** Leva a malha ao navio em foco e as ondas ao instante `t`. Chamar depois de mover os navios. */
-  update(mix: SeaMix, t: number, focus: Vector3): void {
+  update(state: SeaState, t: number, focus: Vector3): void {
     const x = Math.round(focus.x / CENTER_STEP) * CENTER_STEP;
     const z = Math.round(focus.z / CENTER_STEP) * CENTER_STEP;
     this.position.set(x, 0, z);
     // Fases relativas ao centro da malha: a GPU só vê coordenadas pequenas.
-    const sea = seaMoment(mix, t, { originX: x, originZ: z });
-    this.uniforms.waveAmplitudes.value = [...sea.amplitudes];
-    this.uniforms.wavePhases.value = [...sea.phases];
+    const sea = seaMoment(state, t, { originX: x, originZ: z });
+    setWaveUniforms(this.uniforms, sea);
     this.uniforms.waveFocus.value.set(focus.x - x, focus.z - z);
-    updateWaterUniforms(this.uniforms, mix, t, x, z, sea.amplitudes);
+    updateWaterUniforms(this.uniforms, mixAt(state, t, focus.x, focus.z), t, x, z);
     this.cutouts.update(this.position);
     this.passes.center.copy(this.position);
     this.passes.mirrorHeight = this.waterUnderShip(sea);

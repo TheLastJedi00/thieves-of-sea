@@ -18,8 +18,9 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
-import { WAVES_GLSL } from '../ocean/wave-glsl';
-import { WAVES, seaMoment, type SeaMix } from '../sea/waves';
+import { WAVES_GLSL, createWaveUniforms, setWaveUniforms } from '../ocean/wave-glsl';
+import { LIVE_SEA, type SeaState } from '../sea/sea-state';
+import { seaMoment, type SeaMix } from '../sea/waves';
 import { fixedWindAt, windStrength } from '../sea/wind';
 import { MAX_COVER_SPANS, sheltered, type CoverSpan } from '../ships/rain-cover';
 import { PALETTE } from '../textures/palette';
@@ -135,7 +136,7 @@ void main() {
     vec3 waveNormal;
     vec3 compression;
     // Preso à água: o ponto de repouso anda com o vento, e a onda o levanta.
-    vec3 wave = oceanWave(at, 0.0, waveNormal, compression);
+    vec3 wave = oceanWave(at, oceanClimate(at), 0.0, waveNormal, compression);
     ray = tuftCenter + vec3(at.x, 0.0, at.y) + wave + vec3(0.0, 0.35, 0.0);
     if (length(ray) < 3.0) return;
     float age = fract(seed.y + tuftPulse);
@@ -236,14 +237,13 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   /** Limite de gotas do nível de qualidade. */
   dropLimit = MAX_DROPS;
   private ship: RainShip | null = null;
-  private mix: SeaMix = { coast: 1, open: 0, storm: 0 };
+  private sea: SeaState = LIVE_SEA;
   private time = 0;
   private readonly center = new Vector3();
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
   private readonly weather = {
-    waveAmplitudes: { value: new Array<number>(WAVES.length).fill(0) },
-    wavePhases: { value: new Array<number>(WAVES.length).fill(0) },
+    ...createWaveUniforms(),
     coverCount: { value: 0 },
     coverSpans: { value: Array.from({ length: MAX_COVER_SPANS }, () => new Vector4()) },
     coverWidths: { value: new Array<number>(MAX_COVER_SPANS).fill(0) },
@@ -297,14 +297,14 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     });
   }
 
-  /** Leva a chuva ao instante `t` do relógio do mar, com a intensidade `amount` da atmosfera. */
-  update(mix: SeaMix, t: number, amount: number): void {
+  /** Leva a chuva ao instante `t` do relógio do mar, com a mistura `mix` de quem olha e a intensidade `amount` da atmosfera. */
+  update(sea: SeaState, mix: SeaMix, t: number, amount: number): void {
     const { tufts, drops } = rainCounts(amount, this.dropLimit);
     this.visible = true;
     this.geometry.instanceCount = MAX_TUFTS + MAX_GUSTS + drops;
     this.weather.gustCount.value = gustCount(mix);
     this.weather.tuftCount.value = tufts;
-    this.mix = mix;
+    this.sea = sea;
     this.time = t;
   }
 
@@ -333,9 +333,7 @@ export class Rain extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     weather.gustCenter.value.subVectors(center, eye);
     wrapOffset(weather.gustOffset.value, GUST_VELOCITY, time, center, GUST_BOX);
     weather.gustPulse.value = mod(time / GUST_LIFE, 1);
-    const sea = seaMoment(this.mix, time, { originX: center.x, originZ: center.z });
-    weather.waveAmplitudes.value = [...sea.amplitudes];
-    weather.wavePhases.value = [...sea.phases];
+    setWaveUniforms(weather, seaMoment(this.sea, time, { originX: center.x, originZ: center.z }));
   }
 
   /** O Three.js chama antes de desenhar, já com a câmera do quadro no lugar. */
