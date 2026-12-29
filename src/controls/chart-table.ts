@@ -24,7 +24,7 @@ export interface ChartHands extends InputActions {
 }
 
 /** Giro do olhar, em radianos, que corre a altura toda do desenho. */
-const DRAG_SPAN = 3.6;
+export const DRAG_SPAN = 3.6;
 /** Alturas do desenho por segundo, com as teclas ou o joystick. */
 const PAN_SPEED = 0.4;
 

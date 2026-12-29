@@ -3,7 +3,7 @@ import { DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
 import { ActionButtons } from './action-buttons';
 import { Input } from './input';
 import { KeyboardMouse } from './keyboard-mouse';
-import { STICK_RADIUS, TouchControls } from './touch-controls';
+import { PINCH_STEP, STICK_RADIUS, TouchControls } from './touch-controls';
 
 /** DOM mínimo sobre o `EventTarget` do Node. */
 class FakeElement extends EventTarget {
@@ -260,5 +260,88 @@ describe('ações', () => {
     input.enabled = false;
     fire(buttons.interactAlt, 'pointerdown', touch(3, 0, 0));
     expect(input.read().actions.interactAlt.held).toBe(false);
+  });
+});
+
+describe('aproximar o mapa', () => {
+  const pinching = () => {
+    const base = setup();
+    base.touchControls.pinching = true;
+    fire(base.element, 'pointerdown', touch(1, 300, 300));
+    fire(base.element, 'pointerdown', touch(2, 500, 300));
+    return base;
+  };
+
+  it('afastar os dedos aproxima, e juntá-los afasta, um nível por vez', () => {
+    const { element, input } = pinching();
+    fire(element, 'pointermove', touch(2, 300 + 200 * PINCH_STEP * 0.95, 300));
+    expect(input.read().choice.scroll).toBe(0);
+    fire(element, 'pointermove', touch(2, 300 + 200 * PINCH_STEP * 1.05, 300));
+    expect(input.read().choice.scroll).toBe(-1);
+    // A conta recomeça do novo afastamento.
+    fire(element, 'pointermove', touch(2, 300 + 200 * PINCH_STEP * 1.1, 300));
+    expect(input.read().choice.scroll).toBe(0);
+    fire(element, 'pointermove', touch(2, 300 + (200 / PINCH_STEP) * 0.95, 300));
+    expect(input.read().choice.scroll).toBe(2);
+  });
+
+  it('durante a pinça, os dedos não arrastam nem andam; o que sobra volta a arrastar, sem salto', () => {
+    const { element, input, view } = pinching();
+    expect(view.hide).toHaveBeenCalled();
+    fire(element, 'pointermove', touch(1, 200, 250));
+    fire(element, 'pointermove', touch(2, 600, 350));
+    expect(input.read()).toMatchObject({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 } });
+    fire(element, 'pointerup', touch(1, 200, 250));
+    fire(element, 'pointermove', touch(2, 610, 350));
+    const { look, choice } = input.read();
+    expect(look.yaw).toBeCloseTo(-10 * DRAG_LOOK_SPEED);
+    expect(choice.scroll).toBe(0);
+  });
+
+  it('sem o mapa aberto, dois dedos continuam andando e olhando', () => {
+    const { element, input } = setup();
+    fire(element, 'pointerdown', touch(1, 300, 300));
+    fire(element, 'pointerdown', touch(2, 500, 300));
+    fire(element, 'pointermove', touch(2, 790, 300));
+    fire(element, 'pointermove', touch(1, 100, 300));
+    const { move, look, choice } = input.read();
+    expect(move.x).toBeCloseTo(-1);
+    expect(look.yaw).toBeLessThan(0);
+    expect(choice.scroll).toBe(0);
+  });
+
+  it('fechar o mapa ou perder o foco no meio da pinça não deixa dedo preso', () => {
+    const { element, input, page, touchControls } = pinching();
+    fire(page.window, 'blur');
+    fire(element, 'pointermove', touch(2, 790, 300));
+    expect(input.read().choice.scroll).toBe(0);
+    fire(element, 'pointerdown', touch(1, 300, 300));
+    fire(element, 'pointerdown', touch(2, 500, 300));
+    touchControls.pinching = false;
+    fire(element, 'pointermove', touch(2, 790, 300));
+    expect(input.read()).toMatchObject({ move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, choice: { scroll: 0 } });
+    fire(element, 'pointerdown', touch(3, 600, 300));
+    fire(element, 'pointermove', touch(3, 590, 300));
+    expect(input.read().look.yaw).toBeCloseTo(10 * DRAG_LOOK_SPEED);
+  });
+
+  it('os botões + e − e as linhas da lista viram escolhas', () => {
+    const { page } = setup();
+    const buttons = { interact: new FakeElement(), interactAlt: new FakeElement() };
+    const [list, zoom] = [new FakeElement(), new FakeElement()];
+    const input = new Input([new ActionButtons(buttons, list, zoom)], page);
+    input.enabled = true;
+    // No navegador, o alvo do evento é o botão dentro do painel.
+    const press = (panel: FakeElement, dataset: Record<string, string>) => {
+      const event = Object.assign(new Event('pointerdown', { cancelable: true }), touch(1, 0, 0));
+      Object.defineProperty(event, 'target', { value: { closest: () => ({ dataset }) } });
+      panel.dispatchEvent(event);
+    };
+    press(zoom, { scroll: '-1' });
+    press(zoom, { scroll: '-1' });
+    expect(input.read().choice).toEqual({ pick: null, scroll: -2 });
+    press(zoom, { scroll: '1' });
+    press(list, { pick: '2' });
+    expect(input.read().choice).toEqual({ pick: 2, scroll: 1 });
   });
 });

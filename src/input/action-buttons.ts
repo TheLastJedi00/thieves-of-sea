@@ -1,7 +1,5 @@
-import { ACTIONS, ActionTracker, ChoiceTracker, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
+import { ACTIONS, ActionTracker, ChoiceTracker, NO_LOOK, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
 import { capturePointer, listen, type InputElement } from './dom';
-
-const NO_LOOK: Look = { yaw: 0, pitch: 0 };
 
 /**
  * Botões de ação na tela. Cada dedo segura o próprio botão, sem impedir que outro olhe ou ande.
@@ -14,15 +12,16 @@ export class ActionButtons implements InputSource {
   private readonly listeners = new AbortController();
   private active = false;
 
-  /** `list`: lista aberta, com a linha de cada botão em `data-pick`. */
-  constructor(buttons: Readonly<Record<Action, InputElement>>, list?: InputElement) {
+  /** `panels`: listas e botões de escolha, com a linha em `data-pick` ou os passos da roda em `data-scroll`. */
+  constructor(buttons: Readonly<Record<Action, InputElement>>, ...panels: InputElement[]) {
     const { signal } = this.listeners;
-    if (list) {
-      listen<PointerEvent>(list, 'pointerdown', signal, (event) => {
-        const row = (event.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-pick]')?.dataset.pick;
-        if (!this.active || event.button > 0 || row === undefined) return;
+    for (const panel of panels) {
+      listen<PointerEvent>(panel, 'pointerdown', signal, (event) => {
+        const choice = (event.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-pick], [data-scroll]')?.dataset;
+        if (!this.active || event.button > 0 || !choice) return;
         event.preventDefault();
-        this.choosing.pick(Number(row));
+        if (choice.pick !== undefined) this.choosing.pick(Number(choice.pick));
+        else this.choosing.scroll(Number(choice.scroll));
       });
     }
     for (const action of ACTIONS) {

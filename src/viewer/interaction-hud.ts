@@ -26,6 +26,8 @@ export class InteractionHud {
   readonly buttons: Readonly<Record<Action, HTMLButtonElement>>;
   private readonly crosshair: HTMLElement;
   private readonly title: HTMLElement;
+  /** Rumo, distância e quadrante do ponto na mira do mapa. */
+  private readonly route: HTMLElement;
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
@@ -33,6 +35,9 @@ export class InteractionHud {
   private readonly toast: HTMLElement;
   /** Lista do baú aberto. */
   readonly list: HTMLElement;
+  /** Botões + e − do mapa aberto, com a aproximação entre eles. */
+  readonly zoom: HTMLElement;
+  private readonly level: HTMLElement;
   private shown = '';
   private listed = '';
   private toastUntil = 0;
@@ -42,8 +47,10 @@ export class InteractionHud {
     container.append(this.root);
     this.crosshair = div('crosshair', this.root);
     this.crosshair.setAttribute('aria-hidden', 'true');
-    this.title = div('prompt-title', this.root);
+    const text = div('prompt-text', this.root);
+    this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
+    this.route = div('prompt-route', text);
     const row = div('prompt-actions', this.root);
     const button = (action: Action) => {
       const element = document.createElement('button');
@@ -64,11 +71,26 @@ export class InteractionHud {
     this.gun = div('gun-gauge', this.root);
     this.list = div('chest-list', this.root);
     this.list.setAttribute('role', 'listbox');
+    this.zoom = div('chart-zoom', this.root);
+    const step = (text: string, label: string, scroll: number) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.tabIndex = -1;
+      element.textContent = text;
+      element.setAttribute('aria-label', label);
+      // Como a roda do mouse: para a frente, aproxima.
+      element.dataset.scroll = String(scroll);
+      element.addEventListener('contextmenu', (event) => event.preventDefault());
+      return element;
+    };
+    this.level = document.createElement('span');
+    this.zoom.append(step('+', 'Aproximar', -1), this.level, step('−', 'Afastar', 1));
     this.toast = div('toast', this.root);
     this.toast.setAttribute('role', 'status');
     this.showHelm(null);
     this.showGun(null);
     this.showList(null);
+    this.showChart(null);
     this.showPrompt(null);
     this.toast.hidden = true;
   }
@@ -105,6 +127,16 @@ export class InteractionHud {
   showGun(text: string | null): void {
     this.gun.hidden = text === null;
     if (text !== null && this.gun.textContent !== text) this.gun.textContent = text;
+  }
+
+  /** Mapa aberto, com o caminho até o ponto na mira e a aproximação, ou `null` fora da mesa. */
+  showChart(state: { readonly route: string; readonly zoom: number } | null): void {
+    this.root.classList.toggle('reading', state !== null);
+    this.zoom.hidden = this.route.hidden = !state;
+    if (!state) return;
+    const level = `${state.zoom}×`;
+    if (this.level.textContent !== level) this.level.textContent = level;
+    if (this.route.textContent !== state.route) this.route.textContent = state.route;
   }
 
   /** Itens do baú aberto, com a linha escolhida. */

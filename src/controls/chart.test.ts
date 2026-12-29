@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_HALF } from '../world/map';
-import { CHART, centerOn, inChart, metersPerPixel, pan, restView, shipOnChart, toChart, toWorld, zoomBy, zoomTo, ZOOMS, type ChartView } from './chart';
+import { CHART, centerOn, inChart, metersPerPixel, pan, restView, shipOnChart, snapView, toChart, toWorld, zoomBy, zoomTo, ZOOMS, type ChartView } from './chart';
 
 const MIDDLE = { x: CHART.width / 2, y: CHART.height / 2 };
 const at = (x: number, z: number, zoom: ChartView['zoom'] = 2): ChartView => ({ x, z, zoom });
@@ -22,6 +22,16 @@ describe('mundo e mapa', () => {
     expect(toChart(view, 500, 700)).toEqual(MIDDLE);
     expect(toChart(view, 500, 600).y).toBeLessThan(MIDDLE.y);
     expect(toChart(view, 600, 700).x).toBeGreaterThan(MIDDLE.x);
+  });
+
+  it('o desenho anda em pixels inteiros, a menos de meio pixel da vista', () => {
+    for (const zoom of ZOOMS) {
+      const [view, east] = [at(1234, -987, zoom), at(1234 + 3 * metersPerPixel(at(0, 0, zoom)), -987, zoom)];
+      const p = toChart(view, snapView(view).x, snapView(view).z);
+      expect(Math.max(Math.abs(p.x - MIDDLE.x), Math.abs(p.y - MIDDLE.y))).toBeLessThanOrEqual(0.5);
+      expect(toChart(snapView(view), 0, 0).x - toChart(snapView(east), 0, 0).x).toBeCloseTo(3, 6);
+      expect(snapView(snapView(view))).toEqual(snapView(view));
+    }
   });
 
   it('1× mostra o mapa todo, e 8×, 1,25 km de altura', () => {
