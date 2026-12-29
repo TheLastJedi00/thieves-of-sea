@@ -1,4 +1,5 @@
 import type { Island } from './islands';
+import './crag-soil';
 import { PACKED_STEP, packHeight, stepOf, unpackHeight, type Sheet, type SheetSize } from './sheet';
 import { soilFrom, soilOf, type Soil } from './soil';
 import { RELIEF, reliefOf, SEA_FLOOR, type Relief } from './terrain';
