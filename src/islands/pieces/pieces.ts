@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type MeshLambertMaterial, type Vector3 } from 'three';
+import type { CaveWater } from '../../ocean/cave-shade';
 import { invLerp } from '../../core/math';
 import { SUBMERGED_LAYER } from '../../ocean/water-passes';
 import type { IslandUniforms } from '../../textures/island-textures';
@@ -76,8 +77,8 @@ export function awayFrom({ area: { x0, x1, z0, z1 }, localX, localZ }: PlacedPie
 export class Pieces extends Group {
   /** Triângulos por quadro. Passando disso, as mais distantes descem de nível. */
   budget = 16_000;
-  /** Chamado com os furos a abrir, dos mais próximos para os mais distantes, quando eles mudam. */
-  onHoles: (holes: readonly HoleBox[]) => void = () => {};
+  /** Chamado com os furos a abrir e a água na sombra, dos mais próximos para os mais distantes, quando mudam. */
+  onHoles: (holes: readonly HoleBox[], caves: readonly CaveWater[]) => void = () => {};
   /** Quantas vezes o índice foi refeito. */
   rebuilt = 0;
   private readonly uniforms = createPieceUniforms();
@@ -317,9 +318,10 @@ export class Pieces extends Group {
   }
 
   private openHoles({ x, z }: Readonly<Vector3>): void {
-    const holes = this.shown.filter(({ level }) => level === 0).flatMap(({ piece }) => piece.holes);
-    const away = (hole: HoleBox): number => Math.hypot(hole.x - x, hole.z - z);
-    this.onHoles(holes.sort((a, b) => away(a) - away(b)));
+    const open = this.shown.filter(({ level }) => level === 0);
+    const away = (at: { readonly x: number; readonly z: number }): number => Math.hypot(at.x - x, at.z - z);
+    const nearest = <T extends { readonly x: number; readonly z: number }>(list: T[]): T[] => list.sort((a, b) => away(a) - away(b));
+    this.onHoles(nearest(open.flatMap(({ piece }) => piece.holes)), nearest(open.flatMap(({ piece }) => piece.cave ?? [])));
   }
 }
 

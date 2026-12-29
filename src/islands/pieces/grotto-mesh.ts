@@ -2,6 +2,7 @@ import { Color, type Vector3 } from 'three';
 import { v3, type MeshBuilder, type Paint } from '../../core/mesh-builder';
 import { BULGE, HOOD_FOOT, HOOD_ROOT, hoodHeight, LIP, sectionAt, type GrottoHood, type GrottoPiece, type GrottoPlan, type GrottoSection } from '../../world/pieces/grotto';
 import { jitterOf } from '../../world/pieces/jitter';
+import { mouthLight, type CaveWater } from '../../ocean/cave-shade';
 import { REGION_LOOKS } from '../soil-looks';
 import { islandPaint, type IslandPiece, type PieceLevel } from './piece';
 import { boulder, lengths, rockSkin, type GridPoint } from './rock';
@@ -71,11 +72,18 @@ export function drawnGrotto(piece: GrottoPiece): IslandPiece {
       const { half, roof, floor } = sectionAt(sections, mouth);
       const size = Math.min(roof - floor, 2 * half);
       // Quem olha para a boca vê mais dela.
-      seen += (size ** 2 / (size ** 2 + 0.8 * Math.max(0, away) ** 2)) * (0.8 - 0.2 * n.z * inward);
+      seen += mouthLight(size, away) * (0.8 - 0.2 * n.z * inward);
     }
     return Math.min(1, seen);
   };
-  return { ...piece, build, sky };
+  return { ...piece, build, sky, cave: plan.wet ? caveOf(piece) : undefined };
+}
+
+/** A água de dentro, numa faixa reta que passa das paredes. */
+function caveOf({ x, z, heading, plan: { sections, hoods } }: GrottoPiece): CaveWater {
+  const { half, roof, floor } = sections[0];
+  const wide = Math.max(...sections.map((section) => Math.abs(section.center) + section.half)) + 0.5;
+  return { x: x - LIP * Math.sin(heading), z: z + LIP * Math.cos(heading), heading, length: 2 * LIP - sections[sections.length - 1].z, half: wide, size: Math.min(roof - floor, 2 * half), through: hoods.length > 1 };
 }
 
 /** Uma fila de pontos na ordem em que a face olha para fora, qualquer que seja o lado da boca. */
@@ -96,7 +104,8 @@ function buildInside(b: MeshBuilder, { sections, hoods }: GrottoPlan, mouths: re
   const across = [-1, -0.4, 0.3, 1];
   const floor = sections.map(({ center, half, floor }, i) =>
     across.map((t, k): GridPoint => {
-      const edge = k === 0 || k === across.length - 1;
+      // Na beira e nas pontas, reto, para encontrar as paredes e o fundo sem fresta.
+      const edge = k === 0 || k === across.length - 1 || i === 0 || i === sections.length - 1;
       const p = v3(center + t * half, floor + (edge ? 0 : 0.04 * (jitter(i, k, 20) - 0.5)), rings[i][0].z);
       return { p, uv: [p.x, along[i]] };
     }),
@@ -138,14 +147,16 @@ function shellOf(hood: GrottoHood): readonly (readonly [across: number, y: numbe
 function buildHood(b: MeshBuilder, hood: GrottoHood, mouth: readonly Vector3[], rock: Paint, jitter: Jitter): void {
   const { inward, length, center, floor } = hood;
   const front = hood.mouth - inward * LIP;
+  // Gola grande, de gruta marinha, tem reentrâncias maiores.
+  const rough = Math.min(2.2, hood.hole / 2);
   const count = Math.max(3, Math.round((length + LIP) / HOOD_STEP) + 1);
   const rings = Array.from({ length: count }, (_, i) =>
     shellOf(hood).map(([across, y], k) => {
       // Irregular só para fora, para a gola nunca deixar o furo à mostra.
       const out = i === count - 1 ? 0 : jitter(i, k, 1);
       const above = k > 2 && k < ARCH - 3;
-      const depth = (i / (count - 1)) * (length + LIP) + (i > 0 && i < count - 1 ? 0.6 * (jitter(i, k, 2) - 0.5) : 0);
-      return v3(center + across + (above ? 0 : 0.25 * out * Math.sign(across)), floor + y + (above ? 0.45 * out : 0), front + inward * depth);
+      const depth = (i / (count - 1)) * (length + LIP) + (i > 0 && i < count - 1 ? 0.6 * (jitter(i, k, 2) - 0.5) : i === 0 ? -0.45 * (rough - 1) * jitter(i, k, 2) : 0);
+      return v3(center + across + (above ? 0 : 0.25 * rough * out * Math.sign(across)), floor + y + (above ? 0.45 * rough * out : 0), front + inward * depth);
     }),
   );
   const steps = lengths(rings.map((ring) => ring[(ARCH - 1) / 2]));
@@ -162,7 +173,7 @@ function buildHood(b: MeshBuilder, hood: GrottoHood, mouth: readonly Vector3[], 
     facing(
       mouth.map((p, k): GridPoint => {
         const q = p.clone().lerp(first[k], t);
-        if (row === 1) q.z -= inward * (0.2 + 0.3 * jitter(k, 3));
+        if (row === 1) q.z -= inward * (0.2 + 0.3 * jitter(k, 3)) * hood.hole * 0.5;
         return { p: q, uv: [arc[k], t * p.distanceTo(first[k])] };
       }),
       hood,

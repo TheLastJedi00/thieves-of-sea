@@ -8,6 +8,7 @@ import type { RegionId } from '../world/map';
 import { SOLIDS, type Solids } from '../world/solids';
 import { RANGES } from './levels';
 import { FORMS, IslandLoader, type SheetStore } from './loader';
+import { setCaves } from '../ocean/cave-shade';
 import { Pieces } from './pieces/pieces';
 import { Skyline } from './skyline';
 import { Terrain } from './terrain';
@@ -33,8 +34,10 @@ export class Archipelago {
     this.loader = new IslandLoader(ISLANDS, LAND, store, () => performance.now());
     this.terrain = new Terrain(this.loader.seen, this.textures.uniforms);
     this.pieces = new Pieces(this.loader.seen, solids, this.textures.uniforms, () => performance.now());
-    this.pieces.onHoles = (holes) =>
+    this.pieces.onHoles = (holes, caves) => {
+      setCaves(caves);
       this.terrain.setHoles(holes.map(({ x, z, heading, width, depth, y0, y1 }) => ({ x, y: (y0 + y1) / 2, z, heading, width, length: depth, height: y1 - y0 })));
+    };
     // As peças acompanham a origem do terreno, que segue o olho.
     this.terrain.add(this.pieces);
   }

@@ -13,7 +13,7 @@ export type KitPiece = GrottoPiece | RuinPiece | WreckPiece;
 
 export const isKitPiece = (piece: SolidPiece): piece is KitPiece => 'plan' in piece;
 
-export function kitPiece(data: PieceData, island: Island, land: Pick<Land, 'terrainAt'>): KitPiece {
+export function kitPiece(data: PieceData, island: Island, land: Pick<Land, 'terrainAt' | 'soilAt'>): KitPiece {
   switch (data.kind) {
     case 'grotto':
       return grottoPiece(data, island, land);

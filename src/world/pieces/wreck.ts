@@ -5,6 +5,7 @@ import { HullShape } from '../../ships/hull-shape';
 import type { Island } from '../islands';
 import type { Land } from '../land';
 import type { RegionId } from '../map';
+import type { SoilKind } from '../soil';
 import type { Obstacle, SolidPiece } from '../solids';
 import { jitterOf } from './jitter';
 
@@ -109,6 +110,8 @@ export interface WreckPlan {
   readonly hull: HullGrid | null;
   /** Chão à sombra do casco emborcado ou do convés, um pouco acima do terreno. */
   readonly shade: readonly (readonly Point3[])[];
+  /** Solo desse chão: o do lugar, sem o capim, que ali não nasce. */
+  readonly soil: SoilKind;
   /** Quanto céu entra: aberto por cima, ou só pelas pontas rasgadas, nestes Z. */
   readonly roofed: readonly [z0: number, z1: number] | null;
   readonly mouths: readonly number[];
@@ -123,7 +126,7 @@ export interface WreckPiece extends SolidPiece {
   readonly plan: WreckPlan;
 }
 
-export const GRAY_WOOD = '#b9ad9c';
+export const GRAY_WOOD = '#a08f7a';
 export const CRATE = 0.75;
 export const PLANKS_THICK = 0.14;
 /** Distância entre as cavernas à mostra, com lugar para passar entre elas. */
@@ -155,7 +158,7 @@ export function posed({ roll, pitch, middle, lift }: HullPose, x: number, y: num
   return [x * cr + up * sr, up * cr - x * sr + lift, along];
 }
 
-export function wreckPiece(data: WreckData, island: Island, { terrainAt }: Pick<Land, 'terrainAt'>): WreckPiece {
+export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt }: Pick<Land, 'terrainAt'> & Partial<Pick<Land, 'soilAt'>>): WreckPiece {
   const id = `${island.id}.${data.id}`;
   const jitter = jitterOf(id);
   const heading = (data.heading * Math.PI) / 180;
@@ -300,8 +303,10 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt }: Pick<
     const rib = (s: number, side: 1 | -1, reach: number, solid: boolean): void => {
       const section = shape.section(s);
       const top = Math.max(2, Math.round(reach * (rows.length - 1)));
+      // Emborcado, elas nascem da borda, que é o que está no chão.
+      const row = (j: number): number => (flipped ? rows.length - 1 - j : j);
       const at = (j: number): Point3 => {
-        const p = section[rows[j]];
+        const p = section[rows[row(j)]];
         return posed(settled, side * Math.max(0, p.x - RIB - 0.02), p.y, p.z);
       };
       for (let j = 0; j < top; j += 2) {
@@ -335,7 +340,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt }: Pick<
       roofed = [Math.min(...ends), Math.max(...ends)];
       const slices = Math.max(2, Math.ceil(((cover[1] - cover[0]) * shape.length) / 1));
       for (let k = 0; k <= slices; k++) {
-        const s = cover[0] + ((cover[1] - cover[0]) * k) / slices;
+        const s = cover[0] + ((Math.min(cover[1], 0.93) - cover[0]) * k) / slices;
         // Largura do casco na altura do chão, de cada bordo.
         const edge = (side: 1 | -1): number => {
           let [best, x] = [Infinity, 0];
@@ -346,7 +351,8 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt }: Pick<
           }
           return x;
         };
-        const [a, b] = [edge(-1), edge(1)].sort((p, q) => p - q);
+        const [low, high] = [edge(-1), edge(1)].sort((p, q) => p - q);
+        const [a, b] = [Math.min(low + 0.12, 0), Math.max(high - 0.12, 0)];
         const z = posed(settled, 0, 0, shape.z(s))[2];
         shade.push([0, 1 / 3, 2 / 3, 1].map((t): Point3 => { const x = a + (b - a) * t; return [x, ground(x, z) + 0.04, z]; }));
       }
@@ -411,10 +417,11 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt }: Pick<
   });
 
   const soil = { kind: 'forest', heat: 0 } as const;
+  const below = soilAt?.(x0, z0).kind ?? 'sand';
   return {
     id, island: island.id, kind: 'wreck', x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls, blocks }, obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, roofed, mouths, ribs, ...plan },
+    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, soil: below === 'grass' ? 'forest' : below, roofed, mouths, ribs, ...plan },
   };
 }
 

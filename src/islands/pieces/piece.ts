@@ -1,5 +1,6 @@
 import { Color, type ColorRepresentation, type Vector3 } from 'three';
 import type { MeshBuilder, Paint } from '../../core/mesh-builder';
+import type { CaveWater } from '../../ocean/cave-shade';
 import { islandLayer, type IslandSurfaceName } from '../../textures/island-textures';
 import type { SolidPiece } from '../../world/solids';
 
@@ -16,6 +17,8 @@ export interface IslandPiece extends SolidPiece {
   build(b: MeshBuilder, level: PieceLevel): void;
   /** Quanto céu se vê do ponto, de 0 a 1, para quem olha na direção `n`. Sem ela, a peça está a céu aberto. */
   sky?(p: Vector3, n: Vector3): number;
+  /** Água que a peça cobre: gruta marinha. */
+  readonly cave?: CaveWater;
   /** Muda a silhueta da ilha: continua à vista além de 400 m, no nível 2. */
   readonly skyline?: boolean;
 }

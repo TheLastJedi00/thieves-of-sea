@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { cutBox, type CutVolume } from '../../core/cut';
 import { isDegenerate, v3, type MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
 import { paint } from '../../ships/paints';
@@ -19,9 +19,12 @@ export function drawnWreck(piece: WreckPiece): IslandPiece {
   const { plan } = piece;
   const { hull, ribs, spars, planks, anchors, crates, shade, roofed, mouths, skyline } = plan;
   const region = REGION_LOOKS[plan.region];
-  const sand = region.soils.sand!;
+  const soil = region.soils[plan.soil] ?? region.soils.sand!;
   const wood = {
-    planks: paint('hullPlanks', plan.wood), tar: paint('hullTar', plan.wood), deck: paint('deck', plan.wood), timber: paint('darkWood', plan.wood), mast: paint('mastWood', plan.wood), iron: paint('iron', '#b08e78'),
+    planks: paint('hullPaint', plan.wood),
+    // Do piche só sobrou a madeira escura.
+    tar: paint('hullPaint', new Color(plan.wood).multiplyScalar(0.5)),
+    deck: paint('deck', '#d8d2c8'), timber: paint('hullPaint', new Color(plan.wood).multiplyScalar(0.7)), mast: paint('mastWood', '#e0dad0'), iron: paint('iron', '#b08e78'),
   };
 
   const build = (b: MeshBuilder, level: PieceLevel): void => {
@@ -44,7 +47,7 @@ export function drawnWreck(piece: WreckPiece): IslandPiece {
     }
     for (const { at: [x, y, z], turn } of anchors) b.with(new Matrix4().makeRotationY(-turn).setPosition(x, y, z), () => buildAnchor(b, wood.iron, wood.timber));
     if (level === 0 && shade.length > 0) {
-      const ground = islandPaint(sand.surface, sand.color);
+      const ground = islandPaint(soil.surface, soil.color);
       rockSkin(b, shade.map((row) => row.map((p): GridPoint => ({ p: at(p), uv: [p[0], p[2]] }))), ground);
     }
   };
@@ -124,7 +127,8 @@ function buildHull(b: MeshBuilder, hull: HullGrid, wood: { planks: Paint; tar: P
       let cells = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
       if (side === 1) cells = [cells[0], cells[3], cells[2], cells[1]];
       const corners = cells.map(([ci, cj]) => ({ ...points[side][ci][cj], n: normals[side][ci][cj] }));
-      face(b, corners, paintOf(j));
+      face(b, overlapping([corners[0], corners[1], corners[2]]), paintOf(j));
+      face(b, overlapping([corners[0], corners[2], corners[3]]), paintOf(j));
     }
   });
 
@@ -162,10 +166,29 @@ function buildHull(b: MeshBuilder, hull: HullGrid, wood: { planks: Paint; tar: P
 /** Borda de dentro do alcatrate, para o outro bordo. */
 const inboard = (edge: Vector3, other: Vector3): Vector3 => edge.lerp(other, Math.min(0.5, 0.16 / Math.max(0.01, edge.distanceTo(other))));
 
-/** Quad de uma grade, sem os triângulos de área zero. */
+/** Quanto cada metade de um painel passa por cima do que há em volta, em metros. */
+const LAP = 0.012;
+
+/**
+ * Triângulo um pouco maior, com a textura no mesmo lugar. Os rombos dividem as beiras de um painel e não as do
+ * vizinho, e entre as duas metades a luz passaria por frestas de um pixel.
+ */
+function overlapping<T extends { readonly p: Point3; readonly uv: readonly [number, number] }>(corners: readonly T[]): T[] {
+  const mean = (pick: (corner: T) => number): number => corners.reduce((sum, corner) => sum + pick(corner), 0) / corners.length;
+  const middle = [0, 1, 2].map((axis) => mean(({ p }) => p[axis]));
+  const [u, v] = [0, 1].map((axis) => mean(({ uv }) => uv[axis]));
+  return corners.map((corner) => {
+    const { p, uv } = corner;
+    const grow = 1 + LAP / Math.max(0.05, Math.hypot(p[0] - middle[0], p[1] - middle[1], p[2] - middle[2]));
+    const out = (from: number, to: number): number => from + (to - from) * grow;
+    return { ...corner, p: [out(middle[0], p[0]), out(middle[1], p[1]), out(middle[2], p[2])], uv: [out(u, uv[0]), out(v, uv[1])] };
+  });
+}
+
+/** Quad ou triângulo de uma grade, sem o que tem área zero. */
 function face(b: MeshBuilder, corners: readonly { readonly p: Point3; readonly uv: readonly [number, number]; readonly n?: Vector3 }[], wood: Paint): void {
   const points = corners.map(({ p }) => at(p));
-  for (const order of [[0, 1, 2], [0, 2, 3]]) {
+  for (const order of points.length > 3 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) {
     const [p, q, r] = order.map((k) => points[k]);
     if (isDegenerate(p, q, r)) continue;
     b.tri(p, q, r, wood, { uvs: order.map((k) => [...corners[k].uv] as UV), normals: corners[0].n && order.map((k) => corners[k].n!) });

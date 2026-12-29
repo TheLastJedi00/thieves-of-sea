@@ -183,11 +183,11 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
 
   const boulders = hoods.flatMap((hood, h) =>
     [-1, 1].map((side, k): Obstacle => {
-      const radius = 0.6 + 0.2 * jitter(90 + h, k);
+      const radius = (0.6 + 0.2 * jitter(90 + h, k)) * (wet ? 1.7 : 1);
       // Sem passar da gola para o lado: entre a pedra e o barranco, quem escorrega ainda desce.
       const [x, z] = [hood.center + side * (hood.outer - radius - 0.05), hood.mouth - hood.inward * (LIP + 0.25)];
       const foot = ground(x, z);
-      return { x: worldX(x, z), z: worldZ(x, z), radius, y0: foot - 0.6, y1: Math.max(foot, y + hood.floor) + 1 + 0.4 * jitter(90 + h, k, 1) };
+      return { x: worldX(x, z), z: worldZ(x, z), radius, y0: foot - 0.6, y1: Math.max(foot, y + hood.floor, wet ? 0 : -Infinity) + 1 + 0.8 * jitter(90 + h, k, 1) * (wet ? 1 : 0.5) };
     }),
   );
 
