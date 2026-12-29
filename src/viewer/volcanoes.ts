@@ -7,9 +7,10 @@ import type { Storm } from '../climate/storms';
 import { Effects } from '../effects/effects';
 import { VolcanoField } from '../effects/volcanoes';
 import { isPulsing, setPulse } from '../islands/heat-glow';
+import type { Beacon } from '../lighting/lamp-glow';
 import { setLandmark } from '../lighting/landmark-glsl';
 import { terrainAt } from '../world/land';
-import { LANDMARK_ID, volcanoAt, volcanoes } from '../world/volcano';
+import { GLOW_PEAK, haloRadius, LANDMARK_ID, volcanoAt, volcanoes } from '../world/volcano';
 
 /** Lugares das partículas: 168 ocupados no pior caso, ou 88 no nível Baixo. */
 export const VOLCANO_PARTICLES = 192;
@@ -32,6 +33,8 @@ export class Volcanoes {
   private readonly peak = volcanoes().find(({ id }) => id === LANDMARK_ID)!.mouth!;
   private readonly pulsing = volcanoes().map(({ id }) => id).filter(isPulsing);
   private last = -Infinity;
+  /** O brilho de cada boca, para `LampGlow`. */
+  beacons: readonly Beacon[] = [];
 
   constructor(scene: Scene, start: number, coarse = false) {
     this.effects = new Effects(start, { capacity: VOLCANO_PARTICLES, volcanic: true });
@@ -56,6 +59,12 @@ export class Volcanoes {
     const top = { x: peak.x, y: peak.rim, z: peak.z };
     const view: LandmarkView = { atmosphere, weather, border, cover: coverTo(storms, eye, top, share), eyeY: eye.y };
     setLandmark(view, coverTo(storms.filter(({ id }) => !sky.walls.some((wall) => wall.id === id)), eye, top, share));
+
+    this.beacons = volcanoes().flatMap(({ id, glow }): Beacon[] => {
+      if (!glow) return [];
+      const activity = volcanoAt(id, t);
+      return [{ x: glow.x, y: glow.y, z: glow.z, reach: glow.reach, radius: haloRadius(glow, activity), power: activity.glow / GLOW_PEAK, cover: coverTo(storms, eye, glow, share), rising: true }];
+    });
 
     // Com o relógio de volta, `advance` devolve de novo o que está no ar.
     if (t < this.last) effects.reset();

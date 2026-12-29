@@ -414,10 +414,10 @@ stage.onUpdate((dt) => {
     setAfloat(sight > 0 ? [own, other] : [own]);
   }
   hullSpray.update(afloat.map(splashing), sea, now);
-  glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position);
+  volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
+  glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, volcanoes.beacons);
 
   if (feet) battle.shakeCamera(stage.camera, now);
-  volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   islands.fauna.asleep = day.to === 'clock' ? 'clock' : day.to === 'night';
   islands.update(stage.camera, atmosphere, weather.mix, now, dt);
 
