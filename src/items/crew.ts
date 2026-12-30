@@ -60,6 +60,8 @@ export type GearEvent =
   | { readonly kind: 'eaten'; readonly meat: Meat; /** Vida que devolve. */ readonly amount: number; readonly t: number }
   /** Solto na água, o item afundou e se perdeu. */
   | { readonly kind: 'sunk'; readonly item: Item; readonly t: number }
+  /** Quem morreu largou o item: ele cai dali, sem impulso, com as regras do arremesso. */
+  | { readonly kind: 'dropped'; readonly item: Item; readonly t: number }
   /** A bomba explodiu na mão. */
   | { readonly kind: 'handBurst'; readonly t: number }
   | { readonly kind: 'cannon'; readonly gun: number; readonly outcome: Outcome };
@@ -110,6 +112,11 @@ export function letGoGun(gear: Gear, grip: Grip, traverse: number, t: number): {
   if (grip.gun === null) return { gear, grip };
   const { gun } = grip;
   return { gear: withCannon(gear, gun, aim(gear.cannons[gun], traverse, 0, 0, t)), grip: { ...grip, gun: null } };
+}
+
+/** Quem morre em `t` larga tudo: o item cai, e o canhão fica apontado para onde estava. */
+export function dropAll(gear: Gear, grip: Grip, traverse: number, t: number): { gear: Gear; grip: Grip; events: GearEvent[] } {
+  return { gear: letGoGun(gear, grip, traverse, t).gear, grip: EMPTY_GRIP, events: grip.item ? [{ kind: 'dropped', item: grip.item, t }] : [] };
 }
 
 function withCannon(gear: Gear, index: number, cannon: Cannon): Gear {

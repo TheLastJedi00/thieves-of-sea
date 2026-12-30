@@ -1,4 +1,4 @@
-import type { ActionStates } from '../input/actions';
+import { NO_ACTIONS, type ActionStates } from '../input/actions';
 import type { Station } from '../player/targeting';
 import type { HandlingConfig } from '../ships/types';
 import { anchorAt, braceYards, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
@@ -89,6 +89,11 @@ export function operate(operator: Operator, controls: ShipControls, handling: Ha
   if (!steering && !reading && target?.kind === 'capstan' && actions.interactAlt.pressed && !task) next = dropAnchor(next, t);
   if (steering === operator.steering && reading === operator.reading && sameTask(task, operator.task)) return { operator, controls: next };
   return { operator: { steering, reading, task }, controls: next };
+}
+
+/** Larga o que se segura, onde está: a corda, o timão, o mapa. A rota já foi levada até `t` com os controles antigos. */
+export function letGoPosts(operator: Operator, controls: ShipControls, handling: HandlingConfig, ideals: readonly number[], t: number): { operator: Operator; controls: ShipControls } {
+  return operate({ ...operator, steering: false, reading: false }, controls, handling, { target: null, actions: NO_ACTIONS, moveX: 0, people: 1, ideals }, t);
 }
 
 /** Ação oferecida: o verbo e se é preciso segurar. */
