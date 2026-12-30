@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnimalPose } from './animals';
-import { SHYNESS, scaredPose, stepScare, type Scare } from './shy';
+import { SHYNESS, scaredPose, seaward, stepScare, type Scare } from './shy';
 
 const POSE: AnimalPose = { kind: 'lizard', id: 0, own: 0.5, x: 100, y: 2, z: 50, heading: 1, beat: 0, effort: 0, graze: 0, rest: 0, pitch: 0, roll: 0 };
 const shyness = SHYNESS.lizard!;
@@ -33,7 +33,7 @@ describe('fuga local', () => {
     expect(away.x).toBeLessThan(POSE.x - 2);
     expect(away.fleeing).toBe(false);
     expect(away.effort).toBe(0);
-    const pose = scaredPose(POSE, away, 0.4, 9, (x) => x / 100);
+    const pose = scaredPose(POSE, away, 0.4, shyness, (x) => x / 100);
     expect(pose.y).toBeCloseTo(away.x / 100);
     expect(Math.sin(pose.heading)).toBeLessThan(-0.99);
   });
@@ -51,6 +51,24 @@ describe('fuga local', () => {
     expect(Math.abs(beside.z - POSE.z)).toBeGreaterThan(2);
     const stuck = live(null, [person(2, 0)], 2, (x, z) => Math.hypot(x - POSE.x, z - POSE.z) < 0.3)!;
     expect(Math.hypot(stuck.x - POSE.x, stuck.z - POSE.z)).toBeLessThan(0.3);
+  });
+
+  it('a foca foge para a água, mesmo com gente do lado do mar, e boia enquanto alguém está por perto', () => {
+    // Praia que desce para o leste e chega ao mar em x = 108.
+    const beach = (x: number): number => 0.8 - (x - POSE.x) / 10;
+    const seal = { ...POSE, kind: 'seal' as const };
+    const refuge = (x: number, z: number) => seaward(x, z, beach);
+    const run = (scare: Scare | null, away: number): Scare | null => {
+      for (let t = 0; t < 14; t += DT) scare = stepScare(scare, seal, [person(away, 7)], DT, SHYNESS.seal!, anywhere, refuge);
+      return scare;
+    };
+    expect(run(null, -13)).toBeNull();
+    const wet = run(null, 9)!;
+    expect(beach(wet.x)).toBeLessThan(-1.1);
+    expect(wet.fleeing).toBe(false);
+    expect(scaredPose(seal, wet, 0.75, SHYNESS.seal!, beach).y).toBe(-0.4);
+    // Sem ninguém, sai da água.
+    expect(run(run(run(wet, 80), 80), 80)).toBeNull();
   });
 
   it('não vai além do alcance, por mais que o sigam', () => {

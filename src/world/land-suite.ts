@@ -3,6 +3,7 @@ import { PLAYER_HEIGHT, STEP_HEIGHT, overlaps, type NavSpace, type Vec3 } from '
 import { MOVE_SPEED } from '../player/player';
 import { drop, walk } from '../player/reach';
 import { Rng } from '../textures/pixel-art';
+import { barredProblems } from './barred';
 import type { Island } from './islands';
 import { LAND, type Land } from './land';
 import { LandReach, SWIM } from './land-reach';
@@ -171,10 +172,11 @@ export function describeLandNav(title: string, islands: readonly Island[], { lan
           ];
           expect(goalProblems(reach, places)).toEqual([]);
           expect(trapProblems(reach)).toEqual([]);
+          expect(barredProblems(island, reach.reached())).toEqual([]);
           expect(wanderProblems(reach)).toEqual([]);
         });
       },
-      60_000,
+      180_000,
     );
   });
 }

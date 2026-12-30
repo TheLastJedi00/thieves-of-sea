@@ -26,6 +26,8 @@ export interface Beacon {
   readonly power?: number;
   /** Quanto as tempestades do caminho a encobrem, de 0 a 1 (`coverTo`). */
   readonly cover?: number;
+  /** Força pronta, no lugar da conta com alcance e tempestades: a do farol. */
+  readonly sight?: number;
   /** O clarão sobe de uma cratera: nada aparece da metade de baixo, com ou sem o morro na frente. */
   readonly rising?: boolean;
 }
@@ -133,9 +135,9 @@ export class LampGlow extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       this.centers.setXYZ(count, at.x - eye.x, at.y - eye.y, at.z - eye.z);
       this.strengths.setXY(count++, strength, size);
     };
-    for (const { x, y, z, reach, radius, power = 1, cover, rising } of beacons.slice(0, MAX_BEACONS)) {
+    for (const { x, y, z, reach, radius, power = 1, cover, sight, rising } of beacons.slice(0, MAX_BEACONS)) {
       const distance = at.set(x, y, z).distanceTo(eye);
-      add(power * glowSight(a, distance, reach, cover) * (rising ? invLerp(...RISING_FADE, distance - radius) : 1), rising ? -radius : radius);
+      add((sight ?? power * glowSight(a, distance, reach, cover)) * (rising ? invLerp(...RISING_FADE, distance - radius) : 1), rising ? -radius : radius);
     }
     for (const { object, glow, lamps, own } of ships) {
       object.updateMatrixWorld();

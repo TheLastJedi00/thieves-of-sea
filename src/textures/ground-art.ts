@@ -112,7 +112,7 @@ export function drawForestFloor(art: PixelArt, rng: Rng): void {
 }
 
 /** Média de `values` num quadrado de `2 * radius + 1` pixels em volta de cada um, dando a volta nas bordas. */
-function blurred(values: Float32Array, size: number, radius: number): Float32Array {
+export function blurred(values: Float32Array, size: number, radius: number): Float32Array {
   const pass = (from: Float32Array, dx: number, dy: number) =>
     from.map((_, i) => {
       let sum = 0;

@@ -42,9 +42,30 @@ export function surfFoam(depth: number, phase: number, edgeDepth = depth): numbe
   return foam;
 }
 
+/**
+ * Espuma de um paredão: a onda quebra na rocha, sobre a sapata, e não por falta de fundo. Vai da parede até
+ * `CLIFF_REACH` metros, mais ou menos `CLIFF_SWAY`: avança com a vaga e com a crista, e recua entre elas.
+ */
+export const CLIFF_REACH = 5;
+export const CLIFF_SWAY = 1;
+/** Espuma na rocha e na ponta da faixa. */
+const CLIFF_FOAM = [0.95, 0.4] as const;
+/** Água em repouso, em metros, em que a sapata acaba. */
+const CLIFF_DEPTH = [1.6, 3] as const;
+/** Para dentro da costa, em metros, e a altura da terra ali que faz dela um paredão. */
+const CLIFF_INLAND = 12;
+const CLIFF_HEIGHT = [3.5, 5.5] as const;
+
+/** Espuma a `away` metros da parede, com `depth` metros de água em repouso e a superfície `height` metros acima dela, de 0 a 1. */
+export function cliffFoam(away: number, depth: number, height: number, phase: number): number {
+  const reach = CLIFF_REACH + CLIFF_SWAY * clamp(0.5 * surfSurge(phase) + height, -1, 1);
+  const along = clamp(away / reach, 0, 1);
+  return along < 1 ? lerp(...CLIFF_FOAM, along) * (1 - smoothstep(...CLIFF_DEPTH, depth)) : 0;
+}
+
 const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : value.toPrecision(7));
 
-/** As contas de `surfSurge` e `surfFoam`. `world` é o lugar no mundo, que atrasa a vaga de um trecho para outro. */
+/** As contas de `surfSurge`, `surfFoam` e `cliffFoam`, para depois de `SHORE_GLSL`. `world` é o lugar no mundo, que atrasa a vaga de um trecho para outro. */
 export const SURF_GLSL = /* glsl */ `
 uniform float surfPhase;
 
@@ -68,7 +89,24 @@ float surfFoam(float depth, float edgeDepth, vec2 world) {
   }
   return foam;
 }
+
+float cliffFoam(float away, float depth, float height, vec2 world) {
+  float reach = ${float(CLIFF_REACH)} + ${float(CLIFF_SWAY)} * clamp(0.5 * surfSurge(world) + height, -1.0, 1.0);
+  float along = max(away, 0.0) / reach;
+  return step(along, 1.0) * mix(${float(CLIFF_FOAM[0])}, ${float(CLIFF_FOAM[1])}, along) * (1.0 - smoothstep(${float(CLIFF_DEPTH[0])}, ${float(CLIFF_DEPTH[1])}, depth));
+}
+
+/** Se a costa mais próxima é um paredão, de 0 a 1: a terra já está alta logo atrás dela. */
+float cliffBeside(vec2 p, float away) {
+  const vec2 AROUND = vec2(4.0, 0.0);
+  vec2 seaward = vec2(shoreDistance(p + AROUND.xy) - shoreDistance(p - AROUND.xy), shoreDistance(p + AROUND.yx) - shoreDistance(p - AROUND.yx));
+  float slope = length(seaward);
+  if (slope < 1e-3) return 0.0;
+  return smoothstep(${float(CLIFF_HEIGHT[0])}, ${float(CLIFF_HEIGHT[1])}, -shoreBed(p - seaward / slope * (max(away, 0.0) + ${float(CLIFF_INLAND)})));
+}
 `;
 
 /** Dali para o fundo, em metros, não há espuma da praia. */
 export const SURF_DEPTH = RUN[0] + TRAIL;
+/** O mesmo para a espuma dos paredões. */
+export const CLIFF_SHELF = CLIFF_DEPTH[1];

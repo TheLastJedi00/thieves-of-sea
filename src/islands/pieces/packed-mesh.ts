@@ -2,7 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { clamp } from '../../core/math';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../../core/mesh-builder';
 import type { Work } from '../../world/work-queue';
-import { PIECE_LEVELS, type IslandPiece } from './piece';
+import { isFar, PIECE_LEVELS, type IslandPiece, type PieceLevel } from './piece';
 
 /** Passos por metro das posições e da textura, em 16 bits: 4 mm, e até 128 m da origem da peça. */
 export const PIECE_STEPS = 256;
@@ -13,13 +13,13 @@ const WORDS = VERTEX_BYTES / 4;
 /** A malha de uma peça nos três níveis, pronta para o buffer comum. */
 export interface PackedMesh {
   readonly vertices: number;
-  /** Quatro números por vértice; o quarto sobra. */
+  /** Quatro números por vértice; o quarto é o lugar da peça e do pulso, posto por quem a guarda. */
   readonly position: Int16Array;
   readonly normal: Int8Array;
   /** Raiz da tinta linear, para os tons escuros não perderem degraus; o quarto número é o calor. */
   readonly tint: Uint8Array;
   readonly uv: Int16Array;
-  /** Código da superfície, céu visto de frente e do verso, e o lugar da peça e do pulso, posto por quem a guarda. */
+  /** Código da superfície e céu visto de frente e do verso; o quarto número sobra. */
   readonly look: Uint8Array;
   /** Triângulos de cada nível, contados a partir do primeiro vértice da peça. */
   readonly levels: readonly Uint32Array[];
@@ -31,13 +31,13 @@ export interface PackedMesh {
 /** Do ponto da face, em que direção e a que distância se mede o céu dela. */
 const SKY_STEP = 0.15;
 
-/** Constrói e empacota os níveis de uma peça, uma fatia por nível. Os vértices iguais são um só, também entre níveis. */
-export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
+/** Constrói e empacota os níveis de uma peça, de `finest` em diante, uma fatia por nível; os mais finos ficam vazios. Os vértices iguais são um só, também entre níveis. */
+export function* packPiece(piece: IslandPiece, finest: PieceLevel = 0): Work<PackedMesh> {
   const rows = new VertexTable();
   const levels: Uint32Array[] = [];
   const [sin, cos] = [Math.sin(piece.heading), Math.cos(piece.heading)];
   for (const level of PIECE_LEVELS) {
-    if (level === 2 && !piece.skyline) {
+    if (level < finest || (level === 2 && !isFar(piece))) {
       levels.push(new Uint32Array(0));
       continue;
     }
@@ -54,7 +54,9 @@ const point = new Vector3();
 const normal = new Vector3();
 
 /** Vértices por fatia: o céu de cada um pode custar caro numa gruta. */
-const SLICE = 192;
+const SLICE = 6;
+/** Face com mais textura que isto, em metros, não cabe em 16 bits contada de uma quina. */
+const WIDE = 120;
 
 function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Work<Uint32Array> {
   const [positions, normals, colors, uvs, layers] = ['position', 'normal', 'color', SURFACE_UV_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE].map((name) => geometry.getAttribute(name).array);
@@ -74,13 +76,17 @@ function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPie
     const [nx, ny, nz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
     // A textura repete a cada 2 m: cada triângulo cabe perto do zero, seja qual for o comprimento da peça.
     if (i % 3 === 0) {
-      shiftU = 2 * Math.round(uvs[2 * i] / 2);
-      shiftV = 2 * Math.round(uvs[2 * i + 1] / 2);
+      [shiftU, shiftV] = [0, 1].map((k) => {
+        const [first, ...others] = [uvs[2 * i + k], uvs[2 * i + 2 + k], uvs[2 * i + 4 + k]];
+        // Numa parede de 140 m, a face vai do pé ao alto: conta-se do meio dela.
+        const wide = others.some((other) => Math.abs(other - first) > WIDE);
+        return 2 * Math.round((wide ? (Math.min(first, ...others) + Math.max(first, ...others)) / 2 : first) / 2);
+      });
     }
     point.set(x, y, z);
     normal.set(nx, ny, nz);
     const front = skyAt(1);
-    const back = skyAt(-1);
+    const back = piece.closed ? front : skyAt(-1);
     const heat = piece.heat?.(point) ?? 0;
     index[i] = rows.add(
       [x * cos - z * sin, y, x * sin + z * cos],

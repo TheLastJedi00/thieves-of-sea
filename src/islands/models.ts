@@ -35,7 +35,7 @@ export const SKINS = {
   palmFrond: skin('palmFrond'), palmFar: skin('palmFar'), palmTrunk: skin('palmTrunk', 'repeat'),
   treeCrown: skin('treeCrown'), treeFar: skin('treeFar'), mangroveFar: skin('mangroveFar'), bark: skin('bark', 'repeat'),
   bush: skin('bush'), fern: skin('fern'), grassTuft: skin('grassTuft'), flowers: skin('flowers'), coral: skin('coral'),
-  rock: layer('islandRock'),
+  rock: layer('islandRock'), cliff: layer('cliffRock'),
   gullBody: skin('gullBody'), gullWing: skin('gullWing'), crab: skin('crab'),
   pigBody: skin('pigBody'), pigHead: skin('pigHead'), henBody: skin('henBody'), henHead: skin('henHead'),
   comb: skin('comb'), beak: skin('beak'), reefFish: skin('reefFish'), slimFish: skin('slimFish'),
@@ -45,6 +45,11 @@ export const SKINS = {
   charredBark: skin('charredBark', 'repeat'), charredEnd: skin('charredEnd'), obsidianBlades: skin('obsidianBlades'), sulfurCrystals: skin('sulfurCrystals'),
   lizardSkin: skin('lizardSkin'), lizardHead: skin('lizardHead'), batBody: skin('batBody'), batWing: skin('batWing'), frigateBody: skin('frigateBody'), frigateWing: skin('frigateWing'),
   pumice: layer('cinder', [1.125, 1, 0.875]),
+  // Mar dos Rochedos.
+  pineBranch: skin('pineBranch'), pineCrown: skin('pineCrown'), pineFar: skin('pineFar', 'leaning'), pineBark: skin('pineBark', 'repeat'),
+  moorHeather: skin('moorHeather'), heathTuft: skin('heathTuft', 'leaning'), kelp: skin('kelp'),
+  cormorantBody: skin('cormorantBody'), cormorantHead: skin('cormorantHead'), cormorantWing: skin('cormorantWing'),
+  sealBody: skin('sealBody'), sealHead: skin('sealHead'), sealFlipper: skin('sealFlipper'),
 } as const satisfies Record<string, Skin>;
 export type SkinName = keyof typeof SKINS;
 const SKIN_NAMES = Object.keys(SKINS) as SkinName[];

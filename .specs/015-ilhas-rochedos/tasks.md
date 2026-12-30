@@ -8,6 +8,18 @@ Nas fases 2, 3, 6 e 7, carregar `threejs-modelagem` e as skills complementares a
 
 Antes da fase 1, conferir na 013 entregue os contratos usados aqui: `IslandPiece`, `terrainAt`, `landSpace`, `Obstacle`, `harborOf`, `findSpotsOf`, `digSpotsOf`, `regionSurfaces`, `plantsOf`, `animalsAt`, a janela da costa e as suítes de verificação e de circulação em terra. Na 012, `nextDawn` e `windAt`. Onde divergirem desta spec, vale o que foi entregue.
 
+## Andamento
+
+Todas as fases prontas e juntas em `release/015-ilhas-rochedos`, que contém a 014.
+
+Pendências para as próximas specs:
+
+- **016**: acender o farol com as mãos; andar nas ilhas; interior das grutas, só testado, nunca visto na tela.
+- **Carga**: com a página já aberta, um salto do painel leva de 1 a 6 s até as paredes chegarem, e antes delas se vê o terreno nu; velejando, elas entram a 1.200 m. Ao abrir a página, a fila leva de 9 a 20 s no computador de desenvolvimento, e num celular deve levar bem mais: medir, e pensar num Web Worker.
+- **Jatos nos paredões**: discretos, e só no lado de onde vem a onda.
+- **Rampa** do terreno na frente do pilar dos arcos de navio, a partir de uns 1.100 m.
+- **Suíte**: a circulação em terra das ilhas grandes leva de 40 a 90 s cada, e a suíte inteira passou de 1,5 para 3,5 min.
+
 ## Fase 1: Relevo rochoso, lógica (`feat/015-cliff-core`)
 
 Sem Three.js nem DOM.

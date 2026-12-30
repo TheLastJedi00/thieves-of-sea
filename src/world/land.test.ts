@@ -4,7 +4,7 @@ import { landOf, landWith, terrainAt } from './land';
 import { SAMPLE } from './sample-island';
 import { stepOf, unpackHeight, type Sheet } from './sheet';
 import { soilFrom } from './soil';
-import { heightAt, RELIEF, SEA_FLOOR } from './terrain';
+import { heightAt, RELIEF, reliefOf, SEA_FLOOR } from './terrain';
 import { finish } from './work-queue';
 
 const named = (name: string): Island => ISLANDS.find((island) => island.name === name)!;
@@ -42,17 +42,19 @@ describe('folha de alturas', () => {
   });
 
   it('cada folha só traz o fundo da própria ilha, também onde alcança a vizinha', () => {
-    // O raso da Ilhota da Gaivota entra na folha da Serra Calada.
-    const [big, small] = [named('Serra Calada'), named('Ilhota da Gaivota')];
-    const land = landOf(RELIEF);
+    // Uma pequena posta com a costa na beira leste da folha da grande: o raso dela entra na folha.
+    const big = named('Serra Calada');
+    const corner = finish(landWith([big]).build(big, 17));
+    const own = named('Ilhota da Gaivota');
+    const small = { ...own, x: corner.x + 1024 + own.radius, z: corner.z + 512 };
+    const relief = reliefOf([big, small]);
+    const land = landOf(relief);
     const sheet = finish(land.build(big, 257));
-    const [column, row] = [small.x - sheet.x, small.z - sheet.z].map((v) => Math.min(256, Math.max(0, Math.round(v / 4))));
-    const [x, z] = [sheet.x + 4 * column, sheet.z + 4 * row];
-    expect(Math.hypot(x - small.x, z - small.z) - small.radius).toBeLessThan(small.shoal);
+    const [column, row, x, z] = [256, 128, corner.x + 1024, corner.z + 512];
     expect(unpackHeight(sheet.heights[row * 257 + column])).toBeLessThan(-15);
     land.keep(sheet);
     expect(land.terrainAt(x, z)).toBeGreaterThan(-6);
-    expect(land.terrainAt(x, z)).toBeCloseTo(heightAt(x, z), 0);
+    expect(land.terrainAt(x, z)).toBeCloseTo(relief.heightAt(x, z), 0);
   });
 
   it('as três formas saem dos mesmos nós, e o ponto mais alto da ilha está em todas', () => {
@@ -77,6 +79,8 @@ describe('folha de alturas', () => {
   it('toda ilha mantém a altura do catálogo na forma mais distante', () => {
     const land = landOf(RELIEF);
     for (const island of ISLANDS) {
+      // As agulhas ficam fora das folhas: quem as mostra é a coluna.
+      if (island.needles) continue;
       const top = unpackHeight(Math.max(...finish(land.build(island, 17)).heights));
       expect(top / island.height, island.name).toBeGreaterThan(0.94);
       expect(top / island.height, island.name).toBeLessThan(1.05);
@@ -99,6 +103,7 @@ describe('altura da malha', () => {
       for (let dx = -radius - 60; dx <= radius + 60; dx += 23) {
         for (let dz = -radius - 60; dz <= radius + 60; dz += 23) {
           const [nx, nz] = [Math.round((x + dx) / step) * step, Math.round((z + dz) / step) * step];
+          if (island.needles?.some((needle) => Math.hypot(nx - x - needle.x, nz - z - needle.z) < needle.radius)) continue;
           expect(Math.abs(terrainAt(nx, nz) - heightAt(nx, nz))).toBeLessThanOrEqual(0.005);
         }
       }

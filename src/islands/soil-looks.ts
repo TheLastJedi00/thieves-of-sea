@@ -37,8 +37,7 @@ const TROPICAL: RegionLook = {
 export const CINDER_LOOKS: Readonly<Record<CinderColor, string>> = { ash: '#77716c', scoria: '#744236', sulfur: '#bba555', pumice: '#b9ad98' };
 
 /**
- * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta. As dos
- * Rochedos são provisórias, até a spec 015.
+ * Cores do terreno de cada mar: a textura dá o desenho, e a cor média dela passa a ser esta.
  */
 export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   middle: TROPICAL,
@@ -58,16 +57,16 @@ export const REGION_LOOKS: Readonly<Record<RegionId, RegionLook>> = {
   },
   crags: {
     soils: {
-      sand: look('sand', '#a39d90'),
+      sand: look('sand', '#9a958a'),
       grass: look('grass', '#6c7d48'),
       forest: look('forestFloor', '#5c5b40'),
       rock: look('islandRock', '#8d8e8c'),
       mud: look('forestFloor', '#4c4439'),
-      cliff: look('islandRock', '#767a7e'),
-      slab: look('islandRock', '#9c9d97'),
-      heath: look('grass', '#7d6a78'),
+      cliff: look('cliffRock', '#6f7474'),
+      slab: look('rockTop', '#908f86'),
+      heath: look('heath', '#69625d'),
     },
-    canopy: '#34503a',
+    canopy: '#2f4a3c',
   },
 };
 
@@ -89,6 +88,8 @@ export const canopyLooks = (): Color[] => REGION_ORDER.map((region) => new Color
 
 /** Classe da região em que os cinco bits baixos são o calor, e não a sombra das copas. */
 export const LAVA_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('lava');
+/** Rocha íngreme dos Rochedos. */
+export const CLIFF_CODE = REGION_ORDER.indexOf('crags') * KINDS_PER_REGION + SOIL_KINDS.crags.indexOf('cliff');
 /** Classe da região em que eles são a cor e o tom, e o lugar da primeira cor em `soilLooks`. */
 export const CINDER_CODE = REGION_ORDER.indexOf('embers') * KINDS_PER_REGION + SOIL_KINDS.embers.indexOf('cinder');
 export const CINDER_START = REGION_ORDER.length * KINDS_PER_REGION + 1;

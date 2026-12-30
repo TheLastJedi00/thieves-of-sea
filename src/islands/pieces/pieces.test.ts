@@ -107,6 +107,24 @@ describe('peças na cena', () => {
     expect(triangles()).toBe(0);
   });
 
+  it('trezentas peças cabem num draw call, cada uma na sua origem', () => {
+    const { group, look, triangles } = setUp(Array.from({ length: 300 }, (_, i) => cube(`p${i}`, i % 40)));
+    look(0);
+    expect(group.stats.count).toBe(300);
+    group.budget = Infinity;
+    look(1);
+    expect(measure(group.children[0]).drawCalls).toBe(1);
+    expect(triangles()).toBe(300 * 36);
+  });
+
+  it('um paredão continua no último nível até onde o terreno recua', () => {
+    const { look, triangles } = setUp([cube('parede', 0, { reach: 1200 })]);
+    look(500);
+    expect(triangles()).toBe(12);
+    look(isle.radius + 1300);
+    expect(triangles()).toBe(0);
+  });
+
   it('o índice só é refeito quando um nível muda, e na divisa não fica alternando', () => {
     const { group, look } = setUp([cube('a', 0)]);
     look(100);
@@ -156,5 +174,42 @@ describe('peças na cena', () => {
       look(0);
     }
     expect(group.stats.bytes).toBe(bytes);
+  });
+
+  describe('com mais peças de perto do que a memória guarda', () => {
+    let built = 0;
+    /** Trinta peças de uns 5 mil vértices cada no nível 0, e 24 nos outros. */
+    const heavy = Array.from({ length: 30 }, (_, k) =>
+      cube(`pesada-${k}`, 3 * k, {
+        reach: 1200,
+        build(b, level) {
+          built++;
+          for (let i = 0; i < (level === 0 ? 210 : 1); i++) b.box(v3(0, 2 + i / 8, 0), v3(1, 1, 1), islandPaint('islandRock', '#8b8070'));
+        },
+      }),
+    );
+
+    it('a fila esvazia, em vez de montar para sempre a que não cabe', () => {
+      const { group, look } = setUp(heavy);
+      look(0);
+      expect(group.stats.count).toBeGreaterThan(20);
+      expect(group.stats.count).toBeLessThan(30);
+      const before = built;
+      for (let i = 0; i < 5; i++) look(0);
+      expect(built).toBe(before);
+      expect(group.pending).toBe(0);
+    });
+
+    it('de longe cabem todas, porque o detalhe de perto não fica na memória, e ao voltar ele entra de novo', () => {
+      const { group, look } = setUp(heavy);
+      look(700);
+      expect(group.stats.count).toBe(30);
+      const { bytes } = group.stats;
+      look(0);
+      expect(group.stats.bytes).toBeGreaterThan(50 * bytes);
+      look(700);
+      expect(group.stats).toMatchObject({ count: 30, bytes });
+      expect(group.pending).toBe(0);
+    });
   });
 });

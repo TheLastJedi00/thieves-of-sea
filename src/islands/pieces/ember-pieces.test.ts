@@ -104,7 +104,7 @@ describe('orçamento das peças do Mar das Brasas', () => {
     const near = meshOf(piece, 0);
     const budget = plan.kind === 'grotto' ? 1500 * Math.max(1, -plan.sections[plan.sections.length - 1].z / 45) : 1200;
     expect(trianglesOf(near)).toBeLessThanOrEqual(budget);
-    expectSound(near, { grotto: 1.65, wreck: 1.3, ruin: 1.2 }[plan.kind]);
+    expectSound(near, { grotto: 1.65, wreck: 1.3, ruin: 1.2, tower: 1.2 }[plan.kind]);
   });
 
   it('somadas, as peças de cada ilha cabem no nível Baixo, mesmo de perto e com o render submerso', () => {

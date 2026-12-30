@@ -67,7 +67,7 @@ describe('superfícies das ilhas', () => {
 });
 
 describe('recortes das ilhas', () => {
-  // Os de cada região têm o próprio teste.
+  // Os atlas das regiões têm testes próprios.
   const decals = (Object.entries(ISLAND_DECALS) as [string, IslandDecalDef][]).filter(([, d]) => ISLAND_SURFACES.some((s) => s.name === d.surface));
   const foliage = drawSurface(surfaceNamed('foliage'));
   const masonry = drawSurface(surfaceNamed('masonry'));

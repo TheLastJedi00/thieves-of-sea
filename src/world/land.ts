@@ -1,4 +1,5 @@
 import type { Island } from './islands';
+import './crag-soil';
 import { PACKED_STEP, packHeight, stepOf, unpackHeight, type Sheet, type SheetSize } from './sheet';
 import { soilFrom, soilOf, type Soil } from './soil';
 import { RELIEF, reliefOf, SEA_FLOOR, type Relief } from './terrain';
@@ -106,8 +107,9 @@ export function landOf({ heightAt, heightOf, around }: Relief): Land {
     const step = stepOf(island);
     // De dois em dois nós, para os nós do solo caírem em lugares fixos do mundo.
     const stride = 2 * step;
-    const [west, east] = spanOf(island.coast.map(([x]) => x + island.x));
-    const [north, south] = spanOf(island.coast.map(([, z]) => z + island.z));
+    const coasts = [island.coast, ...(island.islets ?? []).map(({ coast }) => coast)].flat();
+    const [west, east] = spanOf(coasts.map(([x]) => x + island.x));
+    const [north, south] = spanOf(coasts.map(([, z]) => z + island.z));
     let top = -Infinity;
     let peak = { x: 0, z: 0 };
     for (let z = Math.ceil(north / stride) * stride; z <= south; z += stride) {

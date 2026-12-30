@@ -1,4 +1,4 @@
-import { DoubleSide, MeshLambertMaterial, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { DataTexture, DoubleSide, FloatType, MeshLambertMaterial, NearestFilter, RGBAFormat, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../../lighting/atmosphere-material';
 import { islandLayer, type IslandUniforms } from '../../textures/island-textures';
 import { TANGENT_FRAME_GLSL } from '../../textures/surface-material';
@@ -6,45 +6,57 @@ import { getSurfaceTextures } from '../../textures/surface-textures';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../../textures/surfaces';
 import { HEAT } from '../../world/heat';
 import { HEAT_GLSL, PULSE_SLOTS, PULSE_UNIFORMS } from '../heat-glow';
-import { DITHER_GLSL } from '../terrain-material';
+import { STRATA_GLSL } from '../strata-glsl';
+import { AMBIENT_FLOOR, DITHER_GLSL } from '../terrain-material';
 import { PIECE_STEPS } from './packed-mesh';
 import { ISLAND_CODE, MASONRY_CODE } from './piece';
 
-/** Peças na memória ao mesmo tempo: cinco bits do vértice; os outros três são o lugar do pulso. */
-export const MAX_PIECES = 32;
+/** Peças na memória ao mesmo tempo: uma ilha grande tem dezenas de paredes. */
+export const MAX_PIECES = 512;
 /** Passo em que as placas da lava viva se repetem, em metros: um múltiplo dos 2 m da textura. */
 export const LAVA_TILE = 64;
-/** Luz ambiente que resta onde não se vê céu nenhum: o fundo de uma gruta é quase preto. */
-const AMBIENT_FLOOR = 0.09;
 
 export const createPieceUniforms = () => ({
-  /** Por peça: a origem, a partir da origem da malha, e quanto dela aparece. */
-  pieceOrigins: { value: Array.from({ length: MAX_PIECES }, () => new Vector4()) },
+  /**
+   * Por peça: a origem, a partir da origem da malha, e quanto dela aparece. É uma textura, de 8 KiB, porque um celular
+   * só garante uns 200 vetores de uniforms.
+   */
+  pieceOrigins: { value: originsTexture() },
 });
+
+function originsTexture(): DataTexture {
+  const texture = new DataTexture(new Float32Array(4 * MAX_PIECES), MAX_PIECES, 1, RGBAFormat, FloatType);
+  texture.minFilter = texture.magFilter = NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 export type PieceUniforms = ReturnType<typeof createPieceUniforms>;
 
 const VERTEX_PARS = /* glsl */ `
 attribute vec4 pieceTint; // raiz da tinta; calor
 attribute vec2 pieceUv;
-attribute vec4 pieceLook; // código da superfície; céu de frente e do verso; lugar da peça e do pulso
-uniform vec4 pieceOrigins[${MAX_PIECES}];
+attribute vec4 pieceLook; // código da superfície; céu de frente e do verso
+attribute vec4 piecePoint; // o buffer de position inteiro: o quarto número é o lugar da peça e do pulso
+uniform highp sampler2D pieceOrigins;
 uniform float islandPulses[${PULSE_SLOTS}];
 varying vec3 vPieceTint;
 varying vec2 vPieceUv;
 varying vec2 vPieceSky;
 varying float vPieceHeat;
 flat varying vec3 vPieceLook; // código; quanto aparece; pulso do vulcão
+varying highp vec3 vPieceWorld;
 `;
 
 const VERTEX_POSITION = /* glsl */ `
-int piecePlace = int(pieceLook.w + 0.5);
-vec4 pieceOrigin = pieceOrigins[piecePlace % ${MAX_PIECES}];
+int piecePlace = int(piecePoint.w + 0.5);
+vec4 pieceOrigin = texelFetch(pieceOrigins, ivec2(piecePlace % ${MAX_PIECES}, 0), 0);
 vec3 transformed = position / ${PIECE_STEPS}.0 + pieceOrigin.xyz;
 vPieceTint = pieceTint.rgb * pieceTint.rgb;
 vPieceHeat = pieceTint.a;
 vPieceUv = pieceUv / ${PIECE_STEPS}.0;
 vPieceSky = pieceLook.yz / 255.0;
 vPieceLook = vec3(pieceLook.x, pieceOrigin.w, islandPulses[piecePlace / ${MAX_PIECES}]);
+vPieceWorld = transformed + vec3(modelMatrix[3].x, 0.0, modelMatrix[3].z);
 `;
 
 /**
@@ -70,7 +82,9 @@ varying vec2 vPieceUv;
 varying vec2 vPieceSky;
 varying float vPieceHeat;
 flat varying vec3 vPieceLook;
+varying highp vec3 vPieceWorld;
 ${DITHER_GLSL}
+${STRATA_GLSL}
 ${HEAT_GLSL}
 ${TANGENT_FRAME_GLSL}
 float lavaHash(ivec2 cell, int period) {
@@ -121,6 +135,10 @@ if (pieceCode < ${ISLAND_CODE}) {
     vec4 relief = textureGrad(islandNormalMap, vec3(at, layer.w), pieceDx, pieceDy);
     pieceBump = relief.xyz * 2.0 - 1.0;
     pieceDull = relief.a;
+  }
+  if (pieceCode == ${ISLAND_CODE + islandLayer('cliffRock')}) {
+    vec3 rockDx = dFdx(vPieceWorld), rockDy = dFdy(vPieceWorld);
+    diffuseColor.rgb = strataColor(diffuseColor.rgb, vPieceTint, vPieceWorld, normalize(cross(rockDx, rockDy)), sqrt(length(rockDx) * length(rockDy)));
   }
 }
 if (vPieceHeat > 0.0) totalEmissiveRadiance += heatGlow(diffuseColor.rgb, vPieceHeat, vPieceLook.z) + heatEmber(pieceDull, vPieceHeat, vPieceLook.z) * mix(0.45, 1.9, smoothstep(0.25, 0.75, piecePlate));

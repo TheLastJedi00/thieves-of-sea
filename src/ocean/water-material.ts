@@ -13,7 +13,7 @@ import { HULL_CUTOUTS_GLSL } from './hull-cutouts';
 import { FULL_FOG, WAVES_REACH } from './ocean-grid';
 import { SHORE_GLSL } from './shore-map';
 import { REGION_WATER, SHALLOWS_GLSL, SHALLOW_STOPS, WATER_BLEND, linear } from './shallows';
-import { SURF_DEPTH, SURF_GLSL } from './surf';
+import { CLIFF_REACH, CLIFF_SHELF, CLIFF_SWAY, SURF_DEPTH, SURF_GLSL } from './surf';
 import { FAR_BAND, FAR_DENSITY, WATER_BANDS, WATER_BANDS_GLSL } from './water-bands';
 import { WAVES_GLSL } from './wave-glsl';
 import { BORDER_WIDTH } from '../world/border';
@@ -190,6 +190,9 @@ vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
 }
 `;
 
+/** Água dentro das grutas, em metros: sem a espuma da beira, que só aparece onde o piso sobe. */
+const CAVE_BED = 4;
+
 /** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
 const FRAGMENT_COLOR = /* glsl */ `
 vec3 waterTrough = WATER_TROUGHS * vOceanSeas;
@@ -238,6 +241,9 @@ float ripple = ripples.z;
 
 // Baixio: a cor da região, do claro da beira ao mar aberto, em degraus que as marolas recortam.
 float waterBed = shoreBed(waterPoint.xz);
+// Dentro de uma gruta marinha, o mapa só conhece o morro por cima: o fundo é o do piso dela.
+float caveSky = caveLight(waterCenter + waterPoint.xz);
+if (caveSky < 1.0) waterBed = max(waterBed, ${float(CAVE_BED)} * (1.0 - smoothstep(0.93, 1.0, caveSky)));
 if (waterBed < ${float(SHALLOW_STOPS[3])}) {
   float shoal = shallowRamp(waterBed * (1.0 + 0.5 * waterDetailLeft * (ripple - RIPPLE_MEAN)));
   shoal = mix(floor(shoal * ${SHALLOW_TONES}.0 + 0.5) / ${SHALLOW_TONES}.0, shoal, waterSoft);
@@ -277,6 +283,14 @@ if (waterBed < ${float(SURF_DEPTH)} + 1.0) {
   // Menor que um pixel, a linha só cintilaria.
   float surf = surfFoam(shallow, edgeDepth, waterCenter + waterPoint.xz) * (1.0 - smoothstep(1.0, 5.0, waterPixel));
   foamAmount = max(foamAmount, surf * dot(SHALLOW_FOAM, vOceanRegions));
+}
+// Paredões dos Rochedos: a faixa sobre a sapata, que tem 1 m de água.
+if (vOceanRegions.w > 0.0 && waterBed < ${float(CLIFF_SHELF)}) {
+  float away = shoreDistance(waterPoint.xz);
+  if (away < ${float(CLIFF_REACH + CLIFF_SWAY)}) {
+    float cliff = cliffFoam(away, waterBed, waterPoint.y, waterCenter + waterPoint.xz);
+    if (cliff > 0.0) foamAmount = max(foamAmount, cliff * cliffBeside(waterPoint.xz, away) * vOceanRegions.w * (1.0 - smoothstep(1.0, 5.0, waterPixel)));
+  }
 }
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
@@ -331,7 +345,7 @@ if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
 // Águas Negras: a mesma conta de borderAt, no ponto da água, para a borda se ver de longe.
 outgoingLight *= 1.0 - ${BLACKNESS} * min(length(max(abs(waterCenter + waterPoint.xz) - ${MAP_HALF}.0, 0.0)) / ${BORDER_WIDTH}.0, 1.0);
 // Dentro de uma gruta marinha.
-outgoingLight *= caveLight(waterCenter + waterPoint.xz);
+outgoingLight *= caveSky;
 #include <opaque_fragment>
 `;
 

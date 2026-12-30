@@ -1,6 +1,6 @@
 import { mod } from '../core/math';
 import type { ShipPlace } from '../sea/ship-motion';
-import { coastDistance } from './coast';
+import { landDistance } from './coast';
 import { berthOf, type Berth, type FindKind, type Island } from './islands';
 import { LAND, type Land } from './land';
 
@@ -68,7 +68,7 @@ function landing(island: Island, berth: Place): Place {
   let reach = 0;
   const at = (meters: number): number => {
     const { x, z } = ahead(berth, meters);
-    return coastDistance(island.coast, x - island.x, z - island.z);
+    return landDistance(island, x - island.x, z - island.z);
   };
   while (at(reach) < 0) {
     reach += STEP;

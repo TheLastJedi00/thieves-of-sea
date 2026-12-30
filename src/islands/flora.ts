@@ -29,7 +29,7 @@ import { CANOPY_RANGE } from './patches';
 import { gridOf, roleOf } from './plant-cells';
 import { PLANT_FORMS, PLANT_MODELS } from './plant-models';
 import { swayClock } from './sway';
-import { KINDS_PER_REGION, REGION_ORDER, soilLooks } from './soil-looks';
+import { CLIFF_CODE, KINDS_PER_REGION, REGION_ORDER, soilLooks } from './soil-looks';
 
 /** Todos os modelos de plantas, pedras e animais. */
 export const createModelBook = () => new ModelBook({ ...PLANT_MODELS, ...ANIMAL_MODELS });
@@ -175,6 +175,7 @@ export class Flora extends Group {
   readonly shown = { large: 0, small: 0, low: 0, blade: 0 };
 
   private readonly rocks: Readonly<Record<RegionId, readonly [number, number, number]>>;
+  private readonly cliffs: readonly [number, number, number];
   /** Lugar de cada modelo no livro, por espécie. */
   private readonly places = PLANT_KINDS.map((kind) => PLANT_FORMS[kind].models.map((name) => this.book.placeOf(name)));
   private readonly looks = new WeakMap<Island, Looks>();
@@ -206,13 +207,14 @@ export class Flora extends Group {
     this.add(this.large, this.small, this.card, this.wet);
     // A pedra solta tem a cor da rocha do terreno, tirada da mesma textura.
     const looks = soilLooks();
-    this.rocks = Object.fromEntries(
-      REGION_ORDER.map((region, i) => {
-        const soil = looks[i * KINDS_PER_REGION + SOIL_KINDS[region].indexOf('rock')];
-        const mean = islands.islandLayers.value[soil.w];
-        return [region, [soil.x / mean.x, soil.y / mean.y, soil.z / mean.z]];
-      }),
-    ) as unknown as Flora['rocks'];
+    const tintOf = (code: number): readonly [number, number, number] => {
+      const soil = looks[code];
+      const mean = islands.islandLayers.value[soil.w];
+      return [soil.x / mean.x, soil.y / mean.y, soil.z / mean.z];
+    };
+    this.rocks = Object.fromEntries(REGION_ORDER.map((region, i) => [region, tintOf(i * KINDS_PER_REGION + SOIL_KINDS[region].indexOf('rock'))])) as unknown as Flora['rocks'];
+    // As camadas pintadas clareiam a parede; o bloco que caiu dela acompanha.
+    this.cliffs = tintOf(CLIFF_CODE).map((c) => 1.35 * c) as unknown as Flora['cliffs'];
   }
 
   /** Quantas instâncias cabem no render submerso. */
@@ -406,7 +408,7 @@ export class Flora extends Group {
       const light = 0.86 + 0.26 * lot(seed, i, 1);
       const warm = 0.12 * (lot(seed, i, 2) - 0.4);
       const kind = PLANT_KINDS[plants.kind[i]];
-      const [r, g, b] = kind === 'boulder' || kind === 'flatRock' || kind === 'crag' ? rock : [1 + warm, 1, 1 - warm];
+      const [r, g, b] = kind === 'boulder' || kind === 'flatRock' || kind === 'crag' ? rock : kind === 'block' || kind === 'slate' || kind === 'shard' || kind === 'cairn' ? this.cliffs : [1 + warm, 1, 1 - warm];
       own.tint[i] = packTint(r * light, g * light, b * light);
       own.phase[i] = 2 * Math.PI * lot(seed, i, 3);
     }

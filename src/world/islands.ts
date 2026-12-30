@@ -1,11 +1,15 @@
 import type { ShipPlace } from '../sea/ship-motion';
 import type { AnimalGroup } from './animals';
+import type { Bluff, Valley } from './cliffs';
 import type { RegionId } from './map';
 import { CRAGS } from './islands/crags';
 import { EMBERS } from './islands/embers';
 import { MIDDLE } from './islands/middle';
 import { PALMS } from './islands/palms';
+import type { Needle } from './needles';
 import type { PieceData } from './pieces';
+import type { Arch } from './pieces/arch';
+import type { Walkway } from './pieces/walkway';
 import type { PlantPatch, PlantSpot } from './plants';
 import type { CinderColor, SoilKind } from './soil';
 
@@ -80,6 +84,11 @@ export interface Trail {
   readonly width: number;
 }
 
+/** Caminho da água ao alto, que se faz andando: o traçado que a suíte percorre e que os marcos de pedra seguem. */
+export interface Climb {
+  readonly path: readonly Point[];
+}
+
 /** Solo escrito à mão, por cima do que sai do relevo. Vale a última mancha da lista. */
 export interface SoilPatch extends Area {
   readonly kind: SoilKind;
@@ -118,6 +127,17 @@ export interface FindData {
   readonly heading: number;
 }
 
+/** Contorno extra: rochedo ao lado, pilar de um arco. Fica dentro do raio da ilha, com o baixio dela. */
+export interface Islet {
+  /** Como a da ilha, também a partir do centro dela. */
+  readonly coast: readonly Point[];
+  readonly forms?: readonly Form[];
+  readonly bluffs?: readonly Bluff[];
+  /** Sem eles, os da ilha. */
+  readonly rise?: number;
+  readonly ground?: number;
+}
+
 /** Lava viva a céu aberto: linhas com largura, relativas ao centro da ilha; um ponto só faz um círculo. */
 export interface LavaRun { readonly points: readonly (readonly [x: number, z: number])[]; readonly width: number }
 
@@ -143,6 +163,22 @@ export interface IslandData {
   /** Polígono da costa, em sentido horário no mapa. */
   readonly coast: readonly Point[];
   readonly forms: readonly Form[];
+  /** Até cinco contornos extras. Vale a maior altura entre todos. */
+  readonly islets?: readonly Islet[];
+  /** Maciços a prumo, por cima das formas e das escavações. */
+  readonly bluffs?: readonly Bluff[];
+  /** Vales em rampa que cortam os maciços. */
+  readonly valleys?: readonly Valley[];
+  /** Escadas talhadas e bancadas de passagem. */
+  readonly walkways?: readonly Walkway[];
+  /** Arcos de navio e a pé. */
+  readonly arches?: readonly Arch[];
+  /** O primeiro é o principal, e vai ao topo; os outros são atalhos. */
+  readonly climbs?: readonly Climb[];
+  /** Colunas de pedra, em `heightAt` e na colisão, e nunca no terreno desenhado. */
+  readonly needles?: readonly Needle[];
+  /** Sopros: fendas perto da costa em que a onda sai por cima da rocha. */
+  readonly blowholes?: readonly Point[];
   /** Até onde a ilha é desenhada, em metros da costa, em qualquer clima; sem ele, manda a altura dela. */
   readonly reach?: number;
   /** Só nos postos avançados. */

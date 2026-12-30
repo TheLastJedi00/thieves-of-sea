@@ -169,6 +169,11 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Lava viva**: `lava` na ilha, em linhas com largura, até 500 triângulos por ilha; a 2 m ou mais de trilha, achado,
   saída da água e boca de gruta. Em gruta, `thread` em `GrottoData`. Peça própria que brilhe usa `heat(p)`: 0,7 ou mais
   acende as pregas de `lavaFlow`, até 0,4 é só clarão, e nada fica no meio.
+- **Paredão**: contorno e altura em `bluffs`, e o resto sai sozinho. Parede de até 210 m de comprimento; a peça se conta do
+  meio, por causa dos 128 m do formato. Vale (`valleys`) e escada (`walkways`) têm de caber no contorno: rode a suíte da
+  ilha a cada mudança. O nível 0 só existe a menos de 220 m: detalhe que muda a silhueta vai também nos níveis 1 e 2.
+- **Arco de navio**: as medidas mínimas saem do Galeão de velas abertas (`src/world/pieces/arch.ts`). A água sob ele
+  precisa de um `channel`.
 - **Crista** mais fina que dois nós da folha (2 ou 4 m) sai serrilhada: alargue o topo.
 - **Ilha**: relevo, trilhas, plantas, peças, animais, achados e lugares de cavar vão nos dados. Escreva antes o teste com
   `describeContent`. Trilha da praia ao topo de até 30°, praia de 3° a 8°, tudo dentro de raio + baixio.
