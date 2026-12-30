@@ -8,8 +8,8 @@ const REACH: Readonly<Record<SeaStateId, number>> = { coast: 25, open: 18, storm
 /** O que sobra da luz no fundo, e em quantos metros a parte que se perde cai a 37%. */
 export const DEEPEST_LIGHT = 0.35;
 const LIGHT_FALL = 7;
-/** Claridade que a água nunca perde: à noite e na Tempestade, o casco e a superfície ainda se recortam nela. */
-const FAINTEST = 0.3;
+/** Claridade que a cor da água nunca perde: à noite, mesmo na Tempestade, o casco e a superfície ainda se recortam nela. */
+export const FAINTEST = 0.032;
 /** Parte da luz direta que a água espalha, a mesma do que não tem normal. */
 const SCATTERED = 0.6;
 /** Quanto a cor da água entra na luz ambiente, e quanto mais clara ela é para cima. */
@@ -36,7 +36,7 @@ export const underwaterReach = (mix: SeaMix): number => Math.exp((Object.keys(RE
 export function underwater(above: Atmosphere, { mix, color }: Water, depth: number): Atmosphere {
   const left = lightAtDepth(depth);
   const arriving = (luma(above.skyColor) * above.ambientIntensity + SCATTERED * luma(above.lightColor) * above.lightIntensity) / Math.PI;
-  const glare = Math.hypot(left * arriving, FAINTEST);
+  const glare = Math.hypot(left * arriving, FAINTEST / Math.max(luma(color), 1e-4));
   const body = each((i) => color[i] * glare);
   const strongest = Math.max(...color, 1e-4);
   const tinted = (light: LinearRGB): LinearRGB => each((i) => light[i] * (1 - TINTED + (TINTED * color[i]) / strongest));

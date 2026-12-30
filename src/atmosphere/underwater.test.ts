@@ -4,7 +4,7 @@ import { mixAt, steadySea } from '../sea/sea-state';
 import { SEA_STATES, type SeaMix, type SeaStateId } from '../sea/waves';
 import { atmosphereAt, fogAt, luma, type Atmosphere } from './atmosphere';
 import { HOURS, shownDay, steadyHour, type HourId } from './day';
-import { DEEPEST_LIGHT, lightAtDepth, underwater, underwaterReach } from './underwater';
+import { DEEPEST_LIGHT, FAINTEST, lightAtDepth, underwater, underwaterReach } from './underwater';
 
 const mixOf = (sea: SeaStateId): SeaMix => mixAt(steadySea(sea), 0);
 const airAt = (hour: HourId, mix: SeaMix): Atmosphere => atmosphereAt(shownDay(steadyHour(hour), 0), mix);
@@ -44,7 +44,7 @@ describe('debaixo d\'água', () => {
       for (const n of numbers(a)) expect(Number.isFinite(n) && n >= -1).toBe(true);
       expect([a.sunDisc, a.moonDisc, a.stars, a.rain, a.glowStrength]).toEqual([0, 0, 0, 0, 0]);
       expect(a.lightIntensity).toBeLessThanOrEqual(above.lightIntensity);
-      expect(luma(a.horizon)).toBeGreaterThan(0.008);
+      expect(luma(a.horizon)).toBeGreaterThanOrEqual(FAINTEST);
       expect(luma(a.zenith)).toBeGreaterThan(luma(a.horizon));
       // Azul ou verde, nunca pardo.
       expect(a.horizon[0]).toBeLessThan(a.horizon[2]);
