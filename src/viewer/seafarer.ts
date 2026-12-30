@@ -1,6 +1,8 @@
 import type { Object3D, PerspectiveCamera } from 'three';
+import { toWorld } from '../combat/flight';
 import { NO_ACTIONS, NO_LOOK, type ActionStates, type InputActions, type Look } from '../input/actions';
 import type { Contact, Host } from '../player/body';
+import type { Victim } from '../player/damage';
 import { goesLimp, LIMP, respawnPlace } from '../player/death';
 import { WORLD, type Body, type Frame } from '../player/frames';
 import { OPEN_HANDS, stepGrasp, type Grasp } from '../player/grasp';
@@ -101,6 +103,13 @@ export class Seafarer {
   get origin(): { readonly key: string; poseAt(t: number): ShipPose } {
     const { id, poseAt } = this.deck?.frame ?? WORLD;
     return { key: id, poseAt };
+  }
+
+  /** O jogador como alvo dos tiros, em `t`, ou `null` se já morreu. `crew`: o navio da tripulação dele. */
+  victim(crew: string, t: number): Victim | null {
+    if (this.survival.dead) return null;
+    const { key, poseAt } = this.origin;
+    return { crew, feet: toWorld(poseAt(t), this.view.feet!), place: { ship: this.deck && key, room: this.room } };
   }
 
   /** O alvo, se for um posto do navio `deck` ou do mundo; as escadas são do corpo. */

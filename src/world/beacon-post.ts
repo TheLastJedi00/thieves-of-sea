@@ -3,13 +3,22 @@ import { stepHold, type Hold, type HoldTask } from '../player/hold-task';
 import { accepts, type Station } from '../player/targeting';
 import type { Burden } from '../player/water';
 import { WorldFixtures } from './fixtures';
-import { beacons, lighthouseLit, type LitAt } from './lighthouse';
+import { createBody, WORLD, type Body } from '../player/frames';
+import { CHAMBER, FIRE } from './pieces/tower';
+import { BEACON, beacons, lighthouseLit, type LitAt } from './lighthouse';
 
 /** Quanto se segura a ação para acender o farol, em segundos. */
 export const LIGHTING_TIME = 3;
 
 /** Um posto por farol, no meio do fogo: qualquer lado da fogueira serve. */
 export const beaconStations = (): Station[] => beacons().map(({ x, y, z }, index) => ({ kind: 'beacon', index, position: { x, y, z }, room: null }));
+
+/** Em pé junto do fogo do farol, na câmara, virado para ele (painel de desenvolvimento). */
+export function beaconStand(): Body | null {
+  if (!BEACON) return null;
+  const { x, y, z } = BEACON;
+  return createBody(WORLD.id, x + 1.4, y - FIRE + CHAMBER, z, Math.PI / 2);
+}
 
 /** Os postos e as escadas do mapa. */
 export const FIXTURES = new WorldFixtures([{ stations: beaconStations() }]);

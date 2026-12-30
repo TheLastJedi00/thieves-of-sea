@@ -24,7 +24,11 @@ import { adaptExposure } from './lighting/exposure';
 import { holdProgress, type HoldTask } from './player/hold-task';
 import { canReturn, offersCurrent } from './player/current';
 import { CURRENT_PROMPT, ladderPrompt, withItem } from './player/prompts';
-import { heal } from './player/vitals';
+import { FULL_HEALTH, heal, hurt, hurtByShot } from './player/vitals';
+import { createBody, WORLD, type Body } from './player/frames';
+import { EYE_HEIGHT } from './player/player';
+import { HullProbes } from './viewer/hull-probes';
+import { beforeShoal, nearestBeach, SHOAL_SPEED } from './world/dev-places';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
@@ -39,6 +43,7 @@ import { chartPrompt, EMPTY_CHART, handleChart, type Chart, type ChartHands } fr
 import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
 import { holdsBody, IDLE_OPERATOR, letGoPosts, operate, promptFor, type Hands, type Operator } from './controls/operator';
+import { atRest } from './controls/work';
 import { createControls, helmAt, moor, type ShipControls } from './controls/ship-controls';
 import { FREE_ROOM } from './controls/aground';
 import { freePlaceNear, SEABED } from './controls/grounding';
@@ -78,7 +83,7 @@ import { Submersion } from './viewer/submersion';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
-import { beaconPrompt, FIXTURES, tendBeacon } from './world/beacon-post';
+import { beaconPrompt, beaconStand, FIXTURES, tendBeacon } from './world/beacon-post';
 import { groundHit } from './world/ground-hit';
 import { terrainAt } from './world/land';
 import { START } from './world/start';
@@ -151,6 +156,9 @@ interface Vessel extends Deck {
 }
 let vessel: Vessel | null = null;
 const shade = new Shade();
+/** Sondas do casco, do painel de desenvolvimento. */
+const probes = new HullProbes();
+let probing = false;
 const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
 /** O navio, parado em `place`, com a pose tirada da rota dele. */
@@ -267,6 +275,40 @@ const dev =
         testLights: lightOther,
         lightBeacon: (on) => {
           lighthouse.litAt = on ? clock.now() : null;
+        },
+        strand: (where) => {
+          if (!vessel) return;
+          const now = clock.now();
+          letGo(vessel);
+          const { x, z, heading } = courseAt(vessel.voyage.course, now);
+          const { beam } = vessel.data;
+          const swimmer = (away: number): Body => ({ ...createBody(WORLD.id, x + Math.cos(heading) * away, 0.25 - EYE_HEIGHT, z + Math.sin(heading) * away, -heading + Math.PI / 2), mode: 'swim', grounded: false });
+          const beach = where === 'beach' ? nearestBeach({ x, z }) : null;
+          const body = where === 'beside' ? swimmer(beam / 2 + 3) : where === 'far' ? swimmer(100) : where === 'fire' ? beaconStand() : beach && createBody(WORLD.id, beach.at.x, beach.at.y, beach.at.z, -beach.seaward);
+          if (body) player.place(body, fleet(), now);
+        },
+        runAshore: () => {
+          if (!vessel) return;
+          const now = clock.now();
+          if (player.deck !== vessel) toHelm(vessel);
+          battle.reset();
+          islands.arrive();
+          const place = beforeShoal(courseAt(vessel.voyage.course, now), vessel.data.profile, SEABED);
+          vessel.controls = { ...vessel.controls, sails: vessel.controls.sails.map(() => atRest(0)), anchor: atRest(0) };
+          const voyage = startVoyage(place, now);
+          vessel.voyage = { ...voyage, course: { ...voyage.course, fromSpeed: SHOAL_SPEED, speed: SHOAL_SPEED } };
+        },
+        ail: (what) => {
+          const { survival } = player;
+          const now = clock.now();
+          if (what === 'heal') survival.vitals = heal(survival.vitals, FULL_HEALTH, now);
+          else if (what === 'hurt') survival.vitals = hurt(survival.vitals, 30, 'fall', now);
+          else survival.vitals = { ...survival.vitals, breath: { ...survival.vitals.breath, value: 0.01, since: now } };
+        },
+        showProbes: (on) => {
+          probing = on;
+          probes.show(on && vessel ? vessel.object : null, vessel?.data.profile);
+          hud.stats.setLine('depth', () => (probing && vessel ? probes.update(vessel.data.profile, courseAt(vessel.voyage.course, clock.now())) : ''));
         },
         restock: () => {
           if (vessel) vessel.gear = restock(vessel.gear, vessel.data.stores);
@@ -464,6 +506,7 @@ stage.onUpdate((dt) => {
     other.gear = settled.gear;
     for (const event of settled.events) react(other, event, now);
   }
+  battle.victim = player.victim(own.frame.id, now);
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
   handle(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
@@ -471,6 +514,7 @@ stage.onUpdate((dt) => {
   const drifting = feet !== null && !aimed && offersCurrent(player.body, own.frame, now);
   survival.hold(drifting, hands.interact, now);
   if (feet && survival.vitals.burning) battle.scorch(feet, now);
+  for (const harm of battle.takeHarms()) survival.vitals = hurtByShot(survival.vitals, harm);
   ({ task: tending, litAt: lighthouse.litAt } = tendBeacon(tending, lighthouse.litAt, grip.item ? 'item' : 'free', { target: aimed, ...hands.interact }, now));
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now, mooringOf(own, now));
@@ -572,6 +616,7 @@ hud.createSelector(
     rain.setShip({ object: ship, cover: data.cover });
     sheltering = vessel;
     toHelm(vessel);
+    if (probing) probes.show(ship, data.profile);
     dev?.setShip(ship);
   },
 );

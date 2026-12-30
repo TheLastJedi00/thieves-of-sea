@@ -1,0 +1,57 @@
+import type { Vec3 } from '../player/nav';
+import type { Seabed } from '../controls/grounding';
+import type { ShipPlace } from '../sea/ship-motion';
+import type { HullProfile } from '../ships/hull-profile';
+import { ISLANDS, type Island } from './islands';
+import { terrainAt } from './land';
+import { landSpace } from './land-space';
+
+/** Lugares que o painel de desenvolvimento procura a partir do navio. */
+
+type Spot = Pick<Vec3, 'x' | 'z'>;
+
+/** As ilhas, da mais próxima à mais distante, contada da beira. */
+const byDistance = ({ x, z }: Spot): Island[] => {
+  const away = (island: Island): number => Math.hypot(island.x - x, island.z - z) - island.radius;
+  return [...ISLANDS].sort((a, b) => away(a) - away(b));
+};
+
+/** Altura em que se está na areia seca, e a encosta mais íngreme de uma praia. */
+const DRY = [0.4, 1.2] as const;
+const GENTLE = Math.tan((15 * Math.PI) / 180);
+const BEARINGS = 48;
+
+/** A praia mais próxima, e a direção do mar nela: um ponto seco, de areia suave, com água à frente. */
+export function nearestBeach(from: Spot): { readonly at: Vec3; readonly seaward: number } | null {
+  for (const island of byDistance(from)) {
+    let best: { at: Vec3; seaward: number; away: number } | null = null;
+    for (let k = 0; k < BEARINGS; k++) {
+      const toward = (2 * Math.PI * k) / BEARINGS;
+      const [dx, dz] = [Math.sin(toward), -Math.cos(toward)];
+      for (let r = island.radius + island.shoal; r > 0; r--) {
+        const [x, z] = [island.x + dx * r, island.z + dz * r];
+        const y = terrainAt(x, z);
+        if (y < DRY[0]) continue;
+        const support = landSpace().supportAt(x, z, y, 0.3);
+        const away = Math.hypot(x - from.x, z - from.z);
+        if (y <= DRY[1] && support?.kind === 'terrain' && (support.slope ?? 0) <= GENTLE && (!best || away < best.away)) best = { at: { x, y: support.y, z }, seaward: toward, away };
+        break;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/** Rapidez com que o navio levado a um raso chega nele, em m/s: mesmo com as velas recolhidas, bate. */
+export const SHOAL_SPEED = 5;
+
+/** Diante do raso mais próximo, de proa para ele, a `run` metros de encalhar. */
+export function beforeShoal(from: Spot, hull: HullProfile, seabed: Seabed, run = 6): ShipPlace {
+  const [{ x, z, radius, shoal }] = byDistance(from);
+  const heading = Math.atan2(x - from.x, -(z - from.z));
+  const at = (away: number): ShipPlace => ({ x: x - Math.sin(heading) * away, z: z + Math.cos(heading) * away, heading });
+  let away = radius + shoal + hull.radius + 20;
+  while (away > 0 && seabed.isFree(hull, at(away - 1))) away--;
+  return at(away + run);
+}
