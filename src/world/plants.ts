@@ -128,8 +128,8 @@ const BROAD = 0.5;
 const AROUND = Array.from({ length: 12 }, (_, i) => [Math.sin((Math.PI * i) / 6), Math.cos((Math.PI * i) / 6)] as const);
 /** Passagem que sobra entre dois troncos ou pedras, em metros: o corpo tem 0,5 m, e assim nada vira cercado. */
 export const PASSAGE = 1;
-/** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
-export const CLEAR = { trail: 0.4, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1, lava: 4 } as const;
+/** Espaço livre em volta da beira da trilha, da linha do caminho ao alto, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
+export const CLEAR = { trail: 0.4, climb: 1.2, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1, lava: 4 } as const;
 /** Quanto cada planta sai do meio do quadrado dela, em partes dele. */
 const JITTER = 0.8;
 /** Variação do rumo das que o vento entortou, em radianos. */
@@ -142,7 +142,7 @@ const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x
 
 /** Diz se um círculo, a partir do centro da ilha, está fora de tudo o que precisa ficar livre. */
 function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: number, z: number, radius: number) => boolean {
-  const { trails = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
+  const { trails = [], climbs = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
   const pieces = sources.pieces.flatMap((source) => [...source(island, bare)]).map(placed);
@@ -156,6 +156,8 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
   return (x, z, radius) => {
     if (Math.hypot(x, z) + radius > reach + shoal) return false;
     if (trails.some(({ path, width }) => pathDistance(path, x, z) < width / 2 + CLEAR.trail + radius)) return false;
+    // Quem sobe pelo vale não dá com um bloco no meio do caminho.
+    if (radius > 0 && climbs.some(({ path }) => pathDistance(path, x, z) < CLEAR.climb + radius)) return false;
     if (plaza) {
       const [dx, dz] = [x - plaza.x, z - plaza.z];
       const margin = CLEAR.plaza + radius;

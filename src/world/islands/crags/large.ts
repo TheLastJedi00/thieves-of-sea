@@ -1,5 +1,7 @@
 import { beside } from '../../cliffs';
 import type { IslandData, Point } from '../../islands';
+import type { GrottoStation } from '../../pieces/grotto';
+import { area, grass, heath, kelp, pines, stones } from './growth';
 
 const onPlan = ([x, z]: readonly [number, number, number]): Point => [x, z];
 
@@ -8,6 +10,22 @@ const WALL_STAIRS = beside([[-160, 69.4, 96], [-242, 43, 140]]);
 /** Serra Calada: os dois últimos degraus da crista. */
 const LOW_STAIRS = beside([[122, 108.4, 66], [66, 98.2, 92]]);
 const HIGH_STAIRS = beside([[108, 14.7, 92], [60, 10.9, 110]]);
+
+/** Gruta marinha: a água acaba numa praia de seixo, 29 m para dentro. */
+const SEA_CAVE: readonly GrottoStation[] = [
+  { ahead: 0, half: 4, roof: 6, floor: -2.3 },
+  { ahead: 10, half: 3.8, roof: 5.4, floor: -2.4 },
+  { ahead: 19, side: -1, half: 4.6, roof: 5, floor: -1.6 },
+  { ahead: 29, side: -2, half: 3.8, roof: 3.8, floor: 0.8 },
+];
+/** Gruta seca: um corredor e, depois da curva, o salão. */
+const DRY_CAVE: readonly GrottoStation[] = [
+  { ahead: 0, half: 1.5, roof: 3 },
+  { ahead: 8, half: 1.3, roof: 2.8 },
+  { ahead: 13, side: 1, half: 3, roof: 3.7 },
+  { ahead: 20, side: 3, half: 3.6, roof: 4 },
+  { ahead: 24, side: 3, half: 2.4, roof: 3.3 },
+];
 
 /** Ilhas grandes do Mar dos Rochedos. */
 export const CRAG_LARGE: readonly IslandData[] = [
@@ -23,7 +41,7 @@ export const CRAG_LARGE: readonly IslandData[] = [
       { outline: [14, 15, 16, 17, 18, [-236, 60], [-220, 30], [-66, 40], [-36, 186]], height: 96 },
     ],
     valleys: [
-      { path: [[4, 190, 3], [-22, 110, 34], [40, 20, 76], [-10, -80, 118], [-20, -136, 140]], width: 12 },
+      { path: [[4, 190, 3], [-22, 110, 34], [40, 20, 76], [-10, -80, 118], [-20, -136, 141.5]], width: 12 },
       { path: [[-254, 82, 2], [-150, 104, 44], [-130, 225, 96]], width: 12 },
     ],
     walkways: [{ path: WALL_STAIRS }],
@@ -31,6 +49,52 @@ export const CRAG_LARGE: readonly IslandData[] = [
       { path: [[4, 209], [4, 190], [-22, 110], [40, 20], [-10, -80], [-20, -140], [20, -190]] },
       { path: [[-265, 80], [-254, 82], [-150, 104], [-130, 225], [-130, 240], [-100, 226], [-100, 90], ...WALL_STAIRS.map(onPlan), [-243, 20], [-200, -40]] },
     ],
+    channels: [{ path: [[119, -330, -3], [119, -269, -2.6]], width: 10, bank: 3 }],
+    soils: [{ kind: 'heath', ...area(-90, -110, 90, 110) }, { kind: 'heath', ...area(130, -110, 80, 100, 20) }, { kind: 'heath', ...area(-180, 190, 40, 60) }, { kind: 'heath', ...area(180, 130, 70, 90, 40) }],
+    pieces: [
+      { kind: 'grotto', id: 'gruta-do-mar', x: 119, z: -271.4, heading: 180, path: SEA_CAVE },
+      { kind: 'grotto', id: 'gruta', x: 60, z: 180, heading: 90, path: DRY_CAVE },
+      {
+        // O portal dos vigias, na boca do vale, com o que resta do muro dos dois lados.
+        kind: 'ruin', id: 'portal', symbol: 'watch', x: -20, z: -160, heading: 180, skyline: true,
+        parts: [
+          { part: 'portal', at: [0, 0], width: 3, height: 3.5 },
+          { part: 'corner', at: [2.625, 0], height: 3 },
+          { part: 'wall', at: [5.875, 0], length: 5.75, height: 2.75, end: 2 },
+          { part: 'corner', at: [-2.625, 0], height: 2.25 },
+          { part: 'wall', at: [-5.625, 0], turn: 180, length: 5.25, height: 2, end: 0.25 },
+          { part: 'block', at: [-10, 2.5], size: 1.25, symbol: true },
+          { part: 'fallen-column', at: [6, 5], length: 4 },
+        ],
+      },
+      {
+        // O muro que fechava o platô a leste, de frente para o mar de onde vinham as ondas.
+        kind: 'ruin', id: 'muro', symbol: 'watch', x: 170, z: -130, heading: 90,
+        parts: [
+          { part: 'wall', at: [-6, 0], turn: 180, length: 8, height: 2.75, end: 1.5 },
+          { part: 'corner', at: [-1.625, 0], height: 3 },
+          { part: 'corner', at: [4, 0], height: 2.5 },
+          { part: 'wall', at: [8.5, 0], length: 8, height: 2.25, end: 0.25 },
+          { part: 'block', at: [1.5, 5], size: 1.25, symbol: true },
+        ],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -16, z: 200, heading: 180 },
+      { id: 'gruta-do-mar.1', kind: 'grotto', x: 121, z: -243.5, y: 0.7, heading: 0 },
+      { id: 'gruta.1', kind: 'grotto', x: 82, z: 183, y: 3, heading: 270 },
+      { id: 'portal.1', kind: 'ruin', x: -20, z: -163, heading: 180 },
+      { id: 'muro.1', kind: 'ruin', x: 167.5, z: -128.5, heading: 90 },
+      { id: 'mirante.1', kind: 'landmark', x: -40, z: -274, heading: 0 },
+    ],
+    digs: [[-16, 194], [-200, -70], [-110, -190], [-90, -40], [90, -60], [210, -60], [60, -190], [-190, 190]],
+    plants: {
+      patches: [
+        ...pines(area(8, 130, 40, 34, 80)), heath(area(-90, -110, 76, 100)), heath(area(130, -110, 66, 90, 20)), heath(area(-180, 190, 36, 56)), heath(area(180, 130, 60, 80, 40)),
+        grass(area(-190, -40, 60, 50)), grass(area(230, -70, 60, 40)), stones(area(-60, -120, 90, 130)), stones(area(160, -110, 100, 80)), stones(area(10, 120, 60, 50, 80)), stones(area(-90, 180, 50, 40)), kelp(area(4, 206, 10, 40)),
+      ],
+    },
+    animals: [{ kind: 'gull', x: 0, z: 190, radius: 100, count: 12 }],
   },
   {
     // Mandíbula em arco com nove agulhas, das quais duas nascem numa laje rasa a leste.
@@ -56,6 +120,38 @@ export const CRAG_LARGE: readonly IslandData[] = [
     valleys: [{ path: [[92, 78, 2], [84, 20, 22], [0, -18, 60]], width: 12 }],
     arches: [{ from: [81.27, 55.03], to: [96.13, 52.97], depth: 6, spring: 15, clear: 22, top: 30 }],
     climbs: [{ path: [[93, 85], [92, 78], [84, 20], [4, -16], [-24, -24]] }],
+    channels: [{ path: [[20, -260, -3], [20, -205, -2.6]], width: 10, bank: 3 }],
+    soils: [{ kind: 'slab', ...area(226, 0, 60, 90, 50) }, { kind: 'heath', ...area(-10, -40, 44, 100, 330) }, { kind: 'heath', ...area(-190, 90, 50, 70, 60) }],
+    pieces: [
+      { kind: 'grotto', id: 'gruta-do-mar', x: 20, z: -207.4, heading: 180, path: SEA_CAVE },
+      {
+        // Bergantim partido em dois: a proa entalada entre os dois dentes da laje, e a popa na água rasa.
+        kind: 'wreck', id: 'proa', x: 229, z: 1.5, heading: 298, skyline: true,
+        hull: { ship: 'brigantine', from: 0.52, to: 1, buried: 0.8, roll: 9, pitch: 9, wedged: true, deck: [0.72, 1], gaps: 3 },
+        parts: [{ part: 'spar', at: [-9, 9], turn: 40, length: 8, radius: 0.24 }],
+      },
+      {
+        kind: 'wreck', id: 'popa', x: 264, z: 30, heading: 235,
+        hull: { ship: 'brigantine', from: 0, to: 0.45, buried: 1.1, roll: -24, pitch: -6, gaps: 3 },
+        parts: [{ part: 'crate', at: [7, 3], turn: 20 }],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 70, z: 85, heading: 160 },
+      { id: 'gruta-do-mar.1', kind: 'grotto', x: 22, z: -179.5, y: 0.7, heading: 0 },
+      { id: 'naufragio.1', kind: 'wreck', x: 218, z: -4, heading: 118 },
+      { id: 'naufragio.2', kind: 'wreck', x: 250, z: 14, heading: 120 },
+      { id: 'arco.1', kind: 'landmark', x: 88.7, z: 50, heading: 170 },
+      { id: 'colo.1', kind: 'landmark', x: -30, z: -26, heading: 120 },
+    ],
+    digs: [[58, 90], [130, 72], [-64, -12], [34, -60], [110, -80]],
+    plants: {
+      patches: [
+        heath(area(-10, -40, 40, 100, 330)), heath(area(-190, 90, 44, 64, 60)), grass(area(130, -170, 40, 90, 340)), grass(area(-80, 150, 40, 90)), grass(area(170, -30, 40, 50, 40)),
+        ...pines(area(56, 96, 24, 12)), stones(area(190, 10, 40, 70, 50)), stones(area(-150, 100, 60, 90, 60)), stones(area(100, -150, 60, 110)), kelp(area(230, 20, 50, 90, 50)),
+      ],
+    },
+    animals: [{ kind: 'gull', x: 180, z: 0, radius: 100, count: 12 }, { kind: 'cormorant', x: 272, z: -40, radius: 22, count: 6 }],
   },
   {
     // Bloco partido de norte a sul por um desfiladeiro: o encosto alto a oeste, o assento a leste.
@@ -72,12 +168,37 @@ export const CRAG_LARGE: readonly IslandData[] = [
     valleys: [
       { path: [[18, 252, 2], [-3.5, 150, 24], [13.5, 20, 48], [2.6, -40, 54], [-10, -109, 34], [-3, -240, 2]], width: 14 },
       { path: [[2.6, -40, 54], [-80, -40, 82], [-150, -20, 106], [-150, 66, 131]], width: 12 },
-      { path: [[2.6, -40, 54], [80, -56, 78], [144, -20, 95]], width: 12 },
+      { path: [[2.6, -40, 54], [80, -56, 78], [144, -20, 96.5]], width: 12 },
+      // O recuo da gruta seca, ao lado da subida do sul.
+      { path: [[12, 218, 9.3], [44, 218, 9.3]], width: 12 },
     ],
     climbs: [
       { path: [[20, 264], [18, 252], [-3.5, 150], [13.5, 20], [2.6, -40], [-80, -40], [-150, -20], [-150, 68], [-150, 100]] },
       { path: [[-3, -249], [-3, -240], [-10, -109], [2.6, -40], [80, -56], [144, -20], [190, -10]] },
     ],
+    soils: [{ kind: 'heath', ...area(-100, 60, 70, 110) }, { kind: 'heath', ...area(-70, -140, 34, 60) }, { kind: 'heath', ...area(140, -140, 80, 80) }, { kind: 'heath', ...area(90, 110, 60, 80) }],
+    pieces: [
+      // Os vigias, frente a frente sobre o desfiladeiro.
+      { kind: 'tower', id: 'torre-alta', x: -30, z: 60, heading: 90 },
+      { kind: 'tower', id: 'torre-baixa', x: 42, z: 60, heading: 270 },
+      { kind: 'grotto', id: 'gruta', x: 44, z: 218, heading: 90, path: DRY_CAVE },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 21, z: 257, heading: 180 },
+      { id: 'gruta.1', kind: 'grotto', x: 66, z: 221, y: 9.4, heading: 270 },
+      { id: 'torre.1', kind: 'ruin', x: -30, z: 60, heading: 90 },
+      { id: 'torre.2', kind: 'ruin', x: 42, z: 60, heading: 270 },
+      { id: 'desfiladeiro.1', kind: 'landmark', x: 2.6, z: -40, heading: 180 },
+      { id: 'mirante.1', kind: 'landmark', x: -190, z: 160, heading: 225 },
+    ],
+    digs: [[15, 252], [-100, 40], [-200, 60], [-100, 130], [-60, -130], [100, 110], [170, -120]],
+    plants: {
+      patches: [
+        heath(area(-100, 60, 60, 100)), heath(area(-70, -140, 30, 54)), heath(area(140, -140, 70, 70)), heath(area(90, 110, 50, 70)), grass(area(-180, 80, 90, 44)), grass(area(200, -40, 60, 40)), grass(area(210, 130, 60, 34, 30)), grass(area(-180, -150, 60, 24, 25)),
+        ...pines(area(8, 120, 60, 12)), ...pines(area(-4, -170, 60, 10)), stones(area(-110, 40, 170, 90)), stones(area(130, -20, 180, 90)),
+      ],
+    },
+    animals: [{ kind: 'gull', x: 10, z: 200, radius: 110, count: 12 }],
   },
   {
     // Crista em degraus que sobe do sul e do norte para o meio, com um vale fundo aberto a oeste.
@@ -97,5 +218,47 @@ export const CRAG_LARGE: readonly IslandData[] = [
     valleys: [{ path: [[-108, 8, 3], [-60, 70, 22], [-6, 118, 40], [46, 136, 54], [88, 162, 66]], width: 12 }],
     walkways: [{ path: LOW_STAIRS }, { path: HIGH_STAIRS }],
     climbs: [{ path: [[-116, 6], [-108, 8], [-60, 70], [-6, 118], [46, 136], [88, 162], [123, 135], ...LOW_STAIRS.map(onPlan), [66, 80], [109, 40], ...HIGH_STAIRS.map(onPlan), [61, -10], [120, -80]] }],
+    soils: [{ kind: 'forest', ...area(-60, -50, 74, 80) }, { kind: 'forest', ...area(-140, 125, 40, 46) }, { kind: 'heath', ...area(120, -60, 60, 60) }, { kind: 'heath', ...area(110, 60, 34, 70) }, { kind: 'heath', ...area(-20, 220, 44, 80) }, { kind: 'heath', ...area(110, -190, 34, 50) }],
+    pieces: [
+      { kind: 'grotto', id: 'gruta', x: -64, z: 156, heading: 180, path: DRY_CAVE },
+      {
+        // O primeiro muro, à beira do terraço em que o vale acaba.
+        kind: 'ruin', id: 'muro-baixo', symbol: 'watch', x: 88, z: 188, heading: 0,
+        parts: [
+          { part: 'wall', at: [-6, 0], turn: 180, length: 8, height: 2.5, end: 0.25 },
+          { part: 'corner', at: [-1.625, 0], height: 2.75 },
+          { part: 'corner', at: [2, 0], height: 3 },
+          { part: 'wall', at: [6, 0], length: 7, height: 2.75, end: 1.5 },
+          { part: 'block', at: [0, 4], size: 1.25, symbol: true },
+        ],
+      },
+      {
+        // O segundo, em quina, um degrau acima.
+        kind: 'ruin', id: 'muro-alto', symbol: 'watch', x: 150, z: 60, heading: 90,
+        parts: [
+          { part: 'corner', at: [0, 0], height: 3.25 },
+          { part: 'wall', at: [4.5, 0], length: 8, height: 3, end: 1.5 },
+          { part: 'wall', at: [0, 4.5], turn: 90, length: 8, height: 2.75, end: 0.25 },
+          { part: 'block', at: [5, 5], size: 1.25, symbol: true },
+          { part: 'fallen-column', at: [-4, -3], length: 4 },
+        ],
+      },
+    ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -118, z: 14, heading: 270 },
+      { id: 'gruta.1', kind: 'grotto', x: -67, z: 178, y: 3.6, heading: 0 },
+      { id: 'muro.1', kind: 'ruin', x: 88, z: 185, heading: 0 },
+      { id: 'muro.2', kind: 'ruin', x: 146, z: 64, heading: 90 },
+      { id: 'bosque.1', kind: 'landmark', x: -40, z: -60, heading: 270 },
+      { id: 'crista.1', kind: 'landmark', x: 130, z: -120, heading: 0 },
+    ],
+    digs: [[-115, 40], [-190, 104], [-110, 110], [-90, -40], [0, -100], [48, 188], [110, 60], [110, -60]],
+    plants: {
+      patches: [
+        ...pines(area(-50, -50, 74, 80)), ...pines(area(-140, 125, 40, 50)), ...pines(area(-10, 50, 24, 30)), heath(area(120, -60, 56, 60)), heath(area(110, 60, 30, 66)), heath(area(-20, 220, 40, 80)), heath(area(110, -190, 30, 46)), grass(area(-90, -160, 40, 60)), grass(area(90, 150, 40, 40)), grass(area(20, -220, 26, 30)),
+        stones(area(-20, -20, 110, 60)), stones(area(110, -20, 160, 60)), stones(area(-30, 220, 40, 90)), kelp(area(-160, 70, 100, 50)),
+      ],
+    },
+    animals: [{ kind: 'seal', x: -196, z: 112, radius: 28, count: 6 }, { kind: 'gull', x: -120, z: 40, radius: 90, count: 10 }],
   },
 ];
