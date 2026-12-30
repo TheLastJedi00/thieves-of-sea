@@ -3,4 +3,4 @@ import { ISLANDS } from '../../islands';
 
 const GROUP = ['escadaria', 'sentinela', 'lombo-de-pedra'];
 
-describeContent('Médias dos Rochedos, meio e oeste', ISLANDS.filter(({ id }) => GROUP.includes(id)));
+describeContent('Médias dos Rochedos, meio e oeste', ISLANDS.filter(({ id }) => GROUP.includes(id)), 9);

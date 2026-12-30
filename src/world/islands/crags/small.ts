@@ -209,10 +209,18 @@ export const CRAG_SMALL: readonly IslandData[] = [
     bluffs: [{ outline: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], height: 8 }],
     walkways: [{ path: beside([[6, 12, 3], [6, -2, 8]]) }],
     soils: [{ kind: 'heath', x: 30, z: -4, radius: 60, above: 7 }],
+    pieces: [{
+      // O marco de pedras dos vigias, que alinha com o farol.
+      kind: 'ruin', id: 'marco', symbol: 'watch', skyline: true, x: 34, z: -16, heading: 180,
+      parts: [
+        { part: 'corner', at: [0, 0], height: 3.75, foot: 1.5 },
+        { part: 'block', at: [2.4, 0.6], size: 1, symbol: true },
+        { part: 'block', at: [-2.2, -1.4], turn: 20, size: 0.75 },
+      ],
+    }],
     plants: {
       patches: [{ kinds: { moorHeather: 4, heathGrass: 6 }, x: 32, z: -6, radius: 38, every: 6, lean: 285 }, { kinds: 'kelp', x: 0, z: 0, radius: 85, every: 14 }],
-      // O marco de pedras, que alinha com o farol.
-      spots: [{ kind: 'cairn', x: 34, z: -16 }, { kind: 'block', x: -40, z: 22 }],
+      spots: [{ kind: 'block', x: -40, z: 22 }],
     },
     animals: [{ kind: 'gull', x: 20, z: 0, radius: 36, count: 5 }],
     finds: [{ id: 'marco.1', kind: 'landmark', x: 34, z: -12, heading: 90 }],
