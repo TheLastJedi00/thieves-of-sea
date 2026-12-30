@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { windAt } from '../climate/climate';
 import { trimOf, yieldOf } from '../sea/sail-trim';
 import { courseAt } from '../sea/ship-motion';
-import { relativeWind, windHeading } from '../sea/wind';
-import { SHIPS } from '../ships';
+import { relativeWind, windHeading, wrapAngle } from '../sea/wind';
+import { SHIPS as CONFIGS } from '../ships';
+import { HullShape } from '../ships/hull-shape';
+import { hullProfile } from '../ships/hull-profile';
+import { seabedOf } from './grounding';
 import { braceYards, createControls, driveAt, dropAnchor, haulSail, raiseAnchor, steer, type ShipControls } from './ship-controls';
-import { advance, postpone, startVoyage, type Voyage } from './voyage';
+import { advance as advanceIn, postpone, startVoyage, type SailingShip, type Voyage } from './voyage';
 import { atRest } from './work';
 
+const SHIPS = CONFIGS.map((config) => ({ ...config, profile: hullProfile(new HullShape(config), config) }));
 const [sloop, , galleon] = SHIPS;
+/** Mar aberto sem ilha nenhuma, raso o bastante para a âncora segurar. */
+const openSea = (depth = 15) => seabedOf({ terrainAt: () => -depth, obstaclesNear: () => [], clearanceAt: () => Infinity });
+const OPEN_SEA = openSea();
+const advance = (voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed = OPEN_SEA): Voyage => advanceIn(voyage, controls, ship, t, seabed).voyage;
 
 /** Navega por 60 s com a taxa de quadros dada, com ordens nos mesmos instantes. */
 function sail(config: (typeof SHIPS)[number], frame: number): Voyage {
@@ -61,8 +69,8 @@ describe('viagem', () => {
     }
   });
 
-  it('sem ordem nova, a rota não muda', () => {
-    const controls = createControls(sloop, 0);
+  it('ancorado e sem ordem nova, a rota não muda', () => {
+    const controls = dropAnchor(createControls(sloop, 0), -10);
     const start = startVoyage({ x: 1, z: 2, heading: 3 }, 0);
     expect(advance(start, controls, sloop, 5000).course).toBe(start.course);
   });
@@ -177,5 +185,72 @@ describe('viagem com o vento girando', () => {
     const mean = minutes.reduce((a, b) => a + b) / minutes.length;
     console.info(`Subida contra o vento, ${config.name}: ${mean.toFixed(1)} min em média, de ${Math.min(...minutes).toFixed(0)} a ${Math.max(...minutes).toFixed(0)}`);
     expect(mean).toBeLessThanOrEqual(limit);
+  });
+});
+
+describe('âncora e deriva', () => {
+  const NOW = 31_000_000;
+  const at = (voyage: Voyage, t: number) => courseAt(voyage.course, t);
+  const start = startVoyage({ x: -2000, z: 3500, heading: 0.6 }, NOW);
+  /** Velas todas abertas. */
+  const open = (config: (typeof SHIPS)[number]): ShipControls => ({ ...createControls(config, 0), sails: config.masts.map(() => atRest(1)) });
+
+  it('solto, o navio desce o vento a 0,25 m/s: cerca de 150 m em 10 min', () => {
+    const { x, z } = at(advance(start, createControls(sloop, 0), sloop, NOW + 600), NOW + 600);
+    expect(Math.hypot(x - start.course.x, z - start.course.z)).toBeGreaterThan(140);
+    expect(Math.hypot(x - start.course.x, z - start.course.z)).toBeLessThanOrEqual(150);
+    const minute = at(advance(start, createControls(sloop, 0), sloop, NOW + 60), NOW + 60);
+    const heading = Math.atan2(minute.x - start.course.x, start.course.z - minute.z);
+    expect(Math.abs(wrapAngle(heading - windHeading(windAt(-2000, 3500, NOW + 30))))).toBeLessThan((4 * Math.PI) / 180);
+  });
+
+  it('a deriva entra em qualquer velocidade e não muda a marcha', () => {
+    const voyage = advance(start, open(sloop), sloop, NOW + 30);
+    expect(Math.hypot(voyage.course.driftX!, voyage.course.driftZ!)).toBeCloseTo(0.25, 9);
+    expect(voyage.course.speed).toBeGreaterThan(0);
+  });
+
+  it.each(SHIPS.map((config) => ({ name: config.name, config })))('$name: até 20 m a âncora para o navio em 4 s, e ele não se move em uma hora, com velas abertas e timão virado', ({ config }) => {
+    const sailing = steer(open(config), 1, NOW);
+    for (const depth of [5, 12, 20]) {
+      const seabed = openSea(depth);
+      const running = advance(start, sailing, config, NOW + 30, seabed);
+      const down = dropAnchor(sailing, NOW + 30);
+      const held = advance(running, down, config, NOW + 40, seabed);
+      const place = at(held, NOW + 40);
+      expect(at(advance(held, down, config, NOW + 3640, seabed), NOW + 3640)).toEqual(place);
+      expect(at(held, NOW + 38)).toEqual(place);
+    }
+  });
+
+  it('de 20 a 30 m ela arrasta, com um quarto da marcha e a deriva inteira; além, nada muda', () => {
+    const speed = (depth: number, anchored: boolean) => {
+      const controls = anchored ? dropAnchor(open(galleon), NOW - 10) : open(galleon);
+      return advance(start, controls, galleon, NOW + 5, openSea(depth)).course;
+    };
+    const free = speed(25, false);
+    expect(speed(25, true).speed).toBeCloseTo(free.speed / 4, 9);
+    expect([speed(25, true).driftX, speed(25, true).driftZ]).toEqual([free.driftX, free.driftZ]);
+    expect(speed(35, true)).toEqual(speed(35, false));
+  });
+
+  it('o navio que arrasta para o raso passa a ser seguro ali', () => {
+    const slope = seabedOf({ terrainAt: (x) => Math.min(-6, -25 + 0.1 * Math.abs(x + 2000)), obstaclesNear: () => [], clearanceAt: () => Infinity });
+    const controls = dropAnchor(createControls(sloop, 0), NOW - 10);
+    const voyage = advance(start, controls, sloop, NOW + 1200, slope);
+    const { x, z } = at(voyage, NOW + 1200);
+    expect(-slope.terrainAt(x, z)).toBeLessThanOrEqual(20);
+    expect(at(advance(voyage, controls, sloop, NOW + 4800, slope), NOW + 4800)).toEqual({ x, z, heading: 0.6 });
+  });
+
+  it('subindo a âncora, o navio se solta quando o cabo fica mais curto que o fundo', () => {
+    const down = dropAnchor(createControls(galleon, 0), NOW);
+    const held = advance(start, down, galleon, NOW + 60);
+    const up = raiseAnchor(down, galleon.handling, 1, NOW + 60);
+    const half = galleon.handling.anchor.time / 2;
+    // A 15 m, metade do cabo.
+    expect(advance(held, up, galleon, NOW + 60 + half - 0.5).course.driftX).toBe(0);
+    const { driftX, driftZ } = advance(held, up, galleon, NOW + 60 + half + 0.5).course;
+    expect(Math.hypot(driftX!, driftZ!)).toBeCloseTo(0.25, 9);
   });
 });

@@ -5,6 +5,7 @@ import { bakeAmbientOcclusion } from './ambient-occlusion';
 import { ditherMaterial } from '../textures/surface-material';
 import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
+import { hullProfile, type HullProfile } from './hull-profile';
 import { HullShape } from './hull-shape';
 import { insideHull, touchesShip } from './hits';
 import type { ShipLadder } from './ladder';
@@ -58,6 +59,8 @@ export interface ShipUserData {
   roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
   cutout: HullCutout;
+  /** O casco como o fundo e os obstáculos o veem. */
+  profile: HullProfile;
   /** Onde a chuva não cai: sob os conveses. */
   cover: readonly CoverSpan[];
   /** De onde saem as luzes vistas de longe. */
@@ -138,6 +141,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     nav,
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
+    profile: hullProfile(shape, config),
     cover: rainCover(config, shape, ctx.layout),
     glow: glowPoints(ctx.layout, shape),
     sight,

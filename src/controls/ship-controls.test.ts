@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHIPS } from '../ships';
-import { ANCHOR_DROP_TIME, HELM_NOTCHES, anchorAt, braceYards, createControls, driveAt, dropAnchor, helmAt, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
+import { ANCHOR_DROP_TIME, HELM_NOTCHES, anchorAt, anchorGrip, braceYards, createControls, driveAt, dropAnchor, helmAt, haulSail, isManned, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
 
 /** Tempo até `value` chegar a `goal`. */
 const timeTo = (value: (t: number) => number, goal: number): number => {
@@ -86,7 +86,7 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('controles
     expect(anchorAt(raiseAnchor(dropAnchor(start, 0), handling, 0, 1), 10)).toBe(1);
   });
 
-  it('a velocidade é a média da abertura dos mastros, e a âncora fora do lugar para tudo', () => {
+  it('a velocidade é a média da abertura dos mastros, e a âncora que segura para tudo', () => {
     const full = open(start);
     expect(driveAt(full, handling, calm, 60).speed).toBe(1);
     const one = haulSail(start, handling, 0, 1, 1, 0);
@@ -98,8 +98,9 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('controles
     // Cada mastro para na pausa de meia vela.
     expect(driveAt(config.masts.length === 1 ? half : haulAll(start), handling, calm, 60).speed).toBe(0.5);
     const anchored = dropAnchor(steer(full, 1, 0), 60);
-    expect(driveAt(anchored, handling, calm, 61)).toEqual({ speed: 0, turn: 0 });
-    expect(driveAt(raiseAnchor(anchored, handling, 1, 70), handling, calm, 71)).toEqual({ speed: 0, turn: 0 });
+    expect(driveAt(anchored, handling, calm, 61, 'hold')).toEqual({ speed: 0, turn: 0 });
+    expect(driveAt(anchored, handling, calm, 61, 'loose')).toEqual({ speed: 1, turn: handling.turn });
+    expect(driveAt(anchored, handling, calm, 61, 'drag')).toEqual({ speed: 0.25, turn: handling.turn });
 
     function haulAll(c: ShipControls): ShipControls {
       const at = (i: number) => i * 100;
@@ -120,6 +121,29 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('controles
     const across = steer(right, -1, 60);
     const centered = Array.from({ length: 1000 }, (_, i) => helmAt(across, 60 + i / 100)).filter((v) => v === 0);
     expect(centered.length).toBeGreaterThan(30);
+  });
+
+  it('a âncora segura até 20 m, arrasta até 30 m e, além disso, não acha o fundo', () => {
+    const down = dropAnchor(start, 0);
+    expect(anchorGrip(start, 5, 9)).toBe('home');
+    expect([5, 20, 20.1, 30, 30.1, 40].map((depth) => anchorGrip(down, depth, 9))).toEqual(['hold', 'hold', 'drag', 'drag', 'loose', 'loose']);
+    // A 8 m, alcança o fundo em menos de 1 s.
+    expect(anchorGrip(down, 8, 0.7)).toBe('loose');
+    expect(anchorGrip(down, 8, 0.9)).toBe('hold');
+    // Ao subir, solta assim que o cabo fica mais curto que o fundo.
+    const up = raiseAnchor(down, handling, 1, 10);
+    const whole = ANCHOR_TIMES[config.id][0];
+    expect(anchorGrip(up, 15, 10 + 0.49 * whole)).toBe('hold');
+    expect(anchorGrip(up, 15, 10 + 0.51 * whole)).toBe('loose');
+  });
+
+  it('há alguém trabalhando enquanto puxa, gira ou sobe; a âncora que desce vai sozinha', () => {
+    expect(isManned(dropAnchor(start, 0))).toBe(false);
+    expect(isManned(raiseAnchor(dropAnchor(start, 0), handling, 1, 5))).toBe(true);
+    expect(isManned(steer(start, 1, 0))).toBe(true);
+    expect(isManned(steer(steer(start, 1, 0), 0, 1))).toBe(false);
+    expect(isManned(haulSail(start, handling, 0, 1, 1, 0))).toBe(true);
+    expect(isManned(braceYards(start, handling, 0, 1, 0, 0))).toBe(true);
   });
 
   it('cada luminária tem o próprio interruptor', () => {

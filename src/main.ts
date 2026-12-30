@@ -37,6 +37,8 @@ import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
 import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
 import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
+import { FREE_ROOM } from './controls/aground';
+import { freePlaceNear, SEABED } from './controls/grounding';
 import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
@@ -216,7 +218,7 @@ const dev =
         advanceClock: (minutes) => {
           const now = clock.now();
           battle.reset();
-          for (const ship of [vessel, other]) if (ship) ship.voyage = postpone(advance(ship.voyage, ship.controls, ship.data, now), minutes * 60);
+          for (const ship of [vessel, other]) if (ship) ship.voyage = postpone(advance(ship.voyage, ship.controls, ship.data, now).voyage, minutes * 60);
           clock.offsetMs += minutes * 60_000;
         },
         testShip: (distance) => (distance === null ? removeOther() : placeOther(distance)),
@@ -326,7 +328,7 @@ function handle(own: Vessel, hands: Omit<Hands, 'moveX'> & ChartHands, t: number
 /** Larga tudo: o trabalho em curso para onde está. */
 function letGo(own: Vessel): void {
   const t = clock.now();
-  own.voyage = advance(own.voyage, own.controls, own.data, t);
+  own.voyage = advance(own.voyage, own.controls, own.data, t).voyage;
   ({ gear: own.gear, grip } = letGoGun(own.gear, { ...grip, menu: null }, own.data.traverse, t));
   handle(own, { target: null, actions: holdsBody(operator) ? RELEASE : NO_ACTIONS, move: NO_MOVE, look: NO_LOOK, choice: NO_CHOICE, people: 1 }, t, 0);
 }
@@ -344,7 +346,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const own = vessel!;
   const { object: ship, data } = own;
-  own.voyage = advance(own.voyage, own.controls, data, now);
+  own.voyage = advance(own.voyage, own.controls, data, now).voyage;
   floatShip(own, now);
   submersion.release(stage.camera);
   ocean.update(sea, now, focusOf(ship.position, dev?.flying ? stage.camera.position : ship.position));
@@ -467,8 +469,8 @@ hud.createSelector(
     const ship = buildShip(config);
     const data = ship.userData as ShipUserData;
     const now = clock.now();
-    // O navio novo recomeça parado, no lugar e no rumo do anterior.
-    const place = vessel ? courseAt(vessel.voyage.course, now) : START;
+    // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
+    const place = vessel ? freePlaceNear(SEABED, data.profile, courseAt(vessel.voyage.course, now), FREE_ROOM) : START;
     vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
     operator = IDLE_OPERATOR;
     readingCamera.reset();
