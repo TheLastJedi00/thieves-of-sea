@@ -87,7 +87,7 @@ export interface Grip {
 }
 
 /** Escada ao alcance das mãos no instante `t`, com `from` o espaço do corpo: as dos lugares por perto e as do mundo. */
-export function ladderInReach(body: Body, from: Frame, hosts: readonly Host[], world: readonly Ladder[], t: number): Grip | null {
+export function ladderInReach(body: Body, from: Frame, hosts: readonly Pick<Host, 'frame' | 'ladders'>[], world: readonly Ladder[], t: number): Grip | null {
   if (body.mode === 'ladder') return null;
   const search = (ladders: readonly Ladder[], frame: Frame): Grip | null => {
     if (ladders.length === 0) return null;
