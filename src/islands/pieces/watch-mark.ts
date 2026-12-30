@@ -14,7 +14,7 @@ export const WATCH_MARK: readonly (readonly UV[])[] = [
   ...[0.34, 0.2, 0.06].flatMap((y) => line([[0.08, y], [0.29, y + 0.07], [0.5, y], [0.71, y + 0.07], [0.92, y]], 0.06)),
 ];
 /** Pedra clara, incrustada na escura. */
-const PALE = '#d3cfbd';
+const PALE = '#e6e1cd';
 
 /** Desenha o símbolo; `at` leva um ponto do metro quadrado dele à face, já com o relevo. */
 export function watchMark(b: MeshBuilder, at: (uv: UV) => Vector3): void {

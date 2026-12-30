@@ -1,8 +1,9 @@
 import { Color, Matrix4, type Vector3 } from 'three';
 import { v3, type MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
 import { jitterOf } from '../../world/pieces/jitter';
-import { COLUMN_BASE, COLUMN_SHAFT, HEARTH, SOOT, type RuinPiece, type RuinSymbol, type StoneBox, type StoneColumn, type StoneKiln } from '../../world/pieces/ruin';
+import { BELL, COLUMN_BASE, COLUMN_SHAFT, HEARTH, SOOT, type BronzeBell, type RuinPiece, type RuinSymbol, type StoneBox, type StoneColumn, type StoneKiln } from '../../world/pieces/ruin';
 import { masonryPaint, type IslandPiece, type PieceLevel } from './piece';
+import { watchMark } from './watch-mark';
 
 /** Mudança de tom de uma pedra a outra. */
 const SHADES = 0.07;
@@ -22,13 +23,14 @@ const KILN_SIDES = [9, 6] as const;
 
 /** A ruína desenhada, das mesmas caixas e cilindros que a colisão lê. */
 export function drawnRuin(piece: RuinPiece): IslandPiece {
-  const { boxes, columns, drums, kilns, rubble, stone, symbol, skyline } = piece.plan;
+  const { boxes, columns, drums, kilns, bells, rubble, stone, symbol, skyline } = piece.plan;
   const jitter = jitterOf(piece.id);
   const shade = (k: number, group: number, own = stone): Color => new Color(own).multiplyScalar(1 + SHADES * (2 * jitter(k, group, 40) - 1));
 
   const build = (b: MeshBuilder, level: PieceLevel): void => {
     boxes.forEach((box, k) => buildBox(b, box, shade(k, 0, box.stone), symbol));
     kilns.forEach((kiln, k) => buildKiln(b, kiln, shade(k, 4, kiln.stone), (i) => jitter(k, i, 41), level));
+    for (const bell of bells) buildBell(b, bell, level);
     columns.forEach((column, k) => buildColumn(b, column, masonryPaint('column', shade(k, 1)), masonryPaint('slab', shade(k, 1)), level));
     drums.forEach(({ from, to, radius }, k) => b.cylinder(v3(...from), v3(...to), radius, radius, level > 0 ? 6 : 8, masonryPaint('column', shade(k, 2)), true));
     if (level > 0) return;
@@ -83,11 +85,11 @@ function buildBox(b: MeshBuilder, { x0, x1, y0, y1, z0, z1, top, hidden = [-Infi
     const width = Math.hypot(bx - ax, bz - az);
     // O símbolo ocupa um metro, com o alto dele no alto da pedra.
     const drawn = mark === 'tide' && symbols.includes(side);
-    if (mark === 'forge' && symbols.includes(side)) {
+    if (mark !== 'tide' && symbols.includes(side)) {
       const [dx, dz] = [(bx - ax) / width, (bz - az) / width];
-      const red = masonryPaint('slab', FORGE_RED);
       const at = ([u, v]: UV): Vector3 => v3((ax + bx) / 2 + (u - 0.5) * dx - RELIEF * dz, y1 - 1 + v, (az + bz) / 2 + (u - 0.5) * dz + RELIEF * dx);
-      for (const [p, q, r, s] of FORGE_MARK) b.quad(at(p), at(q), at(r), at(s), red);
+      if (mark === 'watch') watchMark(b, at);
+      else for (const [p, q, r, s] of FORGE_MARK) b.quad(at(p), at(q), at(r), at(s), masonryPaint('slab', FORGE_RED));
     }
     const lift = drawn ? 1 - y1 : 0;
     const u0 = drawn ? 0.5 - width / 2 : ax !== bx ? Math.min(ax, bx) : Math.min(az, bz);
@@ -98,7 +100,7 @@ function buildBox(b: MeshBuilder, { x0, x1, y0, y1, z0, z1, top, hidden = [-Infi
       const mid = y1 - 1;
       b.quad(...corners(mid, y1), symbol, { uvs: [[u0, 0], [u0 + width, 0], [u0 + width, 1], [u0, 1]] });
       b.quad(...corners(from, mid), blocks, { uvs: [[u0, from], [u0 + width, from], [u0 + width, mid], [u0, mid]] });
-    } else b.quad(...corners(from, y1), drawn ? symbol : low, { uvs });
+    } else b.quad(...corners(from, y1), drawn ? symbol : mark === 'watch' && symbols.includes(side) ? masonryPaint('slab', color.clone().multiplyScalar(0.55)) : low, { uvs });
   });
   const paint = top === 'slab' ? slab : blocks;
   b.quad(v3(x0, y1, z1), v3(x1, y1, z1), v3(x1, y1, z0), v3(x0, y1, z0), paint);
@@ -133,6 +135,26 @@ function buildKiln(b: MeshBuilder, { x, z, y0, foot, rings, broken, front }: Sto
   const [out, half] = [rings[0][1] + 0.02, HEARTH.width / 2 + 0.05];
   const corner = (side: number, y: number): Vector3 => v3(x + fx * out - fz * side * half, y, z + fz * out + fx * side * half);
   b.quad(corner(1, foot - 0.3), corner(-1, foot - 0.3), corner(-1, foot + HEARTH.height), corner(1, foot + HEARTH.height), soot);
+}
+
+/** Bronze escurecido pelo sal. */
+const BRONZE = '#a5803f';
+/** Perfil do sino, do alto à boca: altura e raio, em partes dos dele. */
+const BELL_RINGS = [[0.1, 0.3], [0.2, 0.52], [0.62, 0.64], [0.86, 0.82], [1, 1]] as const;
+
+/** Sino que abre na boca, com o escuro por dentro e o badalo. */
+function buildBell(b: MeshBuilder, { x, z, top }: BronzeBell, level: PieceLevel): void {
+  const [bronze, dark] = [masonryPaint('slab', BRONZE), masonryPaint('slab', '#2e2820')];
+  const sides = level > 0 ? 6 : 10;
+  const at = (part: number): Vector3 => v3(x, top - part * BELL.height, z);
+  b.cylinder(at(0), at(0.12), 0.09, 0.09, 4, dark);
+  BELL_RINGS.slice(1).forEach(([to, wide], k) => {
+    const [from, thin] = BELL_RINGS[k];
+    b.cylinder(at(from), at(to), thin * BELL.radius, wide * BELL.radius, sides, bronze, k === 0 ? 'from' : false);
+  });
+  if (level > 0) return;
+  b.cylinder(at(0.9), at(0.9).setY(at(0.9).y + 0.01), 0.86 * BELL.radius, 0.86 * BELL.radius, sides, dark, 'from');
+  b.cylinder(at(0.8), at(1.06), 0.06, 0.1, 5, dark, 'to');
 }
 
 /** Coluna em forma de tronco: base redonda, fuste que afina e capitel que abre. */

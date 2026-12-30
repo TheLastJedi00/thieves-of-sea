@@ -36,11 +36,16 @@ export type RuinPart = Placement &
     /** Calha de lava, seca e escura no fundo. */
     | { readonly part: 'trough'; readonly length: number }
     | { readonly part: 'anvil' }
+    /** Sino de bronze numa armação de pedra, de frente para o -Z. */
+    | { readonly part: 'bell' }
     | { readonly part: 'block'; readonly size?: number; readonly symbol?: boolean }
   );
 
-/** Os da maré são um recorte da textura; o da forja, um vulcão com a brasa e a chama, é pedra em relevo. */
-export type RuinSymbol = 'tide' | 'forge';
+/**
+ * Os da maré são um recorte da textura. O da forja, um vulcão com a brasa e a chama, e o dos vigias do norte, um olho
+ * sobre três ondas, são pedra em relevo.
+ */
+export type RuinSymbol = 'tide' | 'forge' | 'watch';
 
 /** Ruína ou marco, como está escrito nos dados da ilha. */
 export interface RuinData {
@@ -51,7 +56,7 @@ export interface RuinData {
   readonly z: number;
   /** Rumo do -Z da ruína, em graus de bússola. */
   readonly heading: number;
-  /** Cor média da pedra; sem ela, a clara dos Trançadores de Maré. */
+  /** Cor média da pedra; sem ela, a clara dos Trançadores de Maré ou, com o símbolo dos vigias, a rocha do norte. */
   readonly stone?: string;
   /** O símbolo de quem a fez, nas pedras que o levam; sem ele, a maré. */
   readonly symbol?: RuinSymbol;
@@ -101,6 +106,13 @@ export interface StoneColumn {
   readonly broken: boolean;
 }
 
+/** Sino, pendurado pelo alto. */
+export interface BronzeBell {
+  readonly x: number;
+  readonly z: number;
+  readonly top: number;
+}
+
 /** Tambor de uma coluna caída, deitado. */
 export interface StoneDrum {
   readonly from: readonly [x: number, y: number, z: number];
@@ -116,6 +128,7 @@ export interface RuinPlan {
   readonly columns: readonly StoneColumn[];
   readonly drums: readonly StoneDrum[];
   readonly kilns: readonly StoneKiln[];
+  readonly bells: readonly BronzeBell[];
   readonly symbol: RuinSymbol;
   /** Pedras soltas, baixas demais para barrar quem passa: só desenho. */
   readonly rubble: readonly { readonly x: number; readonly y: number; readonly z: number; readonly size: number; readonly turn: number }[];
@@ -127,6 +140,10 @@ export interface RuinPiece extends SolidPiece {
 
 /** Pedra clara e coral. */
 export const PALE_STONE = '#cbbfa8';
+/** Pedra dos vigias do norte. */
+export const WATCHER_STONE = '#8a8d87';
+/** Altura e raio da boca do sino. */
+export const BELL = { height: 1.1, radius: 0.55 } as const;
 /** Espessura dos muros, e a fiada da textura, em que as alturas caem. */
 const THICKNESS = 0.5;
 const COURSE = 0.25;
@@ -170,6 +187,7 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
   const columns: StoneColumn[] = [];
   const drums: StoneDrum[] = [];
   const kilns: StoneKiln[] = [];
+  const bells: BronzeBell[] = [];
   const ramps: NavRamp[] = [];
   const rubble: { x: number; y: number; z: number; size: number; turn: number }[] = [];
 
@@ -309,6 +327,15 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
         // A face de bater, com o chifre para um lado.
         box(0.3, 0, 2.2, 0.8, 1.25, 1.4, { top: 'slab', low: true });
         break;
+      case 'bell': {
+        box(0, 0, 3.8, 1.8, 0, COURSE, { top: 'slab' });
+        for (const side of [-1, 1]) box(side * 1.25, 0, 0.7, 0.9, COURSE, 2.75, { crown: [side * 1.15, 0, 0.5, 0.6] });
+        box(0, 0, 3.3, 0.7, 2.75, 3.25, { top: 'slab' });
+        box(0, 0, 1, 0.5, 3.25, 4.25, { top: 'slab', symbols: [2, 3] });
+        const [x, z] = place(0, 0);
+        bells.push({ x, z, top: base + 2.75 });
+        break;
+      }
       case 'block': {
         const size = part.size ?? 1;
         box(0, 0, size, size * 0.9, 0, size - 0.12, { top: 'slab', symbols: part.symbol ? [2, 3] : [] });
@@ -344,6 +371,9 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
     }
   }
 
+  // Ninguém passa por baixo do sino.
+  for (const { x, z, top } of bells) blocks.push({ x0: x - 0.45, x1: x + 0.45, z0: z - 0.45, z1: z + 0.45, y0: top - BELL.height, y1: top });
+
   const obstacles: Obstacle[] = columns.map(({ x, z, y0, y1 }) => ({ ...world(x, z), radius: COLUMN_BASE, y0: y + y0, y1: y + y1 }));
   for (const { x, z, y0, rings, broken } of kilns) {
     for (let k = 1; k < rings.length; k++) {
@@ -370,7 +400,7 @@ export function ruinPiece(data: RuinData, island: Island, { terrainAt }: Pick<La
     id, island: island.id, kind: data.kind, x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls: [], blocks },
     obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'ruin', stone: data.stone ?? PALE_STONE, symbol: data.symbol ?? 'tide', skyline: data.skyline ?? data.kind === 'landmark', boxes, columns, drums, kilns, rubble },
+    plan: { kind: 'ruin', stone: data.stone ?? (data.symbol === 'watch' ? WATCHER_STONE : PALE_STONE), symbol: data.symbol ?? 'tide', skyline: data.skyline ?? data.kind === 'landmark', boxes, columns, drums, kilns, bells, rubble },
   };
 }
 
