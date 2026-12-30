@@ -66,16 +66,16 @@ export class ItemView extends Mesh {
     this.visible = false;
   }
 
-  /** Põe o item na mão de quem olha de `eye` com esse giro, no espaço do navio. */
-  hold(item: Item | null, eye: Vec3 | null, yaw: number, pitch: number, room: RoomId | null): void {
-    const here = item !== null && eye !== null;
+  /** Põe o item na mão diante da câmera `eyes`, onde quer que ela esteja, no espaço do navio que o desenha. `room` é o cômodo dele, ou `null` a céu aberto e fora dele. */
+  hold(ship: Object3D, item: Item | null, eyes: Object3D | null, room: RoomId | null): void {
+    const here = item !== null && eyes !== null;
     this.fuseTip = null;
     for (const kind of ITEM_KINDS) if (!here || item.kind !== kind) this.poses.move(handPart(kind), NOWHERE);
     this.held = here;
     this.visible = this.held || this.flying > 0;
     if (!here) return;
-    const look = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
-    const at = HAND.clone().applyQuaternion(look).add(new Vector3(eye.x, eye.y, eye.z));
+    const look = ship.quaternion.clone().invert().multiply(eyes.quaternion);
+    const at = HAND.clone().applyQuaternion(look).add(ship.worldToLocal(eyes.position.clone()));
     const pose = new Matrix4().compose(at, look.multiply(HAND_TURN), new Vector3().setScalar(HAND_SCALE[item.kind] ?? 0.62));
     this.poses.move(handPart(item.kind), pose);
     if (isLit(item)) this.fuseTip = BOMB_FUSE_TIP.clone().applyMatrix4(pose);

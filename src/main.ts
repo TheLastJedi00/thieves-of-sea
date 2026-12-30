@@ -21,7 +21,7 @@ import type { Ammo } from './items/items';
 import { hullSight } from './atmosphere/sight';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
-import { aimAt } from './player/targeting';
+import { ladderPrompt } from './player/prompts';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
@@ -42,7 +42,7 @@ import { freePlaceNear, SEABED } from './controls/grounding';
 import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
-import { courseAt, shipPose, type ShipPose } from './sea/ship-motion';
+import { courseAt, type ShipPlace } from './sea/ship-motion';
 import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
 import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
@@ -50,17 +50,18 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
+import type { ShipConfig } from './ships/types';
 import { SLAM_ANCHORS } from './ships/parts/slam-points';
-import type { RoomId } from './ships/layout';
 import { Battle, type FightingShip } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import { DevPanel } from './viewer/dev-panel';
-import { FIRST_PERSON_FOV, FirstPersonCamera } from './viewer/first-person';
+import { FIRST_PERSON_FOV, bodyAt, type FirstPersonView } from './viewer/first-person';
 import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
 import { Lighthouse } from './viewer/lighthouse';
 import { ReadingCamera } from './viewer/reading-camera';
+import { Seafarer, deckOf, type Deck } from './viewer/seafarer';
 import { Volcanoes } from './viewer/volcanoes';
 import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
@@ -70,6 +71,7 @@ import { Submersion } from './viewer/submersion';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
+import { FIXTURES } from './world/beacon-post';
 import { groundHit } from './world/ground-hit';
 import { terrainAt } from './world/land';
 import { START } from './world/start';
@@ -78,7 +80,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const showcase = new Showcase(stage, hud);
-const firstPerson = new FirstPersonCamera(stage.camera);
+const player = new Seafarer(stage.camera, FIXTURES);
 const readingCamera = new ReadingCamera(stage.camera);
 stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
@@ -130,10 +132,8 @@ volcanoes = new Volcanoes(stage.scene, clock.now(), effects!.fewPlumes);
 // O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
 let sea = LIVE_SEA;
 let day = steadyHour('clock');
-/** O navio do jogador. */
-interface Vessel {
-  readonly object: Object3D;
-  readonly data: ShipUserData;
+/** Um navio com o que se passa nele. */
+interface Vessel extends Deck {
   controls: ShipControls;
   voyage: Voyage;
   /** Baús, fogão e canhões. */
@@ -142,6 +142,22 @@ interface Vessel {
   chart: Chart;
 }
 let vessel: Vessel | null = null;
+
+/** O navio, parado em `place`, com a pose tirada da rota dele. */
+function launchVessel(object: Object3D, config: ShipConfig, key: string, place: ShipPlace, t: number): Vessel {
+  const { parts, stores, guns } = object.userData as ShipUserData;
+  const own: Vessel = {
+    ...deckOf(object, key, key === OTHER, () => ({ course: own.voyage.course, sea })),
+    controls: createControls(config, parts.lamps.spots.length),
+    voyage: startVoyage(place, t),
+    gear: createGear(stores, guns.length),
+    chart: EMPTY_CHART,
+  };
+  return own;
+}
+const OTHER = 'other';
+const fleet = (): Vessel[] => [vessel, other].filter((ship) => ship !== null);
+
 let grip: Grip = EMPTY_GRIP;
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
 let items: ItemView | null = null;
@@ -151,6 +167,8 @@ let operator: Operator = IDLE_OPERATOR;
 /** Navio parado do painel de desenvolvimento, visto como o de outra tripulação. */
 let other: Vessel | null = null;
 let otherLit = true;
+/** O navio cujos conveses barram a chuva: o último em que o jogador esteve. */
+let sheltering: Vessel | Deck | null = null;
 /** O navio está além da borda do mapa. */
 let beyond = false;
 
@@ -168,6 +186,7 @@ const lighthouse = new Lighthouse(undefined, (particles) => battle.effects.emit(
 
 function removeOther(): void {
   if (!other) return;
+  if (player.deck === other) toHelm(vessel!);
   setAfloat(afloat.filter((ship) => ship !== other));
   stage.scene.remove(other.object);
   disposeModel(other.object);
@@ -184,9 +203,14 @@ function placeOther(distance: number): void {
   const { x, z, heading } = courseAt(vessel!.voyage.course, now);
   // De lado para quem olha, para mostrar o costado.
   const place = { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading: heading + Math.PI / 2 };
-  other = { object, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
+  other = launchVessel(object, config, OTHER, place, now);
   lightOther(otherLit);
   stage.scene.add(object);
+}
+
+/** Põe o jogador num ponto de partida do navio dele. */
+function toHelm(own: Vessel, view: FirstPersonView = 'captain'): void {
+  player.place(bodyAt(own.object, view, own.frame.id), [own], clock.now());
 }
 
 function lightOther(on: boolean): void {
@@ -200,11 +224,12 @@ const dev =
         goTo: (view) => {
           if (!vessel) return;
           letGo(vessel);
-          firstPerson.start(vessel.object, view);
+          toHelm(vessel, view);
         },
         travel: (to) => {
           if (!vessel) return;
           const now = clock.now();
+          if (player.deck !== vessel) toHelm(vessel);
           battle.reset();
           islands.arrive();
           vessel.voyage = startVoyage(to === 'storm' ? stormPlace(courseAt(vessel.voyage.course, now), now) : to, now);
@@ -256,27 +281,22 @@ const dev =
 
 /** Põe o navio na rota, sobre a água do instante `t`. */
 function floatShip(ship: Vessel, t: number): void {
-  placeShip(ship.object, poseAt(ship, t));
+  placeShip(ship.object, ship.frame.poseAt(t));
+  ship.object.updateMatrixWorld(true);
 }
-
-const poseAt = ({ data: { length, beam, motion }, voyage }: Vessel, t: number): ShipPose =>
-  shipPose({ length, beam, lag: motion.lag }, courseAt(voyage.course, t), sea, t);
-
-const shipKey = (ship: Vessel): string => (ship === other ? 'other' : ship.data.id);
 
 /** O que um projétil encontra: a água de verdade, os cascos e a terra. */
 function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
   return {
     waterAt: (x, z, t) => waterHeight(sea, x, z, t),
     hullAt: (point, t) => {
-      for (const ship of [vessel, other]) {
-        if (!ship) continue;
-        const own = shipKey(ship) === from;
+      for (const ship of fleet()) {
+        const own = ship.frame.id === from;
         if (own && !thrown) continue;
         const { x, z } = courseAt(ship.voyage.course, t);
         if (Math.hypot(point.x - x, point.z - z) > ship.data.length) continue;
-        const p = toShip(poseAt(ship, t), point);
-        if (own ? ship.data.touch(p) : ship.data.hit(p)) return shipKey(ship);
+        const p = toShip(ship.frame.poseAt(t), point);
+        if (own ? ship.data.touch(p) : ship.data.hit(p)) return ship.frame.id;
       }
       return null;
     },
@@ -285,16 +305,15 @@ function worldOf({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World {
 }
 
 /** Mostra o que aconteceu nos baús, no fogão e nos canhões. */
-function react(ship: Vessel, event: GearEvent, room: RoomId | null, now: number): void {
+function react(ship: Vessel, event: GearEvent, now: number): void {
   const fighter = fighting(ship);
-  if (event.kind === 'cannon') battle.fire(fighter, event.gun, event.outcome, room);
+  if (event.kind === 'cannon') battle.fire(fighter, event.gun, event.outcome, player.deck === ship ? player.room : null);
   else if (event.kind === 'served') interaction.announce(`${meatLabel(event.meat)}!`, now);
-  else if (!firstPerson.sight) return;
-  else if (event.kind === 'thrown') battle.toss(fighter, event.item, firstPerson.sight, event.t);
-  else battle.burstInHand(fighter, firstPerson.sight, room, event.t);
+  else if (event.kind === 'thrown' || event.kind === 'dropped') battle.toss(player.origin, event.item, player.view.sight!, event.t);
+  else if (event.kind === 'handBurst') battle.burstInHand(player.origin, fleet().filter((deck) => deck === player.deck).map(fighting)[0] ?? null, player.view.sight!, player.room, event.t);
 }
 
-const fighting = (ship: Vessel): FightingShip => ({ key: shipKey(ship), object: ship.object, data: ship.data, gear: ship.gear, poseAt: (t) => poseAt(ship, t) });
+const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, poseAt: ship.frame.poseAt });
 
 /** Carrega e dispara na hora os canhões de um navio (painel de desenvolvimento). */
 function volley(ship: Vessel, chosen: (gun: number) => boolean, load: Ammo | null): void {
@@ -307,7 +326,7 @@ function splashing(ship: Vessel): SplashingShip {
   const { object, data: { length, beam, motion }, voyage } = ship;
   const anchors = SLAM_ANCHORS.map((name) => object.getObjectByName(name)!);
   return {
-    key: shipKey(ship),
+    key: ship.frame.id,
     hull: { length, beam, lag: motion.lag },
     course: voyage.course,
     points: anchors.map((anchor) => anchor.position),
@@ -319,7 +338,7 @@ function splashing(ship: Vessel): SplashingShip {
 function handle(own: Vessel, hands: Omit<Hands, 'moveX'> & ChartHands, t: number, dt: number): void {
   const was = operator;
   ({ operator, controls: own.controls } = operate(was, own.controls, own.data.handling, { ...hands, moveX: hands.move.x }, t));
-  if (operator.steering && !was.steering) firstPerson.stand(own.object.getObjectByName('helm')!.position);
+  if (operator.steering && !was.steering) player.view.stand(own.object.getObjectByName('helm')!.position);
   const { chart, outcome } = handleChart(own.chart, was, operator, hands, courseAt(own.voyage.course, t), dt);
   own.chart = chart;
   if (outcome === 'full') interaction.announce(`Só cabem ${MAX_MARKERS} marcadores`, t);
@@ -349,7 +368,6 @@ stage.onUpdate((dt) => {
   own.voyage = advance(own.voyage, own.controls, data, now).voyage;
   floatShip(own, now);
   submersion.release(stage.camera);
-  ocean.update(sea, now, focusOf(ship.position, dev?.flying ? stage.camera.position : ship.position));
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
@@ -360,19 +378,23 @@ stage.onUpdate((dt) => {
   const read = input.read();
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
-  if (dev?.outside) {
-    const waterAt = (x: number, z: number): number => waterHeight(sea, x, z, now);
-    dev.update(dt, ship, read, waterAt, terrainAt);
-  } else {
+  const decks = fleet();
+  /** O que as mãos pedem aos postos. */
+  let hands: ActionStates = NO_ACTIONS;
+  if (dev?.outside) dev.update(dt, ship, read, (x, z) => waterHeight(sea, x, z, now), terrainAt);
+  else {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
-    firstPerson.update(dt, { move: holdsBody(operator) || grip.gun !== null ? NO_MOVE : actions.move, look: reading ? NO_LOOK : actions.look });
+    const look = reading ? NO_LOOK : actions.look;
+    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task ? 'work' : null;
+    ({ actions: hands } = player.update({ t: now, dt, read: actions, look, post, burden: grip.item ? 'item' : 'free', decks, waterAt: (x, z, t) => waterHeight(sea, x, z, t) }));
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
+  // Com a câmera em órbita, o mar fica no navio; de resto, em quem olha.
+  ocean.update(sea, now, dev?.outside && !dev.flying ? ship.position : focusOf(ship.position, stage.camera.position));
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
   const eye = stage.camera.position;
-  // O jogador só sai do navio na spec do desembarque; até lá, quem mergulha é a câmera livre.
-  submersion.update(stage.camera, { surface: waterHeight(sea, eye.x, eye.z, now), dry: !dev?.flying || ocean.isInsideHull(eye), t: now });
+  submersion.update(stage.camera, { surface: waterHeight(sea, eye.x, eye.z, now), dry: dev?.outside ? !dev.flying || ocean.isInsideHull(eye) : player.dry || ocean.isInsideHull(eye), t: now });
   const { depth } = submersion;
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
@@ -387,40 +409,50 @@ stage.onUpdate((dt) => {
   islands.underwater = volcanoes.submerged = depth !== null;
   rain.update(sea, weather, now, atmosphere.rain);
   rain.visible = depth === null;
-  const feet = dev?.outside ? null : firstPerson.feet;
-  const room = feet && data.roomAt(feet);
-  const sight = feet && firstPerson.sight;
-  const target = sight && !holdsBody(operator) && grip.gun === null ? aimAt(data.stations, sight.eye, sight.look, room) : null;
+  const feet = dev?.outside ? null : player.view.feet;
+  /** Navio e cômodo em que o jogador está, e o posto do navio dele na mira. */
+  const deck = feet && player.deck;
+  const room = deck && player.room;
+  const target = feet && player.aimedOn(own);
+  const { mode } = player.body;
   // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
   const post = workTarget(grip, target);
   const { gun } = grip;
-  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : actions.actions, move: actions.move, ...actions.choice }, data.traverse, now);
+  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : hands, move: actions.move, ...actions.choice, mode }, data.traverse, now);
   ({ gear: own.gear, grip } = crew);
-  if (grip.gun !== null && grip.gun !== gun) firstPerson.stand(data.guns[grip.gun].post);
-  for (const event of crew.events) react(own, event, room, now);
+  if (grip.gun !== null && grip.gun !== gun) player.view.stand(data.guns[grip.gun].post);
+  for (const event of crew.events) react(own, event, now);
   if (other) {
     const settled = settleGear(other.gear, EMPTY_GRIP, now);
     other.gear = settled.gear;
-    for (const event of settled.events) react(other, event, null, now);
+    for (const event of settled.events) react(other, event, now);
   }
-  battle.update(now, stage.camera, atmosphere, fighting(own), [own, ...(other ? [other] : [])].map(fighting), worldOf, items!.fuseTip);
+  battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
-  handle(own, { ...actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
+  handle(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
   data.parts.poseStove(own.gear.stove, now);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   data.parts.poseGuns(own.gear.cannons, now);
-  items!.hold(grip.item, sight && ship.worldToLocal(stage.camera.position.clone()), firstPerson.state?.yaw ?? 0, firstPerson.state?.pitch ?? 0, room);
+  items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
-  data.parts.doors.update(feet ? [feet] : [], dt);
+  for (const at of decks) at.data.parts.doors.update(feet && deck === at ? [{ ...feet, running: player.body.running }] : [], dt);
+  if (deck && deck !== sheltering) {
+    sheltering = deck;
+    rain.setShip({ object: deck.object, cover: deck.data.cover });
+  }
   prepareChart();
   const place = courseAt(own.voyage.course, now);
   // Fora da sala, a mesa mostra a carta pintada no tampo.
-  chartView!.visible = room === 'cabin';
+  chartView!.visible = deck === own && room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
-  interaction.showPrompt(operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now)) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now));
+  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now);
+  const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
+  // Diante de uma escada, ainda se usa o que está na mão.
+  interaction.showPrompt(ladder ? { ...ladder, ...(prompt?.interactAlt ? { interactAlt: prompt.interactAlt } : {}) } : prompt);
+  interaction.showMotion(!feet || holdsBody(operator) || grip.gun !== null ? null : player.pad);
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
@@ -441,7 +473,7 @@ stage.onUpdate((dt) => {
   hullSpray.update(afloat.map(splashing), sea, now);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
-  glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
+  glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
   glow.visible &&= depth === null;
 
   if (feet) battle.shakeCamera(stage.camera, now);
@@ -449,13 +481,13 @@ stage.onUpdate((dt) => {
   volcanoes.drawLandmark(islands.terrain, eye, () => islands.update(stage.camera, atmosphere, weather.mix, now, dt));
 
   // Dentro de um cômodo quase não se vê o mar, e debaixo d'água, só o avesso dele: sem reflexo nem transparência para calcular.
-  const indoors = room !== null;
+  const indoors = room != null;
   const seesSea = !indoors && depth === null;
   ocean.passes.enabled = seesSea;
-  ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
+  ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && deck === own && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && seesSea;
   stage.lighting.rays.covered = islands.sunCover;
-  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, data.parts.lamps.litIn(room), dt);
+  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, (deck ?? own).data.parts.lamps.litIn(room), dt);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
@@ -471,7 +503,7 @@ hud.createSelector(
     const now = clock.now();
     // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
     const place = vessel ? freePlaceNear(SEABED, data.profile, courseAt(vessel.voyage.course, now), FREE_ROOM) : START;
-    vessel = { object: ship, data, controls: createControls(config, data.parts.lamps.spots.length), voyage: startVoyage(place, now), gear: createGear(data.stores, data.guns.length), chart: EMPTY_CHART };
+    vessel = launchVessel(ship, config, data.id, place, now);
     operator = IDLE_OPERATOR;
     readingCamera.reset();
     grip = EMPTY_GRIP;
@@ -488,7 +520,8 @@ hud.createSelector(
     setAfloat([vessel, ...afloat.filter((ship) => ship === other)]);
     stage.lighting.follow(ship);
     rain.setShip({ object: ship, cover: data.cover });
-    firstPerson.start(ship, 'captain');
+    sheltering = vessel;
+    toHelm(vessel);
     dev?.setShip(ship);
   },
 );
@@ -496,6 +529,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, lighthouse, volcanoes, volley } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, lighthouse, volcanoes, volley } });
 
 stage.start();

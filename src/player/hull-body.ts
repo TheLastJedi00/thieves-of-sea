@@ -40,8 +40,14 @@ function nearestOn({ outlines }: HullLayer, x: number, z: number, limit: number)
     if (z < line[0][0] - limit || z > line[last][0] + limit) continue;
     let inside = false;
     let [away, bx, bz] = [Infinity, 0, 0];
-    // As pontas se fecham até o eixo.
-    for (let i = -1; i <= last; i++) {
+    // As pontas se fecham até o eixo. O primeiro trecho que alcança `z`, por bisseção: os contornos têm dezenas deles.
+    let [low, high] = [-1, last];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (line[middle + 1][0] + limit < z) low = middle + 1;
+      else high = middle;
+    }
+    for (let i = low; i <= last; i++) {
       const [z0, x0] = i < 0 ? [line[0][0], 0] : line[i];
       const [z1, x1] = i === last ? [line[last][0], 0] : line[i + 1];
       if (z > z1 + limit) continue;

@@ -25,6 +25,9 @@ export interface FightingShip {
   poseAt(t: number): ShipPose;
 }
 
+/** De onde sai um arremesso: um navio ou, com a pose parada na origem, o mundo. */
+export type Origin = Pick<FightingShip, 'key' | 'poseAt'>;
+
 /** Rapidez de um arremesso, em m/s. */
 const THROW_SPEED = 9;
 /** Duração do clarão que ilumina o navio, em segundos. */
@@ -85,16 +88,16 @@ export class Battle {
   }
 
   /** Arremessa um item na direção do olhar. */
-  toss(ship: FightingShip, item: Item, { eye, look }: { eye: Vec3; look: Vec3 }, t: number): void {
+  toss(ship: Origin, item: Item, { eye, look }: { eye: Vec3; look: Vec3 }, t: number): void {
     const from = { x: eye.x + look.x * 0.4, y: eye.y - 0.15 + look.y * 0.4, z: eye.z + look.z * 0.4 };
     this.launch(ship, item, launchFrom((at) => ship.poseAt(at), from, look, THROW_SPEED, t), true);
   }
 
-  /** A bomba acabou o pavio na mão. */
-  burstInHand(ship: FightingShip, { eye, look }: { eye: Vec3; look: Vec3 }, room: RoomId | null, t: number): void {
+  /** A bomba acabou o pavio na mão. `ship` é o navio em que se está, se houver. */
+  burstInHand(from: Origin, ship: FightingShip | null, { eye, look }: { eye: Vec3; look: Vec3 }, room: RoomId | null, t: number): void {
     const at = { x: eye.x + look.x * 0.9, y: eye.y - 0.1 + look.y * 0.9, z: eye.z + look.z * 0.9 };
-    const { position, velocity } = launchFrom((when) => ship.poseAt(when), at, look, 0, t);
-    this.explode(position, velocity, t, 'cabum', ship, room);
+    const { position, velocity } = launchFrom((when) => from.poseAt(when), at, look, 0, t);
+    this.explode(position, velocity, t, ship ? 'cabum' : 'bum', ship, room);
   }
 
   /** Leva tudo até `t`. `handFuse`: ponta do pavio da bomba acesa na mão, no espaço do navio `own`. */
@@ -170,7 +173,7 @@ export class Battle {
     for (let k = Math.max(Math.floor(this.last * rate) + 1, to - MAX_TICKS); k <= to; k++) emit(k / rate);
   }
 
-  private launch(ship: FightingShip, item: Item, start: ReturnType<typeof launchFrom>, thrown: boolean): void {
+  private launch(ship: Origin, item: Item, start: ReturnType<typeof launchFrom>, thrown: boolean): void {
     const explodesAt = !isMeat(item) && item.litAt !== null ? item.litAt + BOMB_FUSE : null;
     this.projectiles.launch({ id: `${ship.key}-${this.count++}`, ammo: isMeat(item) ? 'ball' : item.kind, ...start, explodesAt }, item, ship.key, thrown);
   }
