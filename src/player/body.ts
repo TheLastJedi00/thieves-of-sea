@@ -1,4 +1,4 @@
-import { toShip, turnToWorld } from '../combat/flight';
+import { toShip, toWorld, turnToShip, turnToWorld } from '../combat/flight';
 import type { ShipPose } from '../sea/ship-motion';
 import { changeFrame, pointVelocity, settleTilt, WORLD, type Body, type Frame } from './frames';
 import { pushOut, type HullSolid } from './hull-body';
@@ -112,7 +112,9 @@ function aboard(body: Body, input: BodyInput, host: Host, t: number): Step {
   // Com carga, salta-se só por cima da borda, com ela diante do corpo: o passo para fora sai sozinho.
   const over = cargo && facesOut(body, host);
   const walked = stepPlayer(body, over && !body.grounded ? { ...input, moveX: 0, moveY: 1 } : input, host.space, { speed: cargo ? CARGO_WALK : 1, run: !cargo, jump: !cargo || over });
-  const contact: Contact | null = !body.grounded && walked.grounded ? { kind: 'land', t, speed: -body.vy, depth: 0 } : null;
+  // Quem bate no que não serve de apoio e escorrega dali já levou o tranco.
+  const landed = !body.grounded && body.vy < 0 && (walked.grounded || walked.vy > body.vy);
+  const contact: Contact | null = landed ? { kind: 'land', t, speed: -body.vy, depth: 0 } : null;
   return { body: leaveHost({ ...body, ...walked, mode: walked.grounded ? 'walk' : 'air', drift: null }, host, t), contact };
 }
 
@@ -135,12 +137,33 @@ function leaveHost(body: Body, host: Host | null, t: number): Body {
 /** Um passo no mundo, sem entrar em casco nenhum. */
 function outside(body: Body, input: BodyInput, jumped: boolean, around: Surroundings, t: number): Step {
   const step = inWorld(body, input, jumped, around, t);
-  return step.body.vault ? step : { ...step, body: besideHulls(step.body, input.burden === 'cargo', around, t) };
+  if (step.body.vault) return step;
+  const beside = besideHulls(step.body, input.burden === 'cargo', around, t);
+  // Cair em cima da borda é bater nela; escorregar pelo costado, não.
+  const stopped = beside.vy - step.body.vy;
+  const hit = body.mode === 'air' && beside.mode === 'air' && step.body.vy < 0 && stopped > ON_TOP ** 2 * -step.body.vy;
+  return { body: enterHost(beside, around, t), contact: step.contact ?? (hit ? { kind: 'land', t, speed: stopped, depth: 0 } : null) };
+}
+
+/** Quem chega por cima da borda, caindo ou andando, passa ao espaço do navio ou do lugar fixo. */
+function enterHost(body: Body, { hosts = [] }: Surroundings, t: number): Body {
+  if (body.mode !== 'walk' && body.mode !== 'air') return body;
+  for (const { frame, solid, holds, brim } of hosts) {
+    const pose = frame.poseAt(t);
+    if (solid && Math.hypot(body.x - pose.x, body.z - pose.z) > solid.reach) continue;
+    const { x, y, z } = toShip(pose, { x: body.x, y: body.y + EYE_HEIGHT, z: body.z });
+    const feet = y - EYE_HEIGHT;
+    if (holds(x, feet, z) && feet >= brim(x, z) - STEP_HEIGHT) return { ...changeFrame(body, WORLD, frame, t), drift: null };
+  }
+  return body;
 }
 
 /** Raio do corpo contra um casco, e alturas dele a partir dos pés: inteiro ou estendido no mergulho. */
 const HULL_RADIUS = PLAYER_RADIUS;
 const UPRIGHT = [0.25, 0.6, 0.95, 1.3, EYE_HEIGHT];
+/** Parte do empurrão, para cima, a partir da qual o corpo está em cima da borda, e quanto ele escorrega dali por passo. */
+const ON_TOP = 0.7;
+const RAIL_SLIDE = 0.06;
 const PRONE = [EYE_HEIGHT - 0.35, EYE_HEIGHT];
 /** Vezes em que casco e pedra podem empurrar o corpo um contra o outro. */
 const SQUEEZES = 4;
@@ -159,6 +182,8 @@ function besideHull(body: Body, { frame, solid }: Host, cargo: boolean, { land, 
   for (let i = 0; i < SQUEEZES; i++) {
     const push = pushOut(solid, spheresOf(body, pose), HULL_RADIUS, flat);
     if (!push) return i === 0 ? body : slowed(start, body, frame, t);
+    // A borda não é lugar de ficar em pé: o corpo escorrega dela para fora ou, se vinha de fora, para dentro.
+    if (push.y > ON_TOP * Math.hypot(push.x, push.y, push.z)) slideOffRail(push, body, frame, t);
     const d = turnToWorld(pose, push);
     body = { ...body, x: body.x + d.x, y: body.y + (flat ? 0 : d.y), z: body.z + d.z };
     // Casco por cima de quem está na superfície: o corpo afunda debaixo dele.
@@ -173,6 +198,18 @@ function besideHull(body: Body, { frame, solid }: Host, cargo: boolean, { land, 
     if (p.x === body.x && p.z === body.z && i > 0 && !pushOut(solid, spheresOf(body, pose), HULL_RADIUS, flat)) return slowed(start, body, frame, t);
   }
   return freeWater(body, land, waterAt, hosts ?? [], t) ?? start;
+}
+
+function slideOffRail(push: Vec3, body: Body, frame: Frame, t: number): void {
+  const pose = frame.poseAt(t);
+  const at = toShip(pose, body);
+  const hull = pointVelocity(frame, at, t);
+  const v = turnToShip(pose, { x: body.vx - hull.x, y: body.vy - hull.y, z: body.vz - hull.z });
+  const speed = Math.hypot(v.x, v.z);
+  // Parado, vai para o bordo mais perto.
+  const [dx, dz] = speed > 0.5 ? [v.x / speed, v.z / speed] : [Math.sign(at.x) || 1, 0];
+  push.x += dx * RAIL_SLIDE;
+  push.z += dz * RAIL_SLIDE;
 }
 
 const spheresOf = (body: Body, pose: ShipPose): Vec3[] => (body.mode === 'dive' ? PRONE : UPRIGHT).map((up) => toShip(pose, { x: body.x, y: body.y + up, z: body.z }));
@@ -316,6 +353,11 @@ export class BodySim {
   eye(t: number): Vec3 {
     const feet = this.feet(t);
     return { ...feet, y: feet.y + EYE_HEIGHT };
+  }
+
+  /** Olhos no mundo. */
+  eyeInWorld(t: number, around: Surroundings): Vec3 {
+    return toWorld(frameOf(this.current, around).poseAt(t), this.eye(t));
   }
 }
 

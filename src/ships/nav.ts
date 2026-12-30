@@ -303,7 +303,7 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
   const railing: NavRail = {
     holds(x, y, z) {
       const edge = edges.find((e) => z >= e.z0 && z <= e.z1) ?? (z > aftmost.z1 ? aftmost : null);
-      return edge !== null && (y < edge.deck(z) - STEP_HEIGHT || (z < sternAt(x) && Math.abs(x) < edge.half(z)));
+      return edge !== null && ((y < edge.deck(z) - STEP_HEIGHT && Math.abs(x) < shape.halfWidthAt(shape.sAtZ(z, y), y)) || (z < sternAt(x) && Math.abs(x) < edge.half(z)));
     },
     brim: (_, z) => rail(z),
   };
