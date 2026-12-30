@@ -22,7 +22,8 @@ import { hullSight } from './atmosphere/sight';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
 import { holdProgress, type HoldTask } from './player/hold-task';
-import { ladderPrompt, withItem } from './player/prompts';
+import { canReturn, offersCurrent } from './player/current';
+import { CURRENT_PROMPT, ladderPrompt, withItem } from './player/prompts';
 import { heal } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
@@ -64,6 +65,8 @@ import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
 import { Lighthouse } from './viewer/lighthouse';
+import { Shade } from './viewer/shade';
+import { VitalsHud } from './viewer/vitals-hud';
 import { ReadingCamera } from './viewer/reading-camera';
 import { Seafarer, deckOf, type Deck } from './viewer/seafarer';
 import { Volcanoes } from './viewer/volcanoes';
@@ -88,6 +91,7 @@ const player = new Seafarer(stage.camera, FIXTURES);
 const readingCamera = new ReadingCamera(stage.camera);
 stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
+const vitalsHud = new VitalsHud(app);
 const interaction = new InteractionHud(app);
 const touch = new TouchControls(stage.canvas, undefined, safeInsets);
 const input = new Input([new KeyboardMouse(stage.canvas), touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
@@ -146,6 +150,8 @@ interface Vessel extends Deck {
   chart: Chart;
 }
 let vessel: Vessel | null = null;
+const shade = new Shade();
+const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
 /** O navio, parado em `place`, com a pose tirada da rota dele. */
 function launchVessel(object: Object3D, config: ShipConfig, key: string, place: ShipPlace, t: number): Vessel {
@@ -285,7 +291,7 @@ const dev =
         },
         watching: (view) => {
           input.enabled = view !== 'orbit';
-          interaction.visible = view === null;
+          interaction.visible = vitalsHud.visible = view === null;
         },
       })
     : null;
@@ -409,7 +415,7 @@ stage.onUpdate((dt) => {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task || grip.eating || tending ? 'work' : null;
+    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task || grip.eating || tending || player.survival.pull ? 'work' : null;
     const turn = player.update({ t: now, dt, read: actions, look, post, burden: grip.item ? 'item' : 'free', own, decks, fought, waterAt: (x, z, t) => waterHeight(sea, x, z, t) });
     hands = turn.actions;
     if (turn.fate === 'died') fallDead(own, now);
@@ -433,7 +439,8 @@ stage.onUpdate((dt) => {
   stage.lighting.update(atmosphere, sky);
   ocean.seeFromBelow(depth === null ? null : air.atmosphere);
   islands.underwater = volcanoes.submerged = depth !== null;
-  rain.update(sea, weather, now, atmosphere.rain);
+  const enclosure = 1 - shade.update(dev?.outside || player.deck ? null : player.view.feet, now, dt);
+  rain.update(sea, weather, now, atmosphere.rain * (1 - enclosure));
   rain.visible = depth === null;
   const feet = dev?.outside ? null : player.view.feet;
   /** Navio e cômodo em que o jogador está, e o posto do navio dele na mira. */
@@ -460,6 +467,10 @@ stage.onUpdate((dt) => {
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
   handle(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
+  const { survival } = player;
+  const drifting = feet !== null && !aimed && offersCurrent(player.body, own.frame, now);
+  survival.hold(drifting, hands.interact, now);
+  if (feet && survival.vitals.burning) battle.scorch(feet, now);
   ({ task: tending, litAt: lighthouse.litAt } = tendBeacon(tending, lighthouse.litAt, grip.item ? 'item' : 'free', { target: aimed, ...hands.interact }, now));
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now, mooringOf(own, now));
@@ -483,12 +494,14 @@ stage.onUpdate((dt) => {
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
   const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthAt(place), stranding.label);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
-  const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : null);
+  const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
-  interaction.showPrompt(outside ? withItem(outside, prompt?.interactAlt) : prompt);
-  const holding = tending ?? grip.eating;
+  interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : prompt);
+  vitalsHud.update(survival, now);
+  homeward.hidden = !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
+  const holding = tending ?? survival.pull ?? grip.eating;
   interaction.showProgress(holding && holdProgress(holding, now));
-  interaction.showMotion(!feet || holdsBody(operator) || grip.gun !== null ? null : player.pad);
+  interaction.showMotion(!feet || survival.dead || holdsBody(operator) || grip.gun !== null ? null : player.pad);
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
@@ -524,7 +537,7 @@ stage.onUpdate((dt) => {
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && deck === own && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && seesSea;
   stage.lighting.rays.covered = islands.sunCover;
-  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, (deck ?? own).data.parts.lamps.litIn(room), dt);
+  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, (deck ?? own).data.parts.lamps.litIn(room), dt);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));

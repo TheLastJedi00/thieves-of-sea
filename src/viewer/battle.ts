@@ -33,7 +33,8 @@ const THROW_SPEED = 9;
 /** Duração do clarão que ilumina o navio, em segundos. */
 const FLASH_TIME = 0.15;
 /** Emissões por segundo. */
-const RATES = { fuse: 40, trail: 30, steam: 7, burnt: 14 } as const;
+const RATES = { fuse: 40, trail: 30, steam: 7, burnt: 14, scorch: 16 } as const;
+const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 /** Depois de uma pausa, só as emissões mais recentes importam. */
 const MAX_TICKS = 6;
 const seedOf = (t: number, salt = 0): number => (Math.floor(t * 1000) + salt * 7919) % 2 ** 31;
@@ -124,6 +125,11 @@ export class Battle {
     this.shocks = settleShocks(this.shocks, t);
     this.effects.update(t, atmosphere);
     this.last = t;
+  }
+
+  /** O pé na lava viva: fumaça escura e faíscas. */
+  scorch(feet: Vec3, t: number): void {
+    this.ticks(RATES.scorch, t, (at) => this.effects.emit([...cookingSmoke(feet, STILL, at, seedOf(at, 7), true), ...fuseSpark(feet, STILL, at, seedOf(at, 8))]));
   }
 
   /** Uma batida do casco em que se está. `strength` de 0 a 1. */

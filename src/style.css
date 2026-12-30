@@ -570,3 +570,125 @@ body {
     bottom: calc(var(--safe-bottom) + 12px);
   }
 }
+
+/* Vida, fôlego e o que fere. */
+.vitals {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--parchment);
+}
+
+.vitals [hidden],
+.vitals[hidden] {
+  display: none;
+}
+
+.vital-bars {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-top) + 12px);
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: min(240px, 46vw);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vital-bar {
+  display: grid;
+  grid-template-columns: 52px 1fr 38px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px;
+  background: rgba(42, 29, 20, 0.78);
+}
+
+.vital-track {
+  height: 6px;
+  background: rgba(239, 226, 196, 0.25);
+}
+
+.vital-fill {
+  height: 100%;
+  transform-origin: left;
+}
+
+.health .vital-fill {
+  background: #d8483a;
+}
+
+.breath .vital-fill {
+  background: #6fc3d8;
+}
+
+.vital-value {
+  text-align: right;
+}
+
+.vital-lost {
+  font-size: 22px;
+  color: #ffb3a3;
+  text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink);
+}
+
+.vital-note {
+  width: max-content;
+  max-width: 90vw;
+  padding: 4px 10px;
+  background: rgba(42, 29, 20, 0.85);
+}
+
+.edge {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.edge-hurt {
+  box-shadow: inset 0 0 0 6px rgba(190, 30, 20, 0.9), inset 0 0 70px 20px rgba(190, 30, 20, 0.6);
+}
+
+.edge-lava {
+  box-shadow: inset 0 0 90px 24px rgba(240, 120, 20, 0.75);
+}
+
+.death {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #0b0705;
+}
+
+.death-notice {
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vital-bar.low {
+    animation: vital-blink 0.6s steps(2, jump-none) infinite;
+  }
+
+  .edge-lava {
+    animation: lava-shimmer 0.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes vital-blink {
+  to {
+    background: #7a1c1c;
+  }
+}
+
+@keyframes lava-shimmer {
+  to {
+    filter: brightness(1.35);
+  }
+}
