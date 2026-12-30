@@ -22,11 +22,11 @@ describe('profundidade', () => {
 
 describe('distância à costa', () => {
   it('é a do contorno, com sinal trocado e limite de 32 m, onde não há lagoa', () => {
-    for (const { x, z, radius, coast, forms, channels } of ISLANDS) {
+    for (const { x, z, radius, coast, islets = [], forms, channels } of ISLANDS) {
       if (channels || forms.some(({ height }) => height < 0)) continue;
       for (let dx = -radius - 50; dx <= radius + 50; dx += 17) {
         for (let dz = -radius - 50; dz <= radius + 50; dz += 17) {
-          const own = Math.min(SHORE_REACH, Math.max(-SHORE_REACH, -coastDistance(coast, dx, dz)));
+          const own = Math.min(SHORE_REACH, Math.max(-SHORE_REACH, -Math.max(...[coast, ...islets.map((islet) => islet.coast)].map((line) => coastDistance(line, dx, dz)))));
           expect(shoreDistance(x + dx, z + dz)).toBeCloseTo(own, 9);
         }
       }
@@ -35,9 +35,11 @@ describe('distância à costa', () => {
   });
 
   it('tem o sinal da água, também nas lagoas', () => {
-    for (const { name, x, z, radius } of ISLANDS) {
+    for (const { name, x, z, radius, needles = [] } of ISLANDS) {
       for (let dx = -radius; dx <= radius; dx += 7) {
         for (let dz = -radius; dz <= radius; dz += 7) {
+          // Agulha de pé na água não tem beira: para o casco, é um obstáculo.
+          if (needles.some((needle) => Math.hypot(dx - needle.x, dz - needle.z) < needle.radius)) continue;
           const height = heightAt(x + dx, z + dz);
           // A margem de uma lagoa é um polígono: perto dela, o sinal pode errar por centímetros.
           if (Math.abs(height) > 0.1) expect(Math.sign(shoreDistance(x + dx, z + dz)), `${name}, em ${dx}, ${dz}`).toBe(-Math.sign(height));
