@@ -1,7 +1,9 @@
 import { Color, SRGBColorSpace } from 'three';
-import type { RegionBlend } from '../climate/regions';
-import { clamp } from '../core/math';
-import { PALETTE } from '../textures/palette';
+import type { LinearRGB } from '../atmosphere/atmosphere';
+import { regionWeights, type RegionBlend } from '../climate/regions';
+import { clamp, lerp } from '../core/math';
+import { SEA_STATES, type SeaMix } from '../sea/waves';
+import { PALETTE, SEA_RAMPS } from '../textures/palette';
 import type { Material, RGB } from '../textures/pixel-art';
 import { REGION_IDS, type RegionId } from '../world/map';
 
@@ -33,6 +35,23 @@ export const SHALLOW_STOPS = [1.5, 4.5, 8, 12] as const;
 export const shallowRamp = (depth: number): number => SHALLOW_STOPS.slice(1).reduce((sum, stop, i) => sum + clamp((depth - SHALLOW_STOPS[i]) / (stop - SHALLOW_STOPS[i]), 0, 1), 0);
 
 export const linear = ([r, g, b]: RGB): Color => new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
+
+/** Quanto do baixio da região há na água vista de dentro: o resto é a cor do mar aberto dali. */
+const SHOAL_SHARE = 0.35;
+const SEA_BASES = SEA_STATES.map(({ id }) => ({ id, color: linear(SEA_RAMPS[id].base).toArray() }));
+const SHOAL_BASES = REGION_IDS.map((id) => ({ id, color: linear(REGION_WATER[id].ramp.shadow).toArray() }));
+
+/** Cor da água num ponto do mundo, vista de dentro dela e sem luz. */
+export function waterColorAt(mix: SeaMix, x: number, z: number): LinearRGB {
+  const regions = regionWeights(x, z, WATER_BLEND);
+  const channel = (i: number): number => {
+    const open = SEA_BASES.reduce((sum, { id, color }) => sum + mix[id] * color[i], 0);
+    const shoal = SHOAL_BASES.reduce((sum, { id, color }) => sum + regions[id] * color[i], 0);
+    // A água agitada pela Tempestade perde a cor da região.
+    return lerp(open, shoal, SHOAL_SHARE * (1 - mix.storm));
+  };
+  return [channel(0), channel(1), channel(2)];
+}
 
 const float = (value: number): string => (Number.isInteger(value) ? `${value}.0` : value.toPrecision(7));
 const columns = (tone: keyof Material): string => REGION_IDS.map((id) => linear(REGION_WATER[id].ramp[tone]).toArray().map(float).join(', ')).join(', ');
