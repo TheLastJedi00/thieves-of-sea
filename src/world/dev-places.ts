@@ -1,4 +1,4 @@
-import type { Vec3 } from '../player/nav';
+import { overlaps, type Vec3 } from '../player/nav';
 import type { Seabed } from '../controls/grounding';
 import type { ShipPlace } from '../sea/ship-motion';
 import type { HullProfile } from '../ships/hull-profile';
@@ -21,6 +21,21 @@ const DRY = [0.4, 1.2] as const;
 const GENTLE = Math.tan((15 * Math.PI) / 180);
 const BEARINGS = 48;
 
+/** Se nada sólido barra a linha reta da água, `OFF` metros ao largo, até a praia. */
+function isOpen({ x, z }: Spot, toward: number): boolean {
+  const land = landSpace();
+  const at = (away: number): Vec3 => {
+    const [px, pz] = [x + Math.sin(toward) * away, z - Math.cos(toward) * away];
+    return { x: px, y: Math.max(terrainAt(px, pz), -1.2), z: pz };
+  };
+  for (let away = OFF; away > 0; away -= 0.25) {
+    const [from, to] = [at(away), at(away - 0.25)];
+    if (overlaps(land, to.x, to.z, to.y) || land.crosses(from, to)) return false;
+  }
+  return true;
+}
+const OFF = 20;
+
 /** A praia mais próxima, e a direção do mar nela: um ponto seco, de areia suave, com água à frente. */
 export function nearestBeach(from: Spot): { readonly at: Vec3; readonly seaward: number } | null {
   for (const island of byDistance(from)) {
@@ -34,7 +49,7 @@ export function nearestBeach(from: Spot): { readonly at: Vec3; readonly seaward:
         if (y < DRY[0]) continue;
         const support = landSpace().supportAt(x, z, y, 0.3);
         const away = Math.hypot(x - from.x, z - from.z);
-        if (y <= DRY[1] && support?.kind === 'terrain' && (support.slope ?? 0) <= GENTLE && (!best || away < best.away)) best = { at: { x, y: support.y, z }, seaward: toward, away };
+        if (y <= DRY[1] && support?.kind === 'terrain' && (support.slope ?? 0) <= GENTLE && (!best || away < best.away) && isOpen({ x, z }, toward)) best = { at: { x, y: support.y, z }, seaward: toward, away };
         break;
       }
     }

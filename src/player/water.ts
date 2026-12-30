@@ -86,6 +86,16 @@ function wanted({ yaw, pitch }: Body, { moveX, moveY, jump, dive }: WaterInput, 
 }
 
 /**
+ * Por cima de um degrau de areia íngreme demais para os pés, mas que fica todo debaixo d'água: quem boia encolhe as
+ * pernas e passa. `from.y`: até onde ele as encolhe. Pedra e peça continuam barrando.
+ */
+function overStep(land: NavSpace, from: Vec3, feet: number, x: number, z: number): Vec3 | null {
+  if (from.y <= feet) return null;
+  const next = move(land, from, x, z, false);
+  return next && next.x === x && next.z === z && land.supportAt(x, z, from.y, STEP_HEIGHT)?.kind === 'terrain' ? next : null;
+}
+
+/**
  * Avança um passo de quem nada, até o instante `t`. Na superfície, os olhos seguem a onda; no raso, os pés tocam o
  * fundo e o corpo se ergue aos poucos, e assim passar a andar não muda a altura dos olhos.
  */
@@ -101,10 +111,13 @@ export function stepSwim(body: Body, input: WaterInput, land: NavSpace, waterAt:
   // No plano, com os pés no fundo onde é raso. A colisão é a de quem anda, sem descer junto com o chão.
   let { x, z } = body;
   const keel = diving ? DIVE_KEEL : EYE_HEIGHT;
+  const afloat = (body.surface ?? waterAt(x, z, t)) - WADE_FROM;
   const parts = Math.max(1, Math.ceil((Math.hypot(v.x, v.z) * STEP_TIME) / 0.05 - 1e-9));
   for (let i = 0; i < parts; i++) {
     const feet = Math.max(eye - keel, bottomOf(land, x, z, eye)?.y ?? -Infinity);
-    const next = move(land, { x, y: feet, z }, x + (v.x * STEP_TIME) / parts, z + (v.z * STEP_TIME) / parts, false);
+    const [toX, toZ] = [x + (v.x * STEP_TIME) / parts, z + (v.z * STEP_TIME) / parts];
+    const straight = move(land, { x, y: feet, z }, toX, toZ, false);
+    const next = straight?.x === toX && straight.z === toZ ? straight : ((!diving && overStep(land, { x, y: afloat, z }, feet, toX, toZ)) || straight);
     if (!next) break;
     ({ x, z } = next);
   }
