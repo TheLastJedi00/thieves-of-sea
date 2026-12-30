@@ -1,5 +1,7 @@
 import { nextDawn } from '../atmosphere/day';
 import { ISLANDS } from './islands';
+import { terrainAt } from './land';
+import { towerPiece } from './pieces/tower';
 
 /**
  * O Farol do Norte: qualquer tripulação o acende, ninguém o apaga, e ele arde até o amanhecer. O estado é do
@@ -7,7 +9,7 @@ import { ISLANDS } from './islands';
  */
 export type LitAt = number | null;
 
-/** A câmara do fogo, no mundo. */
+/** O meio do fogo, no mundo. */
 export interface BeaconPlace {
   readonly x: number;
   readonly y: number;
@@ -18,8 +20,16 @@ export interface BeaconPlace {
 export const LIGHTHOUSE_PERIOD = 5;
 const DIMMEST = 0.6;
 
-const home = ISLANDS.find(({ beacon }) => beacon);
-export const BEACON: BeaconPlace | null = home ? { x: home.x + home.beacon!.x, y: home.beacon!.y, z: home.z + home.beacon!.z } : null;
+/** O fogo de cada farol, tirado da torre dele: o mapa só tem um. */
+export const beacons = (): readonly (BeaconPlace & { readonly island: string })[] =>
+  ISLANDS.flatMap((island) =>
+    (island.pieces ?? []).flatMap((data) => {
+      if (data.kind !== 'tower' || !data.lighthouse) return [];
+      const { x, y, z, plan } = towerPiece(data, island, { terrainAt });
+      return [{ island: island.id, x, y: y + plan.fire![1], z }];
+    }),
+  );
+export const BEACON: BeaconPlace | null = beacons()[0] ?? null;
 
 /** Se o farol aceso em `litAt` ainda arde no instante `t` do relógio do mar. */
 export const lighthouseLit = (litAt: LitAt, t: number): boolean => litAt !== null && t >= litAt && t < nextDawn(litAt);

@@ -14,6 +14,10 @@ export const LANDMARK_ISLE: Island = {
   }),
   forms: [{ kind: 'hill', x: 70, z: -60, radius: 80, height: 40 }],
   soils: [{ kind: 'heath', x: -20, z: 20, radius: 105 }, { kind: 'heath', x: 70, z: -60, radius: 60 }],
+  pieces: [
+    { kind: 'tower', id: 'torre', x: 70, z: -60, heading: 200 },
+    { kind: 'tower', id: 'farol', lighthouse: true, x: -50, z: -40, heading: 180 },
+  ],
   plants: {
     patches: [
       // O vento de sempre leva para 285°: mata, urze e capim se deitam para lá.
