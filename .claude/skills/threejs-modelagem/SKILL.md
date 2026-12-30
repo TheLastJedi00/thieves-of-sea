@@ -166,6 +166,10 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Naufrágio**: leve o convés da proa até 1, ou sobra um poço sem saída. Navio partido são duas peças.
 - **Planta nova**: `PLANT_KINDS` e `HABITS` (`src/world/plants.ts`), `PLANT_MODELS` e `PLANT_FORMS`
   (`src/islands/plant-models.ts`). Até 96 triângulos de perto, 24 a média distância e 2 ao longe, com o mesmo contorno.
+- **Lava viva**: `lava` na ilha, em linhas com largura, até 500 triângulos por ilha; a 2 m ou mais de trilha, achado,
+  saída da água e boca de gruta. Em gruta, `thread` em `GrottoData`. Peça própria que brilhe usa `heat(p)`: 0,7 ou mais
+  acende as pregas de `lavaFlow`, até 0,4 é só clarão, e nada fica no meio.
+- **Crista** mais fina que dois nós da folha (2 ou 4 m) sai serrilhada: alargue o topo.
 - **Ilha**: relevo, trilhas, plantas, peças, animais, achados e lugares de cavar vão nos dados. Escreva antes o teste com
   `describeContent`. Trilha da praia ao topo de até 30°, praia de 3° a 8°, tudo dentro de raio + baixio.
 
