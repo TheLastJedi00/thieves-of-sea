@@ -1,7 +1,7 @@
 import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { toWorld } from '../combat/flight';
 import type { Look } from '../input/actions';
-import { BodySim, type BodyInput, type Contact, type Surroundings } from '../player/body';
+import { BodySim, type BodyInput, type Contact, type Step, type Surroundings } from '../player/body';
 import { WORLD, createBody, type Body, type FrameId } from '../player/frames';
 import { STEP_HEIGHT, type Vec3 } from '../player/nav';
 import { lookDirection } from '../player/targeting';
@@ -54,6 +54,8 @@ export interface Walk {
   readonly input: BodyInput;
   readonly look: Look;
   readonly around: Surroundings;
+  /** Recebe cada passo do corpo: é por ele que a vida anda. */
+  readonly each?: (step: Step, t: number) => void;
 }
 
 /**
@@ -106,12 +108,12 @@ export class FirstPersonCamera {
   }
 
   /** Leva o corpo e a câmera até o instante do quadro, com os navios de `around` já nesse instante. Devolve o que o corpo tocou. */
-  update({ t, dt, input, look, around }: Walk): Contact[] {
+  update({ t, dt, input, look, around, each }: Walk): Contact[] {
     const { sim } = this;
     if (!sim) return [];
     const [before, was, span] = [sim.feet(this.t), sim.body, t - this.t];
     sim.look(look.yaw, look.pitch);
-    const contacts = sim.update(t, input, around);
+    const contacts = sim.update(t, input, around, each);
     this.t = t;
     this.around = around;
 

@@ -1,7 +1,7 @@
 import { NO_ACTIONS, type ActionStates } from '../input/actions';
 import type { Station } from '../player/targeting';
 import type { HandlingConfig } from '../ships/types';
-import { anchorAt, braceYards, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
+import { anchorAt, anchorGrip, braceYards, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type AnchorGrip, type ShipControls } from './ship-controls';
 
 /** Trabalho contínuo em curso, dividido por `people`. */
 interface Task {
@@ -117,9 +117,18 @@ export function sailLabel(open: number): string {
   return Math.abs(open - 0.5) < 0.03 ? 'meia vela' : percent(open);
 }
 
-export function anchorLabel(depth: number): string {
-  if (depth === 0) return 'recolhida';
-  return depth === 1 ? 'no fundo' : `${percent(1 - depth)} recolhida`;
+/** O que a âncora faz com `depth` metros de água sob o navio. `down`: quanto do cabo já correu, de 0 a 1. */
+export function anchorLabel(down: number, grip: AnchorGrip, depth: number): string {
+  switch (grip) {
+    case 'home':
+      return 'recolhida';
+    case 'hold':
+      return `segurando, ${Math.round(depth)} m`;
+    case 'drag':
+      return `arrastando, ${Math.round(depth)} m`;
+    case 'loose':
+      return down === 1 ? 'não achou o fundo' : `${percent(1 - down)} recolhida`;
+  }
 }
 
 /** Nome das velas do mastro, conforme a ordem dele a partir da proa. */
@@ -129,13 +138,14 @@ export function sailName(masts: readonly { readonly s: number }[], index: number
   return `Velas do ${['traquete', 'mastro grande', 'mastro de mezena'][order]}`;
 }
 
-/** O que mostrar para o que está na mira, ou para quem segura o timão; para quem lê o mapa, vale `chartPrompt`. `fullness` diz como o vento enche as velas de cada mastro. */
-export function promptFor(operator: Operator, target: Hands['target'], controls: ShipControls, masts: readonly { readonly s: number }[], fullness: readonly string[], t: number): Prompt | null {
-  if (operator.steering) return { title: 'Timão', interact: { label: 'Largar', hold: false } };
+/** O que mostrar para o que está na mira, ou para quem segura o timão; para quem lê o mapa, vale `chartPrompt`. `fullness` diz como o vento enche as velas de cada mastro, e `depth`, os metros de água no lugar do navio; `stranded`, o que o timão mostra com ele encalhado. */
+export function promptFor(operator: Operator, target: Hands['target'], controls: ShipControls, masts: readonly { readonly s: number }[], fullness: readonly string[], t: number, depth = 0, stranded: string | null = null): Prompt | null {
+  const helm = stranded ?? 'Timão';
+  if (operator.steering) return { title: helm, interact: { label: 'Largar', hold: false } };
   if (!target || operator.reading) return null;
   switch (target.kind) {
     case 'helm':
-      return { title: 'Timão', interact: { label: 'Assumir', hold: false } };
+      return { title: helm, interact: { label: 'Assumir', hold: false } };
     case 'mapTable':
       return { title: 'Mesa de navegação', interact: { label: 'Ver o mapa', hold: false } };
     case 'lamp': {
@@ -160,11 +170,11 @@ export function promptFor(operator: Operator, target: Hands['target'], controls:
       };
     }
     case 'capstan': {
-      const depth = anchorAt(controls, t);
+      const down = anchorAt(controls, t);
       return {
-        title: `Âncora · ${anchorLabel(depth)}`,
-        ...(depth > 0 ? { interact: { label: 'Subir', hold: true } } : {}),
-        ...(depth < 1 ? { interactAlt: { label: 'Soltar', hold: false } } : {}),
+        title: `Âncora · ${anchorLabel(down, anchorGrip(controls, depth, t), depth)}`,
+        ...(down > 0 ? { interact: { label: 'Subir', hold: true } } : {}),
+        ...(down < 1 ? { interactAlt: { label: 'Soltar', hold: false } } : {}),
       };
     }
     default:

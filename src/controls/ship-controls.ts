@@ -108,6 +108,9 @@ export function anchorGrip(controls: ShipControls, depth: number, t: number): An
   return depth <= HOLDING_DEPTH ? 'hold' : 'drag';
 }
 
+/** Os controles de um navio que chega a um lugar: fundeado, se a âncora segura ali. `depth`: metros de água. */
+export const moor = (controls: ShipControls, depth: number): ShipControls => (depth <= HOLDING_DEPTH ? { ...controls, anchor: atRest(1) } : controls);
+
 /** Abertura média das velas, de 0 a 1. */
 export const spreadAt = (controls: ShipControls, t: number): number => controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t), 0) / Math.max(controls.sails.length, 1);
 

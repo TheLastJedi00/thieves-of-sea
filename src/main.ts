@@ -15,13 +15,14 @@ import { safeInsets } from './input/dom';
 import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
 import { TouchControls } from './input/touch-controls';
-import { createGear, EMPTY_GRIP, fillHands, gearPrompt, handleGear, letGoGun, menuOf, restock, settleGear, workTarget, aimLabel, type Gear, type GearEvent, type Grip } from './items/crew';
+import { createGear, dropAll, EMPTY_GRIP, fillHands, gearPrompt, handleGear, letGoGun, menuOf, restock, settleGear, workTarget, aimLabel, type Gear, type GearEvent, type Grip } from './items/crew';
 import { EMPTY_STOVE, meatLabel } from './items/galley';
 import type { Ammo } from './items/items';
 import { hullSight } from './atmosphere/sight';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
 import { ladderPrompt } from './player/prompts';
+import { heal } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
@@ -35,10 +36,11 @@ import { MAX_MARKERS } from './controls/chart-markers';
 import { chartPrompt, EMPTY_CHART, handleChart, type Chart, type ChartHands } from './controls/chart-table';
 import { trimsAt } from './controls/sailing';
 import { fullnessLabel } from './sea/sail-trim';
-import { holdsBody, IDLE_OPERATOR, operate, promptFor, type Hands, type Operator } from './controls/operator';
-import { createControls, helmAt, type ShipControls } from './controls/ship-controls';
+import { holdsBody, IDLE_OPERATOR, letGoPosts, operate, promptFor, type Hands, type Operator } from './controls/operator';
+import { createControls, helmAt, moor, type ShipControls } from './controls/ship-controls';
 import { FREE_ROOM } from './controls/aground';
 import { freePlaceNear, SEABED } from './controls/grounding';
+import { Stranding } from './controls/stranding';
 import { advance, postpone, startVoyage, type Voyage } from './controls/voyage';
 import { SeaClock } from './sea/clock';
 import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
@@ -148,13 +150,14 @@ function launchVessel(object: Object3D, config: ShipConfig, key: string, place: 
   const { parts, stores, guns } = object.userData as ShipUserData;
   const own: Vessel = {
     ...deckOf(object, key, key === OTHER, () => ({ course: own.voyage.course, sea })),
-    controls: createControls(config, parts.lamps.spots.length),
+    controls: moor(createControls(config, parts.lamps.spots.length), depthAt(place)),
     voyage: startVoyage(place, t),
     gear: createGear(stores, guns.length),
     chart: EMPTY_CHART,
   };
   return own;
 }
+const depthAt = ({ x, z }: Pick<ShipPlace, 'x' | 'z'>): number => -terrainAt(x, z);
 const OTHER = 'other';
 const fleet = (): Vessel[] => [vessel, other].filter((ship) => ship !== null);
 
@@ -163,7 +166,10 @@ let grip: Grip = EMPTY_GRIP;
 let items: ItemView | null = null;
 let chartView: ChartView | null = null;
 
+const stranding = new Stranding();
 let operator: Operator = IDLE_OPERATOR;
+/** Disparou ou arremessou no quadro anterior. */
+let fought = false;
 /** Navio parado do painel de desenvolvimento, visto como o de outra tripulação. */
 let other: Vessel | null = null;
 let otherLit = true;
@@ -309,7 +315,9 @@ function react(ship: Vessel, event: GearEvent, now: number): void {
   const fighter = fighting(ship);
   if (event.kind === 'cannon') battle.fire(fighter, event.gun, event.outcome, player.deck === ship ? player.room : null);
   else if (event.kind === 'served') interaction.announce(`${meatLabel(event.meat)}!`, now);
-  else if (event.kind === 'thrown' || event.kind === 'dropped') battle.toss(player.origin, event.item, player.view.sight!, event.t);
+  else if (event.kind === 'thrown') battle.toss(player.origin, event.item, player.view.sight!, event.t);
+  else if (event.kind === 'dropped') battle.drop(player.origin, event.item, player.view.sight!.eye, event.t);
+  else if (event.kind === 'eaten') player.survival.vitals = heal(player.survival.vitals, event.amount, event.t);
   else if (event.kind === 'handBurst') battle.burstInHand(player.origin, fleet().filter((deck) => deck === player.deck).map(fighting)[0] ?? null, player.view.sight!, player.room, event.t);
 }
 
@@ -319,6 +327,14 @@ const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: 
 function volley(ship: Vessel, chosen: (gun: number) => boolean, load: Ammo | null): void {
   const t = clock.now();
   ship.gear = { ...ship.gear, cannons: ship.gear.cannons.map((cannon, i) => (chosen(i) && (cannon.load || load) ? { ...cannon, load: cannon.load ?? { ammo: load!, since: t - LOAD_TIME }, fuseAt: t - FUSE_TIME, firedAt: null } : cannon)) };
+}
+
+/** Quem morre larga o posto onde ele está, e o item cai dali. */
+function fallDead(own: Vessel, t: number): void {
+  ({ operator, controls: own.controls } = letGoPosts(operator, own.controls, own.data.handling, own.data.masts.map(() => 0), t));
+  const left = dropAll(own.gear, grip, own.data.traverse, t);
+  ({ gear: own.gear, grip } = left);
+  for (const event of left.events) react(own, event, t);
 }
 
 /** O navio, como a detecção de impactos o vê. */
@@ -386,8 +402,11 @@ stage.onUpdate((dt) => {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task ? 'work' : null;
-    ({ actions: hands } = player.update({ t: now, dt, read: actions, look, post, burden: grip.item ? 'item' : 'free', decks, waterAt: (x, z, t) => waterHeight(sea, x, z, t) }));
+    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task || grip.eating ? 'work' : null;
+    const turn = player.update({ t: now, dt, read: actions, look, post, burden: grip.item ? 'item' : 'free', own, decks, fought, waterAt: (x, z, t) => waterHeight(sea, x, z, t) });
+    hands = turn.actions;
+    if (turn.fate === 'died') fallDead(own, now);
+    else if (turn.fate === 'returned') grip = EMPTY_GRIP;
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
   // Com a câmera em órbita, o mar fica no navio; de resto, em quem olha.
@@ -415,13 +434,15 @@ stage.onUpdate((dt) => {
   const room = deck && player.room;
   const target = feet && player.aimedOn(own);
   const { mode } = player.body;
+  const hungry = player.survival.hungry(now);
   // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
   const post = workTarget(grip, target);
   const { gun } = grip;
-  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : hands, move: actions.move, ...actions.choice, mode }, data.traverse, now);
+  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : hands, move: actions.move, ...actions.choice, mode, hungry }, data.traverse, now);
   ({ gear: own.gear, grip } = crew);
   if (grip.gun !== null && grip.gun !== gun) player.view.stand(data.guns[grip.gun].post);
   for (const event of crew.events) react(own, event, now);
+  fought = crew.events.some(({ kind }) => kind === 'thrown' || kind === 'cannon');
   if (other) {
     const settled = settleGear(other.gear, EMPTY_GRIP, now);
     other.gear = settled.gear;
@@ -443,12 +464,14 @@ stage.onUpdate((dt) => {
     rain.setShip({ object: deck.object, cover: deck.data.cover });
   }
   prepareChart();
+  const stranded = stranding.update(own.voyage, data.profile, now);
+  if (stranded && deck === own) interaction.announce(stranded, now, 3);
   const place = courseAt(own.voyage.course, now);
   // Fora da sala, a mesa mostra a carta pintada no tampo.
   chartView!.visible = deck === own && room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
-  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now);
+  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthAt(place), stranding.label);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   // Diante de uma escada, ainda se usa o que está na mão.
   interaction.showPrompt(ladder ? { ...ladder, ...(prompt?.interactAlt ? { interactAlt: prompt.interactAlt } : {}) } : prompt);

@@ -1,9 +1,12 @@
 import type { Object3D, PerspectiveCamera } from 'three';
-import type { ActionStates, InputActions, Look } from '../input/actions';
+import { NO_ACTIONS, NO_LOOK, type ActionStates, type InputActions, type Look } from '../input/actions';
 import type { Contact, Host } from '../player/body';
+import { goesLimp, LIMP, respawnPlace } from '../player/death';
 import { WORLD, type Body, type Frame } from '../player/frames';
 import { OPEN_HANDS, stepGrasp, type Grasp } from '../player/grasp';
 import { withHands, type Post } from '../player/limits';
+import type { Vec3 } from '../player/nav';
+import { Survival, type Fate } from '../player/survival';
 import { shipFrame, type Heading } from '../player/ship-frame';
 import { targetFor, type ShipPosts, type Target } from '../player/targets';
 import type { Burden, WaterAt } from '../player/water';
@@ -25,6 +28,12 @@ export interface Deck {
   readonly posts: ShipPosts;
 }
 
+/** O corpo de quem acorda na sala do capitão. */
+function berthOf(deck: Deck): Body {
+  const { position, userData } = deck.object.getObjectByName('captain_cabin')!;
+  return respawnPlace({ frame: deck.frame.id, berth: { position, direction: userData.direction as Vec3 } });
+}
+
 /** `now` dá a rota e o mar do momento. `foreign`: de outra tripulação, em que só as escadas respondem. */
 export function deckOf(object: Object3D, key: string, foreign: boolean, now: () => Heading): Deck {
   const data = object.userData as ShipUserData;
@@ -42,7 +51,11 @@ export interface Turn {
   /** O que as mãos já fazem. */
   readonly post: Post;
   readonly burden: Burden;
+  /** O navio do jogador, para onde ele volta, e todos em que se pode estar. */
+  readonly own: Deck;
   readonly decks: readonly Deck[];
+  /** Se disparou ou arremessou desde o último quadro. */
+  readonly fought: boolean;
   readonly waterAt: WaterAt;
 }
 
@@ -52,6 +65,7 @@ export interface Turn {
  */
 export class Seafarer {
   readonly view: FirstPersonCamera;
+  readonly survival = new Survival();
   /** O que está na mira, em qualquer espaço. */
   target: Target | null = null;
   /** O navio em que está, ou `null` no mundo. */
@@ -102,18 +116,27 @@ export class Seafarer {
     this.locate(decks);
   }
 
-  /** Leva o corpo até `t`. Devolve o que ele tocou e as ações que sobram para os postos: nenhuma se ele largou o trabalho. */
-  update({ t, dt, read, look, post, burden, decks, waterAt }: Turn): { readonly contacts: readonly Contact[]; readonly actions: ActionStates } {
+  /**
+   * Leva o corpo e a vida até `t`. Devolve o que ele tocou, as ações que sobram para os postos (nenhuma se ele largou
+   * o trabalho) e se morreu, acordou ou foi trazido de volta: nos dois últimos, já está na sala do capitão.
+   */
+  update({ t, dt, read, look, post, burden, own, decks, fought, waterAt }: Turn): { readonly contacts: readonly Contact[]; readonly actions: ActionStates; readonly fate: Fate | null } {
+    const { survival } = this;
+    const { dead } = survival;
     const { x: moveX, y: moveY } = read.move;
     const { input, letsGo } = withHands({ moveX, moveY, ...read.motion, burden }, post);
-    const { grasp, actions, use } = stepGrasp(this.grasp, read.actions, this.target, letsGo);
+    const { grasp, actions, use } = stepGrasp(this.grasp, dead ? NO_ACTIONS : read.actions, this.target, letsGo);
     // Largar um posto com `E` não procura escada.
     this.grasp = post === 'held' ? { ...grasp, reaching: false } : grasp;
     const around = { land: landSpace(), waterAt, hosts: decks.map(({ host }) => host), ladders: this.fixtures.ladders };
-    const contacts = this.view.update({ t, dt, look, around, input: post === 'held' ? input : { ...input, use } });
+    const asked = dead ? LIMP : post === 'held' ? input : { ...input, use };
+    const contacts = this.view.update({ t, dt, look: dead ? NO_LOOK : look, around, input: asked, each: (step, at) => survival.step(step, around, at) });
+    const fate = survival.update({ body: this.body, input: asked, away: this.body.frame !== own.frame.id, fought, land: around.land }, t);
+    if (fate === 'died' && this.body.mode === 'ladder') this.view.place(goesLimp(this.body), t);
+    else if (fate === 'woke' || fate === 'returned') this.place(berthOf(own), decks, t);
     this.locate(decks);
-    this.target = post === 'held' ? null : targetFor(this.body, this.room, decks.map(({ posts }) => posts), this.fixtures, t);
-    return { contacts, actions };
+    this.target = post === 'held' || survival.dead ? null : targetFor(this.body, this.room, decks.map(({ posts }) => posts), this.fixtures, t);
+    return { contacts, actions: survival.dead ? NO_ACTIONS : actions, fate };
   }
 
   private locate(decks: readonly Deck[]): void {

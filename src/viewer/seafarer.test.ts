@@ -31,7 +31,7 @@ function voyage(ship = 0, speed = 0, foreign = false) {
     t += 1 / 60;
     placeShip(object, deck.frame.poseAt(t));
     object.updateMatrixWorld(true);
-    return player.update({ t, dt: 1 / 60, read: { ...NO_INPUT, ...input }, look: NO_LOOK, post, burden: 'free', decks: [deck], waterAt });
+    return player.update({ t, dt: 1 / 60, read: { ...NO_INPUT, ...input }, look: NO_LOOK, post, burden: 'free', own: deck, decks: [deck], fought: false, waterAt });
   };
   /** Repete a entrada até `done`. */
   const until = (what: string, input: Partial<InputActions> | (() => Partial<InputActions>), seconds: number, done: () => boolean) => {

@@ -3,10 +3,11 @@ import { windAt } from '../climate/climate';
 import { courseAt } from '../sea/ship-motion';
 import { windHeading, wrapAngle } from '../sea/wind';
 import type { Obstacle } from '../world/solids';
-import { effortAt, KEDGE } from './aground';
+import { effortAt, KEDGE, waysOut, waysOutLabel } from './aground';
 import { FLEET, underSail, underWay, type TestShip } from './arrival-suite';
 import { seabedOf, type Grounding, type Seabed } from './grounding';
 import { dropAnchor, raiseAnchor, steer, type ShipControls } from './ship-controls';
+import { Stranding } from './stranding';
 import { advance, postpone, startVoyage, type Voyage } from './voyage';
 
 const NOW = 31_000_000;
@@ -53,7 +54,31 @@ function stranded(ship: TestShip, toward: number, heading = toward) {
   return { seabed, voyage, place: courseAt(voyage.course, NOW) };
 }
 
+it('o aviso das saídas é uma frase', () => {
+  expect(waysOutLabel({ sail: true, helm: [1], anchor: true })).toBe('Encalhado · soltar e subir a âncora, abrir as velas ou timão a estibordo');
+  expect(waysOutLabel({ sail: false, helm: [-1, 1], anchor: false })).toBe('Encalhado · girar o timão');
+  expect(waysOutLabel({ sail: false, helm: [], anchor: false })).toBe('Encalhado · insista até a maré');
+});
+
 describe.each(FLEET.map((ship) => ({ name: ship.name, ship })))('encalhe: $name', ({ ship }) => {
+  it('o timão mostra as saídas que valem ali', () => {
+    const { seabed, voyage, place } = stranded(ship, WIND + Math.PI);
+    const aground = voyage.aground!;
+    // Vento para o mar: a vela e a âncora servem. Vento para a terra: a vela, não.
+    expect(waysOut(seabed, ship.profile, place, aground, aground.seaward)).toMatchObject({ sail: true, anchor: true });
+    expect(waysOut(seabed, ship.profile, place, aground, aground.seaward + Math.PI).sail).toBe(false);
+    // De proa para o mar, girar não ajuda.
+    expect(waysOut(beach(0), ship.profile, { x: 0, z: 0, heading: Math.PI }, { seaward: Math.PI }, 0).helm).toEqual([]);
+
+    const notices = new Stranding(seabed);
+    expect(notices.update({ ...voyage, aground: null }, ship.profile, NOW)).toBeNull();
+    expect(notices.update(voyage, ship.profile, NOW)).toBe('Encalhamos!');
+    expect(notices.update(voyage, ship.profile, NOW + 1)).toBeNull();
+    expect(notices.label).toMatch(/^Encalhado · soltar e subir a âncora/);
+    expect(notices.update({ ...voyage, aground: null }, ship.profile, NOW + 2)).toBe('O navio se soltou!');
+    expect(notices.label).toBeNull();
+  });
+
   const orders = (names: readonly Order[]): readonly Order[] => names;
 
   it('rota, choques e saída são os mesmos a 20, 60 e 144 quadros por segundo e com a aba parada', () => {

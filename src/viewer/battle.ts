@@ -93,6 +93,11 @@ export class Battle {
     this.launch(ship, item, launchFrom((at) => ship.poseAt(at), from, look, THROW_SPEED, t), true);
   }
 
+  /** Um item que cai da mão de quem morreu, sem impulso. */
+  drop(ship: Origin, item: Item, eye: Vec3, t: number): void {
+    this.launch(ship, item, launchFrom((at) => ship.poseAt(at), { ...eye, y: eye.y - 0.4 }, { x: 0, y: -1, z: 0 }, 0, t), true);
+  }
+
   /** A bomba acabou o pavio na mão. `ship` é o navio em que se está, se houver. */
   burstInHand(from: Origin, ship: FightingShip | null, { eye, look }: { eye: Vec3; look: Vec3 }, room: RoomId | null, t: number): void {
     const at = { x: eye.x + look.x * 0.9, y: eye.y - 0.1 + look.y * 0.9, z: eye.z + look.z * 0.9 };
