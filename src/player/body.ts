@@ -1,7 +1,10 @@
-import { settleTilt, type Body } from './frames';
-import { STEP_HEIGHT, type NavSpace, type Vec3 } from './nav';
+import { toShip, turnToWorld } from '../combat/flight';
+import type { ShipPose } from '../sea/ship-motion';
+import { pointVelocity, settleTilt, type Body, type Frame } from './frames';
+import { pushOut, type HullSolid } from './hull-body';
+import { overlaps, PLAYER_RADIUS, STEP_HEIGHT, type NavSpace, type Vec3 } from './nav';
 import { EYE_HEIGHT, MAX_FRAME, STEP_TIME, stepPlayer, turn } from './player';
-import { EYE_AFLOAT, ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
+import { DIVE_KEEL, EYE_AFLOAT, EYE_DIPPED, ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
 
 /**
  * O corpo do jogador em qualquer lugar: no navio, em terra, na água. Puro, em passos fixos contados do relógio do
@@ -15,6 +18,15 @@ export type BodyInput = WaterInput;
 export interface Surroundings {
   readonly land: NavSpace;
   readonly waterAt: WaterAt;
+  /** Navios e lugares fixos por perto. */
+  readonly hosts?: readonly Host[];
+}
+
+/** Um lugar com espaço próprio: navio ou lugar fixo. */
+export interface Host {
+  readonly frame: Frame;
+  /** Casco, contra quem está do lado de fora. */
+  readonly solid: HullSolid | null;
 }
 
 /** O que o corpo tocou num passo. Daqui saem o dano, os sons e os respingos. */
@@ -46,8 +58,83 @@ const VAULT_STEPS = Math.round(VAULT_TIME / STEP_TIME);
 /** Avança `STEP_TIME` segundos, até o instante `t`. */
 export function stepBody(body: Body, input: BodyInput, around: Surroundings, t: number): Step {
   const jumped = input.jump === true && !body.jumpHeld;
-  const { body: moved, contact } = body.vault ? only(stepVault(body)) : inWorld(body, input, jumped, around, t);
+  const { body: moved, contact } = body.vault ? only(stepVault(body)) : outside(body, input, jumped, around, t);
   return { body: { ...settleTilt(moved), jumpHeld: input.jump === true }, contact };
+}
+
+/** Um passo no mundo, sem entrar em casco nenhum. */
+function outside(body: Body, input: BodyInput, jumped: boolean, around: Surroundings, t: number): Step {
+  const step = inWorld(body, input, jumped, around, t);
+  return step.body.vault ? step : { ...step, body: besideHulls(step.body, input.burden === 'cargo', around, t) };
+}
+
+/** Raio do corpo contra um casco, e alturas dele a partir dos pés: inteiro ou estendido no mergulho. */
+const HULL_RADIUS = PLAYER_RADIUS;
+const UPRIGHT = [0.25, 0.6, 0.95, 1.3, EYE_HEIGHT];
+const PRONE = [EYE_HEIGHT - 0.35, EYE_HEIGHT];
+/** Vezes em que casco e pedra podem empurrar o corpo um contra o outro. */
+const SQUEEZES = 4;
+
+function besideHulls(body: Body, cargo: boolean, around: Surroundings, t: number): Body {
+  for (const host of around.hosts ?? []) body = besideHull(body, host, cargo, around, t);
+  return body;
+}
+
+function besideHull(body: Body, { frame, solid }: Host, cargo: boolean, { land, waterAt, hosts }: Surroundings, t: number): Body {
+  if (!solid) return body;
+  const pose = frame.poseAt(t);
+  if (Math.hypot(body.x - pose.x, body.z - pose.z) > solid.reach + 1) return body;
+  const flat = body.mode === 'walk' || (cargo && body.mode === 'swim');
+  const start = body;
+  for (let i = 0; i < SQUEEZES; i++) {
+    const push = pushOut(solid, spheresOf(body, pose), HULL_RADIUS, flat);
+    if (!push) return i === 0 ? body : slowed(start, body, frame, t);
+    const d = turnToWorld(pose, push);
+    body = { ...body, x: body.x + d.x, y: body.y + (flat ? 0 : d.y), z: body.z + d.z };
+    // Casco por cima de quem está na superfície: o corpo afunda debaixo dele.
+    if (d.y < -0.01 && body.mode === 'swim') body = { ...body, mode: 'dive' };
+    if (body.mode === 'dive') body = { ...body, y: Math.min(body.y, waterAt(body.x, body.z, t) + EYE_DIPPED - EYE_HEIGHT) };
+    const keel = body.mode === 'dive' ? EYE_HEIGHT - DIVE_KEEL : 0;
+    const ground = land.supportAt(body.x, body.z, body.y + keel, STEP_HEIGHT);
+    const feet = Math.max(body.y + keel, ground?.y ?? -Infinity);
+    const p = land.resolve(body.x, body.z, feet);
+    if (!p.clear) break;
+    body = { ...body, x: p.x, z: p.z, y: feet - keel };
+    if (p.x === body.x && p.z === body.z && i > 0 && !pushOut(solid, spheresOf(body, pose), HULL_RADIUS, flat)) return slowed(start, body, frame, t);
+  }
+  return freeWater(body, land, waterAt, hosts ?? [], t) ?? start;
+}
+
+const spheresOf = (body: Body, pose: ShipPose): Vec3[] => (body.mode === 'dive' ? PRONE : UPRIGHT).map((up) => toShip(pose, { x: body.x, y: body.y + up, z: body.z }));
+
+/** O corpo empurrado de `from` a `to` perde a velocidade que ia contra o casco. */
+function slowed(from: Body, to: Body, frame: Frame, t: number): Body {
+  const n = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+  const length = Math.hypot(n.x, n.y, n.z);
+  if (length < 1e-6) return to;
+  const hull = pointVelocity(frame, toShip(frame.poseAt(t), to), t);
+  const into = ((to.vx - hull.x) * n.x + (to.vy - hull.y) * n.y + (to.vz - hull.z) * n.z) / length;
+  if (into >= 0) return to;
+  return { ...to, vx: to.vx - (into * n.x) / length, vy: to.vy - (into * n.y) / length, vz: to.vz - (into * n.z) / length };
+}
+
+/** Até onde se procura água livre em volta de quem ficou espremido, em metros. */
+const FREE_REACH = 30;
+
+/** A água livre mais próxima, longe de pedra e de casco, ou `null`. */
+function freeWater(body: Body, land: NavSpace, waterAt: WaterAt, hosts: readonly Host[], t: number): Body | null {
+  for (let away = 0.5; away <= FREE_REACH; away += 0.5) {
+    for (let k = 0; k < 16; k++) {
+      const [x, z] = [body.x + Math.sin((k * Math.PI) / 8) * away, body.z - Math.cos((k * Math.PI) / 8) * away];
+      const surface = waterAt(x, z, t);
+      const y = surface + EYE_AFLOAT - EYE_HEIGHT;
+      const ground = land.supportAt(x, z, surface, 0);
+      if ((ground?.y ?? -Infinity) > y || overlaps(land, x, z, y)) continue;
+      const free: Body = { ...body, x, y, z, vx: 0, vy: 0, vz: 0, mode: 'swim', grounded: false, surface };
+      if (hosts.every(({ solid, frame }) => !solid || !pushOut(solid, spheresOf(free, frame.poseAt(t)), HULL_RADIUS))) return free;
+    }
+  }
+  return null;
 }
 
 function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt }: Surroundings, t: number): Step {
