@@ -5,7 +5,8 @@ import { pushOut, type HullSolid } from './hull-body';
 import { climb, grab, ladderInReach, letGoLadder, type Ladder } from './ladder';
 import { overlaps, PLAYER_RADIUS, STEP_HEIGHT, type NavSpace, type Place, type Vec3 } from './nav';
 import { EYE_HEIGHT, MAX_FRAME, STEP_TIME, stepPlayer, turn } from './player';
-import { DIVE_KEEL, EYE_AFLOAT, EYE_DIPPED, ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
+import { lookDirection } from './targeting';
+import { CARGO_WALK, DIVE_KEEL, EYE_AFLOAT, EYE_DIPPED, ledgeAhead, stepSwim, SWIM_FROM, WADE_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
 
 /**
  * O corpo do jogador em qualquer lugar: no navio, em terra, na água. Puro, em passos fixos contados do relógio do
@@ -107,14 +108,29 @@ function onLadder(body: Body, input: BodyInput, jumped: boolean, ladder: Ladder 
 
 /** Um passo dentro de um navio ou de um lugar fixo. */
 function aboard(body: Body, input: BodyInput, host: Host, t: number): Step {
-  const walked = stepPlayer(body, input, host.space);
+  const cargo = input.burden === 'cargo';
+  // Com carga, salta-se só por cima da borda, com ela diante do corpo: o passo para fora sai sozinho.
+  const over = cargo && facesOut(body, host);
+  const walked = stepPlayer(body, over && !body.grounded ? { ...input, moveX: 0, moveY: 1 } : input, host.space, { speed: cargo ? CARGO_WALK : 1, run: !cargo, jump: !cargo || over });
   const contact: Contact | null = !body.grounded && walked.grounded ? { kind: 'land', t, speed: -body.vy, depth: 0 } : null;
-  return { body: leaveHost({ ...body, ...walked, mode: walked.grounded ? 'walk' : 'air' }, host, t), contact };
+  return { body: leaveHost({ ...body, ...walked, mode: walked.grounded ? 'walk' : 'air', drift: null }, host, t), contact };
 }
 
-/** Passa ao mundo quem está solto do lado de fora da borda. */
-const leaveHost = (body: Body, host: Host | null, t: number): Body =>
-  !host || body.mode === 'ladder' || body.vault || host.holds(body.x, body.z) ? body : changeFrame(body, host.frame, WORLD, t);
+/** A que distância da borda se passa uma carga por cima dela, em metros. */
+const RAIL_REACH = 0.8;
+
+function facesOut({ x, z, yaw }: Body, host: Host): boolean {
+  const look = lookDirection(yaw, 0);
+  return !host.holds(x + look.x * RAIL_REACH, z + look.z * RAIL_REACH);
+}
+
+/** Passa ao mundo quem está solto do lado de fora da borda, com a velocidade do navio. */
+function leaveHost(body: Body, host: Host | null, t: number): Body {
+  if (!host || body.mode === 'ladder' || body.vault || host.holds(body.x, body.z)) return body;
+  const out = changeFrame(body, host.frame, WORLD, t);
+  const own = turnToWorld(host.frame.poseAt(t), { x: body.vx, y: body.vy, z: body.vz });
+  return { ...out, drift: { x: out.vx - own.x, z: out.vz - own.z } };
+}
 
 /** Um passo no mundo, sem entrar em casco nenhum. */
 function outside(body: Body, input: BodyInput, jumped: boolean, around: Surroundings, t: number): Step {
@@ -199,11 +215,17 @@ function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt 
     }
     return only(stepSwim(body, input, land, waterAt, t));
   }
+  const cargo = input.burden === 'cargo';
   const before = body.y > HIGHEST_WATER ? null : waterAt(body.x, body.z, t);
   const wading = before === null ? 0 : before - body.y;
   if (body.grounded && wading > SWIM_FROM) return only(stepSwim({ ...body, mode: 'swim', grounded: false }, input, land, waterAt, t));
-  const walked = stepPlayer(body, input, land, { speed: body.grounded ? wadeSpeed(wading) : 1 });
-  const next: Body = { ...body, ...walked, mode: walked.grounded ? 'walk' : 'air', surface: before };
+  const walked = stepPlayer(body, input, land, {
+    speed: (body.grounded ? wadeSpeed(wading) : 1) * (cargo ? CARGO_WALK : 1),
+    run: !cargo,
+    jump: !cargo && wading <= WADE_FROM,
+    drift: body.drift ?? undefined,
+  });
+  const next: Body = { ...body, ...walked, mode: walked.grounded ? 'walk' : 'air', drift: walked.grounded ? null : body.drift, surface: before };
   const speed = -body.vy;
   if (body.grounded || before === null) return { body: next, contact: !body.grounded && next.grounded ? { kind: 'land', t, speed, depth: 0 } : null };
 
@@ -215,7 +237,7 @@ function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt 
   if (next.grounded) return { body: next, contact: splash ?? contact('land') };
   if (depth <= SWIM_FROM || next.y + EYE_HEIGHT > surface + EYE_AFLOAT) return { body: next, contact: splash };
   // Os olhos chegaram à água: quem vem depressa afunda, e os outros já ficam na superfície.
-  return { body: { ...next, mode: speed > PLUNGE_SPEED && input.burden !== 'cargo' ? 'dive' : 'swim' }, contact: splash };
+  return { body: { ...next, mode: speed > PLUNGE_SPEED && !cargo ? 'dive' : 'swim' }, contact: splash };
 }
 
 /** Começa a passar por cima de uma borda, até ficar em pé em `to`. */

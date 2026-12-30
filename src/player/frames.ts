@@ -38,12 +38,12 @@ export interface Body extends PlayerState {
   /** Inclinação da cabeça para o lado, em radianos, que sobrou do balanço do navio, e os passos até ela sumir. */
   readonly tilt: number;
   readonly tiltSteps: number;
+  /** Velocidade no plano que o navio deu a quem saltou dele, até tocar em algo. */
+  readonly drift: Readonly<{ x: number; z: number }> | null;
   /** Altura da água no lugar do corpo, no passo anterior, no mundo. `null` num navio e ao chegar de um. */
   readonly surface: number | null;
   /** Borda por cima da qual o corpo passa: onde ele vai ficar em pé e os passos que faltam. */
   readonly vault: (Readonly<Vec3> & { readonly steps: number }) | null;
-  /** Se a tecla de saltar estava apertada no passo anterior. */
-  readonly jumpHeld: boolean;
   /** A tecla de agarrar: solta, apertada, ou apertada desde que largou uma escada, quando não agarra outra. */
   readonly grip: 'up' | 'down' | 'spent';
 }
@@ -56,9 +56,9 @@ export const createBody = (frame: FrameId, x: number, y: number, z: number, yaw 
   rung: 0,
   tilt: 0,
   tiltSteps: 0,
+  drift: null,
   surface: null,
   vault: null,
-  jumpHeld: false,
   grip: 'up',
 });
 

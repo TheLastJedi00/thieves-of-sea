@@ -26,6 +26,8 @@ export const WADE_SPEED = 0.55;
 
 export const SWIM_SPEED = 2.2;
 export const DIVE_SPEED = 1.8;
+/** Fração do andar com uma carga nos braços. */
+export const CARGO_WALK = 0.7;
 /** Empurrando uma carga. */
 export const CARGO_SWIM_SPEED = 1.2;
 /** Subir ou descer com as teclas, somado ao resto, e o que o corpo sobe sozinho. */
@@ -113,7 +115,7 @@ export function stepSwim(body: Body, input: WaterInput, land: NavSpace, waterAt:
   const ground = bottom?.y ?? -Infinity;
   const depth = surface - ground;
   const ceiling = land.ceilingAt(x, z, Math.max(eye - keel, ground), STEP_HEIGHT) - OVERHEAD;
-  const done = (mode: Body['mode'], height: number, speed: number): Body => ({ ...body, x, y: height - EYE_HEIGHT, z, vx, vy: speed, vz, mode, grounded: false, surface });
+  const done = (mode: Body['mode'], height: number, speed: number): Body => ({ ...body, x, y: height - EYE_HEIGHT, z, vx, vy: speed, vz, mode, grounded: false, running: false, grace: 0, asked: 0, drift: null, surface });
 
   if (diving && depth >= WALK_FROM) {
     const top = surface + EYE_DIPPED;
