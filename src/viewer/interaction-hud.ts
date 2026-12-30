@@ -1,6 +1,6 @@
 import type { Prompt } from '../controls/operator';
 import type { MenuEntry } from '../items/crew';
-import type { Action } from '../input/actions';
+import type { Action, MotionKey } from '../input/actions';
 import { headingLabel } from '../sea/heading';
 
 const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
@@ -9,6 +9,9 @@ export function helmLabel(helm: number): string {
   const notches = Math.round(helm * 8);
   return notches === 0 ? 'A meio' : `${Math.abs(notches)}/8 a ${notches > 0 ? 'estibordo' : 'bombordo'}`;
 }
+
+/** Que botões de movimento aparecem no toque: em terra, só o de saltar; na água, subir e mergulhar. */
+export type MotionPad = 'walk' | 'water' | null;
 
 const div = (className: string, parent: HTMLElement): HTMLDivElement => {
   const element = document.createElement('div');
@@ -23,7 +26,7 @@ const div = (className: string, parent: HTMLElement): HTMLDivElement => {
  */
 export class InteractionHud {
   readonly root = document.createElement('div');
-  readonly buttons: Readonly<Record<Action, HTMLButtonElement>>;
+  readonly buttons: Readonly<Record<Action | Exclude<MotionKey, 'run'>, HTMLButtonElement>>;
   private readonly crosshair: HTMLElement;
   private readonly title: HTMLElement;
   /** Rumo, distância e quadrante do ponto na mira do mapa. */
@@ -52,18 +55,20 @@ export class InteractionHud {
     this.title.setAttribute('role', 'status');
     this.route = div('prompt-route', text);
     const row = div('prompt-actions', this.root);
-    const button = (action: Action) => {
+    const pad = div('motion-actions', this.root);
+    const button = (action: string, parent = row, label = '') => {
       const element = document.createElement('button');
       element.type = 'button';
       element.className = action;
+      element.textContent = label;
       element.hidden = true;
       // O foco num botão roubaria as teclas do jogo, e o menu de contexto, o toque longo.
       element.tabIndex = -1;
       element.addEventListener('contextmenu', (event) => event.preventDefault());
-      row.append(element);
+      parent.append(element);
       return element;
     };
-    this.buttons = { interactAlt: button('interactAlt'), interact: button('interact') };
+    this.buttons = { interactAlt: button('interactAlt'), interact: button('interact'), dive: button('dive', pad, 'Mergulhar'), jump: button('jump', pad, 'Saltar') };
     this.helm = div('helm-gauge', this.root);
     const scale = div('helm-scale', this.helm);
     this.needle = div('helm-needle', scale);
@@ -112,6 +117,15 @@ export class InteractionHud {
       keycap.textContent = KEY[action];
       button.replaceChildren(keycap, offer.hold ? `${offer.label} · segure` : offer.label);
     }
+  }
+
+  /** Botões de saltar e mergulhar, que só existem no toque. */
+  showMotion(pad: MotionPad): void {
+    const { jump, dive } = this.buttons;
+    jump.hidden = pad === null;
+    dive.hidden = pad !== 'water';
+    const label = pad === 'water' ? 'Subir' : 'Saltar';
+    if (jump.textContent !== label) jump.textContent = label;
   }
 
   /** Ângulo da roda (-1 a 1) e rumo do navio, ou `null` fora do timão. */

@@ -249,7 +249,8 @@ body {
   gap: 8px;
 }
 
-.prompt-actions button {
+.prompt-actions button,
+.motion-actions button {
   pointer-events: auto;
   touch-action: none;
   min-height: 32px;
@@ -264,9 +265,15 @@ body {
   border-radius: 0;
 }
 
-.prompt-actions button:active {
+.prompt-actions button:active,
+.motion-actions button:active {
   color: var(--parchment);
   background: var(--accent);
+}
+
+/* Saltar e mergulhar: só no toque. */
+.motion-actions {
+  display: none;
 }
 
 .prompt-actions kbd {
@@ -501,7 +508,21 @@ body {
     gap: 12px;
   }
 
-  .prompt-actions button {
+  /* Acima dos botões de ação, junto ao polegar. */
+  .motion-actions {
+    position: absolute;
+    right: calc(var(--safe-right) + 16px);
+    bottom: calc(44% + 12px);
+    display: flex;
+    gap: 12px;
+  }
+
+  .reading .motion-actions {
+    display: none;
+  }
+
+  .prompt-actions button,
+  .motion-actions button {
     min-width: 88px;
     min-height: 56px;
     padding: 0 14px;

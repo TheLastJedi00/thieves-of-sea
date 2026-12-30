@@ -1,12 +1,12 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { NO_ACTIONS, NO_CHOICE, type InputActions } from '../input/actions';
+import { NO_ACTIONS, NO_CHOICE, NO_MOTION, type InputActions } from '../input/actions';
 import { EYE_HEIGHT, MAX_PITCH } from '../player/player';
 import { SHIPS, buildShip } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
 import { FIRST_PERSON_VIEWS, FirstPersonCamera, viewsOf } from './first-person';
 
-const IDLE: InputActions = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, actions: NO_ACTIONS, choice: NO_CHOICE };
+const IDLE: InputActions = { move: { x: 0, y: 0 }, look: { yaw: 0, pitch: 0 }, actions: NO_ACTIONS, motion: NO_MOTION, choice: NO_CHOICE };
 const FRAME = 1 / 60;
 const eyesOver = (p: Vector3) => p.clone().add(new Vector3(0, EYE_HEIGHT, 0));
 

@@ -1,4 +1,4 @@
-import { NO_CHOICE, combineActions, combineMoves, type InputActions, type InputSource } from './actions';
+import { NO_CHOICE, NO_MOTION, combineActions, combineMotions, combineMoves, type InputActions, type InputSource } from './actions';
 import { listen, type InputPage } from './dom';
 
 /**
@@ -38,6 +38,7 @@ export class Input {
       move: combineMoves(this.sources.map((source) => source.move)),
       look: { yaw: looks.reduce((sum, l) => sum + l.yaw, 0), pitch: looks.reduce((sum, l) => sum + l.pitch, 0) },
       actions: combineActions(this.sources.map((source) => source.takeActions())),
+      motion: combineMotions(this.sources.map((source) => source.takeMotion?.() ?? NO_MOTION)),
       choice: { pick: choices.find(({ pick }) => pick !== null)?.pick ?? null, scroll: choices.reduce((sum, { scroll }) => sum + scroll, 0) },
     };
   }

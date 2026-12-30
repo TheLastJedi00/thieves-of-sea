@@ -1,5 +1,8 @@
-import { ACTIONS, ActionTracker, ChoiceTracker, NO_LOOK, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
+import { ACTIONS, ActionTracker, ChoiceTracker, MotionTracker, NO_LOOK, NO_MOVE, type Action, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
 import { capturePointer, listen, type InputElement } from './dom';
+
+/** Botões da tela: os das mãos e, onde há, os de saltar e mergulhar. */
+export type ScreenButtons = Readonly<Record<Action, InputElement> & Partial<Record<'jump' | 'dive', InputElement>>>;
 
 /**
  * Botões de ação na tela. Cada dedo segura o próprio botão, sem impedir que outro olhe ou ande.
@@ -8,12 +11,13 @@ import { capturePointer, listen, type InputElement } from './dom';
 export class ActionButtons implements InputSource {
   readonly move: Move = NO_MOVE;
   private readonly acting = new ActionTracker();
+  private readonly moving = new MotionTracker();
   private readonly choosing = new ChoiceTracker();
   private readonly listeners = new AbortController();
   private active = false;
 
   /** `panels`: listas e botões de escolha, com a linha em `data-pick` ou os passos da roda em `data-scroll`. */
-  constructor(buttons: Readonly<Record<Action, InputElement>>, ...panels: InputElement[]) {
+  constructor(buttons: ScreenButtons, ...panels: InputElement[]) {
     const { signal } = this.listeners;
     for (const panel of panels) {
       listen<PointerEvent>(panel, 'pointerdown', signal, (event) => {
@@ -24,18 +28,19 @@ export class ActionButtons implements InputSource {
         else this.choosing.scroll(Number(choice.scroll));
       });
     }
-    for (const action of ACTIONS) {
-      const button = buttons[action];
+    const holdOn = <K extends string>(button: InputElement, key: K, tracker: { press(holder: number, key: K): void; lift(holder: number): void }): void => {
       listen<PointerEvent>(button, 'pointerdown', signal, (event) => {
         if (!this.active || event.button > 0) return;
         event.preventDefault();
-        this.acting.press(event.pointerId, action);
+        tracker.press(event.pointerId, key);
         capturePointer(button, event.pointerId);
       });
       for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-        listen<PointerEvent>(button, type, signal, ({ pointerId }) => this.acting.lift(pointerId));
+        listen<PointerEvent>(button, type, signal, ({ pointerId }) => tracker.lift(pointerId));
       }
-    }
+    };
+    for (const action of ACTIONS) holdOn(buttons[action], action, this.acting);
+    for (const key of ['jump', 'dive'] as const) if (buttons[key]) holdOn(buttons[key], key, this.moving);
   }
 
   get enabled(): boolean {
@@ -55,6 +60,10 @@ export class ActionButtons implements InputSource {
     return this.acting.take();
   }
 
+  takeMotion(): Motion {
+    return this.moving.take();
+  }
+
   takeChoice(): Choice {
     return this.choosing.take();
   }
@@ -62,6 +71,7 @@ export class ActionButtons implements InputSource {
   release(): void {
     this.choosing.take();
     this.acting.release();
+    this.moving.release();
   }
 
   dispose(): void {

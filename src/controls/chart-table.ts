@@ -19,7 +19,7 @@ export const EMPTY_CHART: Chart = { view: null, markers: [] };
 export const viewOf = ({ view }: Chart, ship: ShipPlace): ChartView => view ?? restView(ship);
 
 /** O que chega às mãos de quem está na mesa. */
-export interface ChartHands extends InputActions {
+export interface ChartHands extends Omit<InputActions, 'motion'> {
   /** Pessoas na mesa, contando o jogador. */
   readonly people: number;
 }

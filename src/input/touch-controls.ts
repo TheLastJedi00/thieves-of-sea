@@ -1,17 +1,24 @@
-import { ChoiceTracker, DRAG_LOOK_SPEED, LookAccumulator, NO_ACTIONS, NO_MOVE, lookFromDrag, stickToMove, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
+import { ChoiceTracker, DRAG_LOOK_SPEED, LookAccumulator, NO_ACTIONS, NO_MOTION, NO_MOVE, lookFromDrag, stickToMove, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
 import { NO_INSETS, capturePointer, listen, type InputElement, type Insets } from './dom';
 
 /** Raio do joystick, em pixels de CSS, e a fração dele que não move o jogador. */
 export const STICK_RADIUS = 56;
 export const STICK_DEAD_ZONE = 0.15;
+/** Distância do centro a partir da qual se corre, e a partir da qual a borda externa aparece, em pixels. */
+export const RUN_RADIUS = 84;
+const EDGE_SHOWN = 64;
 /** Quanto a distância entre dois dedos muda para valer um passo da roda. */
 export const PINCH_STEP = 1.5;
+
+/** O dedo longe da borda externa, perto dela ou além dela, correndo. */
+export type StickEdge = 'far' | 'near' | 'run';
 
 /** Desenho do joystick, separado para testar os dedos sem DOM. */
 export interface JoystickView {
   readonly element: HTMLElement;
   /** Centro na tela e deslocamento do botão, em pixels. */
   show(x: number, y: number, knobX: number, knobY: number): void;
+  edge(state: StickEdge): void;
   hide(): void;
 }
 
@@ -68,6 +75,7 @@ export class TouchControls implements InputSource {
         if (this.stick) return;
         this.stick = finger;
         this.view.show(x, y, 0, 0);
+        this.view.edge('far');
       } else {
         if (this.looking) return;
         this.looking = finger;
@@ -87,6 +95,7 @@ export class TouchControls implements InputSource {
         const { startX, startY } = Object.assign(this.stick, { x, y });
         const scale = Math.min(1, STICK_RADIUS / (Math.hypot(x - startX, y - startY) || 1));
         this.view.show(startX, startY, (x - startX) * scale, (y - startY) * scale);
+        this.view.edge(this.running ? 'run' : Math.hypot(x - startX, y - startY) >= EDGE_SHOWN ? 'near' : 'far');
       }
     });
     for (const type of ['pointerup', 'pointercancel']) {
@@ -130,6 +139,18 @@ export class TouchControls implements InputSource {
   get move(): Move {
     const s = this.stick;
     return s ? stickToMove(s.x - s.startX, s.y - s.startY, STICK_RADIUS, STICK_DEAD_ZONE) : NO_MOVE;
+  }
+
+  /** Além da borda externa, para a frente: de lado e para trás não se corre. */
+  private get running(): boolean {
+    const s = this.stick;
+    if (!s) return false;
+    const [dx, dy] = [s.x - s.startX, s.y - s.startY];
+    return Math.hypot(dx, dy) >= RUN_RADIUS && -dy >= Math.abs(dx);
+  }
+
+  takeMotion(): Motion {
+    return this.running ? { ...NO_MOTION, run: true } : NO_MOTION;
   }
 
   takeLook(): Look {
@@ -181,7 +202,13 @@ export function createJoystickView(): JoystickView {
   element.className = 'joystick';
   knob.className = 'joystick-knob';
   element.setAttribute('aria-hidden', 'true');
-  element.append(knob);
+  // A borda externa só aparece com o dedo perto dela, e a seta, correndo.
+  const rim = document.createElement('div');
+  const arrow = document.createElement('div');
+  rim.style.cssText = `position:absolute;left:50%;top:50%;width:${RUN_RADIUS * 2}px;height:${RUN_RADIUS * 2}px;margin:-${RUN_RADIUS}px 0 0 -${RUN_RADIUS}px;box-sizing:border-box;border:2px dashed var(--ink);border-radius:50%`;
+  arrow.textContent = '▲';
+  arrow.style.cssText = 'position:absolute;left:50%;top:-26px;width:32px;margin-left:-16px;font-size:22px;line-height:1;text-align:center;color:var(--parchment);text-shadow:0 0 3px var(--ink),0 0 3px var(--ink)';
+  element.append(rim, arrow, knob);
   const size = STICK_RADIUS * 2;
   element.style.cssText =
     `position:fixed;left:0;top:0;width:${size}px;height:${size}px;box-sizing:border-box;pointer-events:none;` +
@@ -196,6 +223,11 @@ export function createJoystickView(): JoystickView {
       element.style.transform = `translate(${x - STICK_RADIUS}px, ${y - STICK_RADIUS}px)`;
       knob.style.transform = `translate(${knobX}px, ${knobY}px)`;
       element.style.visibility = 'visible';
+    },
+    edge(state) {
+      rim.style.display = state === 'far' ? 'none' : 'block';
+      arrow.style.display = state === 'run' ? 'block' : 'none';
+      knob.style.background = state === 'run' ? 'var(--accent)' : 'var(--parchment)';
     },
     hide() {
       element.style.visibility = 'hidden';
