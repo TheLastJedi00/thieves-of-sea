@@ -36,6 +36,10 @@ export interface Body extends PlayerState {
   /** Inclinação da cabeça para o lado, em radianos, que sobrou do balanço do navio, e os passos até ela sumir. */
   readonly tilt: number;
   readonly tiltSteps: number;
+  /** Borda por cima da qual o corpo passa: onde ele vai ficar em pé e os passos que faltam. */
+  readonly vault: (Readonly<Vec3> & { readonly steps: number }) | null;
+  /** Se a tecla de saltar estava apertada no passo anterior. */
+  readonly jumpHeld: boolean;
 }
 
 export const createBody = (frame: FrameId, x: number, y: number, z: number, yaw = 0): Body => ({
@@ -45,6 +49,8 @@ export const createBody = (frame: FrameId, x: number, y: number, z: number, yaw 
   ladder: null,
   tilt: 0,
   tiltSteps: 0,
+  vault: null,
+  jumpHeld: false,
 });
 
 /** Tempo em que a inclinação que sobra se desfaz, em segundos. */
@@ -102,6 +108,7 @@ export function changeFrame(body: Body, from: Frame, to: Frame, t: number): Body
     tilt: tilted ? tilt : 0,
     tiltSteps: tilted ? TILT_STEPS : 0,
     firm: moved(body.firm),
+    vault: body.vault && { ...moved(body.vault), steps: body.vault.steps },
     frame: to.id,
   };
 }

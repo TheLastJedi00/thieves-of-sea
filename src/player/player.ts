@@ -47,6 +47,14 @@ export interface PlayerInput {
   readonly moveX: number;
   /** Para a frente, de -1 a 1. */
   readonly moveY: number;
+  /** Tecla de saltar, segurada; na água, é subir. */
+  readonly jump?: boolean;
+}
+
+/** O que o lugar muda no andar. */
+export interface Going {
+  /** Fração da velocidade: o vau e o que se carrega. */
+  readonly speed?: number;
 }
 
 /** Jogador parado, com os pés em (x, y, z). */
@@ -76,10 +84,10 @@ export function turn<S extends PlayerState>(state: S, yaw: number, pitch: number
 }
 
 /** Avança `STEP_TIME` segundos. */
-export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place): PlayerState {
+export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place, { speed = 1 }: Going = {}): PlayerState {
   const space = spaceOf(place);
   const under = state.grounded ? space.supportAt(state.x, state.z, state.y, STEP_HEIGHT) : null;
-  const { vx, vz } = accelerate(state, input, under?.kind === 'ramp' ? MOVE_SPEED * RAMP_SPEED : MOVE_SPEED);
+  const { vx, vz } = accelerate(state, input, (under?.kind === 'ramp' ? MOVE_SPEED * RAMP_SPEED : MOVE_SPEED) * speed);
 
   // No plano, em trechos curtos, para não pular paredes sem espessura.
   let at: Moved = { x: state.x, y: state.y, z: state.z, ground: under };
