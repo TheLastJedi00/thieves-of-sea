@@ -215,7 +215,7 @@ export const CRAG_SMALL: readonly IslandData[] = [
       parts: [
         { part: 'corner', at: [0, 0], height: 3.75, foot: 1.5 },
         { part: 'block', at: [2.4, 0.6], size: 1, symbol: true },
-        { part: 'block', at: [-2.2, -1.4], turn: 20, size: 0.75 },
+        { part: 'block', at: [-2.2, -1.4], turn: 90, size: 0.75 },
       ],
     }],
     plants: {
