@@ -10,9 +10,9 @@ import { heightAt } from './terrain';
 const find = (test: (id: string) => boolean) => DESTINATIONS.filter(({ id }) => test(id));
 
 describe('destinos de desenvolvimento', () => {
-  it('são as 82 ilhas, as quatro quinas e um ponto além da borda, todos na água', () => {
-    expect(DESTINATIONS).toHaveLength(87);
-    expect(new Set(DESTINATIONS.map(({ id }) => id)).size).toBe(87);
+  it('são as 82 ilhas, três marcos dos Rochedos, as quatro quinas e um ponto além da borda, todos na água', () => {
+    expect(DESTINATIONS).toHaveLength(90);
+    expect(new Set(DESTINATIONS.map(({ id }) => id)).size).toBe(90);
     for (const { id } of ISLANDS) expect(find((other) => other === id), id).toHaveLength(1);
     for (const { label, place } of DESTINATIONS) expect(heightAt(place.x, place.z), label).toBeLessThan(0);
   });

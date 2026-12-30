@@ -1,7 +1,9 @@
 import { stormsAt } from '../climate/storms';
 import type { ShipPlace } from '../sea/ship-motion';
 import { BORDER_WIDTH } from './border';
+import type { Arch } from './pieces/arch';
 import { ISLANDS, berthOf, type Island } from './islands';
+import { BEACON } from './lighthouse';
 import { MAP_HALF, REGIONS, type RegionId } from './map';
 import { clearanceAt } from './shore';
 
@@ -49,6 +51,20 @@ function offshore({ x, z, radius, shoal }: Island): ShipPlace {
   return best!;
 }
 
+/** Do arco ao navio, e do farol ao navio, em metros. */
+const ARCH_OFFING = 140;
+const LIGHTHOUSE_OFFING = 900;
+
+/** Diante de um arco de navio, de proa para o vão, do lado com mais mar livre. */
+function beforeArch({ x, z }: Island, { from, to }: Arch): ShipPlace {
+  const [cx, cz] = [x + (from[0] + to[0]) / 2, z + (from[1] + to[1]) / 2];
+  const along = Math.atan2(to[1] - from[1], to[0] - from[0]);
+  const [a, b] = [along, along + Math.PI].map((heading) => ({ x: cx - Math.sin(heading) * ARCH_OFFING, z: cz + Math.cos(heading) * ARCH_OFFING, heading }));
+  // Perto do arco os dois lados são rasos demais para comparar.
+  const free = ({ x, z, heading }: ShipPlace): number => clearanceAt(x - Math.sin(heading) * 300, z + Math.cos(heading) * 300);
+  return free(a) > free(b) ? a : b;
+}
+
 export interface DestinationGroup {
   readonly label: string;
   readonly places: readonly Destination[];
@@ -56,13 +72,22 @@ export interface DestinationGroup {
 
 /**
  * As 82 ilhas, por mar: nos postos avançados, o navio para no lugar de atracar; nas outras, ao largo. Depois,
- * as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta.
+ * os arcos de navio e o farol, as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta.
  */
 export const DESTINATION_GROUPS: readonly DestinationGroup[] = [
   ...(Object.keys(REGIONS) as RegionId[]).map((region) => ({
     label: REGIONS[region],
     places: ISLANDS.filter((island) => island.region === region).map((island) => ({ id: island.id, label: island.name, place: berthOf(island) ?? offshore(island) })),
   })),
+  {
+    label: 'Marcos',
+    places: [
+      ...ISLANDS.flatMap((island) =>
+        (island.arches ?? []).filter(({ ship }) => ship).map((arch) => ({ id: `arch-${island.id}`, label: `Arco de navio: ${island.name}`, place: beforeArch(island, arch) })),
+      ),
+      ...(BEACON ? [{ id: 'lighthouse', label: 'Diante do farol', place: { x: BEACON.x, z: BEACON.z + LIGHTHOUSE_OFFING, heading: 0 } }] : []),
+    ],
+  },
   {
     label: 'Beira do mapa',
     places: [
