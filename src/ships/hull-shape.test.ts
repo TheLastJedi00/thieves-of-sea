@@ -15,6 +15,7 @@ const config: ShipConfig = {
   bowsprit: { length: 4, angle: 15 },
   cannons: { perSide: 0, from: 0.3, to: 0.6, style: 'deck', traverse: 0.3 },
   helm: { s: 0.2 },
+  ladder: { s: 0.4, width: 0.4 },
   anchors: 2,
   interior: { cabin: { castle: 0, floor: 0, windows: {} }, hold: { from: 0.3, to: 0.8, depth: 2 } },
   motion: { lag: 0.4, speed: 6 },
