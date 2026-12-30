@@ -116,8 +116,16 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place,
   const space = spaceOf(place);
   const under = state.grounded ? space.supportAt(state.x, state.z, state.y, STEP_HEIGHT) : null;
   const jumpHeld = input.jump === true;
+  const crossing = under !== null && !isFooting(under) && footingAhead(space, state, input);
+  if (under && !isFooting(under) && !crossing) {
+    const lower = slideDown(space, { x: state.x, y: under.y, z: state.z, ground: under });
+    if (lower) {
+      const rest = { vx: (lower.x - state.x) / STEP_TIME, vz: (lower.z - state.z) / STEP_TIME, running: false, grace: 0, asked: 0, jumpHeld };
+      return { ...state, x: lower.x, y: lower.y, z: lower.z, ...rest, vy: 0, grounded: lower.ground !== null };
+    }
+  }
   const asked = !jump ? 0 : jumpHeld && !state.jumpHeld ? PATIENCE : Math.max(0, state.asked - 1);
-  const jumps = asked > 0 && (state.grounded ? !under || isFooting(under) : state.grace > 0);
+  const jumps = asked > 0 && !crossing && (state.grounded || state.grace > 0);
   const ahead = input.run === true && run && input.moveY > 0 && Math.abs(input.moveX) <= input.moveY + 1e-6;
   const running = ahead && (state.grounded || state.running);
   const { vx, vz } = accelerate(state, input, (running ? RUN_SPEED : MOVE_SPEED) * (under?.kind === 'ramp' ? RAMP_SPEED : 1) * speed, state.grounded ? AT_REST : drift);
@@ -155,11 +163,11 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place,
   const land = (p: Vec3, firm: Readonly<Vec3>): PlayerState => ({ x: p.x, y: p.y, z: p.z, ...rest, vy: 0, grounded: true, grace: PATIENCE, asked: jumps ? 0 : asked, firm });
   const fly = (p: Vec3): PlayerState => ({ x: p.x, y: p.y, z: p.z, ...rest, vy: vy - GRAVITY * STEP_TIME, grounded: false, grace: jumps ? 0 : Math.max(0, state.grace - 1), asked: jumps ? 0 : asked, firm: state.firm });
 
-  if (at.ground) return land(at, { x: at.x, y: at.y, z: at.z });
+  if (at.ground) return land(at, isFooting(at.ground) ? { x: at.x, y: at.y, z: at.z } : state.firm);
   if (climb > 0) return fly(at);
   const next = fall(space, at, -climb);
   const pushed = next ? Math.hypot(next.x - at.x, next.z - at.z) : 0;
-  if (next && pushed <= MAX_MOVE && (!next.ground || fits(space, next))) return next.ground ? land(next, { x: next.x, y: next.y, z: next.z }) : fly(next);
+  if (next && pushed <= MAX_MOVE && (!next.ground || fits(space, next))) return next.ground ? land(next, isFooting(next.ground) ? { x: next.x, y: next.y, z: next.z } : state.firm) : fly(next);
   // Em cima do que não serve de apoio, numa quina ou num vão mais baixo que o corpo: ele escorrega para o lado livre.
   vy = 0;
   const way = next && pushed > MAX_MOVE ? next : wayOut(space, at);
@@ -169,6 +177,37 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place,
   if (slid) return { ...fly(slid), vx: (slid.x - at.x) / STEP_TIME, vz: (slid.z - at.z) / STEP_TIME };
   // Sem lado livre, volta ao último lugar em que esteve de pé.
   return { ...land(state.firm, state.firm), vx: 0, vz: 0 };
+}
+
+/** Até onde e quanto acima se procura chão para atravessar andando uma quina íngreme do terreno, em metros. */
+const CROSSING = 0.4;
+const CROSSING_RISE = 0.15;
+
+/** Se, a um passo largo na direção pedida, há chão: uma quina estreita não derruba quem passa por ela. */
+function footingAhead(space: NavSpace, { x, y, z, yaw }: PlayerState, { moveX, moveY }: PlayerInput): boolean {
+  const length = Math.hypot(moveX, moveY);
+  if (length === 0) return false;
+  const [dx, dz] = [(moveX * Math.cos(yaw) - moveY * Math.sin(yaw)) / length, (-moveX * Math.sin(yaw) - moveY * Math.cos(yaw)) / length];
+  for (let away = 0.1; away <= CROSSING + 1e-6; away += 0.1) {
+    const ahead = space.supportAt(x + dx * away, z + dz * away, y, CROSSING_RISE);
+    if (ahead && isFooting(ahead) && ahead.y >= y - 2 * STEP_HEIGHT) return true;
+  }
+  return false;
+}
+
+/** Velocidade com que se escorrega por uma encosta íngreme demais, no plano, em m/s. */
+const SLIDE_SPEED = 3;
+
+/** Um passo encosta abaixo, pelo lado que mais desce, ou `null` se não há por onde: ali se fica em pé. */
+function slideDown(space: NavSpace, at: Moved): Moved | null {
+  let lowest = at;
+  let edge: Moved | null = null;
+  for (let k = 0; k < 8; k++) {
+    const next = move(space, at, at.x + Math.sin((k * Math.PI) / 4) * SLIDE_SPEED * STEP_TIME, at.z - Math.cos((k * Math.PI) / 4) * SLIDE_SPEED * STEP_TIME, true);
+    if (next && !next.ground) edge ??= next;
+    else if (next && next.y < lowest.y - 1e-4) lowest = next;
+  }
+  return lowest === at ? edge : lowest;
 }
 
 /** Se o corpo cabe em pé ali. */

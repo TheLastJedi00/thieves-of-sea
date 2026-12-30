@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { clamp } from '../core/math';
+import { landSpaceOf } from '../world/land-space';
 import { PLAYER_RADIUS, overlaps, type ShipNav } from './nav';
 import { EYE_HEIGHT, MAX_PITCH, MOVE_SPEED, RUN_SPEED, PlayerSim, STEP_TIME, createPlayer, stepPlayer, turn, type PlayerInput, type PlayerState } from './player';
 import { TEST_SHIP, doorway, floor, room, wall } from './test-ship';
@@ -310,5 +312,60 @@ describe('caminhada aleatória', () => {
       }
     }
     expect(floors.size).toBeGreaterThan(1);
+  });
+});
+
+describe('encosta', () => {
+  /** Plano inclinado que sobe para o norte a partir de z = 0, entre dois chãos planos. */
+  const hill = (degrees: number, height = 30) => {
+    const grade = Math.tan((degrees * Math.PI) / 180);
+    const foot = height / grade;
+    const terrainAt = (_: number, z: number) => clamp(-z * grade, 0, height);
+    return landSpaceOf({ terrainAt, slopeAt: (_, z) => (z < 0 && z > -foot ? (degrees * Math.PI) / 180 : 0), soilAt: () => ({ kind: 'rock', heat: 0 }) });
+  };
+  const go = (space: ReturnType<typeof hill>, state: PlayerState, input: PlayerInput, seconds: number, leaps = false) => {
+    let top = state.y;
+    for (let i = 0; i < seconds / STEP_TIME; i++) {
+      state = stepPlayer(state, { ...input, jump: leaps && i % 4 < 2 }, space);
+      if (state.grounded) top = Math.max(top, state.y);
+    }
+    return { state, top };
+  };
+
+  it('até 40°, sobe-se andando', () => {
+    expect(go(hill(39), createPlayer(0, 0, 1), { moveX: 0, moveY: 1 }, 8).state.y).toBeGreaterThan(8);
+  });
+
+  it('acima de 40°, nem saltando sem parar se sobe mais que um salto', () => {
+    for (const degrees of [41, 45, 55, 70, 85]) {
+      for (const run of [false, true]) expect(go(hill(degrees), createPlayer(0, 0, 3), { moveX: 0.3, moveY: 1, run }, 15, true).top, `${degrees}°`).toBeLessThan(1.6);
+    }
+  });
+
+  it('dali o corpo escorrega até o pé, a não mais de 3 m/s, e não salta', () => {
+    const space = hill(50);
+    const y = 12;
+    let state = createPlayer(0, y, -y / Math.tan((50 * Math.PI) / 180));
+    for (let i = 0; i < 1200 && state.y > 0.01; i++) {
+      const next = stepPlayer(state, { moveX: 0, moveY: 1, jump: i % 7 < 3 }, space);
+      expect(next.y).toBeLessThan(state.y);
+      expect(Math.hypot(next.x - state.x, next.z - state.z)).toBeLessThanOrEqual(3 * STEP_TIME + 1e-6);
+      state = next;
+    }
+    expect(state.y).toBeCloseTo(0, 1);
+  });
+
+  it('uma quina íngreme de 0,2 m, a meia encosta, se atravessa andando', () => {
+    const ridge = landSpaceOf({ terrainAt: (x) => -x * 0.5, slopeAt: (_, z) => (z > -1 && z < -0.8 ? 0.8 : 0.46), soilAt: () => ({ kind: 'rock', heat: 0 }) });
+    const { state } = go(ridge, createPlayer(0, 0, 0), { moveX: 0, moveY: 1 }, 2);
+    expect(state.z).toBeLessThan(-4);
+    expect(Math.abs(state.x)).toBeLessThan(0.01);
+  });
+
+  it('num buraco de paredes íngremes, sem para onde descer, o corpo fica em pé e pode saltar', () => {
+    const pit = landSpaceOf({ terrainAt: (x, z) => 2 * Math.hypot(x, z), slopeAt: () => 1.1, soilAt: () => ({ kind: 'rock', heat: 0 }) });
+    const { state } = go(pit, createPlayer(0, 0.4, 0.2), { moveX: 0, moveY: 0 }, 2);
+    expect(state.grounded).toBe(true);
+    expect(stepPlayer(state, { moveX: 0, moveY: 0, jump: true }, pit).vy).toBeGreaterThan(3);
   });
 });
