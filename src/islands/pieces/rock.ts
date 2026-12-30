@@ -9,9 +9,9 @@ export interface GridPoint {
 
 /**
  * Pele de rocha sobre uma grade de pontos, com normais suaves. As faces olham para `(i + 1) × (j + 1)`: para o
- * outro lado, inverta a ordem das linhas.
+ * outro lado, inverta a ordem das linhas. `open` diz as células que faltam.
  */
-export function rockSkin(b: MeshBuilder, grid: readonly (readonly GridPoint[])[], paint: Paint, closed = false): void {
+export function rockSkin(b: MeshBuilder, grid: readonly (readonly GridPoint[])[], paint: Paint, closed = false, open: (i: number, j: number) => boolean = () => false): void {
   const normals = grid.map((row) => row.map(() => new Vector3()));
   const [across, along, face] = [new Vector3(), new Vector3(), new Vector3()];
   for (let i = 0; i < grid.length - 1; i++) {
@@ -28,6 +28,7 @@ export function rockSkin(b: MeshBuilder, grid: readonly (readonly GridPoint[])[]
     else n.set(0, 1, 0);
   for (let i = 0; i < grid.length - 1; i++) {
     for (let j = 0; j < grid[i].length - 1; j++) {
+      if (open(i, j)) continue;
       const cells = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
       const [a, c, d, e] = cells.map(([ci, cj]) => grid[ci][cj]);
       const [na, nc, nd, ne] = cells.map(([ci, cj]) => normals[ci][cj]);

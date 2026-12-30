@@ -68,7 +68,7 @@ describe('vulcões do mapa', () => {
     expect(volcano).toMatchObject({ mouth: null, column: null, glow: { x: isle.x + 50, z: isle.z - 50, reach: 1200 } });
     expect(volcano.vents[0].y).toBeGreaterThan(2);
     expect(volcano.vents[1].y).toBe(0);
-    expect(volcanoesOf([{ ...isle, id: 'outra', lava: undefined, vents: undefined }], landWith([isle]))).toEqual([]);
+    expect(volcanoesOf([{ ...isle, id: 'outra', lava: undefined, vents: undefined, pieces: undefined }], landWith([isle]))).toEqual([]);
   });
 
   it('a coluna do Monte Trovão chega inteira aos quatro cantos, e as outras somem no alcance delas', () => {

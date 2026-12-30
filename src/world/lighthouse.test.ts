@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextDawn } from '../atmosphere/day';
-import { ISLANDS } from './islands';
 import { heightAt } from './terrain';
-import { BEACON, LIGHTHOUSE_PERIOD, lighthouseLit, lighthousePulse } from './lighthouse';
+import { BEACON, beacons, LIGHTHOUSE_PERIOD, lighthouseLit, lighthousePulse } from './lighthouse';
 
 /** Meia-noite de um dia qualquer, com o relógio alto. */
 const MIDNIGHT = 24 * 60 * 21_500;
@@ -44,11 +43,11 @@ describe('Farol do Norte', () => {
     expect(lighthousePulse(MIDNIGHT + 1.3 + LIGHTHOUSE_PERIOD)).toBeCloseTo(lighthousePulse(MIDNIGHT + 1.3), 6);
   });
 
-  it('a câmara do fogo fica no alto do platô da ilha dele, a 14,7 m do chão', () => {
-    expect(ISLANDS.filter(({ beacon }) => beacon).map(({ id }) => id)).toEqual(['farol-do-norte']);
+  it('o fogo arde na câmara da torre, a 14,7 m do chão, no alto do platô da ilha dele', () => {
+    expect(beacons().map(({ island }) => island)).toEqual(['farol-do-norte']);
     const ground = heightAt(BEACON!.x, BEACON!.z);
     expect(ground).toBeGreaterThan(60);
-    expect(BEACON!.y - ground).toBeGreaterThan(12);
-    expect(BEACON!.y - ground).toBeLessThan(19);
+    expect(BEACON!.y - ground).toBeGreaterThan(14.7);
+    expect(BEACON!.y - ground).toBeLessThan(17.7);
   });
 });

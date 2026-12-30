@@ -4,14 +4,14 @@ import { GAITS, animalsAt, footing, settling, type AnimalKind, type AnimalPose, 
 import type { Island } from '../world/islands';
 import { LAND } from '../world/land';
 import type { RegionId } from '../world/map';
-import { SHYNESS, scaredPose, stepScare, type Scare } from '../world/shy';
+import { SHYNESS, scaredPose, seaward, stepScare, type Scare } from '../world/shy';
 import { SOLIDS } from '../world/solids';
 import { WorkQueue } from '../world/work-queue';
 import type { AnimalModelName } from './animal-models';
 import { packTint, type Flora, type Garden, type Instances } from './flora';
 
 /** Até onde se vê cada animal, em metros. */
-const SEEN: Readonly<Record<AnimalKind, number>> = { gull: 400, crab: 120, pig: 120, hen: 120, fish: 120, lizard: 120, frigate: 500, bat: 160 };
+const SEEN: Readonly<Record<AnimalKind, number>> = { gull: 400, crab: 120, pig: 120, hen: 120, fish: 120, lizard: 120, frigate: 500, bat: 160, cormorant: 220, seal: 200 };
 const FARTHEST = Math.max(...Object.values(SEEN));
 
 /** Os que têm duas formas: até onde vai a de perto, em metros, e quanto o corpo baixa ao deitar, com as patas no chão. */
@@ -22,6 +22,8 @@ interface TwoForms {
   readonly size: readonly [least: number, more: number];
   readonly models: readonly [near: AnimalModelName, middle: AnimalModelName];
   readonly tints?: readonly number[];
+  /** Quanto a cabeça desce, em partes do que o shader daria. */
+  readonly bow?: number;
 }
 /** Penas ruiva, branca, parda e preta. */
 const HENS = [packTint(1, 1, 1), packTint(1.35, 1.6, 1.95), packTint(0.8, 0.72, 0.65), packTint(1.1, 1.15, 1.1)];
@@ -29,6 +31,7 @@ const TWO_FORMS: Readonly<Partial<Record<AnimalKind, TwoForms>>> = {
   pig: { near: 40, drop: 0.22, size: [0.9, 0.25], models: ['pigNear', 'pigMiddle'] },
   hen: { near: 26, drop: 0.115, size: [0.95, 0.25], models: ['henNear', 'henMiddle'], tints: HENS },
   lizard: { near: 24, drop: 0.02, size: [0.75, 0.6], models: ['lizardNear', 'lizardMiddle'] },
+  seal: { near: 45, drop: 0, size: [0.85, 0.3], models: ['sealNear', 'sealMiddle'], bow: 0.5 },
 };
 /** Os de uma forma só, na malha média. O cardume alterna dois peixes. */
 const ONE_FORM: Readonly<Partial<Record<AnimalKind, { readonly model: AnimalModelName; readonly size: TwoForms['size'] }>>> = {
@@ -36,6 +39,7 @@ const ONE_FORM: Readonly<Partial<Record<AnimalKind, { readonly model: AnimalMode
   crab: { model: 'crab', size: [0.8, 0.4] },
   frigate: { model: 'frigate', size: [0.95, 0.15] },
   bat: { model: 'bat', size: [0.85, 0.3] },
+  cormorant: { model: 'cormorant', size: [0.95, 0.2] },
 };
 /** Cor de um animal num mar em que ele é diferente. */
 const REGION_TINTS: Readonly<Partial<Record<RegionId, Partial<Record<AnimalKind, readonly [number, number, number]>>>>> = {
@@ -118,7 +122,9 @@ export class Fauna {
         const put = (mesh: Instances, room: number, model: AnimalModelName, from: number, to: number, size: number, tint: number, drop = 0): void => {
           if (mesh.count - mesh.fixed >= room) return;
           mesh.put(pose.x - flora.position.x, pose.y - drop, pose.z - flora.position.z, pose.heading % (2 * Math.PI), size, flora.book.placeOf(model), from, to, tint, sight, pose.beat % (2 * Math.PI));
-          mesh.pose(pose.roll, pose.effort, pose.graze, kind === 'gull' || kind === 'frigate' ? pose.rest : 0, pose.pitch);
+          // O corvo-marinho abre as asas para secar; as outras aves as fecham quando pousam.
+          if (kind === 'cormorant') mesh.pose(pose.roll, pose.effort, 0, 1 - pose.graze, 0);
+          else mesh.pose(pose.roll, pose.effort, pose.graze * (TWO_FORMS[kind]?.bow ?? 1), kind === 'gull' || kind === 'frigate' ? pose.rest : 0, pose.pitch);
         };
         const { reserved } = flora;
         const light = 0.88 + 0.24 * own;
@@ -152,14 +158,15 @@ export class Fauna {
     if (!scare && Math.hypot(pose.x - position.x, pose.z - position.z) > shyness.near) return pose;
     let canStand = this.footings.get(island);
     if (!canStand) this.footings.set(island, (canStand = footing(island, LAND, SOLIDS)));
-    const gait = GAITS[pose.kind as Walker];
-    const next = stepScare(scare, pose, [position], dt, shyness, (x, z) => canStand(x, z, gait));
+    const afloat = shyness.afloat !== undefined;
+    const gait = afloat ? { ...GAITS[pose.kind as Walker], lowest: -Infinity } : GAITS[pose.kind as Walker];
+    const next = stepScare(scare, pose, [position], dt, shyness, (x, z) => canStand(x, z, gait), afloat ? (x, z) => seaward(x, z, LAND.terrainAt) : undefined);
     if (!next) {
       scares?.delete(pose.id);
       return pose;
     }
     if (!scares) this.scares.set(island, (scares = new Map()));
     scares.set(pose.id, next);
-    return scaredPose(pose, next, gait.body, shyness.stride, LAND.terrainAt);
+    return scaredPose(pose, next, gait.body, shyness, LAND.terrainAt);
   }
 }

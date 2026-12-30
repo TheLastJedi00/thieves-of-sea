@@ -244,7 +244,7 @@ export function ashOf({ id, mouth, column }: Volcano, heightAt: HeightAt, coarse
 // ---------------------------------------------------------------------------
 
 /** Até onde cada sinal aparece, em metros. O das colunas é o de cada uma. */
-export const SIGN_REACH = { vent: 200, spark: 400, pop: 60, ash: ASH_REACH } as const;
+export const SIGN_REACH = { vent: 200, spark: 400, pop: 60, thread: 30, ash: ASH_REACH } as const;
 /** Lugares reservados: quantos por fonte e, nas fumarolas, quantas fontes. */
 const PLACES = { fine: { vents: 8, share: 1 }, coarse: { vents: 5, share: 2 } } as const;
 
@@ -258,8 +258,11 @@ interface Place {
 
 interface Eye {
   readonly x: number;
+  /** Sem ela, vale a altura do piso: só separa quem está numa gruta de quem passa por cima. */
+  readonly y?: number;
   readonly z: number;
 }
+const ORIGIN = { x: 0, z: 0 } as const;
 const away = (eye: Eye, { x, z }: Eye): number => Math.hypot(eye.x - x, eye.z - z);
 
 /**
@@ -359,7 +362,7 @@ export class VolcanoField {
     };
     const vents: { volcano: Volcano; index: number; far: number }[] = [];
     let crater: { volcano: Volcano; far: number } | null = null;
-    let lava: { volcano: Volcano; index: number; far: number } | null = null;
+    let pops: { id: string; far: number; make: () => Emitter } | null = null;
     for (const volcano of this.volcanoes) {
       const { id, island, mouth, column } = volcano;
       if (mouth && column && away(eye, mouth) < column.reach) want(`${id}.coluna`, () => columnOf(volcano, coarse));
@@ -374,7 +377,14 @@ export class VolcanoField {
       }
       for (const [index, run] of volcano.lava.entries()) {
         const far = lavaEdge([run], eye.x - island.x, eye.z - island.z);
-        if (far < (lava?.far ?? SIGN_REACH.pop)) lava = { volcano, index, far };
+        const name = `${id}.estalos.${index + 1}`;
+        if (far < (pops?.far ?? SIGN_REACH.pop)) pops = { id: name, far, make: () => popsOf(name, run, island, heightAt, coarse) };
+      }
+      for (const [index, { run, floorAt }] of volcano.threads.entries()) {
+        const floor = floorAt(eye.x, eye.z);
+        const far = Math.hypot(Math.max(0, lavaEdge([run], eye.x, eye.z)), (eye.y ?? floor) - floor);
+        const name = `${id}.fio.${index + 1}`;
+        if (far < Math.min(pops?.far ?? Infinity, SIGN_REACH.thread)) pops = { id: name, far, make: () => popsOf(name, run, ORIGIN, floorAt, coarse) };
       }
     }
     vents.sort((a, b) => a.far - b.far);
@@ -384,11 +394,7 @@ export class VolcanoField {
       want(`${volcano.id}.faiscas`, () => sparksOf(volcano, coarse));
       if (far < SIGN_REACH.ash) want(`${volcano.id}.cinzas`, () => ashOf(volcano, heightAt, coarse));
     }
-    if (lava) {
-      const { volcano, index } = lava;
-      const id = `${volcano.id}.estalos.${index + 1}`;
-      want(id, () => popsOf(id, volcano.lava[index], volcano.island, heightAt, coarse));
-    }
+    if (pops) want(pops.id, pops.make);
     return wanted;
   }
 }

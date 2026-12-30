@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { atmosphereAt } from '../atmosphere/atmosphere';
 import { nextDawn, shownDay, steadyHour, type HourId } from '../atmosphere/day';
+import type { Particle } from '../effects/recipes';
+import { PULSE_UNIFORMS, pulseSlot } from '../islands/heat-glow';
 import { mixAt, steadySea } from '../sea/sea-state';
 import type { SeaStateId } from '../sea/waves';
 import { BEACON } from '../world/lighthouse';
@@ -33,6 +35,25 @@ describe('luz do Farol do Norte', () => {
     expect(strength(lit(), 1000, at('night', 'storm'))).toBeGreaterThan(0);
     expect(strength(lit(), 1060, at('night', 'storm'))).toBe(0);
     expect(strength(lit(), 500, at('noon', 'coast'))).toBe(0);
+  });
+
+  it('acesa, solta chamas e clareia a câmara; apagada, nem uma coisa nem outra', () => {
+    const flames: Particle[] = [];
+    const glow = (): number => PULSE_UNIFORMS.islandPulses.value[pulseSlot({ id: 'farol-do-norte' })];
+    const lighthouse = new Lighthouse(() => -10, (particles) => flames.push(...particles));
+    const watch = (distance: number): void => {
+      for (let i = 0; i < 120; i++) lighthouse.update(NOW + i / 60, off(distance), at('noon', 'coast'), 1 / 60);
+    };
+    watch(50);
+    expect([flames.length, glow()]).toEqual([0, 0]);
+    lighthouse.litAt = NOW;
+    watch(50);
+    expect(glow()).toBeGreaterThan(0.8);
+    expect(flames.length).toBeGreaterThan(15);
+    expect(flames.every(({ position: { y } }) => Math.abs(y - BEACON!.y) < 1)).toBe(true);
+    flames.length = 0;
+    watch(400);
+    expect(flames).toEqual([]);
   });
 
   it('pulsa, e um morro no caminho a apaga aos poucos', () => {

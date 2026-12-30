@@ -40,6 +40,21 @@ describe('tons claros das Brasas', () => {
   });
 });
 
+describe('achados e lugares de cavar', () => {
+  it('são 5 por ilha grande, 3 por média e 1 por pequena, e 61 lugares de cavar', () => {
+    const many = { large: 5, medium: 3, small: 1, outpost: 0 };
+    for (const { finds, kind, name } of EMBERS) expect(finds?.length ?? 0, name).toBe(many[kind]);
+    expect(EMBERS.reduce((sum, { finds }) => sum + (finds?.length ?? 0), 0)).toBe(54);
+    expect(EMBERS.reduce((sum, { digs }) => sum + (digs?.length ?? 0), 0)).toBe(61);
+  });
+
+  it('nenhum lugar de cavar fica junto de uma saída de vapor', () => {
+    for (const { digs = [], vents = [], name } of EMBERS) {
+      for (const [x, z] of digs) for (const [a, b] of vents) expect(Math.hypot(a - x, b - z), name).toBeGreaterThanOrEqual(4);
+    }
+  });
+});
+
 describe('lava viva a céu aberto', () => {
   const burning = EMBERS.filter(({ lava }) => lava);
   const samples = ({ lava = [] }: Island): Point[] => lava.flatMap(({ points }) => along(points));
@@ -67,7 +82,8 @@ describe('lava viva a céu aberto', () => {
         expect(terrainAt(island.x + x, island.z + z), island.name).toBeGreaterThan(3);
       }
       for (const { path, width } of island.trails ?? []) for (const [x, z] of along(path)) expect(lavaEdge(lava, x, z), `${island.name}, trilha em ${x}, ${z}`).toBeGreaterThanOrEqual(2 + width / 2);
-      for (const { id, x, z } of island.finds ?? []) expect(lavaEdge(lava, x, z), `${island.name}, ${id}`).toBeGreaterThanOrEqual(2);
+      // Os das grutas ficam sob a rocha: ali conta o fio, conferido em `ember-pieces.test.ts`.
+      for (const { id, x, z, kind } of island.finds ?? []) if (kind !== 'grotto') expect(lavaEdge(lava, x, z), `${island.name}, ${id}`).toBeGreaterThanOrEqual(2);
       for (const [x, z] of island.digs ?? []) expect(lavaEdge(lava, x, z), island.name).toBeGreaterThanOrEqual(4);
     }
   });
