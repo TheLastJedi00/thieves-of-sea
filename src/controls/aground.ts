@@ -70,6 +70,38 @@ function pushOf(controls: ShipControls, handling: HandlingConfig, { heading }: S
   return { x, z, turn: Math.abs(wrapAngle(heading - seaward)) <= Math.abs(turn) * tick ? 0 : turn };
 }
 
+/** As saídas de um navio encalhado. */
+export interface WaysOut {
+  /** O vento nas velas o leva para água livre. */
+  readonly sail: boolean;
+  /** Bordos para onde o timão o gira. */
+  readonly helm: readonly (1 | -1)[];
+  /** Há água para a âncora o puxar. */
+  readonly anchor: boolean;
+}
+
+/** Quanto se experimenta de cada saída: metros e radianos. */
+const TRIAL = { run: 1, turn: Math.PI / 90 } as const;
+
+/** As saídas que valem no lugar em que o navio está. `wind` é o rumo para onde ele vai. */
+export function waysOut(seabed: Seabed, hull: HullProfile, place: ShipPlace, { seaward }: Pick<Aground, 'seaward'>, wind: number): WaysOut {
+  const runs = (toward: number): boolean => freeRun(seabed, hull, place, toward, TRIAL.run) >= TRIAL.run;
+  const facing = Math.abs(wrapAngle(place.heading - seaward)) <= TRIAL.turn;
+  return {
+    sail: runs(wind),
+    helm: facing ? [] : ([-1, 1] as const).filter((side) => seabed.isFree(hull, { ...place, heading: place.heading + side * TRIAL.turn })),
+    anchor: runs(seaward),
+  };
+}
+
+/** Aviso do timão de um navio encalhado. */
+export function waysOutLabel({ sail, helm, anchor }: WaysOut): string {
+  const turns = helm.length === 2 ? 'girar o timão' : helm.map((side) => `timão a ${side > 0 ? 'estibordo' : 'bombordo'}`);
+  const ways = [...(anchor ? ['soltar e subir a âncora'] : []), ...(sail ? ['abrir as velas'] : []), ...[turns].flat()];
+  if (ways.length === 0) return 'Encalhado · insista até a maré';
+  return `Encalhado · ${ways.length === 1 ? ways[0] : `${ways.slice(0, -1).join(', ')} ou ${ways[ways.length - 1]}`}`;
+}
+
 export interface Struggle {
   readonly course: ShipCourse;
   /** `null` quando o navio volta a navegar. */

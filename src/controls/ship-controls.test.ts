@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SHIPS } from '../ships';
-import { ANCHOR_DROP_TIME, HELM_NOTCHES, anchorAt, anchorGrip, braceYards, createControls, driveAt, dropAnchor, helmAt, haulSail, isManned, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
+import { ANCHOR_DROP_TIME, HELM_NOTCHES, anchorAt, anchorGrip, braceYards, createControls, driveAt, dropAnchor, helmAt, haulSail, isManned, moor, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type ShipControls } from './ship-controls';
 
 /** Tempo até `value` chegar a `goal`. */
 const timeTo = (value: (t: number) => number, goal: number): number => {
@@ -15,6 +15,12 @@ const SAIL_TIMES: Record<string, number[]> = { sloop: [4, 2], brigantine: [9, 4.
 /** Tabela da spec 010: segundos para girar uma vela de um bordo ao outro. */
 const BRACE_TIMES: Record<string, number[]> = { sloop: [4, 2], brigantine: [8, 4], galleon: [15, 7.5, 5] };
 const ANCHOR_TIMES: Record<string, number[]> = { sloop: [6, 3], brigantine: [15, 7.5, 5], galleon: [32, 16, 32 / 3, 8] };
+
+it('o navio chega fundeado só onde a âncora segura', () => {
+  const controls = createControls(SHIPS[0], 1);
+  expect(anchorGrip(moor(controls, 20), 20, 0)).toBe('hold');
+  expect(moor(controls, 20.1)).toBe(controls);
+});
 
 describe.each(SHIPS.map((config) => ({ name: config.name, config })))('controles: $name', ({ config }) => {
   const { handling } = config;

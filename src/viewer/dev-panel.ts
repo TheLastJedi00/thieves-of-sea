@@ -44,6 +44,14 @@ export interface DevHooks {
   lightBeacon(on: boolean): void;
   /** Enche de novo os baús. */
   restock(): void;
+  /** Leva o jogador à água junto do navio, a 100 m dele, à praia mais próxima ou à câmara do fogo do farol. */
+  strand(where: 'beside' | 'far' | 'beach' | 'fire'): void;
+  /** Leva o navio a um raso, em marcha: ele encalha em segundos. */
+  runAshore(): void;
+  /** Fere em 30, cura ou acaba com o fôlego. */
+  ail(what: 'hurt' | 'heal' | 'breathless'): void;
+  /** Mostra a profundidade e os pontos do casco que a sondam. */
+  showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
   shoot(what: 'loaded' | 'volley' | 'other'): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
@@ -156,6 +164,28 @@ export class DevPanel {
         other.select('');
         hooks.travel(to);
       }),
+    );
+    hud.createSelector(
+      'Jogador',
+      [{ id: 'beside', label: 'Ao mar' }, { id: 'far', label: 'A 100 m' }, { id: 'beach', label: 'Praia' }, { id: 'fire', label: 'Câmara do fogo' }],
+      (id) => id && hooks.strand(id as 'beside' | 'far' | 'beach' | 'fire'),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Vida do jogador',
+      [{ id: 'hurt', label: 'Ferir' }, { id: 'heal', label: 'Curar' }, { id: 'breathless', label: 'Sem fôlego' }],
+      (id) => id && hooks.ail(id as 'hurt' | 'heal' | 'breathless'),
+      hud.dev,
+      '',
+    );
+    hud.createSelector('Encalhar', [{ id: 'shoal', label: 'Navio a um raso' }], (id) => id && hooks.runAshore(), hud.dev, '');
+    hud.createSelector(
+      'Sondas do casco',
+      [{ id: 'off', label: 'Casco' }, { id: 'on', label: 'Sondas' }],
+      (id) => hooks.showProbes(id === 'on'),
+      hud.dev,
+      'off',
     );
     hud.createSelector(
       'Itens',

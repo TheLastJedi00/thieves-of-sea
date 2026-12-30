@@ -1,8 +1,13 @@
-import { Matrix4, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { toWorld } from '../../combat/flight';
+import { ANCHOR_CABLE } from '../../controls/ship-controls';
+import type { ShipPose } from '../../sea/ship-motion';
+import type { HullShape } from '../hull-shape';
+import type { ShipConfig } from '../types';
 import { v3, type MeshBuilder } from '../../core/mesh-builder';
 import { PAINTS, paint } from '../paints';
 import { turnAbout } from '../part-poses';
-import type { Capstan } from '../layout';
+import { detailScale, type Capstan } from '../layout';
 import type { PartContext, RopeEnd } from './context';
 
 /** Onde (s) ficam os turcos das âncoras: na bochecha da proa, à ré das balaustradas do beque. */
@@ -12,13 +17,39 @@ const CAPSTAN_BARS = 6;
 
 export const ANCHOR_PART = 'anchor';
 export const CAPSTAN_PART = 'capstan';
-/** Profundidade do anel da âncora no fundo, abaixo da linha d'água: já não se vê. */
-const ANCHOR_DEPTH = 8;
+/** Quanto a cruz da âncora entra no fundo, em metros. */
+const BITE = 0.15;
 /** Voltas do cabrestante, da âncora no fundo à recolhida. */
 const CAPSTAN_TURNS = 5;
 
-/** Pose da âncora a uma fração `depth` do caminho até o fundo, a partir da altura do convés. */
-export const anchorPose = (deckY: number, depth: number): Matrix4 => new Matrix4().makeTranslation(0, -(deckY + ANCHOR_DEPTH) * depth, 0);
+/** O navio sobre o fundo: a pose dele e a altura do terreno, no mundo. */
+export interface Mooring {
+  readonly pose: ShipPose;
+  groundAt(x: number, z: number): number;
+}
+
+const _tilt = new Euler(0, 0, 0, 'YXZ');
+const turned = (pitch: number, heading: number, roll: number): Quaternion => new Quaternion().setFromEuler(_tilt.set(pitch, -heading, roll));
+
+/**
+ * Pose da âncora com a parte `down` do cabo na água, no espaço do navio. `rest`: a cruz dela no turco. Ela desce a
+ * prumo e chega ao fundo quando o cabo o alcança, no instante em que passa a segurar; dali não sai com o balanço.
+ */
+export function anchorPose(rest: Vector3, down: number, { pose, groundAt }: Mooring): Matrix4 {
+  const out = down * ANCHOR_CABLE;
+  if (out <= 0) return new Matrix4();
+  const { x, z, heading, pitch, roll } = pose;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  const below = { x: x + rest.x * cos - rest.z * sin, z: z + rest.x * sin + rest.z * cos };
+  const reach = Math.min(Math.max(-groundAt(below.x, below.z), 1), ANCHOR_CABLE);
+  const share = Math.min(out / reach, 1);
+  const hung = toWorld(pose, rest);
+  const place = new Vector3(hung.x, hung.y, hung.z).lerp(new Vector3(below.x, -reach - BITE, below.z), share);
+  const ship = turned(pitch, heading, roll);
+  const spin = ship.clone().slerp(turned(0, heading, 0), share);
+  const inverse = new Matrix4().compose(new Vector3(x, pose.y, z), ship, new Vector3(1, 1, 1)).invert();
+  return inverse.multiply(new Matrix4().compose(place, spin, new Vector3(1, 1, 1))).multiply(new Matrix4().makeTranslation(-rest.x, -rest.y, -rest.z));
+}
 
 /** O cabrestante gira com a amarra. */
 export const capstanPose = ({ position }: Capstan, depth: number): Matrix4 => turnAbout(position, 'y', depth * CAPSTAN_TURNS * 2 * Math.PI);
@@ -29,13 +60,9 @@ export function buildGroundTackle(ctx: PartContext): void {
   buildCapstan(ctx);
 }
 
-/**
- * Âncora no turco (viga que sai da borda, na direção da normal do costado). O cepo e os braços
- * ficam paralelos ao costado, que é convexo e se fecha para baixo: assim nada encosta nele.
- */
-function buildAnchor(ctx: PartContext, side: number): void {
-  const { shape, solid } = ctx;
-  const k = ctx.detailScale;
+/** Lugar do turco e da âncora pendurada nele. No espaço local, a origem é a borda do casco. */
+function davit(config: ShipConfig, shape: HullShape, side: number) {
+  const k = detailScale(config);
   // Num castelo, o turco atravessa a amurada rente ao convés; sem ele, assenta no alcatrate.
   const y = shape.underCastle(ANCHOR_S) ? shape.deckY(ANCHOR_S) + 0.15 : shape.gunwaleY(ANCHOR_S) + 0.06;
   const edgeY = Math.min(y, shape.gunwaleY(ANCHOR_S));
@@ -50,6 +77,23 @@ function buildAnchor(ctx: PartContext, side: number): void {
   const length = 0.75 + 0.45 * k;
   const ringY = -0.3;
   const crownY = ringY - length;
+  return { local, out, y, reach, length, ringY, crownY };
+}
+
+/** A cruz da âncora que desce, no turco. */
+export function anchorRest(config: ShipConfig, shape: HullShape): Vector3 {
+  const { local, reach, crownY } = davit(config, shape, 1);
+  return v3(reach, crownY, 0).applyMatrix4(local);
+}
+
+/**
+ * Âncora no turco (viga que sai da borda, na direção da normal do costado). O cepo e os braços
+ * ficam paralelos ao costado, que é convexo e se fecha para baixo: assim nada encosta nele.
+ */
+function buildAnchor(ctx: PartContext, side: number): void {
+  const { shape, solid } = ctx;
+  const k = ctx.detailScale;
+  const { local, out, y, reach, length, ringY, crownY } = davit(ctx.config, shape, side);
   const { iron } = PAINTS;
   solid.with(local, () => solid.box(v3((reach + 0.1 - 0.45) / 2, 0, 0), v3(reach + 0.1 + 0.45, 0.13, 0.13), PAINTS.darkWood));
   const hook = (mesh: MeshBuilder) => mesh.with(local, () => {

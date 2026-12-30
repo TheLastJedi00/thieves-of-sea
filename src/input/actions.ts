@@ -31,6 +31,13 @@ export type ActionStates = Readonly<Record<Action, ActionState>>;
 const IDLE: ActionState = { held: false, pressed: false };
 export const NO_ACTIONS: ActionStates = { interact: IDLE, interactAlt: IDLE };
 
+/** O que o corpo faz além de andar: saltar (na água, subir), mergulhar e correr. */
+export type MotionKey = 'jump' | 'dive' | 'run';
+/** Seguradas agora ou tocadas desde a última leitura: um toque mais curto que o quadro ainda conta. */
+export type Motion = Readonly<Record<MotionKey, boolean>>;
+export const NO_MOTION: Motion = { jump: false, dive: false, run: false };
+export const combineMotions = (list: readonly Motion[]): Motion => ({ jump: list.some(({ jump }) => jump), dive: list.some(({ dive }) => dive), run: list.some(({ run }) => run) });
+
 /** Escolha numa lista aberta: a linha pedida, a partir de 0, e os passos da roda do mouse. */
 export interface Choice {
   readonly pick: number | null;
@@ -44,6 +51,7 @@ export interface InputActions {
   /** Giro acumulado desde a última leitura. */
   readonly look: Look;
   readonly actions: ActionStates;
+  readonly motion: Motion;
   readonly choice: Choice;
 }
 
@@ -56,6 +64,8 @@ export interface InputSource {
   takeLook(): Look;
   /** Ações apertadas desde a última leitura. */
   takeActions(): ActionStates;
+  /** Saltar, mergulhar e correr, nos dispositivos que têm como pedi-los. */
+  takeMotion?(): Motion;
   /** Escolha feita desde a última leitura, nos dispositivos que têm como fazê-la. */
   takeChoice?(): Choice;
   /** Solta teclas, botões e dedos, e descarta o giro acumulado. */
@@ -69,7 +79,7 @@ export const LOCKED_LOOK_SPEED = 0.0022;
 
 export const NO_MOVE: Move = { x: 0, y: 0 };
 export const NO_LOOK: Look = { yaw: 0, pitch: 0 };
-export const NO_INPUT: InputActions = { move: NO_MOVE, look: NO_LOOK, actions: NO_ACTIONS, choice: NO_CHOICE };
+export const NO_INPUT: InputActions = { move: NO_MOVE, look: NO_LOOK, actions: NO_ACTIONS, motion: NO_MOTION, choice: NO_CHOICE };
 
 /** Posição física da tecla (`event.code`) → direção. */
 const KEYS: Readonly<Record<string, Move>> = {
@@ -85,6 +95,38 @@ const KEYS: Readonly<Record<string, Move>> = {
 
 /** Tecla → ação. */
 export const ACTION_KEYS: Readonly<Record<string, Action>> = { KeyE: 'interact', KeyQ: 'interactAlt' };
+
+/** `Ctrl` fica de fora: com `W`, fecharia a aba. */
+export const MOTION_KEYS: Readonly<Record<string, MotionKey>> = { Space: 'jump', KeyC: 'dive', ShiftLeft: 'run', ShiftRight: 'run' };
+
+/** Intervalo entre dois toques para a frente que fazem correr, em milissegundos. */
+export const DOUBLE_TAP = 300;
+
+/** Dois toques seguidos na mesma tecla de ir para a frente correm até ela ser solta. */
+export class DoubleTap {
+  private last = { code: '', at: -Infinity };
+  private running: string | null = null;
+
+  /** `at` em milissegundos. */
+  press(code: string, at: number): void {
+    if (KEYS[code]?.y !== 1) return;
+    if (this.last.code === code && at - this.last.at <= DOUBLE_TAP) this.running = code;
+    this.last = { code, at };
+  }
+
+  lift(code: string): void {
+    if (this.running === code) this.running = null;
+  }
+
+  get active(): boolean {
+    return this.running !== null;
+  }
+
+  release(): void {
+    this.running = null;
+    this.last = { code: '', at: -Infinity };
+  }
+}
 
 /** Tecla de número, da fileira ou do teclado numérico → linha da lista. */
 export function keyToPick(code: string): number | null {
@@ -132,13 +174,13 @@ export const combineMoves = (moves: readonly Move[]): Move =>
 /** Giro de um arrasto de `dx`, `dy` pixels. */
 export const lookFromDrag = (dx: number, dy: number, speed: number): Look => ({ yaw: -dx * speed, pitch: -dy * speed });
 
-/** Ações apertadas por teclas ou dedos, cada um com um identificador. */
-export class ActionTracker {
-  private readonly holders = new Map<string | number, Action>();
-  private readonly pressed = new Set<Action>();
+/** O que teclas ou dedos apertam, cada um com um identificador. */
+class Holders<K extends string> {
+  protected readonly holders = new Map<string | number, K>();
+  protected readonly pressed = new Set<K>();
 
   /** A repetição automática da tecla não conta como novo toque. */
-  press(holder: string | number, action: Action): void {
+  press(holder: string | number, action: K): void {
     if (this.holders.has(holder)) return;
     this.holders.set(holder, action);
     this.pressed.add(action);
@@ -148,17 +190,29 @@ export class ActionTracker {
     this.holders.delete(holder);
   }
 
+  release(): void {
+    this.holders.clear();
+    this.pressed.clear();
+  }
+}
+
+/** Saltar, mergulhar e correr por teclas ou dedos. */
+export class MotionTracker extends Holders<MotionKey> {
+  take(): Motion {
+    const on = new Set([...this.holders.values(), ...this.pressed]);
+    this.pressed.clear();
+    return { jump: on.has('jump'), dive: on.has('dive'), run: on.has('run') };
+  }
+}
+
+/** Ações das mãos por teclas ou dedos. */
+export class ActionTracker extends Holders<Action> {
   take(): ActionStates {
     const held = new Set(this.holders.values());
     const state = (action: Action): ActionState => ({ held: held.has(action), pressed: this.pressed.has(action) });
     const states = { interact: state('interact'), interactAlt: state('interactAlt') };
     this.pressed.clear();
     return states;
-  }
-
-  release(): void {
-    this.holders.clear();
-    this.pressed.clear();
   }
 }
 

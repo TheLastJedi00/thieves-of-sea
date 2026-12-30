@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { Shot, World } from '../combat/flight';
+import { Projectiles } from '../combat/projectiles';
+import { shotHarms } from './crossfire';
+import { damageFrom, type ShotHarm, type Victim } from './damage';
+
+const NOW = 31_400_000;
+const SEA: World = { waterAt: () => 0, hullAt: () => null, groundAt: () => null };
+const victim: Victim = { crew: 'sloop', feet: { x: 0, y: 1, z: 0 }, place: { ship: null, room: null } };
+/** Bala rasante que passa por x = 0 na altura do peito, a `aside` metros. */
+const shot = (id: string, aside: number, ammo: Shot['ammo'] = 'ball'): Shot => ({ id, ammo, position: { x: -20, y: 2.2, z: aside }, velocity: { x: 70, y: 0.8, z: 0 }, t: NOW, explodesAt: ammo === 'bomb' ? NOW + 0.29 : null });
+
+/** Os danos de um tiro, quadro a quadro. */
+function volley(shot: Shot, from: string, fps: number, thrown = false): ShotHarm[] {
+  const projectiles = new Projectiles();
+  projectiles.launch(shot, shot.ammo === 'ball' ? { kind: 'ball', litAt: null } : { kind: 'bomb', litAt: NOW - 1 }, from, thrown);
+  const harms: ShotHarm[] = [];
+  for (let i = 1; i <= fps; i++) {
+    const [last, t] = [NOW + (i - 1) / fps, NOW + i / fps];
+    const flights = projectiles.flights;
+    harms.push(...shotHarms({ flights, landings: projectiles.advance(t, () => SEA), from: last, to: t }, victim, () => null, () => null));
+  }
+  return harms;
+}
+
+describe('no meio do fogo', () => {
+  it('a bala de outro navio que passa rente fere, igual em qualquer taxa de quadros; a do próprio, não', () => {
+    for (const fps of [20, 60, 144]) {
+      const [first] = volley(shot('other-0', 0.5), 'other', fps);
+      expect(damageFrom(first)).toBe(70);
+      expect(first.t).toBeCloseTo(NOW + 20 / 70, 1);
+      expect(volley(shot('other-1', 3), 'other', fps)).toEqual([]);
+      expect(volley(shot('sloop-0', 0.5), 'sloop', fps)).toEqual([]);
+    }
+  });
+
+  it('a bomba que estoura perto fere, menos a arremessada em terra pela própria pessoa', () => {
+    const hurt = volley(shot('other-2', 1, 'bomb'), 'other', 60).map(damageFrom);
+    expect(Math.max(...hurt)).toBeGreaterThan(30);
+    expect(volley(shot('world-0', 1, 'bomb'), 'world', 60, true).map(damageFrom).filter((d) => d > 0)).toEqual([]);
+  });
+
+  it('um tiro que acaba no quadro só conta até o impacto', () => {
+    const projectiles = new Projectiles();
+    projectiles.launch(shot('other-3', 0), { kind: 'ball', litAt: null }, 'other', false);
+    const flights = projectiles.flights;
+    // Um casco a 5 m do disparo a para antes de chegar.
+    const wall: World = { ...SEA, hullAt: ({ x }) => (x > -15 ? 'third' : null) };
+    const landings = projectiles.advance(NOW + 1, () => wall);
+    expect(landings).toHaveLength(1);
+    expect(shotHarms({ flights, landings, from: NOW, to: NOW + 1 }, victim, () => null, () => null).map(damageFrom).filter((d) => d > 0)).toEqual([]);
+  });
+});

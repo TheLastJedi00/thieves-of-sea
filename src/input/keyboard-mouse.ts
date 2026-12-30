@@ -1,4 +1,4 @@
-import { ACTION_KEYS, ActionTracker, ChoiceTracker, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, LookAccumulator, isMoveKey, keyToPick, keysToMove, lookFromDrag, type ActionStates, type Choice, type InputSource, type Look, type Move } from './actions';
+import { ACTION_KEYS, ActionTracker, ChoiceTracker, DRAG_LOOK_SPEED, DoubleTap, LOCKED_LOOK_SPEED, LookAccumulator, MOTION_KEYS, MotionTracker, isMoveKey, keyToPick, keysToMove, lookFromDrag, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
 import { capturePointer, listen, type InputElement, type InputPage } from './dom';
 
 /** Arrasto, em pixels, a partir do qual soltar o botão não conta como clique. */
@@ -6,13 +6,15 @@ const CLICK_SLOP = 4;
 
 /**
  * Teclado e mouse: WASD ou setas pela posição física da tecla, `E` e `Q` nas ações, números e roda
- * nas listas, e olhar com o mouse capturado
+ * nas listas, `Espaço` salta, `C` mergulha e `Shift` ou dois toques em `W` correm, e olhar com o mouse capturado
  * (pointer lock), pedido ao clicar no elemento e solto com Esc pelo próprio navegador. Sem
  * captura, o olhar é por arrasto.
  */
 export class KeyboardMouse implements InputSource {
   private readonly pressed = new Set<string>();
   private readonly acting = new ActionTracker();
+  private readonly moving = new MotionTracker();
+  private readonly tapping = new DoubleTap();
   private readonly choosing = new ChoiceTracker();
   private readonly looked = new LookAccumulator();
   private readonly listeners = new AbortController();
@@ -29,8 +31,13 @@ export class KeyboardMouse implements InputSource {
     listen<KeyboardEvent>(page.window, 'keydown', signal, (event) => {
       if (!this.active || event.ctrlKey || event.metaKey || event.altKey) return;
       const action = ACTION_KEYS[event.code];
+      const motion = MOTION_KEYS[event.code];
       if (action) this.acting.press(event.code, action);
-      else if (isMoveKey(event.code)) this.pressed.add(event.code);
+      else if (motion) this.moving.press(event.code, motion);
+      else if (isMoveKey(event.code)) {
+        if (!this.pressed.has(event.code)) this.tapping.press(event.code, event.timeStamp);
+        this.pressed.add(event.code);
+      }
       else if (keyToPick(event.code) !== null) this.choosing.pick(keyToPick(event.code)!);
       else return;
       event.preventDefault();
@@ -38,6 +45,10 @@ export class KeyboardMouse implements InputSource {
     listen<KeyboardEvent>(page.window, 'keyup', signal, (event) => {
       this.pressed.delete(event.code);
       this.acting.lift(event.code);
+      this.moving.lift(event.code);
+      this.tapping.lift(event.code);
+      // Ao soltar `Espaço`, o navegador acionaria o botão da tela que tem o foco.
+      if (this.active && MOTION_KEYS[event.code] === 'jump') event.preventDefault();
     });
 
     listen<PointerEvent>(element, 'pointerdown', signal, (event) => {
@@ -110,6 +121,11 @@ export class KeyboardMouse implements InputSource {
     return this.acting.take();
   }
 
+  takeMotion(): Motion {
+    const motion = this.moving.take();
+    return this.tapping.active ? { ...motion, run: true } : motion;
+  }
+
   takeChoice(): Choice {
     return this.choosing.take();
   }
@@ -118,6 +134,8 @@ export class KeyboardMouse implements InputSource {
     this.choosing.take();
     this.pressed.clear();
     this.acting.release();
+    this.moving.release();
+    this.tapping.release();
     this.drag = null;
     this.looked.take();
   }
