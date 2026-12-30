@@ -120,7 +120,7 @@ export function drawnCliff(piece: CliffPiece): IslandPiece {
   const shear = (at: 0 | 1, reach: number): number => {
     if (line.face[at] > 0 || line.ledge[at] === 0) return 0;
     const from = at === 0 ? stations[0] : stations[stations.length - 1];
-    for (let far = Math.min(reach, SPAN - length / 2 - line.ledge[at]); far > 2; far /= 2) {
+    for (let far = Math.min(reach, Math.sqrt(Math.max(0, SPAN ** 2 - reach ** 2)) - length / 2 - line.ledge[at]); far > 2; far /= 2) {
       const over = (share: number): boolean => {
         const along = from + (at === 0 ? -1 : 1) * far * share;
         const deep = Math.max(0.5, reach * share);
