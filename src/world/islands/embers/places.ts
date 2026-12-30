@@ -71,6 +71,14 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 80, z: 296, heading: 165 },
+      { id: 'gruta.1', kind: 'grotto', x: 75, z: -42.8, y: 154.17, heading: 0 },
+      { id: 'gruta.2', kind: 'grotto', x: -38.3, z: 253, y: 3.57, heading: 180 },
+      { id: 'ruina.1', kind: 'ruin', x: 126.1, z: 50.8, y: 105.5, heading: 204 },
+      { id: 'borda.1', kind: 'landmark', x: 16, z: -84, heading: 11 },
+    ],
+    digs: [[-90, 285], [-10, 310], [50, 301], [120, 275], [58, 210], [110, 140], [114, 54], [122, 66]],
   },
   'caldeira-partida': {
     pieces: [
@@ -78,8 +86,8 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         // Boca da Caldeira: entra-se a nado, pela lagoa, até uma praia no escuro.
         kind: 'grotto', id: 'gruta', x: -60, z: -116, heading: 0,
         path: [
-          { ahead: 0, half: 2.9, roof: 4.9, floor: -2.6 },
-          { ahead: 14, half: 2.8, roof: 4.5, floor: -2.6 },
+          { ahead: 0, half: 2.9, roof: 4.3, floor: -2 },
+          { ahead: 14, half: 2.8, roof: 3.9, floor: -2 },
           { ahead: 21, side: 1.5, half: 4.4, roof: 4.8, floor: -1.2 },
           { ahead: 27, side: 2, half: 4.6, roof: 4.6, floor: 0.7 },
           { ahead: 34, side: 1.5, half: 3.2, roof: 3.4, floor: 0.9 },
@@ -114,6 +122,14 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 309, z: 60, heading: 101 },
+      { id: 'gruta.1', kind: 'grotto', x: -59.3, z: -148.5, y: 0.86, heading: 180 },
+      { id: 'ruina.1', kind: 'ruin', x: 60.4, z: -39.6, heading: 225 },
+      { id: 'naufragio.1', kind: 'wreck', x: -62, z: 45.3, heading: 0 },
+      { id: 'topo.1', kind: 'landmark', x: 188, z: -44, heading: 77 },
+    ],
+    digs: [[73, 14], [43, 86], [-62, 134], [300, 2], [296, -18], [190, -32], [186, -38]],
   },
   'garganta-do-diabo': {
     hotMouths: [[-95, 54], [-36, 54]],
@@ -142,6 +158,14 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         parts: [{ part: 'spar', at: [6.5, 2], turn: 75, length: 5 }, { part: 'planks', at: [-6, -5], turn: 40, width: 1.4, length: 2.2 }],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 80, z: -258, heading: 17 },
+      { id: 'gruta.1', kind: 'grotto', x: -48, z: 55.2, y: 51.14, heading: 0 },
+      { id: 'naufragio.1', kind: 'wreck', x: 190, z: 28.5, heading: 290 },
+      { id: 'topo.1', kind: 'landmark', x: -82, z: -94, heading: 319 },
+      { id: 'estreito.1', kind: 'landmark', x: 34, z: 66, heading: 153 },
+    ],
+    digs: [[-250, 100], [40, 245], [261, -17], [150, -14], [225, 34], [159, 87]],
   },
   'forja-velha': {
     hotMouths: [[74, 8]],
@@ -181,6 +205,14 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 240, z: 90, heading: 111 },
+      { id: 'praia.2', kind: 'beach', x: -240, z: -60, heading: 284 },
+      { id: 'gruta.1', kind: 'grotto', x: 24, z: 12.2, y: 99.5, heading: 90 },
+      { id: 'ruina.1', kind: 'ruin', x: 7.5, z: -2.5, heading: 200 },
+      { id: 'ruina.2', kind: 'ruin', x: -11.5, z: 6.5, heading: 120 },
+    ],
+    digs: [[-6, 14], [14, 14], [-4, -27], [12, -27], [200, 160], [-150, 200], [60, -250]],
   },
   brasa: {
     hotMouths: [[-110, 48]],
@@ -203,6 +235,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         skylights: [{ ahead: 12, long: 2.4 }, { ahead: 22, long: 2.8 }, { ahead: 32.5, long: 3.4 }],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 140, z: 20, heading: 98 },
+      { id: 'gruta.1', kind: 'grotto', x: -70.5, z: 70.6, y: 16.35, heading: 270 },
+      { id: 'topo.1', kind: 'landmark', x: -42, z: 50, heading: 220 },
+    ],
+    digs: [[72, -71], [44, -80], [79, -36], [-63, 136], [116, 48]],
   },
   'costa-negra': {
     pieces: [
@@ -220,7 +258,7 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
       {
         // Partido em dois na praia: a proa em terra e a popa na linha da água.
         ...BURNT, id: 'proa', x: 34, z: 128, heading: 290, skyline: true,
-        hull: { ship: 'brigantine', from: 0.5, to: 1, buried: 1.6, roll: 10, pitch: 4, deck: [0.72, 1], gaps: 2 },
+        hull: { ship: 'brigantine', from: 0.5, to: 1, buried: 1.6, roll: 8, pitch: 4, deck: [0.72, 1], gaps: 2 },
         parts: [
           { part: 'spar', at: [6, 3], turn: 20, length: 9, radius: 0.24 },
           { part: 'planks', at: [-6, 1], turn: 30, width: 1.6, length: 2.6 },
@@ -234,6 +272,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         parts: [{ part: 'spar', at: [-6.5, -6], turn: 60, length: 7 }],
       },
     ],
+    finds: [
+      { id: 'gruta.1', kind: 'grotto', x: -102.3, z: 49.5, y: 3.4, heading: 180 },
+      { id: 'naufragio.1', kind: 'wreck', x: 34.3, z: 124.3, heading: 40 },
+      { id: 'topo.1', kind: 'landmark', x: 21, z: -62, heading: 19 },
+    ],
+    digs: [[-10, 125], [-40, 125], [20, 118], [80, 122], [-132, 86], [-90, 108]],
   },
   obsidiana: {
     pieces: [
@@ -249,6 +293,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -65, z: -79, heading: 321 },
+      { id: 'gruta.1', kind: 'grotto', x: -0.7, z: 64.5, y: 3.63, heading: 180 },
+      { id: 'topo.1', kind: 'landmark', x: 22, z: 42, heading: 152 },
+    ],
+    digs: [[-14, 118], [104, 16], [-100, 20], [23.5, 45.5]],
   },
   cinzeiro: {
     pieces: [
@@ -272,6 +322,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -60, z: -98, heading: 329 },
+      { id: 'ruina.1', kind: 'ruin', x: 2.1, z: -4, heading: 60 },
+      { id: 'topo.1', kind: 'landmark', x: -34, z: 6, heading: 260 },
+    ],
+    digs: [[-9, -9], [8, 6], [14, -13], [98, 50], [-20, 110]],
   },
   enxofre: {
     pieces: [
@@ -293,6 +349,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -7, z: 108, heading: 184 },
+      { id: 'ruina.1', kind: 'ruin', x: -44.5, z: 8.5, heading: 180 },
+      { id: 'topo.1', kind: 'landmark', x: 63, z: 50, heading: 128 },
+    ],
+    digs: [[-61, 12], [-45, 23], [-32, 20], [-158, -46], [102, -97]],
   },
   'pico-rubro': {
     pieces: [
@@ -308,6 +370,12 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 100, z: 50, heading: 117 },
+      { id: 'ruina.1', kind: 'ruin', x: 15.2, z: 26.2, heading: 60 },
+      { id: 'cratera.1', kind: 'landmark', x: 4, z: 2, heading: 117 },
+    ],
+    digs: [[8, -6], [-2, 8], [-57, -98], [-40, 110]],
   },
   carvao: {
     pieces: [
@@ -324,6 +392,9 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
         ],
       },
     ],
+    finds: [
+      { id: 'naufragio.1', kind: 'wreck', x: 54.1, z: 4.9, heading: 282 },
+    ],
   },
   'unha-de-lava': {
     pieces: [
@@ -336,6 +407,72 @@ const EMBER_PLACES: Readonly<Record<string, Places>> = {
           { part: 'planks', at: [4.5, 7], turn: 50, width: 1.4, length: 2.2 },
         ],
       },
+    ],
+    finds: [
+      { id: 'naufragio.1', kind: 'wreck', x: 3.8, z: 63.7, heading: 188 },
+    ],
+  },
+  'boca-quente': {
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 92, z: 55, heading: 121 },
+      { id: 'patamar.1', kind: 'landmark', x: -68, z: 30, heading: 246 },
+      { id: 'topo.1', kind: 'landmark', x: -32, z: 17, heading: 242 },
+    ],
+    digs: [[-63, 22], [-62, 28], [76, -80], [-20, 100]],
+  },
+  faisca: {
+    finds: [
+      { id: 'vao.1', kind: 'landmark', x: 0, z: 0, heading: 180 },
+    ],
+  },
+  ticao: {
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 20, z: 48, heading: 157 },
+    ],
+  },
+  'pedra-pomes': {
+    finds: [
+      { id: 'degrau.1', kind: 'landmark', x: 4, z: 32, heading: 175 },
+    ],
+  },
+  caldeirinha: {
+    finds: [
+      { id: 'cordao.1', kind: 'landmark', x: -60, z: 1, heading: 90 },
+    ],
+  },
+  escoria: {
+    finds: [
+      { id: 'cratera.1', kind: 'landmark', x: 2, z: -7, heading: 16 },
+    ],
+  },
+  vapor: {
+    finds: [
+      { id: 'cratera.1', kind: 'landmark', x: 20, z: 33, heading: 149 },
+    ],
+  },
+  fagulha: {
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: 8, z: 44, heading: 170 },
+    ],
+  },
+  'pedra-morna': {
+    finds: [
+      { id: 'fenda.1', kind: 'landmark', x: -2, z: -3, heading: 326 },
+    ],
+  },
+  fole: {
+    finds: [
+      { id: 'praia.1', kind: 'beach', x: -36, z: -50, heading: 324 },
+    ],
+  },
+  rescaldo: {
+    finds: [
+      { id: 'morro.1', kind: 'landmark', x: 26, z: -16, heading: 60 },
+    ],
+  },
+  fumaca: {
+    finds: [
+      { id: 'fumarola.1', kind: 'landmark', x: 0, z: 14, heading: 180 },
     ],
   },
 };
