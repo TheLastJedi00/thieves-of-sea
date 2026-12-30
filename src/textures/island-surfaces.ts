@@ -1,3 +1,4 @@
+import { EMBER_DECALS } from './ember-surfaces';
 import {
   drawBark,
   drawBush,
@@ -33,7 +34,7 @@ import type { SurfaceDef } from './surfaces';
 // ---------------------------------------------------------------------------
 
 export interface IslandDecalDef extends Rect {
-  readonly surface: 'foliage' | 'masonry';
+  readonly surface: 'foliage' | 'masonry' | 'scorched';
 }
 
 /**
@@ -87,6 +88,8 @@ export const ISLAND_DECALS = {
   column: { surface: 'masonry', x: 0, y: 64, w: 64, h: 64 },
   /** Onda trançada em três voltas, dos Trançadores de Maré. */
   tideSymbol: { surface: 'masonry', x: 64, y: 64, w: 64, h: 64 },
+
+  ...EMBER_DECALS,
 } as const satisfies Record<string, IslandDecalDef>;
 
 export type IslandDecalName = keyof typeof ISLAND_DECALS;

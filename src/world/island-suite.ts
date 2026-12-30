@@ -128,7 +128,7 @@ export interface IslandSuiteOptions {
   readonly land?: Land;
   /** Cobra também o que falta: porto em todo posto, achado em toda ilha, e lugares de cavar nas médias e grandes. */
   readonly complete?: boolean;
-  /** Quantos achados as ilhas somam. */
+  /** Quantos achados as ilhas somam. Zero: são postos sem nenhum, como os das Brasas. */
   readonly finds?: number;
 }
 
@@ -151,7 +151,7 @@ export function describeIslands(title: string, islands: readonly Island[], { lan
       expect(new Set(ids).size).toBe(ids.length);
       if (finds !== undefined) expect(ids).toHaveLength(finds);
       for (const island of islands) {
-        if (complete) expect(island.finds?.length ?? 0, island.name).toBeGreaterThan(0);
+        if (complete && finds !== 0) expect(island.finds?.length ?? 0, island.name).toBeGreaterThan(0);
         expect(findProblems(island, land), island.name).toEqual([]);
       }
     });

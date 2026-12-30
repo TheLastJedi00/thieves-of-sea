@@ -1,7 +1,9 @@
 import { lerp } from '../../core/math';
-import type { NavBlock, NavFloor, NavRamp, NavWall } from '../../player/nav';
+import type { NavBlock, NavFloor, NavRamp, NavRect, NavWall } from '../../player/nav';
 import type { Island } from '../islands';
 import type { Land } from '../land';
+import type { LavaRun, Point } from '../islands';
+import { lavaSoil } from '../lava';
 import type { RegionId } from '../map';
 import type { SoilKind } from '../soil';
 import type { HoleBox, Obstacle, SolidPiece } from '../solids';
@@ -21,6 +23,23 @@ export interface GrottoStation {
   readonly floor?: number;
 }
 
+/** Fio de lava viva junto a uma parede, de tantos a tantos metros da boca. Pede um corredor de 3 m ou mais. */
+export interface LavaThread {
+  readonly from: number;
+  readonly to: number;
+  /** -1 na parede da esquerda de quem entra, 1 na da direita. */
+  readonly side: -1 | 1;
+  /** Sem ela, 1 m. */
+  readonly width?: number;
+}
+
+/** Claraboia: o meio do teto caiu até a encosta, em `long` metros do comprimento e na metade da largura do piso. */
+export interface Skylight {
+  /** Meio dela, em metros da boca. */
+  readonly ahead: number;
+  readonly long: number;
+}
+
 /** Gruta, como está escrita nos dados da ilha. Com o piso da boca debaixo d'água, é marinha. */
 export interface GrottoData {
   readonly kind: 'grotto';
@@ -37,6 +56,12 @@ export interface GrottoData {
   readonly through?: boolean;
   /** Solo do piso; sem ele, lodo na seca e areia na marinha. */
   readonly soil?: SoilKind;
+  /** Cor média da rocha; sem ela, a da região. */
+  readonly stone?: string;
+  /** Nas paredes, lâminas de vidro vulcânico em vez de dentes de pedra. */
+  readonly shards?: boolean;
+  readonly thread?: LavaThread;
+  readonly skylights?: readonly Skylight[];
 }
 
 /** Um corte da gruta, no espaço da peça: alturas a partir do piso da boca. */
@@ -67,6 +92,14 @@ export interface GrottoHood {
   readonly top: number;
 }
 
+/** O vão de uma claraboia, no espaço da peça: do teto ao terreno. */
+export interface GrottoShaft extends NavRect {
+  /** Teto da gruta, e o terreno mais baixo e o mais alto em volta. */
+  readonly crown: number;
+  readonly low: number;
+  readonly high: number;
+}
+
 /** O que o desenho lê da gruta. */
 export interface GrottoPlan {
   readonly kind: 'grotto';
@@ -76,6 +109,13 @@ export interface GrottoPlan {
   readonly sections: readonly GrottoSection[];
   readonly hoods: readonly GrottoHood[];
   readonly boulders: readonly Obstacle[];
+  readonly shafts: readonly GrottoShaft[];
+  readonly stone?: string;
+  readonly shards: boolean;
+  /** O fio de lava viva, no espaço da peça: a mesma linha que fere. */
+  readonly lava: LavaRun | null;
+  /** Altura do terreno, no espaço da peça. */
+  readonly ground: (x: number, z: number) => number;
 }
 
 export interface GrottoPiece extends SolidPiece {
@@ -155,7 +195,23 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
     }
     sections.push({ ...to, crown: crownOf(to.roof, to.half) });
   });
+  for (const { ahead, long } of data.skylights ?? []) {
+    // As beiras do vão são cortes, para a rocha acabar nelas.
+    for (const z of [-ahead + long / 2, -ahead - long / 2]) {
+      const at = sectionAt(sections, z);
+      const near = sections.findIndex((section, i) => i > 0 && i < sections.length - 1 && Math.abs(section.z - z) < 0.5);
+      if (near >= 0) sections[near] = at;
+      else sections.splice(sections.findIndex((section) => section.z < z), 0, at);
+    }
+  }
   const end = sections[sections.length - 1];
+  const shafts = (data.skylights ?? []).map(({ ahead, long }): GrottoShaft => {
+    const [z0, z1] = [-ahead - long / 2, -ahead + long / 2];
+    const open = sections.filter(({ z }) => z > z0 - 1e-6 && z < z1 + 1e-6);
+    const [x0, x1] = [Math.max(...open.map(({ center, half }) => center - half / 2)), Math.min(...open.map(({ center, half }) => center + half / 2))];
+    const around = [x0, (x0 + x1) / 2, x1].flatMap((x) => [z0, (z0 + z1) / 2, z1].map((z) => ground(x, z) - y));
+    return { x0, x1, z0, z1, crown: Math.max(...open.map(({ crown }) => crown)), low: Math.min(...around), high: Math.max(...around) };
+  });
 
   const hoodAt = (at: GrottoSection, inward: -1 | 1): GrottoHood => {
     // O teto e a largura do trecho coberto por ela, que só se conhecem com o comprimento: três rodadas bastam.
@@ -218,8 +274,16 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
     const roof = Math.min(a.roof, b.roof);
     const middle = Math.min(a.roof + a.crown, b.roof + b.crown) / 2;
     const over = (across: number): number => (hood ? hood.floor + hoodHeight(hood, across - hood.center) : crown + 0.5);
-    const spans = in0 < in1 ? [[left, in0, roof], [in0, in1, middle], [in1, right, roof]] : [[left, right, roof]];
+    const shaft = shafts.find(({ z0, z1 }) => a.z < z1 + 1e-6 && b.z > z0 - 1e-6);
+    const spans = shaft ? [[left, shaft.x0, roof], [shaft.x1, right, roof]] : in0 < in1 ? [[left, in0, roof], [in0, in1, middle], [in1, right, roof]] : [[left, right, roof]];
     for (const [x0, x1, y0] of spans) blocks.push({ x0, x1, z0: b.z, z1: a.z, y0, y1: Math.max(y0 + 0.3, over((x0 + x1) / 2)), ...(hood ? {} : { perch: false }) });
+  }
+  // Os lados da claraboia, até logo abaixo do terreno: quem cai nela desce reto.
+  for (const { x0, x1, z0, z1, crown, low } of shafts) {
+    const side = { y0: crown, y1: low - 0.05, perch: false };
+    if (side.y1 <= crown) continue;
+    blocks.push({ x0: x0 - 0.5, x1: x0, z0, z1, ...side }, { x0: x1, x1: x1 + 0.5, z0, z1, ...side });
+    blocks.push({ x0: x0 - 0.5, x1: x1 + 0.5, z0: z0 - 0.5, z1: z0, ...side }, { x0: x0 - 0.5, x1: x1 + 0.5, z0: z1, z1: z1 + 0.5, ...side });
   }
   if (!data.through) wall(end.center - end.half, end.z, end.center + end.half, end.z, end.floor, end.crown);
 
@@ -257,6 +321,11 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
     return { x: worldX(center, middle), z: worldZ(center, middle), heading, width: 2 * hole, depth: length + lip, y0: y + floor - 0.02, y1: y + floor + brow };
   });
 
+  for (const { x0, x1, z0, z1, crown, high } of shafts) {
+    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    holes.push({ x: worldX(cx, cz), z: worldZ(cx, cz), heading, width: x1 - x0, depth: z1 - z0, y0: y + crown, y1: y + high + 1 });
+  }
+
   // Só na água há casco para bater nela.
   const obstacles = [...boulders];
   if (wet) {
@@ -272,13 +341,22 @@ export function grottoPiece(data: GrottoData, island: Island, { terrainAt }: Pic
   }
 
   const kind = data.soil ?? (wet ? 'sand' : 'mud');
-  const soil = { kind, heat: 0 } as const;
+  const cold = { kind, heat: 0 } as const;
+  const lava = data.thread ? threadOf(data.thread, sections) : null;
+  // Os mesmos pontos no mundo, a partir da boca.
+  const run = lava && { width: lava.width, points: lava.points.map(([x, z]): Point => [worldX(x, z) - x0, worldZ(x, z) - z0]) };
   return {
     id, island: island.id, kind: 'grotto', x: x0, y, z: z0, heading,
     nav: { floors: [floorNav], ramps, walls, blocks },
-    obstacles, holes, soil: () => soil,
-    plan: { kind: 'grotto', region: island.region, soil: kind, wet, sections, hoods, boulders },
+    obstacles, holes, soil: run ? lavaSoil([run], { x: x0, z: z0 }, cold) : () => cold,
+    plan: { kind: 'grotto', region: island.region, soil: kind, wet, sections, hoods, boulders, shafts, stone: data.stone, shards: data.shards ?? false, lava, ground: (x, z) => ground(x, z) - y },
   };
+}
+
+/** A linha do fio de lava, encostada na parede de corte em corte. */
+function threadOf({ from, to, side, width = 1 }: LavaThread, sections: readonly GrottoSection[]): LavaRun {
+  const spots = [sectionAt(sections, -from), ...sections.filter(({ z }) => z < -from - 0.4 && z > -to + 0.4), sectionAt(sections, -to)];
+  return { width, points: spots.map(({ center, half, z }): Point => [center + side * (half - width / 2), z]) };
 }
 
 /** Limites da spec: boca, teto dos salões e dos corredores, e comprimento, na seca e na marinha. */
@@ -286,9 +364,12 @@ const DRY = { half: 1, mouth: 2.5, hall: 3, corridor: 2.5, longest: 90 };
 const WET = { half: 2.5, mouth: 4, hall: 3, corridor: 3, longest: 45 };
 /** A partir desta meia largura, é um salão. */
 const HALL = 2;
+/** Passagem ao lado do fio de lava, e altura de uma claraboia sobre o piso: fora do alcance de um salto. */
+const BESIDE_LAVA = 1.5;
+const SKYLIGHT = 3;
 
 /** O que há de errado com uma gruta no lugar em que está. */
-export function grottoProblems({ x, y, z, heading, plan: { wet, sections, hoods } }: GrottoPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
+export function grottoProblems({ x, y, z, heading, plan: { wet, sections, hoods, shafts, lava } }: GrottoPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
   const problems: string[] = [];
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const ground = (px: number, pz: number): number => terrainAt(x + px * cos - pz * sin, z + px * sin + pz * cos) - y;
@@ -317,6 +398,19 @@ export function grottoProblems({ x, y, z, heading, plan: { wet, sections, hoods 
     if (hoods.some(({ mouth, inward, length }) => (section.z - mouth) * inward < length)) continue;
     const rock = Math.min(...[-1, 0, 1].map((t) => ground(section.center + t * section.half, section.z))) - section.crown;
     if (rock < COVER) problems.push(`só ${rock.toFixed(1)} m de rocha sobre o teto, a ${-section.z} m da boca`);
+  }
+  for (const { x0, x1, z0, z1, crown, low } of shafts) {
+    const where = `claraboia a ${(-(z0 + z1) / 2).toFixed(1)} m da boca`;
+    if (Math.min(x1 - x0, z1 - z0) < 1) problems.push(`${where}: estreita demais`);
+    if (crown - Math.max(...[z0, z1].map((z) => sectionAt(sections, z).floor)) < SKYLIGHT) problems.push(`${where}: baixa demais`);
+    if (hoods.some(({ mouth, inward, length }) => ((inward < 0 ? z1 : z0) - mouth) * inward < length + 1)) problems.push(`${where}: debaixo da gola`);
+    if (low < crown + 0.5) problems.push(`${where}: o terreno não a cobre`);
+  }
+  if (lava) {
+    for (const [, z] of lava.points) {
+      const beside = 2 * sectionAt(sections, z).half - lava.width;
+      if (beside < BESIDE_LAVA - 1e-6) problems.push(`só ${beside.toFixed(1)} m ao lado da lava, a ${(-z).toFixed(1)} m da boca`);
+    }
   }
   if (wet) {
     const deepest = Math.min(...sections.map(({ floor }) => floor)) + y;

@@ -16,10 +16,10 @@ export interface PackedMesh {
   /** Quatro números por vértice; o quarto sobra. */
   readonly position: Int16Array;
   readonly normal: Int8Array;
-  /** Raiz da tinta linear, para os tons escuros não perderem degraus. */
+  /** Raiz da tinta linear, para os tons escuros não perderem degraus; o quarto número é o calor. */
   readonly tint: Uint8Array;
   readonly uv: Int16Array;
-  /** Código da superfície, céu visto de frente e do verso, e o lugar da peça, posto por quem a guarda. */
+  /** Código da superfície, céu visto de frente e do verso, e o lugar da peça e do pulso, posto por quem a guarda. */
   readonly look: Uint8Array;
   /** Triângulos de cada nível, contados a partir do primeiro vértice da peça. */
   readonly levels: readonly Uint32Array[];
@@ -81,10 +81,12 @@ function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPie
     normal.set(nx, ny, nz);
     const front = skyAt(1);
     const back = skyAt(-1);
+    const heat = piece.heat?.(point) ?? 0;
     index[i] = rows.add(
       [x * cos - z * sin, y, x * sin + z * cos],
       [nx * cos - nz * sin, ny, nx * sin + nz * cos],
       [colors[3 * i], colors[3 * i + 1], colors[3 * i + 2]],
+      heat,
       [uvs[2 * i] - shiftU, uvs[2 * i + 1] - shiftV],
       [layers[i], front, back],
     );
@@ -103,7 +105,7 @@ class VertexTable {
   private readonly row = new DataView(new ArrayBuffer(VERTEX_BYTES));
   private readonly rowWords = new Uint32Array(this.row.buffer);
 
-  add(position: readonly number[], normal: readonly number[], tint: readonly number[], uv: readonly number[], look: readonly number[]): number {
+  add(position: readonly number[], normal: readonly number[], tint: readonly number[], heat: number, uv: readonly number[], look: readonly number[]): number {
     const { row, rowWords } = this;
     this.low = Math.min(this.low, position[1]);
     this.high = Math.max(this.high, position[1]);
@@ -113,6 +115,7 @@ class VertexTable {
       row.setUint8(12 + k, Math.round(255 * Math.sqrt(clamp(tint[k], 0, 1))));
       row.setUint8(20 + k, look[k]);
     }
+    row.setUint8(15, Math.round(255 * clamp(heat, 0, 1)));
     row.setInt16(16, inShort(uv[0]), true);
     row.setInt16(18, inShort(uv[1]), true);
 
