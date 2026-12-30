@@ -48,6 +48,7 @@ export const brigantine: ShipConfig = {
   jib: { head: 14 },
   cannons: { perSide: 4, from: 0.35, to: 0.64, style: 'deck', traverse: (20 * Math.PI) / 180 },
   helm: { s: 0.1 },
+  ladder: { s: 0.3, width: 0.45 },
   anchors: 2,
   interior: {
     cabin: { castle: 0, floor: -0.8, windows: { stern: { count: 3, width: 0.75, height: 1 }, sides: [0.12] } },

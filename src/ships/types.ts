@@ -17,6 +17,8 @@ export interface ShipConfig {
   jib?: JibConfig;
   cannons: CannonConfig;
   helm: { s: number };
+  /** Escada no costado, uma por bordo, longe de canhões, enxárcias e escadas do convés. Largura em metros. */
+  ladder: { s: number; width: number };
   /** Âncoras nas bochechas da proa: 1 (só a estibordo) ou 2. */
   anchors: 1 | 2;
   /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */

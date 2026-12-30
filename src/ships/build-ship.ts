@@ -7,6 +7,7 @@ import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { HullShape } from './hull-shape';
 import { insideHull, touchesShip } from './hits';
+import type { ShipLadder } from './ladder';
 import type { Gun, RoomId } from './layout';
 import { roomAt, shipNav, windowRoom } from './nav';
 import { rainCover, type CoverSpan } from './rain-cover';
@@ -72,6 +73,8 @@ export interface ShipUserData {
   touch(point: Vec3): boolean;
   /** O que se opera com as mãos. */
   stations: readonly Station[];
+  /** Escadas de mão, por onde se sobe da água ao convés. */
+  ladders: readonly ShipLadder[];
   /** Portas, velas, timão, cabrestante e âncora. */
   parts: ShipParts;
 }
@@ -142,6 +145,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     hit: (point) => insideHull(shape, point),
     touch: (point) => touchesShip(shape, nav, point),
     stations: shipStations(config, shape, ctx.layout),
+    ladders: ctx.layout.ladders,
     parts,
   } satisfies ShipUserData;
 
