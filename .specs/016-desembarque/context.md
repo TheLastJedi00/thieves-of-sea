@@ -347,7 +347,7 @@ Em `advance()`, cada passo segue a ordem: âncora, velas e timão, deriva, conta
 
 ### Mar em volta do jogador
 
-A parte fina da malha segue o navio até 20 m dele. Dali a 60 m, o centro (o foco da água, na 013) passa aos poucos para o jogador. Sem isso, a 100 m do navio as ondas desenhadas e as calculadas divergiriam, e o nadador apareceria dentro ou fora da água. O mapa de sombras faz a mesma passagem, se a 013 ainda não a tiver.
+A parte fina da malha segue o navio até 10 m dele. Dali a 40 m (com 20 e 60 m, quem nada a 20 m perderia a onda de 6 m, e o erro passaria de 8 cm), o centro (o foco da água, na 013) passa aos poucos para o jogador. Sem isso, a 100 m do navio as ondas desenhadas e as calculadas divergiriam, e o nadador apareceria dentro ou fora da água. O mapa de sombras aceita a mesma passagem (`Lighting.centerShadows`), mas continua no navio: só ele projeta sombra, e levar o mapa embora apagaria as sombras dele para quem está na água.
 
 ## Controles
 

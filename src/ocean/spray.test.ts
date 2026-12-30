@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { generateSprayAtlas } from '../textures/spray-art';
-import { HULL_PARTICLES, MAX_PARTICLES, SHORE_PARTICLES, Spray, type ShoreBurst, type SprayBurst } from './spray';
+import { HULL_PARTICLES, MAX_PARTICLES, SHORE_PARTICLES, SMALL, Spray, type ShoreBurst, type SprayBurst } from './spray';
 
 const burst = (over: Partial<SprayBurst> = {}): SprayBurst => ({
   origin: new Vector3(0, 0, -6),
@@ -48,6 +48,32 @@ describe('jatos de água', () => {
     expect(weak.height).toBeLessThanOrEqual(1.5);
     expect(strong.height).toBeGreaterThan(4);
     expect(strong.height).toBeLessThanOrEqual(6);
+  });
+
+  it('quem entra na água ou sai dela levanta um jato pequeno em volta, mais alto na queda', () => {
+    const measure = (strength: number) => {
+      const spray = new Spray(1000);
+      spray.plunge({ origin: new Vector3(3, 0.4, -6), strength, seed: 5, time: 1000 });
+      const { origin, velocity, life } = spray.geometry.attributes;
+      const used = Array.from({ length: MAX_PARTICLES }, (_, i) => i).filter((i) => velocity.getY(i) > 0);
+      // Miúdas, e nenhuma na faixa da costa.
+      for (const i of used) {
+        expect(i).toBeLessThan(HULL_PARTICLES);
+        expect(life.getZ(i)).toBeGreaterThanOrEqual(SMALL);
+        expect(Math.hypot(origin.getX(i) - 3, origin.getZ(i) + 6)).toBeLessThan(0.8);
+      }
+      // Para todos os lados: nenhuma metade fica vazia.
+      const headings = used.map((i) => Math.atan2(velocity.getZ(i), velocity.getX(i))).sort((a, b) => a - b);
+      headings.push(headings[0] + 2 * Math.PI);
+      expect(Math.max(...headings.slice(1).map((heading, i) => heading - headings[i]))).toBeLessThan(Math.PI);
+      return { count: used.length, height: Math.max(...used.map((i) => velocity.getY(i))) ** 2 / (2 * 9.81) };
+    };
+    const [weak, strong] = [measure(0), measure(1)];
+    expect(weak.count).toBeLessThan(strong.count);
+    expect(strong.count).toBeLessThanOrEqual(36);
+    expect(weak.height).toBeLessThan(0.5);
+    expect(strong.height).toBeGreaterThan(1);
+    expect(strong.height).toBeLessThanOrEqual(2);
   });
 
   it('reaproveita as partículas mais antigas', () => {

@@ -116,8 +116,6 @@ hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medid
 const ocean = new Ocean();
 stage.scene.add(ocean);
 
-const submersion = new Submersion();
-
 const clock = new SeaClock();
 const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
@@ -125,6 +123,7 @@ const cliffSpray = new CliffSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
+const submersion = new Submersion((bubbles) => battle.effects.emit(bubbles), spray);
 volcanoes = new Volcanoes(stage.scene, clock.now(), effects!.fewPlumes);
 // O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
 let sea = LIVE_SEA;
@@ -371,7 +370,7 @@ stage.onUpdate((dt) => {
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
   const eye = stage.camera.position;
   // O jogador só sai do navio na spec do desembarque; até lá, quem mergulha é a câmera livre.
-  submersion.update(stage.camera, { surface: waterHeight(sea, eye.x, eye.z, now), dry: !dev?.flying || ocean.isInsideHull(eye) });
+  submersion.update(stage.camera, { surface: waterHeight(sea, eye.x, eye.z, now), dry: !dev?.flying || ocean.isInsideHull(eye), t: now });
   const { depth } = submersion;
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
