@@ -1,8 +1,9 @@
 import { toShip, turnToWorld } from '../combat/flight';
 import type { ShipPose } from '../sea/ship-motion';
-import { pointVelocity, settleTilt, type Body, type Frame } from './frames';
+import { changeFrame, pointVelocity, settleTilt, WORLD, type Body, type Frame } from './frames';
 import { pushOut, type HullSolid } from './hull-body';
-import { overlaps, PLAYER_RADIUS, STEP_HEIGHT, type NavSpace, type Vec3 } from './nav';
+import { climb, grab, ladderInReach, letGoLadder, type Ladder } from './ladder';
+import { overlaps, PLAYER_RADIUS, STEP_HEIGHT, type NavSpace, type Place, type Vec3 } from './nav';
 import { EYE_HEIGHT, MAX_FRAME, STEP_TIME, stepPlayer, turn } from './player';
 import { DIVE_KEEL, EYE_AFLOAT, EYE_DIPPED, ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
 
@@ -12,7 +13,10 @@ import { DIVE_KEEL, EYE_AFLOAT, EYE_DIPPED, ledgeAhead, stepSwim, SWIM_FROM, wad
  */
 
 /** Teclas seguradas agora. Os toques saem delas: o corpo guarda o que estava apertado no passo anterior. */
-export type BodyInput = WaterInput;
+export interface BodyInput extends WaterInput {
+  /** Agarrar ou soltar uma escada. Quem chama só a passa quando não há outro alvo na mira. */
+  readonly use?: boolean;
+}
 
 /** O que há em volta do corpo, no mundo. */
 export interface Surroundings {
@@ -20,6 +24,8 @@ export interface Surroundings {
   readonly waterAt: WaterAt;
   /** Navios e lugares fixos por perto. */
   readonly hosts?: readonly Host[];
+  /** Escadas do mundo. */
+  readonly ladders?: readonly Ladder[];
 }
 
 /** Um lugar com espaço próprio: navio ou lugar fixo. */
@@ -27,6 +33,13 @@ export interface Host {
   readonly frame: Frame;
   /** Casco, contra quem está do lado de fora. */
   readonly solid: HullSolid | null;
+  /** Piso, paredes e teto, no espaço dele. */
+  readonly space: Place;
+  /** Se o ponto está dentro da borda, visto de cima. */
+  holds(x: number, z: number): boolean;
+  /** Altura da borda no ponto: é por cima dela que se entra. */
+  brim(x: number, z: number): number;
+  readonly ladders?: readonly Ladder[];
 }
 
 /** O que o corpo tocou num passo. Daqui saem o dano, os sons e os respingos. */
@@ -57,10 +70,51 @@ const VAULT_STEPS = Math.round(VAULT_TIME / STEP_TIME);
 
 /** Avança `STEP_TIME` segundos, até o instante `t`. */
 export function stepBody(body: Body, input: BodyInput, around: Surroundings, t: number): Step {
-  const jumped = input.jump === true && !body.jumpHeld;
-  const { body: moved, contact } = body.vault ? only(stepVault(body)) : outside(body, input, jumped, around, t);
-  return { body: { ...settleTilt(moved), jumpHeld: input.jump === true }, contact };
+  const { body: moved, contact } = act(body, input, around, t);
+  const grip = !input.use ? 'up' : moved.grip === 'up' ? 'down' : moved.grip;
+  return { body: { ...settleTilt(moved), jumpHeld: input.jump === true, grip }, contact };
 }
+
+function act(body: Body, input: BodyInput, around: Surroundings, t: number): Step {
+  if (body.vault) return only(stepVault(body));
+  const jumped = input.jump === true && !body.jumpHeld;
+  const host = hostOf(body, around);
+  const frame = host?.frame ?? WORLD;
+  if (body.mode === 'ladder') return only(leaveHost(onLadder(body, input, jumped, ladderOf(body, host, around)), host, t));
+  if (input.use && body.grip !== 'spent') {
+    const reached = ladderInReach(body, frame, around.hosts ?? [], around.ladders ?? [], t);
+    if (reached) return only(grab(body, frame, reached, t));
+  }
+  return host ? aboard(body, input, host, t) : outside(body, input, jumped, around, t);
+}
+
+/** O lugar em cujo espaço o corpo está, ou `null` no mundo. */
+function hostOf({ frame }: Body, { hosts = [] }: Surroundings): Host | null {
+  if (frame === WORLD.id) return null;
+  const host = hosts.find((h) => h.frame.id === frame);
+  if (!host) throw new Error(`O corpo está em ${frame}, que não está em volta`);
+  return host;
+}
+
+const ladderOf = ({ ladder }: Body, host: Host | null, { ladders = [] }: Surroundings): Ladder | null => (host ? (host.ladders ?? []) : ladders).find(({ id }) => id === ladder) ?? null;
+
+function onLadder(body: Body, input: BodyInput, jumped: boolean, ladder: Ladder | null): Body {
+  if (!ladder) return { ...body, mode: 'air', ladder: null };
+  if (jumped || (input.use && body.grip === 'up')) return { ...letGoLadder(body, ladder, jumped), grip: input.use ? 'spent' : 'up' };
+  const { body: at, arrived } = climb(body, ladder, input.moveY, input.burden);
+  return arrived ? { ...vaultTo(at, ladder.landing), ladder: null } : at;
+}
+
+/** Um passo dentro de um navio ou de um lugar fixo. */
+function aboard(body: Body, input: BodyInput, host: Host, t: number): Step {
+  const walked = stepPlayer(body, input, host.space);
+  const contact: Contact | null = !body.grounded && walked.grounded ? { kind: 'land', t, speed: -body.vy, depth: 0 } : null;
+  return { body: leaveHost({ ...body, ...walked, mode: walked.grounded ? 'walk' : 'air' }, host, t), contact };
+}
+
+/** Passa ao mundo quem está solto do lado de fora da borda. */
+const leaveHost = (body: Body, host: Host | null, t: number): Body =>
+  !host || body.mode === 'ladder' || body.vault || host.holds(body.x, body.z) ? body : changeFrame(body, host.frame, WORLD, t);
 
 /** Um passo no mundo, sem entrar em casco nenhum. */
 function outside(body: Body, input: BodyInput, jumped: boolean, around: Surroundings, t: number): Step {
@@ -189,7 +243,7 @@ export class BodySim {
   private previous: Body;
   private tick: number;
   /** Teclas tocadas desde o último passo, mesmo que já soltas. */
-  private taps = { jump: false, dive: false };
+  private taps = { jump: false, dive: false, use: false };
 
   constructor(
     private current: Body,
@@ -216,16 +270,16 @@ export class BodySim {
   /** Leva o corpo até o instante `t` e diz o que ele tocou. `input` é o que se segurou desde a chamada anterior. */
   update(t: number, input: BodyInput, around: Surroundings): Contact[] {
     const contacts: Contact[] = [];
-    this.taps = { jump: this.taps.jump || input.jump === true, dive: this.taps.dive || input.dive === true };
+    this.taps = { jump: this.taps.jump || input.jump === true, dive: this.taps.dive || input.dive === true, use: this.taps.use || input.use === true };
     const target = tickAt(t) + 1;
     this.tick = Math.max(this.tick, target - MAX_STEPS);
     while (this.tick < target) {
       this.tick++;
       const { body, contact } = stepBody(this.current, { ...input, ...this.taps }, around, this.tick * STEP_TIME);
-      this.previous = this.current;
+      this.previous = body.frame === this.current.frame ? this.current : changeFrame(this.current, frameOf(this.current, around), frameOf(body, around), (this.tick - 1) * STEP_TIME);
       this.current = body;
       if (contact) contacts.push(contact);
-      this.taps = { jump: input.jump === true, dive: input.dive === true };
+      this.taps = { jump: input.jump === true, dive: input.dive === true, use: input.use === true };
     }
     return contacts;
   }
@@ -242,5 +296,7 @@ export class BodySim {
     return { ...feet, y: feet.y + EYE_HEIGHT };
   }
 }
+
+const frameOf = (body: Body, around: Surroundings): Frame => hostOf(body, around)?.frame ?? WORLD;
 
 const tickAt = (t: number): number => Math.floor(t / STEP_TIME + TICK_SLACK);

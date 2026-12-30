@@ -33,6 +33,8 @@ export interface Body extends PlayerState {
   readonly mode: BodyMode;
   /** Escada em que está, só no modo `ladder`. */
   readonly ladder: string | null;
+  /** Altura das mãos na escada, em metros do pé dela. */
+  readonly rung: number;
   /** Inclinação da cabeça para o lado, em radianos, que sobrou do balanço do navio, e os passos até ela sumir. */
   readonly tilt: number;
   readonly tiltSteps: number;
@@ -42,6 +44,8 @@ export interface Body extends PlayerState {
   readonly vault: (Readonly<Vec3> & { readonly steps: number }) | null;
   /** Se a tecla de saltar estava apertada no passo anterior. */
   readonly jumpHeld: boolean;
+  /** A tecla de agarrar: solta, apertada, ou apertada desde que largou uma escada, quando não agarra outra. */
+  readonly grip: 'up' | 'down' | 'spent';
 }
 
 export const createBody = (frame: FrameId, x: number, y: number, z: number, yaw = 0): Body => ({
@@ -49,11 +53,13 @@ export const createBody = (frame: FrameId, x: number, y: number, z: number, yaw 
   frame,
   mode: 'walk',
   ladder: null,
+  rung: 0,
   tilt: 0,
   tiltSteps: 0,
   surface: null,
   vault: null,
   jumpHeld: false,
+  grip: 'up',
 });
 
 /** Tempo em que a inclinação que sobra se desfaz, em segundos. */

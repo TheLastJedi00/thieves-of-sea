@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { stepBody, type BodyInput, type Surroundings } from '../player/body';
+import { stepBody, type BodyInput, type Host, type Surroundings } from '../player/body';
 import { createBody, type Body, type Frame } from '../player/frames';
+import type { HullSolid } from '../player/hull-body';
 import type { Vec3 } from '../player/nav';
 import { EYE_HEIGHT, STEP_TIME } from '../player/player';
 import { toShip, toWorld } from '../combat/flight';
@@ -19,6 +20,8 @@ const insideHull = (shape: HullShape, p: Vec3): boolean => {
   return belowRail(shape, p) && p.y > -shape.keelDepth(shape.sAtZ(p.z, p.y)) && p.z < (p.y >= shape.counterY ? shape.transomZ(c, p.y) : shape.sectionPointAt(0, p.y).z);
 };
 const random = (seed: number) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+/** Um navio de que só importa o casco. */
+const outsideOf = (frame: Frame, solid: HullSolid): Host => ({ frame, solid, space: { floors: [], ramps: [], walls: [], blocks: [] }, holds: () => false, brim: () => Infinity });
 const NOW = 31_400_000;
 const sea = steadySea('open');
 const deep = landSpaceOf({ terrainAt: () => -40, slopeAt: () => 0, soilAt: () => ({ kind: 'sand', heat: 0 }) });
@@ -56,7 +59,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('casco por 
     const around: Surroundings = {
       land: deep,
       waterAt: (x, z, t) => surfaceAt(seaMoment(sea, t, { originX: x, originZ: z }), 0, 0).height,
-      hosts: [{ frame, solid }],
+      hosts: [outsideOf(frame, solid)],
     };
     const next = random(11);
     const start = toWorld(poseAt(NOW), { x: beam / 2 + 2, y: -1.4, z: 0 });
@@ -93,7 +96,7 @@ describe('entre o casco e uma pedra', () => {
     // Um paredão a prumo a estibordo, e o navio que chega de lado até encostar nele.
     const wall = landSpaceOf({ terrainAt: (x) => (x > 6 ? 12 : -20), slopeAt: () => 0, soilAt: () => ({ kind: 'rock', heat: 0 }) });
     const frame: Frame = { id: 'galleon', poseAt: (t) => ({ x: Math.min(t, 2), y: 0, z: 0, heading: 0, pitch: 0, roll: 0 }) };
-    const around: Surroundings = { land: wall, waterAt: () => 0, hosts: [{ frame, solid }] };
+    const around: Surroundings = { land: wall, waterAt: () => 0, hosts: [outsideOf(frame, solid)] };
     let body: Body = { ...createBody('world', 5.6, -1.45, 0), mode: 'swim', grounded: false };
     for (let i = 1; i < 240; i++) ({ body } = stepBody(body, { moveX: 0, moveY: 0 }, around, i * STEP_TIME));
     const local = { x: body.x - 2, y: body.y + EYE_HEIGHT, z: body.z };
