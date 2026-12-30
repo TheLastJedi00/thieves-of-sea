@@ -55,6 +55,8 @@ const normal = new Vector3();
 
 /** Vértices por fatia: o céu de cada um pode custar caro numa gruta. */
 const SLICE = 6;
+/** Face com mais textura que isto, em metros, não cabe em 16 bits contada de uma quina. */
+const WIDE = 120;
 
 function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPiece, sin: number, cos: number): Work<Uint32Array> {
   const [positions, normals, colors, uvs, layers] = ['position', 'normal', 'color', SURFACE_UV_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE].map((name) => geometry.getAttribute(name).array);
@@ -74,8 +76,12 @@ function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPie
     const [nx, ny, nz] = [normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]];
     // A textura repete a cada 2 m: cada triângulo cabe perto do zero, seja qual for o comprimento da peça.
     if (i % 3 === 0) {
-      shiftU = 2 * Math.round(uvs[2 * i] / 2);
-      shiftV = 2 * Math.round(uvs[2 * i + 1] / 2);
+      [shiftU, shiftV] = [0, 1].map((k) => {
+        const [first, ...others] = [uvs[2 * i + k], uvs[2 * i + 2 + k], uvs[2 * i + 4 + k]];
+        // Numa parede de 140 m, a face vai do pé ao alto: conta-se do meio dela.
+        const wide = others.some((other) => Math.abs(other - first) > WIDE);
+        return 2 * Math.round((wide ? (Math.min(first, ...others) + Math.max(first, ...others)) / 2 : first) / 2);
+      });
     }
     point.set(x, y, z);
     normal.set(nx, ny, nz);

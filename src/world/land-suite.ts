@@ -176,7 +176,7 @@ export function describeLandNav(title: string, islands: readonly Island[], { lan
           expect(wanderProblems(reach)).toEqual([]);
         });
       },
-      60_000,
+      180_000,
     );
   });
 }

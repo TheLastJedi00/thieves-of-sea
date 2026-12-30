@@ -32,6 +32,8 @@ const UPHILL = 1.5;
 
 /** Quanto a ponta de um arco pode fugir da linha da parede. */
 const ARCH_GAP = 0.5;
+/** Parede mais longa que isto passa das posições de 16 bits da malha, com as pontas das quinas. */
+const LONGEST = 210;
 const offLine = ({ ax, az, bx, bz }: Side, x: number, z: number): number => {
   const [ex, ez] = [bx - ax, bz - az];
   const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
@@ -50,6 +52,10 @@ export function cliffProblems(island: Island, land: Pick<Land, 'terrainAt'>, sol
     if (sides.reduce((sum, { ax, az, bx, bz }) => sum + ax * bz - bx * az, 0) <= 0) problems.push(`maciço ${i + 1}: contorno no sentido anti-horário`);
     if (sides.some(({ ax, az, bx, bz }) => Math.hypot(bx - ax, bz - az) < 2)) problems.push(`maciço ${i + 1}, de ${height} m: lado de menos de 2 m`);
   });
+  for (const { a, b } of massifs.flatMap(({ walls }) => walls)) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length > LONGEST) problems.push(`parede de ${length.toFixed(0)} m, a partir de (${a.join(', ')})`);
+  }
   (island.valleys ?? []).forEach(({ path, width }, i) => {
     if (width < valleyWidth(step)) problems.push(`vale ${i + 1}: ${width} m de largura`);
     path.slice(1).forEach((to, k) => {
