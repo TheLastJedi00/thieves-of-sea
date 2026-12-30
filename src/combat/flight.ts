@@ -113,14 +113,16 @@ export function toWorld(pose: ShipPose, point: Vec3): Vec3 {
   return { x: p.x + pose.x, y: p.y + pose.y, z: p.z + pose.z };
 }
 
-/** Ponto do mundo no espaço do navio. */
-export function toShip(pose: ShipPose, point: Vec3): Vec3 {
-  const d = { x: point.x - pose.x, y: point.y - pose.y, z: point.z - pose.z };
-  // As colunas da rotação são os eixos do navio no mundo: a inversa é projetar em cada uma.
-  const axes = [{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }].map((axis) => turnToWorld(pose, axis));
-  const [x, y, z] = axes.map((a) => a.x * d.x + a.y * d.y + a.z * d.z);
-  return { x, y, z };
+/** Leva um vetor dos eixos do mundo aos do navio: o inverso de `turnToWorld`. */
+export function turnToShip({ heading, pitch, roll }: ShipPose, { x, y, z }: Vec3): Vec3 {
+  const [cr, sr, cp, sp, ch, sh] = [Math.cos(roll), Math.sin(roll), Math.cos(pitch), Math.sin(pitch), Math.cos(-heading), Math.sin(-heading)];
+  const [x1, z2] = [x * ch - z * sh, x * sh + z * ch];
+  const [y1, z1] = [y * cp + z2 * sp, -y * sp + z2 * cp];
+  return { x: x1 * cr + y1 * sr, y: -x1 * sr + y1 * cr, z: z1 };
 }
+
+/** Ponto do mundo no espaço do navio. */
+export const toShip = (pose: ShipPose, point: Vec3): Vec3 => turnToShip(pose, { x: point.x - pose.x, y: point.y - pose.y, z: point.z - pose.z });
 
 /**
  * Lançamento de um ponto do navio: sai com `speed` na direção `dir`, somada à velocidade do ponto,

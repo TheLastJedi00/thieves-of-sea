@@ -8,6 +8,8 @@ import { STEP_HEIGHT, type Vec3 } from './nav';
 /** Distâncias do centro da porta, em metros: a diferença evita que ela fique batendo. */
 export const OPEN_DISTANCE = 1.2;
 export const CLOSE_DISTANCE = 1.6;
+/** Quanto antes a porta se abre para quem corre: a folha sai antes de o corpo chegar. */
+export const RUN_MARGIN = 0.8;
 /** Segundos de um lado ao outro. */
 export const SWING_TIME = 0.35;
 /** Giro da folha aberta (95°). */
@@ -17,6 +19,9 @@ const LEVEL = 3 * STEP_HEIGHT;
 
 /** Centro da soleira. */
 export type DoorSill = Readonly<Vec3>;
+
+/** Pés de um jogador, e se ele corre. */
+export type Passer = Readonly<Vec3> & { readonly running?: boolean };
 
 export interface DoorState {
   /** Para onde a porta vai. */
@@ -28,9 +33,9 @@ export interface DoorState {
 export const CLOSED_DOOR: DoorState = { opening: false, swing: 0 };
 
 /** Avança `dt` segundos: abre com alguém perto e só fecha quando todos se afastam. */
-export function stepDoor(state: DoorState, sill: DoorSill, players: readonly Readonly<Vec3>[], dt: number): DoorState {
+export function stepDoor(state: DoorState, sill: DoorSill, players: readonly Passer[], dt: number): DoorState {
   const limit = state.opening ? CLOSE_DISTANCE : OPEN_DISTANCE;
-  const opening = players.some((p) => Math.abs(p.y - sill.y) <= LEVEL && Math.hypot(p.x - sill.x, p.z - sill.z) < limit);
+  const opening = players.some((p) => Math.abs(p.y - sill.y) <= LEVEL && Math.hypot(p.x - sill.x, p.z - sill.z) < limit + (p.running ? RUN_MARGIN : 0));
   const swing = Math.min(1, Math.max(0, state.swing + ((opening ? 1 : -1) * Math.max(dt, 0)) / SWING_TIME));
   return { opening, swing };
 }

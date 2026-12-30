@@ -1,4 +1,5 @@
 import { Group, LineSegments, Mesh, Object3D, Vector3 } from 'three';
+import type { HullSolid } from '../player/hull-body';
 import type { ShipNav, Vec3 } from '../player/nav';
 import type { Station } from '../player/targeting';
 import { bakeAmbientOcclusion } from './ambient-occlusion';
@@ -7,6 +8,7 @@ import { glowPoints, type GlowPoint } from './glow-points';
 import { hullCutout, type HullCutout } from './hull-cutout';
 import { hullProfile, type HullProfile } from './hull-profile';
 import { HullShape } from './hull-shape';
+import { hullSolid } from './hull-solid';
 import { insideHull, touchesShip } from './hits';
 import type { ShipLadder } from './ladder';
 import type { Gun, RoomId } from './layout';
@@ -55,6 +57,8 @@ export interface ShipUserData {
   masts: readonly MastConfig[];
   /** Por onde o jogador anda. */
   nav: ShipNav;
+  /** O casco por fora, contra quem nada ou cai. */
+  solid: HullSolid;
   /** Cômodo coberto em que está um ponto do navio, ou `null` a céu aberto. */
   roomAt(point: Readonly<Vec3>): RoomId | null;
   /** Perfil do casco para tirar a água de dentro dele. */
@@ -139,6 +143,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
     handling: config.handling,
     masts: config.masts,
     nav,
+    solid: hullSolid(shape),
     roomAt: ({ x, y, z }) => roomAt(ctx.layout, shape, x, y, z)?.id ?? null,
     cutout: hullCutout(shape, config),
     profile: hullProfile(shape, config),

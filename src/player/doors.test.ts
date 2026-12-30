@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSED_DOOR, CLOSE_DISTANCE, OPEN_ANGLE, OPEN_DISTANCE, SWING_TIME, doorAngle, stepDoor, type DoorState } from './doors';
+import { RUN_SPEED } from './player';
 
 const sill = { x: 0, y: 1, z: 0 };
 const at = (z: number, y = 1, x = 0) => [{ x, y, z }];
@@ -34,6 +35,15 @@ describe('portas automáticas', () => {
       }
     }
     expect(stepDoor(OPEN, sill, [], 10).swing).toBe(0);
+  });
+
+  it('abrem a 2 m de quem corre, e já saíram do caminho quando ele chega', () => {
+    const runner = (z: number) => [{ x: 0, y: 1, z, running: true }];
+    expect(stepDoor(CLOSED_DOOR, sill, runner(2.01), 1).swing).toBe(0);
+    let door = CLOSED_DOOR;
+    for (let z = 2.2; z > 0.25; z -= RUN_SPEED / 60) door = stepDoor(door, sill, runner(z), 1 / 60);
+    expect(door.swing).toBeCloseTo(1);
+    expect(stepDoor(OPEN, sill, runner(2.3), 1).swing).toBe(1);
   });
 
   it('contam quem está na escada ao lado, mas não em outro convés', () => {
