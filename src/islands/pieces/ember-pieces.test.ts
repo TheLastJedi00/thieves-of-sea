@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { QUALITY } from '../../atmosphere/quality';
 import { ISLANDS } from '../../world/islands';
 import { lavaEdge } from '../../world/lava';
 import type { KitPiece } from '../../world/pieces';
 import { sectionAt, type GrottoPiece } from '../../world/pieces/grotto';
 import { GRAY_WOOD, type WreckPiece } from '../../world/pieces/wreck';
-import { SOLIDS } from '../../world/solids';
+import { findSpotsOf } from '../../world/places';
+import { placed, SOLIDS } from '../../world/solids';
 import { drawnPiece } from './drawn-piece';
 import type { RuinPart, RuinPiece } from '../../world/pieces/ruin';
 import { ruinPiece } from '../../world/pieces/ruin';
@@ -37,6 +39,16 @@ describe('grutas do Mar das Brasas', () => {
       } else expect(value).toBeLessThanOrEqual(0.4);
     }
     expect(live).toBeGreaterThan(100);
+  });
+});
+
+describe('achados das grutas quentes', () => {
+  it.each(grottos.filter(({ plan }) => plan.lava).map((piece) => [piece.id, piece] as const))('%s: há um, a 1,5 m ou mais do fio', (_, piece) => {
+    const { localX, localZ } = placed(piece);
+    const found = findSpotsOf(ISLANDS.find(({ id }) => id === piece.island)!).filter(({ kind, y }) => kind === 'grotto' && Math.abs(y - piece.y) < 25);
+    const inside = found.map(({ x, z }) => [localX(x, z), localZ(x, z)] as const).filter(([, z]) => z < 0 && z > piece.plan.sections.at(-1)!.z);
+    expect(inside).toHaveLength(1);
+    for (const [x, z] of inside) expect(lavaEdge([piece.plan.lava!], x, z)).toBeGreaterThanOrEqual(1.5);
   });
 });
 
@@ -93,5 +105,20 @@ describe('orçamento das peças do Mar das Brasas', () => {
     const budget = plan.kind === 'grotto' ? 1500 * Math.max(1, -plan.sections[plan.sections.length - 1].z / 45) : 1200;
     expect(trianglesOf(near)).toBeLessThanOrEqual(budget);
     expectSound(near, { grotto: 1.65, wreck: 1.3, ruin: 1.2, tower: 1.2 }[plan.kind]);
+  });
+
+  it('somadas, as peças de cada ilha cabem no nível Baixo, mesmo de perto e com o render submerso', () => {
+    const rows = islands.map((island) => {
+      const drawn = SOLIDS.piecesOf(island).flatMap((piece) => {
+        const [near, middle, far] = ([0, 1, 2] as const).map((level) => meshOf(piece, level));
+        near.computeBoundingBox();
+        // Entram também no render submerso as que têm algo abaixo de 1 m.
+        const wet = piece.y + near.boundingBox!.min.y < 1 ? trianglesOf(near) : 0;
+        return [[trianglesOf(near), trianglesOf(middle), trianglesOf(far), trianglesOf(near) + wet]];
+      });
+      return [island.id, ...[0, 1, 2, 3].map((k) => drawn.reduce((sum, row) => sum + row[k], 0))] as const;
+    });
+    console.info(`Triângulos das peças por ilha (perto, médio, longe, perto com a água):\n${rows.filter(([, near]) => near > 0).map((row) => row.join(' ')).join('\n')}`);
+    for (const [id, , , , total] of rows) expect(total, id).toBeLessThanOrEqual(QUALITY.low.pieceTriangles);
   });
 });

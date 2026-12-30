@@ -189,10 +189,13 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { path: [[0, 3, 34], [-30, -34, 10], [-52, -62, 3.2]], width: 17, bank: 2.8 },
       // Boca da Galeria de Vidro, rumo 0.
       { path: [[0, 116, 2.4], [0, 93, 3.4]], width: 10, bank: 3 },
+      // Um chão de cinza na crista, onde se cava.
+      { path: [[22, 45, 86]], width: 13, bank: 1.2 },
     ],
     trails: [GLASS.trail, { path: [[4, 122], [0, 114], [0, 94]], width: 3 }, { path: [[-52, -62], [-42, -49]], width: 3 }],
     soils: [
       { kind: 'lava', x: -28, z: -30, radius: 60, across: 12, turn: 318 },
+      { kind: 'cinder', tone: 2, x: 22, z: 45, radius: 6 },
       { kind: 'basalt', x: 34, z: 26, radius: 70, across: 9, turn: 25, above: 20 },
       { kind: 'cinder', tone: 2, x: 26, z: 32, radius: 13, across: 9, turn: 25 },
       { kind: 'cinder', cinder: 'pumice', tone: 1, x: -30, z: 70, radius: 60, across: 15, turn: 225, above: 3 },
