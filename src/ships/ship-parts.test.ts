@@ -1,6 +1,8 @@
 import { Mesh, Vector3, type BufferAttribute, type Group } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createControls, dropAnchor, haulSail, steer } from '../controls/ship-controls';
+import { toWorld } from '../combat/flight';
+import type { ShipPose } from '../sea/ship-motion';
+import { ANCHOR_CABLE, ANCHOR_DROP_TIME, createControls, dropAnchor, haulSail, steer } from '../controls/ship-controls';
 import { SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import type { ShipUserData } from './build-ship';
 import { HullShape } from './hull-shape';
@@ -106,6 +108,34 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('peças m�
     ratios.sort((a, b) => a - b);
     expect(ratios[Math.floor(ratios.length / 2)]).toBeGreaterThan(0.9);
     expect(ratios[Math.floor(ratios.length / 2)]).toBeLessThan(1.15);
+  });
+
+  it('a âncora desce até o fundo com o cabo, e não se move dali com o balanço', () => {
+    const down = dropAnchor(start, 0);
+    const heave = (t: number): ShipPose => ({ x: 3100, z: -2200, heading: 2.1, y: Math.sin(t), pitch: 0.12 * Math.sin(t * 0.7), roll: 0.2 * Math.cos(t) });
+    /** A âncora no mundo, com 12 m de água. */
+    const seen = (t: number): Vector3[] => {
+      const pose = heave(t);
+      parts.pose(down, PLACE, t, { pose, groundAt: () => -12 });
+      return posed(ship, 'moving', 'anchor').map((p) => {
+        const { x, y, z } = toWorld(pose, p);
+        return new Vector3(x, y, z);
+      });
+    };
+    // Toca o fundo quando 12 dos 30 m de cabo correram, e não antes.
+    const touches = (12 / ANCHOR_CABLE) * ANCHOR_DROP_TIME;
+    expect(extent(seen(touches * 0.9), 'y')[0]).toBeGreaterThan(-12);
+    const landed = seen(touches);
+    expect(extent(landed, 'y')[0]).toBeLessThan(-12);
+    expect(extent(landed, 'y')[0]).toBeGreaterThan(-12.6);
+    for (const t of [touches + 1, 10, 17.3]) seen(t).forEach((p, i) => expect(p.distanceTo(landed[i])).toBeLessThan(0.001));
+    // Sem fundo ao alcance, ela fica pendurada no fim do cabo.
+    const deep = heave(20);
+    parts.pose(down, PLACE, 20, { pose: deep, groundAt: () => -90 });
+    expect(extent(posed(ship, 'moving', 'anchor').map((p) => new Vector3(0, toWorld(deep, p).y, 0)), 'y')[0]).toBeCloseTo(-ANCHOR_CABLE, 0);
+    // Recolhida, volta ao turco.
+    parts.pose(start, PLACE, 20, { pose: heave(20), groundAt: () => -12 });
+    expect(extent(posed(ship, 'moving', 'anchor'), 'y')[0]).toBeGreaterThan(0.5);
   });
 
   it('os controles põem velas, timão, âncora e cabrestante no lugar', () => {

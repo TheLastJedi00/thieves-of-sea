@@ -1,3 +1,4 @@
+import { seated, seatAt, type Seat } from '../controls/seat';
 import type { SeaState } from '../sea/sea-state';
 import { courseAt, shipPose, type FloatingHull, type ShipCourse, type ShipPose } from '../sea/ship-motion';
 import type { Frame, FrameId } from './frames';
@@ -6,6 +7,8 @@ import type { Frame, FrameId } from './frames';
 export interface Heading {
   readonly course: ShipCourse;
   readonly sea: SeaState;
+  /** O casco no fundo, se encalhou. */
+  readonly seat?: Seat;
 }
 
 /** Instantes por segundo em que o balanço é calculado; entre eles, uma curva suave passa por quatro. */
@@ -27,11 +30,11 @@ export function shipFrame(id: FrameId, hull: FloatingHull, now: () => Heading): 
   return {
     id,
     poseAt(t) {
-      const { course, sea } = now();
-      if (course !== last?.course || sea !== last.sea) {
+      const { course, sea, seat } = now();
+      if (course !== last?.course || sea !== last.sea || seat !== last.seat) {
         nodes.clear();
         poses.clear();
-        last = { course, sea };
+        last = { course, sea, seat };
       }
       const known = poses.get(t);
       if (known) return known;
@@ -47,7 +50,7 @@ export function shipFrame(id: FrameId, hull: FloatingHull, now: () => Heading): 
       const [a, b, c, d] = [nodeAt(k - 1), nodeAt(k), nodeAt(k + 1), nodeAt(k + 2)];
       const u = t * NODES - k;
       const smooth = (of: keyof Sway): number => through(a[of], b[of], c[of], d[of], u);
-      const pose: ShipPose = { ...courseAt(course, t), y: smooth('y'), pitch: smooth('pitch'), roll: smooth('roll') };
+      const pose = seated({ ...courseAt(course, t), y: smooth('y'), pitch: smooth('pitch'), roll: smooth('roll') }, seatAt(seat, t));
       if (poses.size >= KEPT) poses.clear();
       poses.set(t, pose);
       return pose;

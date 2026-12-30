@@ -1,8 +1,8 @@
 import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
-import { Matrix4 } from 'three';
+import { Matrix4, type Vector3 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
-import { anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
+import { ANCHOR_CABLE, anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { ShipLamps } from './lamps';
@@ -12,7 +12,7 @@ import { sailAngle, trimsAt } from '../controls/sailing';
 import type { ShipPlace } from '../sea/ship-motion';
 import { relativeWind } from '../sea/wind';
 import type { PartPoses } from './part-poses';
-import { ANCHOR_PART, CAPSTAN_PART, anchorPose, capstanPose } from './parts/anchor';
+import { ANCHOR_PART, CAPSTAN_PART, anchorPose, anchorRest, capstanPose, type Mooring } from './parts/anchor';
 import { JIB_PART, yardsPart } from './parts/context';
 import { chestsOf, FIRE_PART, fireSlide, lidPart, lidPose, PAN_PART, panPose, roastPart } from './parts/galley';
 import { browningSlide } from './item-models';
@@ -34,7 +34,7 @@ const LID_SPEED = 4;
 export class ShipParts {
   readonly doors: Doors;
   readonly lamps: ShipLamps;
-  private readonly anchorY: number;
+  private readonly anchorRest: Vector3;
   private readonly foremast: number;
   private readonly vanes: readonly Vane[];
   private highlighted: string | null = null;
@@ -49,7 +49,7 @@ export class ShipParts {
     this.lamps = new ShipLamps(layout.lamps);
     this.doors = new Doors(layout.wallOpenings, poses);
     this.vanes = windVanes(config, shape, layout);
-    this.anchorY = shape.gunwaleY(1);
+    this.anchorRest = anchorRest(config, shape);
     this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
   }
 
@@ -105,8 +105,8 @@ export class ShipParts {
     });
   }
 
-  /** Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante `t`. */
-  pose(controls: ShipControls, place: ShipPlace, t: number): void {
+  /** `mooring` diz onde está o fundo, para a âncora. Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante `t`. */
+  pose(controls: ShipControls, place: ShipPlace, t: number, mooring: Mooring = { pose: { ...place, y: 0, pitch: 0, roll: 0 }, groundAt: () => -ANCHOR_CABLE }): void {
     const { poses } = this;
     const { masts, jib } = this.config;
     const wind = relativeWind(place, t);
@@ -128,7 +128,7 @@ export class ShipParts {
     this.lamps.update(controls.lamps, poses);
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);
-    poses.move(ANCHOR_PART, anchorPose(this.anchorY, depth));
+    poses.move(ANCHOR_PART, anchorPose(this.anchorRest, depth, mooring));
     poses.move(CAPSTAN_PART, capstanPose(this.layout.capstan, depth));
   }
 }

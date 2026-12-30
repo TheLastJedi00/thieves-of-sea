@@ -46,6 +46,7 @@ import { SeaClock } from './sea/clock';
 import { LIVE_SEA, changeSea, liveShare, seaWeather } from './sea/sea-state';
 import { courseAt, type ShipPlace } from './sea/ship-motion';
 import { waterHeight } from './sea/waves';
+import type { Mooring } from './ships/parts/anchor';
 import { SHIPS, buildShip } from './ships';
 import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
@@ -149,7 +150,7 @@ let vessel: Vessel | null = null;
 function launchVessel(object: Object3D, config: ShipConfig, key: string, place: ShipPlace, t: number): Vessel {
   const { parts, stores, guns } = object.userData as ShipUserData;
   const own: Vessel = {
-    ...deckOf(object, key, key === OTHER, () => ({ course: own.voyage.course, sea })),
+    ...deckOf(object, key, key === OTHER, () => ({ course: own.voyage.course, sea, seat: own.voyage.seat })),
     controls: moor(createControls(config, parts.lamps.spots.length), depthAt(place)),
     voyage: startVoyage(place, t),
     gear: createGear(stores, guns.length),
@@ -158,6 +159,7 @@ function launchVessel(object: Object3D, config: ShipConfig, key: string, place: 
   return own;
 }
 const depthAt = ({ x, z }: Pick<ShipPlace, 'x' | 'z'>): number => -terrainAt(x, z);
+const mooringOf = ({ frame }: Vessel, t: number): Mooring => ({ pose: frame.poseAt(t), groundAt: terrainAt });
 const OTHER = 'other';
 const fleet = (): Vessel[] => [vessel, other].filter((ship) => ship !== null);
 
@@ -381,12 +383,14 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const own = vessel!;
   const { object: ship, data } = own;
-  own.voyage = advance(own.voyage, own.controls, data, now).voyage;
+  const passage = advance(own.voyage, own.controls, data, now);
+  own.voyage = passage.voyage;
+  if (player.deck === own) for (const { strength, t } of passage.groundings) battle.jolt(strength, t);
   floatShip(own, now);
   submersion.release(stage.camera);
   if (other) {
     floatShip(other, now);
-    other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
+    other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now, mooringOf(other, now));
     other.data.parts.poseGuns(other.gear.cannons, now);
   }
 
@@ -452,7 +456,7 @@ stage.onUpdate((dt) => {
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
   handle(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
   data.parts.highlight(target);
-  data.parts.pose(own.controls, courseAt(own.voyage.course, now), now);
+  data.parts.pose(own.controls, courseAt(own.voyage.course, now), now, mooringOf(own, now));
   data.parts.poseStove(own.gear.stove, now);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   data.parts.poseGuns(own.gear.cannons, now);
@@ -493,7 +497,8 @@ stage.onUpdate((dt) => {
     setAfloat(sight > 0 ? [own, other] : [own]);
   }
   cliffSpray.update(eye, sea, now);
-  hullSpray.update(afloat.map(splashing), sea, now);
+  // Encalhado, o casco não bate nas ondas.
+  hullSpray.update(afloat.filter(({ voyage }) => !voyage.aground).map(splashing), sea, now);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
@@ -531,7 +536,7 @@ hud.createSelector(
     readingCamera.reset();
     grip = EMPTY_GRIP;
     input.release();
-    data.parts.pose(vessel.controls, place, now);
+    data.parts.pose(vessel.controls, place, now, mooringOf(vessel, now));
     floatShip(vessel, now);
     showcase.show(ship, config.name);
     items?.dispose();

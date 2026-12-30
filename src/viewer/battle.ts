@@ -126,6 +126,11 @@ export class Battle {
     this.last = t;
   }
 
+  /** Uma batida do casco em que se está. `strength` de 0 a 1. */
+  jolt(strength: number, t: number): void {
+    this.shocks = [...this.shocks, { t, strength }];
+  }
+
   /** Some com tudo o que voa, brilha ou treme: o navio foi para outro lugar do mapa. */
   reset(): void {
     this.projectiles.reset();

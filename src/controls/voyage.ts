@@ -4,6 +4,7 @@ import { velocityTo, windHeading } from '../sea/wind';
 import type { HullProfile } from '../ships/hull-profile';
 import type { MastConfig, ShipConfig } from '../ships/types';
 import { isStill, runAground, struggle, type Aground } from './aground';
+import { settle, type Seat } from './seat';
 import { SEABED, shockOf, type Grounding, type Seabed } from './grounding';
 import { yieldsAt } from './sailing';
 import { anchorGrip, driveAt, movedSince, type ShipControls } from './ship-controls';
@@ -22,6 +23,8 @@ export interface Voyage {
   readonly tick: number;
   /** Encalhado desde quando e como sai, ou `null`. */
   readonly aground: Aground | null;
+  /** O casco se assentando no fundo ou se soltando dele. Só do balanço: a rota não o lê. */
+  readonly seat?: Seat;
 }
 
 /** A rota levada adiante e os choques do caminho, em ordem. */
@@ -43,13 +46,14 @@ export const startVoyage = ({ x, z, heading }: ShipPlace, t: number): Voyage => 
 });
 
 /** A mesma viagem, contada `seconds` mais tarde: adianta o relógio sem mover o navio (painel de desenvolvimento). */
-export const postpone = ({ course, tick, aground }: Voyage, seconds: number): Voyage => {
+export const postpone = ({ course, tick, aground, seat }: Voyage, seconds: number): Voyage => {
   const { startedAt, speedAt = startedAt, turnAt = startedAt } = course;
   const ticks = Math.round(seconds * TICKS);
   return {
     course: { ...course, startedAt: startedAt + seconds, speedAt: speedAt + seconds, turnAt: turnAt + seconds },
     tick: tick + ticks,
     aground: aground && { ...aground, at: aground.at + seconds, effort: { ...aground.effort, since: aground.effort.since + seconds }, tide: aground.tide && aground.tide + ticks },
+    ...(seat ? { seat: { ...seat, at: seat.at + seconds } } : {}),
   };
 };
 
@@ -82,7 +86,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
   if (last <= voyage.tick) return { voyage, groundings: [] };
   const { profile } = ship;
   const groundings: Grounding[] = [];
-  let { course, aground } = voyage;
+  let { course, aground, seat } = voyage;
   /** Metros que o navio ainda anda, para qualquer lado, sem tocar em nada. */
   let room = 0;
   for (let tick = voyage.tick + 1; tick <= last; tick++) {
@@ -97,6 +101,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
         if (!stirred && aground.effort.rate === 0 && isStill(course, time)) tick += quiet;
         continue;
       }
+      seat = settle(seat, null, courseAt(course, time).heading, time);
       stirred = true;
     }
 
@@ -124,6 +129,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
     const { x, z } = velocityAt(course, time);
     course = haltAt(course, time);
     aground = runAground(seabed, profile, courseAt(course, time), contact, x === 0 && z === 0 ? null : Math.atan2(x, -z), time);
+    seat = settle(seat, aground, courseAt(course, time).heading, time);
   }
-  return { voyage: { course, tick: last, aground }, groundings };
+  return { voyage: { course, tick: last, aground, ...(seat ? { seat } : {}) }, groundings };
 }
