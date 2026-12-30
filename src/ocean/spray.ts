@@ -32,6 +32,12 @@ const SHORE_JETS: Record<'wall' | 'blowhole', { count: Span; height: Span; width
 };
 /** Lado de uma partícula da costa, em metros: são poucas para uma parede inteira. As do casco têm 1 m. */
 const SHORE_SIZE = 2.2;
+/** O jato de um corpo que passa pela superfície, em metros, da entrada de mansinho à queda do convés. */
+const PLUNGE = { count: [9, 36], height: [0.35, 1.6], width: [0.15, 0.4], lean: 0.7 } as const;
+/** Lado das partículas dele, em metros. */
+const PLUNGE_SIZE = 0.45;
+/** Lados em que ele se abre. */
+const PETALS = 3;
 /** Duração da saída da água, em segundos: o jato sobe como cortina, não como estouro. */
 const EMISSION = 0.3;
 
@@ -66,6 +72,7 @@ interface Jet {
   width: number;
   /** Quanto a água se abre para os lados e para fora. */
   lean: number;
+  small?: boolean;
 }
 
 /** Faixa de partículas: a próxima a usar, a partir da primeira. */
@@ -77,12 +84,14 @@ interface Band {
 
 const STILL = new Vector3();
 const SPRITES = SPRAY_GRID * SPRAY_GRID;
+/** Somado ao índice do sprite numa partícula miúda. */
+export const SMALL = 2 * SPRITES;
 
 const VERTEX = /* glsl */ `
 #include <common>
 attribute vec3 origin; // a partir da malha, que fica perto da câmera
 attribute vec3 velocity;
-attribute vec3 life; // nascimento, duração, sprite (os índices da segunda metade são espelhados)
+attribute vec3 life; // nascimento, duração, sprite (os índices da segunda metade são espelhados, e os de ${SMALL} em diante, miúdos)
 uniform float time;
 varying vec3 vAtmosphereRay;
 varying vec2 vSpriteUv;
@@ -97,12 +106,14 @@ void main() {
   vWear = age / life.y;
   vec3 center = origin + velocity * age - vec3(0.0, 0.5 * ${GRAVITY.toFixed(2)} * age * age, 0.0);
   vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
-  mvPosition.xy += position.xy * (gl_InstanceID < ${HULL_PARTICLES} ? 1.0 : ${SHORE_SIZE.toFixed(1)});
+  // O jato de quem mergulha nasce em volta dos olhos dele: colada neles, a partícula encolhe, ou taparia a tela.
+  float plunge = ${PLUNGE_SIZE} * smoothstep(0.4, 2.2, length(mvPosition.xyz));
+  mvPosition.xy += position.xy * (life.z >= ${SMALL}.0 ? plunge : gl_InstanceID < ${HULL_PARTICLES} ? 1.0 : ${SHORE_SIZE.toFixed(1)});
   gl_Position = projectionMatrix * mvPosition;
   vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);
   float sprite = mod(life.z, ${SPRITES}.0);
   vec2 cell = vec2(mod(sprite, ${SPRAY_GRID}.0), floor(sprite / ${SPRAY_GRID}.0));
-  vec2 corner = life.z < ${SPRITES}.0 ? position.xy : vec2(-position.x, position.y);
+  vec2 corner = mod(life.z, ${SMALL}.0) < ${SPRITES}.0 ? position.xy : vec2(-position.x, position.y);
   vSpriteUv = (cell + corner + 0.5) / ${SPRAY_GRID}.0;
 }
 `;
@@ -200,7 +211,17 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
     this.launch(this.shore, { ...burst, carry: STILL }, { count: lerp(...count, strength), speed: speedTo(lerp(...height, strength)), width: lerp(...width, strength), lean });
   }
 
-  private launch(band: Band, { origin, outward, carry, seed, time }: Pick<SprayBurst, 'origin' | 'outward' | 'carry' | 'seed' | 'time'>, { count, speed, width, lean }: Jet): void {
+  /** Lança o jato de alguém que entra na água ou sai dela em `origin`, na superfície, para todos os lados. */
+  plunge({ origin, strength, seed, time }: Pick<SprayBurst, 'origin' | 'strength' | 'seed' | 'time'>): void {
+    const { count, height, width, lean } = PLUNGE;
+    const jet = { count: lerp(...count, strength) / PETALS, speed: speedTo(lerp(...height, strength)), width: lerp(...width, strength), lean, small: true };
+    for (let i = 0; i < PETALS; i++) {
+      const heading = (i * 2 * Math.PI) / PETALS + (seed % 7);
+      this.launch(this.hull, { origin, outward: new Vector3(Math.sin(heading), 0, Math.cos(heading)), carry: STILL, seed: seed + i, time }, jet);
+    }
+  }
+
+  private launch(band: Band, { origin, outward, carry, seed, time }: Pick<SprayBurst, 'origin' | 'outward' | 'carry' | 'seed' | 'time'>, { count, speed, width, lean, small }: Jet): void {
     const rng = new Rng(seed);
     const { origin: from, velocity, life } = this.geometry.attributes;
     for (let n = 0; n < Math.round(count); n++) {
@@ -216,7 +237,7 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       velocity.setXYZ(i, carry.x * 0.75 + outward.x * out - outward.z * along, up, carry.z * 0.75 + outward.z * out + outward.x * along);
       // Cortina embaixo, respingos no alto.
       const sprite = reach > 0.82 ? 2 + rng.int(2) : reach > 0.65 ? 1 + rng.int(3) : rng.int(3);
-      life.setXYZ(i, time - this.start + rng.next() * EMISSION, (2 * up) / GRAVITY, sprite + (rng.chance(0.5) ? SPRITES : 0));
+      life.setXYZ(i, time - this.start + rng.next() * EMISSION, (2 * up) / GRAVITY, sprite + (rng.chance(0.5) ? SPRITES : 0) + (small ? SMALL : 0));
     }
     for (const attribute of [from, velocity, life]) attribute.needsUpdate = true;
   }

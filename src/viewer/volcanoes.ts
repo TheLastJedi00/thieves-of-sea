@@ -38,6 +38,8 @@ export class Volcanoes {
   private readonly peak = MOUNTAIN.mouth!;
   private readonly pulsing = volcanoes().map(({ id }) => id).filter(isPulsing);
   private last = -Infinity;
+  /** O olho está debaixo d'água: nem o marco nem a fumaça se veem. */
+  submerged = false;
   /** O brilho de cada boca, para `LampGlow`. */
   beacons: readonly Beacon[] = [];
 
@@ -78,11 +80,18 @@ export class Volcanoes {
     effects.follow(eye);
     effects.put(field.advance(t, eye));
     effects.update(t, atmosphere);
+    effects.visible &&= !this.submerged;
   }
 
   /** Desenha as ilhas com `draw`, com o marco na distância dele, e deixa à silhueta o que falta dele. */
   drawLandmark(terrain: Terrain, eye: Vector3, draw: () => void): void {
     const { silhouette, view } = this;
+    if (this.submerged) {
+      terrain.landmark = null;
+      silhouette.visible = false;
+      draw();
+      return;
+    }
     terrain.landmark = { island: silhouette.island, sight: silhouette.sightAt(view!, eye) };
     draw();
     silhouette.update(view!, eye, terrain.sightOf(silhouette.island));

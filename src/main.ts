@@ -3,6 +3,7 @@ import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
 import { stormSkyAt } from './atmosphere/storm-sky';
+import { underwater } from './atmosphere/underwater';
 import { stormsAt } from './climate/storms';
 import { changeHour, shownDay, steadyHour } from './atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from './combat/cannon';
@@ -23,8 +24,10 @@ import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
+import { focusOf } from './ocean/focus';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
+import { waterColorAt } from './ocean/shallows';
 import { SHORE_MAP_BYTES } from './ocean/shore-map';
 import { Spray } from './ocean/spray';
 import { aimInfo, routeLabel } from './controls/chart-info';
@@ -61,6 +64,7 @@ import { placeShip } from './viewer/ship-placement';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase, disposeModel } from './viewer/showcase';
 import { Stage } from './viewer/stage';
+import { Submersion } from './viewer/submersion';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
@@ -119,6 +123,7 @@ const cliffSpray = new CliffSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
+const submersion = new Submersion((bubbles) => battle.effects.emit(bubbles), spray);
 volcanoes = new Volcanoes(stage.scene, clock.now(), effects!.fewPlumes);
 // O mar da região e a hora do relógio; só o painel de desenvolvimento impõe outros.
 let sea = LIVE_SEA;
@@ -341,7 +346,8 @@ stage.onUpdate((dt) => {
   const { object: ship, data } = own;
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
-  ocean.update(sea, now, dev?.flying ? stage.camera.position : ship.position);
+  submersion.release(stage.camera);
+  ocean.update(sea, now, focusOf(ship.position, dev?.flying ? stage.camera.position : ship.position));
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);
@@ -354,7 +360,7 @@ stage.onUpdate((dt) => {
   const actions = dev?.flying ? NO_INPUT : read;
   if (dev?.outside) {
     const waterAt = (x: number, z: number): number => waterHeight(sea, x, z, now);
-    dev.update(dt, ship, read, waterAt, (x, z) => Math.max(terrainAt(x, z), waterAt(x, z)));
+    dev.update(dt, ship, read, waterAt, terrainAt);
   } else {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
@@ -363,13 +369,22 @@ stage.onUpdate((dt) => {
   }
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
   const eye = stage.camera.position;
+  // O jogador só sai do navio na spec do desembarque; até lá, quem mergulha é a câmera livre.
+  submersion.update(stage.camera, { surface: waterHeight(sea, eye.x, eye.z, now), dry: !dev?.flying || ocean.isInsideHull(eye), t: now });
+  const { depth } = submersion;
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
   const storms = stormsAt(now);
   const share = liveShare(sea, now);
-  const { atmosphere, sky } = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share });
+  const air = stormSkyAt(atmosphereAt(moment, weather.mix, border, weather.ash), { storms, t: now, eye, day: moment, weather, border, share });
+  // Debaixo d'água, a névoa é a água, e as tempestades ficam do lado de fora.
+  const atmosphere = depth === null ? air.atmosphere : underwater(air.atmosphere, { mix: weather.mix, color: waterColorAt(weather.mix, eye.x, eye.z) }, depth);
+  const sky = depth === null ? air.sky : { ...air.sky, walls: [] };
   stage.lighting.update(atmosphere, sky);
+  ocean.seeFromBelow(depth === null ? null : air.atmosphere);
+  islands.underwater = volcanoes.submerged = depth !== null;
   rain.update(sea, weather, now, atmosphere.rain);
+  rain.visible = depth === null;
   const feet = dev?.outside ? null : firstPerson.feet;
   const room = feet && data.roomAt(feet);
   const sight = feet && firstPerson.sight;
@@ -425,16 +440,18 @@ stage.onUpdate((dt) => {
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   glow.update([own, ...(other ? [other] : [])].map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
+  glow.visible &&= depth === null;
 
   if (feet) battle.shakeCamera(stage.camera, now);
   islands.fauna.asleep = day.to === 'clock' ? 'clock' : day.to === 'night';
   volcanoes.drawLandmark(islands.terrain, eye, () => islands.update(stage.camera, atmosphere, weather.mix, now, dt));
 
-  // Dentro de um cômodo quase não se vê o mar: sem reflexo nem transparência para calcular.
+  // Dentro de um cômodo quase não se vê o mar, e debaixo d'água, só o avesso dele: sem reflexo nem transparência para calcular.
   const indoors = room !== null;
-  ocean.passes.enabled = !indoors;
+  const seesSea = !indoors && depth === null;
+  ocean.passes.enabled = seesSea;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && atmosphere.sunDisc + atmosphere.moonDisc > 0;
-  stage.lighting.rays.enabled = effects.sunRays && !indoors;
+  stage.lighting.rays.enabled = effects.sunRays && seesSea;
   stage.lighting.rays.covered = islands.sunCover;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors, atmosphere.night, data.parts.lamps.litIn(room), dt);
 });
@@ -477,6 +494,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, lighthouse, volcanoes, volley } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, firstPerson, input, quality, dev, vessel: () => vessel, other: () => other, grip: () => grip, battle, lighthouse, volcanoes, volley } });
 
 stage.start();

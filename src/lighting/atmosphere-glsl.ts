@@ -73,11 +73,15 @@ uniform float atmosphereStormTop;
 uniform vec3 atmosphereStormLow;
 uniform vec3 atmosphereStormHigh;
 ${STORM_DEPTH_GLSL}
-/** Céu na direção \`dir\` (unitária), sem disco nem estrelas. Abaixo do horizonte, segue a cor dele. */
-vec3 atmosphereSky(vec3 dir) {
-  vec3 color = mix(atmosphereHorizon, atmosphereZenith, 1.0 - exp(-4.0 * max(dir.y, 0.0)));
+/** Céu dessas cores na direção \`dir\` (unitária), sem disco nem estrelas. Abaixo do horizonte, segue a cor dele. */
+vec3 skyOf(vec3 horizon, vec3 zenith, vec3 glow, vec3 dir) {
+  vec3 color = mix(horizon, zenith, 1.0 - exp(-4.0 * max(dir.y, 0.0)));
   float facing = max(dot(dir, atmosphereSun), 0.0);
-  return color + atmosphereGlow * (0.35 * pow(facing, 6.0) + 0.65 * pow(facing, 40.0));
+  return color + glow * (0.35 * pow(facing, 6.0) + 0.65 * pow(facing, 40.0));
+}
+
+vec3 atmosphereSky(vec3 dir) {
+  return skyOf(atmosphereHorizon, atmosphereZenith, atmosphereGlow, dir);
 }
 
 /** Quanto a névoa encobre um ponto a \`ray\` da câmera; a mesma conta de \`fogAt\`. */

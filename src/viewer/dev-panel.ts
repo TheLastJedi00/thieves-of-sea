@@ -183,7 +183,7 @@ export class DevPanel {
     return this.view === 'free';
   }
 
-  /** Move a câmera de fora. `floorAt` dá a altura do chão ou da água, o que for mais alto. */
+  /** Move a câmera de fora. `floorAt` dá a altura do chão, também do fundo do mar: a câmera livre mergulha. */
   update(dt: number, ship: Object3D, actions: InputActions, waterAt: (x: number, z: number) => number, floorAt: (x: number, z: number) => number): void {
     if (this.view === 'orbit') {
       this.orbit.update(ship, waterAt);

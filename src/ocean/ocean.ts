@@ -1,4 +1,5 @@
-import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
+import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshBasicMaterial, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
+import type { Atmosphere } from '../atmosphere/atmosphere';
 import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { seaWeather, type SeaState } from '../sea/sea-state';
 import { seaMoment, surfaceAt } from '../sea/waves';
@@ -6,6 +7,7 @@ import { HullCutouts, type OceanShip } from './hull-cutouts';
 import { CENTER_STEP, createOceanGrid, drawnIndices } from './ocean-grid';
 import { SHORE } from './shore-map';
 import { surfPhase } from './surf';
+import { createAirUniforms, createUndersideMaterial, setAir } from './underside-material';
 import { createWaterMaterial, createWaterUniforms, updateWaterUniforms } from './water-material';
 import { WaterPasses } from './water-passes';
 import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -15,7 +17,7 @@ import { createWaveUniforms, setWaveUniforms } from './wave-glsl';
  * lógica usa (`src/sea`). A parte fina, o detalhe e a janela da costa acompanham o foco, e a água é
  * recortada dentro dos cascos.
  */
-export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
+export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicMaterial> {
   /** Renders extras da transparência e do reflexo: chamar `passes.render` antes de cada quadro. */
   readonly passes = new WaterPasses();
   private readonly cutouts = new HullCutouts();
@@ -29,7 +31,10 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     ...createWaveUniforms(),
     /** O foco, a partir do centro da malha. */
     waveFocus: { value: new Vector2() },
+    ...createAirUniforms(),
   };
+  private readonly surface = createWaterMaterial(this.uniforms);
+  private readonly underside = createUndersideMaterial(this.uniforms);
 
   constructor() {
     super();
@@ -37,7 +42,7 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.name = 'ocean';
     // O deslocamento só existe na GPU, e a malha cerca sempre o foco.
     this.frustumCulled = false;
-    this.material = createWaterMaterial(this.uniforms);
+    this.material = this.surface;
     this.receiveShadow = true;
   }
 
@@ -49,8 +54,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
   }
 
   /**
-   * Leva a malha ao foco e as ondas ao instante `t`. O foco é onde está quem olha: o navio, a câmera livre
-   * ou o jogador fora dele. Os cascos têm detalhe em volta de qualquer jeito. Chamar depois de mover os navios.
+   * Leva a malha ao foco e as ondas ao instante `t`. O foco vem de `focusOf`: o navio ou, longe
+   * dele, quem olha. Os cascos têm detalhe em volta de qualquer jeito. Chamar depois de mover os navios.
    */
   update(state: SeaState, t: number, focus: { readonly x: number; readonly z: number }): void {
     const x = Math.round(focus.x / CENTER_STEP) * CENTER_STEP;
@@ -67,6 +72,17 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial> {
     this.cutouts.update(this.position);
     this.passes.center.copy(this.position);
     this.passes.mirrorHeight = this.waterUnderShip(state, t);
+  }
+
+  /** O ponto está dentro do casco de um navio, onde não há água. */
+  isInsideHull(point: Readonly<Vector3>): boolean {
+    return this.cutouts.contains(point);
+  }
+
+  /** Mostra a superfície por dentro, com o céu `air` do lado de fora, ou, com `null`, por cima. É sempre um draw call. */
+  seeFromBelow(air: Atmosphere | null): void {
+    this.material = air ? this.underside : this.surface;
+    if (air) setAir(this.uniforms, air);
   }
 
   /** O Three.js chama antes de desenhar a malha, já com a câmera do quadro no lugar. */

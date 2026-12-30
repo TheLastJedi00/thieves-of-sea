@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { atmosphereAt } from '../atmosphere/atmosphere';
 import { shownDay, steadyHour } from '../atmosphere/day';
 import { OrbitCamera, WATER_CLEARANCE } from './orbit';
-import { VIEW_RANGE } from './stage';
+import { VIEW_RANGE } from './view-range';
 
 /** Elemento mínimo para o OrbitControls no Node. */
 const element = () => {
