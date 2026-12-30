@@ -4,6 +4,7 @@ import { wrapAngle } from '../sea/wind';
 import type { Island } from './islands';
 import { lavaEdge } from './lava';
 import { LAND, type Land } from './land';
+import { needleAt } from './needles';
 import { lot, seedOf } from './random';
 import { SOLIDS, type Solids } from './solids';
 import { finish, type Work } from './work-queue';
@@ -12,11 +13,11 @@ import { finish, type Work } from './work-queue';
  * Animais das ilhas. Só ambiente: a posição sai do relógio do mar e de sorteios fixos, e todo cliente vê o
  * mesmo sem transmitir nada. Não há estado: qualquer instante se calcula sozinho.
  */
-export const ANIMAL_KINDS = ['gull', 'crab', 'pig', 'hen', 'fish', 'lizard', 'frigate', 'bat'] as const;
+export const ANIMAL_KINDS = ['gull', 'crab', 'pig', 'hen', 'fish', 'lizard', 'frigate', 'bat', 'cormorant', 'seal'] as const;
 export type AnimalKind = (typeof ANIMAL_KINDS)[number];
 
 /** Quantos cabem numa ilha: a soma dos grupos. `fish` conta os peixes, com até 8 por cardume. */
-export const ANIMAL_LIMITS: Readonly<Record<AnimalKind, number>> = { gull: 12, crab: 12, pig: 6, hen: 8, fish: 24, lizard: 12, frigate: 12, bat: 12 };
+export const ANIMAL_LIMITS: Readonly<Record<AnimalKind, number>> = { gull: 12, crab: 12, pig: 6, hen: 8, fish: 24, lizard: 12, frigate: 12, bat: 12, cormorant: 8, seal: 6 };
 export const SCHOOL = 8;
 
 /** Um bando, ou um cardume, e o círculo em que vive. */
@@ -46,7 +47,7 @@ export interface AnimalPose {
   /** Passada, batida de asa ou de cauda: fase, em radianos, e força, de 0 a 1. */
   readonly beat: number;
   readonly effort: number;
-  /** Cabeça no chão, comendo, de 0 a 1. */
+  /** Cabeça no chão, de 0 a 1. No corvo-marinho, o quanto as asas estão abertas. */
   readonly graze: number;
   /** Deitado ou pousado, de 0 a 1. */
   readonly rest: number;
@@ -64,7 +65,7 @@ export type Asleep = 'clock' | boolean;
 // Quem anda
 // ---------------------------------------------------------------------------
 
-export type Walker = 'crab' | 'pig' | 'hen' | 'lizard';
+export type Walker = 'crab' | 'pig' | 'hen' | 'lizard' | 'cormorant' | 'seal';
 export interface Gait {
   /** Raio do corpo e o alcance dos passeios, em metros. */
   readonly body: number;
@@ -86,6 +87,10 @@ export const GAITS: Readonly<Record<Walker, Gait>> = {
   hen: { body: 0.25, range: 6, lowest: 0.8, highest: Infinity, speed: 0.9, pause: 5, stride: 22 },
   // Passa o dia estendido na pedra quente e só de vez em quando muda de lugar.
   lizard: { body: 0.4, range: 5, lowest: 0.5, highest: 14, speed: 0.8, pause: 22, stride: 9 },
+  // Quase sempre parado, de asas abertas a secar.
+  cormorant: { body: 0.25, range: 3, lowest: 0.4, highest: 14, speed: 0.5, pause: 26, stride: 20 },
+  // Estendida na laje, com a água por perto para onde fugir.
+  seal: { body: 0.75, range: 6, lowest: 0.15, highest: 4, speed: 0.7, pause: 34, stride: 7 },
 };
 /** Tempo de se virar e de deitar ou levantar, em segundos. */
 const TURN = 0.7;
@@ -206,6 +211,7 @@ function* settle(island: Island, land: Pick<Land, 'terrainAt' | 'slopeAt'>, soli
   const animals: Animal[] = [];
   const { terrainAt } = land;
   let number = 0;
+  const needles = (island.needles ?? []).map((needle) => ({ ...needleAt(needle, needle.height), y: needle.height }));
 
   const isFree = footing(island, land, solids);
   const isOpen = (a: Spot, b: Spot, gait: Gait): boolean => {
@@ -259,9 +265,16 @@ function* settle(island: Island, land: Pick<Land, 'terrainAt' | 'slopeAt'>, soli
         const middle = within(seed, 0, x, z, radius);
         let ground = 0;
         for (let k = 0; k < 32; k++) ground = Math.max(ground, terrainAt(middle.x + orbit * Math.sin(k), middle.z + orbit * Math.cos(k)));
-        // Pousa na praia ou no capim; sem lugar, dorme boiando.
+        // Pousa numa agulha do lugar dele, na praia ou no capim; sem lugar, dorme boiando.
+        const tops = needles.filter((top) => Math.hypot(top.x - gx, top.z - gz) < radius + orbit);
+        for (const top of tops) ground = Math.max(ground, top.y);
         let perch = { x: middle.x, y: 0.05, z: middle.z };
-        for (let i = 0; i < TRIES; i++) {
+        const top = tops[Math.floor(lot(seed, 0, 10) * tops.length)];
+        if (top) {
+          const [away, angle] = [0.8 * top.radius * Math.sqrt(lot(seed, 0, 11)), 2 * Math.PI * lot(seed, 0, 12)];
+          perch = { x: island.x + top.x + away * Math.sin(angle), y: top.y, z: island.z + top.z + away * Math.cos(angle) };
+        }
+        for (let i = 0; i < TRIES && !top; i++) {
           const spot = within(seed, i + 1, x, z, radius);
           if (!isFree(spot.x, spot.z, GAITS.hen)) continue;
           perch = { ...spot, y: terrainAt(spot.x, spot.z) };
@@ -314,6 +327,13 @@ const bearing = (from: Spot, to: Spot): number => Math.atan2(to.x - from.x, from
 /** De um rumo a outro, pelo lado mais curto. */
 const turned = (from: number, to: number, f: number): number => from + wrapAngle(to - from) * f;
 
+/** Fuça e cisca em pulsos, cada um no seu ritmo; quem descansa muda de pose bem devagar. */
+function grazing(kind: Walker, own: number, t: number): number {
+  if (kind === 'hen') return Math.max(0, Math.sin(t * (4 + own))) * smoothstep(-0.2, 0.3, Math.sin(t * 0.9 + 9 * own));
+  if (kind === 'cormorant' || kind === 'seal') return smoothstep(-0.6, -0.1, Math.sin(t * (0.16 + 0.06 * own) + 9 * own));
+  return smoothstep(-0.5, 0.1, Math.sin(t * 0.5 + 9 * own)) * (0.85 + 0.15 * Math.sin(3 * t));
+}
+
 function wander(animal: Wanderer, id: number, t: number, asleep: Asleep, terrainAt: Land['terrainAt']): AnimalPose {
   const { kind, seed, stops, bedTurn, cycle } = animal;
   const gait = GAITS[kind];
@@ -357,8 +377,9 @@ function wander(animal: Wanderer, id: number, t: number, asleep: Asleep, terrain
     if (sleeps) rest = Math.max(rest, smoothstep(TURN, TURN + LIE, arrived));
     else graze = smoothstep(0.4, 1.2, arrived) * smoothstep(0, 0.8, cycle - at);
   }
-  // Fuça e cisca em pulsos, cada um no seu ritmo.
-  graze *= kind === 'hen' ? Math.max(0, Math.sin(t * (4 + own))) * smoothstep(-0.2, 0.3, Math.sin(t * 0.9 + 9 * own)) : smoothstep(-0.5, 0.1, Math.sin(t * 0.5 + 9 * own)) * (0.85 + 0.15 * Math.sin(3 * t));
+  graze *= grazing(kind, own, t);
+  // A foca dorme de cabeça baixa.
+  if (kind === 'seal') graze = Math.max(graze, rest);
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const reach = gait.body;
   const [ahead, behind] = [terrainAt(x + sin * reach, z - cos * reach), terrainAt(x - sin * reach, z + cos * reach)];

@@ -23,6 +23,8 @@ export interface WreckHull {
   readonly pitch?: number;
   /** Trecho em que o convés ainda está no lugar, na mesma medida de `from` e `to`. Na proa, leve-o até 1: diante dele sobraria um poço. */
   readonly deck?: readonly [from: number, to: number];
+  /** Entalado entre pedras: pode ficar no ar, contanto que uma das pontas toque o chão. */
+  readonly wedged?: boolean;
   /** Tábuas arrancadas do costado, deixando ver as cavernas: quantos rombos. */
   readonly gaps?: number;
 }
@@ -32,6 +34,7 @@ export type WreckPart = { readonly at: readonly [x: number, z: number]; readonly
   | { /** Mastro, verga ou tronco de jangada caído, com o meio em `at`. */ readonly part: 'spar'; readonly length: number; readonly radius?: number }
   | { /** Pedaço de convés no chão. */ readonly part: 'planks'; readonly width: number; readonly length: number }
   | { readonly part: 'anchor' }
+  | { /** Monte da carga derramada; sem cor, carvão. */ readonly part: 'heap'; readonly radius: number; readonly height: number; readonly color?: string }
   | { /** Caixote; `up` o põe sobre outro. */ readonly part: 'crate'; readonly up?: number }
 );
 
@@ -108,6 +111,7 @@ export interface WreckPlan {
   readonly wood: string;
   readonly skyline: boolean;
   readonly hull: HullGrid | null;
+  readonly wedged: boolean;
   /** Chão à sombra do casco emborcado ou do convés, um pouco acima do terreno. */
   readonly shade: readonly (readonly Point3[])[];
   /** Solo desse chão: o do lugar, sem o capim, que ali não nasce. */
@@ -120,6 +124,7 @@ export interface WreckPlan {
   readonly planks: readonly { readonly at: Point3; readonly turn: number; readonly width: number; readonly length: number }[];
   readonly anchors: readonly { readonly at: Point3; readonly turn: number }[];
   readonly crates: readonly { readonly at: Point3; readonly turn: number }[];
+  readonly heaps: readonly { readonly at: Point3; readonly radius: number; readonly height: number; readonly color: string }[];
 }
 
 export interface WreckPiece extends SolidPiece {
@@ -128,6 +133,11 @@ export interface WreckPiece extends SolidPiece {
 
 export const GRAY_WOOD = '#a08f7a';
 export const CRATE = 0.75;
+/** Madeira queimada, e carvão. */
+export const CHARRED_WOOD = '#5d5049';
+const COAL = '#26232a';
+/** Perfil de um monte: raio e altura, em partes dos dele. */
+export const HEAP = [[1, 0], [0.62, 0.62], [0.2, 1]] as const;
 export const PLANKS_THICK = 0.14;
 /** Distância entre as cavernas à mostra, com lugar para passar entre elas. */
 const RIB_SPACING = 0.95;
@@ -199,7 +209,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
     }
     stations.push(to);
     const last = shape.levels.length - 1;
-    const rows = shape.levels.map((_, j) => j).filter((j) => j === last || j % 2 === last % 2);
+    const rows = shape.levels.map((_, j) => j).filter((j) => j === last || j % 2 === last % 2 || (flipped && j === 0));
 
     // O ponto mais baixo fica enterrado o que os dados pedem.
     const pose: HullPose = { roll, pitch, middle, lift: 0 };
@@ -373,7 +383,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
     }
   }
 
-  const plan = { spars: [] as Timber[], planks: [] as WreckPlan['planks'][number][], anchors: [] as WreckPlan['anchors'][number][], crates: [] as WreckPlan['crates'][number][] };
+  const plan = { spars: [] as Timber[], planks: [] as WreckPlan['planks'][number][], anchors: [] as WreckPlan['anchors'][number][], crates: [] as WreckPlan['crates'][number][], heaps: [] as WreckPlan['heaps'][number][] };
   (data.parts ?? []).forEach((part) => {
     const turn = ((part.turn ?? 0) * Math.PI) / 180;
     const [x, z] = part.at;
@@ -405,6 +415,13 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
         row([x - dx * 0.8, ground(x, z) + 0.2, z - dz * 0.8], [x + dx * 0.7, ground(x, z) + 0.35, z + dz * 0.7], 0.2);
         break;
       }
+      case 'heap': {
+        const { radius, height, color = COAL } = part;
+        const foot = ground(x, z) - 0.1;
+        plan.heaps.push({ at: [x, foot, z], radius, height, color });
+        for (let k = 0; k < 4; k++) obstacles.push({ ...world(x, z), radius: radius * (0.9 - 0.2 * k), y0: y + foot + (k * height) / 4 - (k === 0 ? 0.3 : 0), y1: y + foot + ((k + 1) * height) / 4 });
+        break;
+      }
       case 'crate': {
         // Um pouco enterrado, para não mostrar o fundo numa encosta. Só gira de 90 em 90 graus na colisão.
         const h = part.up === undefined ? ground(x, z) - 0.1 : ground(x, z) - 0.1 + part.up * CRATE;
@@ -425,7 +442,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
   return {
     id, island: island.id, kind: 'wreck', x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls, blocks }, obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, get soil() { return under(); }, roofed, mouths, ribs, ...plan },
+    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, wedged: data.hull?.wedged ?? false, shade, get soil() { return under(); }, roofed, mouths, ribs, ...plan },
   };
 }
 
@@ -468,7 +485,7 @@ export function hullWidth({ profiles }: Pick<HullGrid, 'profiles'>, y: number, z
 }
 
 /** O que há de errado com um naufrágio no lugar em que está: solto no ar ou todo enterrado. */
-export function wreckProblems({ x, y, z, heading, plan: { hull } }: WreckPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
+export function wreckProblems({ x, y, z, heading, plan: { hull, wedged } }: WreckPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
   if (!hull) return [];
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const over = ([px, h, pz]: Point3): number => h - (terrainAt(x + px * cos - pz * sin, z + px * sin + pz * cos) - y);
@@ -476,7 +493,7 @@ export function wreckProblems({ x, y, z, heading, plan: { hull } }: WreckPiece, 
   const stations = hull.points[0].length;
   const lows = Array.from({ length: stations }, (_, i) => Math.min(...hull.points.flatMap((bord) => bord[i].map(({ p }) => over(p)))));
   const floating = lows.filter((low) => low > 0.3).length;
-  if (floating > stations / 4) problems.push(`casco no ar em ${floating} de ${stations} cavernas`);
+  if (floating > (wedged ? stations - 1 : stations / 4)) problems.push(`casco no ar em ${floating} de ${stations} cavernas`);
   if (hull.panels.length < hull.points[0][0].length) problems.push('casco quase todo enterrado');
   return problems;
 }

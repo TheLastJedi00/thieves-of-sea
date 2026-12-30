@@ -7,6 +7,7 @@ import type { GrottoPiece } from '../../world/pieces/grotto';
 import type { NeedlePiece } from '../../world/pieces/needle';
 import type { WalkwayPiece } from '../../world/pieces/walkway';
 import type { RuinPiece } from '../../world/pieces/ruin';
+import type { TowerPiece } from '../../world/pieces/tower';
 import type { WreckPiece } from '../../world/pieces/wreck';
 import { isLavaPiece } from '../../world/lava';
 import type { SolidPiece } from '../../world/solids';
@@ -18,6 +19,7 @@ import type { IslandPiece } from './piece';
 import type { SkyAt } from './open-sky';
 import { drawnNeedle } from './needle-mesh';
 import { drawnRuin } from './ruin-mesh';
+import { drawnTower } from './tower-mesh';
 import { drawnWalkway } from './walkway-mesh';
 import { drawnWreck } from './wreck-mesh';
 
@@ -35,6 +37,8 @@ export function drawnPiece(piece: SolidPiece, sky?: SkyAt): IslandPiece | null {
       return drawnGrotto(piece as GrottoPiece);
     case 'ruin':
       return drawnRuin(piece as RuinPiece);
+    case 'tower':
+      return drawnTower(piece as TowerPiece);
     case 'wreck':
       return drawnWreck(piece as WreckPiece);
   }

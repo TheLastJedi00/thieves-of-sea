@@ -15,8 +15,8 @@ import { finish, type Work } from './work-queue';
 export const PLANT_KINDS = ['palm', 'uprightPalm', 'bentPalm', 'tree', 'mangrove', 'fern', 'bush', 'grass', 'flowers', 'boulder', 'flatRock', 'crag', 'coral',
   // Mar das Brasas.
   'burntGrass', 'redFern', 'heather', 'succulent', 'snag', 'log', 'windTree', 'shards', 'sulfur', 'pumice',
-  // Rochedos do Norte.
-  'block', 'slate', 'shard', 'cairn'] as const;
+  // Mar dos Rochedos.
+  'block', 'slate', 'shard', 'cairn', 'pine', 'moorHeather', 'heathGrass', 'kelp'] as const;
 export type PlantKind = (typeof PLANT_KINDS)[number];
 
 /** Parte sólida, no tamanho 1: um cilindro no pé. */
@@ -68,6 +68,12 @@ export const HABITS: Readonly<Record<PlantKind, Habit>> = {
   shards: { lowest: 0.6, highest: Infinity, size: [0.95, 1.7], trunk: { radius: 0.38, height: 1.4 } },
   sulfur: plain(0.8, [0.6, 1.3]),
   pumice: rock(0.85, 0.8, [0.7, 1.9]),
+  // De 2 a 4 m.
+  pine: { lowest: 1.5, highest: Infinity, size: [0.68, 1.25], trunk: { radius: 0.17, height: 2 }, crown: { radius: 1.6, shade: 0.7 } },
+  moorHeather: plain(2, [0.7, 1.25]),
+  heathGrass: plain(1.8, [0.7, 1.25]),
+  // Da linha d'água à faixa molhada.
+  kelp: { lowest: -0.2, highest: 1, size: [0.7, 1.3] },
   block: rock(0.85, 1.15, [0.6, 1.8]),
   slate: rock(1.05, 0.36, [0.6, 1.8]),
   shard: rock(0.6, 1.7, [0.6, 1.8]),
@@ -122,8 +128,8 @@ const BROAD = 0.5;
 const AROUND = Array.from({ length: 12 }, (_, i) => [Math.sin((Math.PI * i) / 6), Math.cos((Math.PI * i) / 6)] as const);
 /** Passagem que sobra entre dois troncos ou pedras, em metros: o corpo tem 0,5 m, e assim nada vira cercado. */
 export const PASSAGE = 1;
-/** Espaço livre em volta da beira da trilha, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
-export const CLEAR = { trail: 0.4, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1, lava: 4 } as const;
+/** Espaço livre em volta da beira da trilha, da linha do caminho ao alto, da esplanada, das peças, dos lugares de cavar, dos achados e da lava viva, em metros. */
+export const CLEAR = { trail: 0.4, climb: 1.2, plaza: 1.5, piece: 1, hole: 3, dig: 1.6, find: 2.1, lava: 4 } as const;
 /** Quanto cada planta sai do meio do quadrado dela, em partes dele. */
 const JITTER = 0.8;
 /** Variação do rumo das que o vento entortou, em radianos. */
@@ -136,7 +142,7 @@ const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x
 
 /** Diz se um círculo, a partir do centro da ilha, está fora de tudo o que precisa ficar livre. */
 function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: number, z: number, radius: number) => boolean {
-  const { trails = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
+  const { trails = [], climbs = [], plaza, digs = [], finds = [], lava = [], needles = [], radius: reach, shoal } = island;
   // O solo traz a sombra das copas, que sai daqui: uma peça que o lesse voltaria a esta conta sem fim.
   const bare: Land = { ...land, soilAt: () => ({ kind: 'sand', heat: 0 }) };
   const pieces = sources.pieces.flatMap((source) => [...source(island, bare)]).map(placed);
@@ -150,6 +156,8 @@ function clearanceIn(island: Island, land: Land, sources: SolidSources): (x: num
   return (x, z, radius) => {
     if (Math.hypot(x, z) + radius > reach + shoal) return false;
     if (trails.some(({ path, width }) => pathDistance(path, x, z) < width / 2 + CLEAR.trail + radius)) return false;
+    // Quem sobe pelo vale não dá com um bloco no meio do caminho.
+    if (radius > 0 && climbs.some(({ path }) => pathDistance(path, x, z) < CLEAR.climb + radius)) return false;
     if (plaza) {
       const [dx, dz] = [x - plaza.x, z - plaza.z];
       const margin = CLEAR.plaza + radius;

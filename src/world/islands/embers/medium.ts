@@ -11,7 +11,7 @@ const BLACK = bench([
 const SULFUR = bench([[-18, 130, 1.4], [-9, 105, 2.6], [0, 90, 4], [5, 73, 11], [8, 55, 19], [13, 38, 27], [21, 22, 34.5], [34, 9, 42.5], [50, 2, 50], [66, 2, 57], [68, 14, 57]], 6, [[77, 11], [84, 16], [89, 24], [90, 33], [87, 41], [80, 47], [72, 50]]);
 const HOT = bench([[-40, 98, 1.4], [-42, 78, 2.6], [-46, 64, 8], [-55, 50, 15], [-62, 36, 22], [-65, 30, 24], [-69, 20, 24], [-69, 7, 30.5], [-65, -8, 38.2], [-57, -22, 46], [-44, -31, 54], [-37, -29, 56]], 6, [[-25, -28], [-15, -32], [-5, -28], [2, -20], [5, -9], [3, 1], [-3, 10], [-12, 16], [-23, 17]]);
 const GLASS = bench([[85, 57, 1.4], [70, 67, 9.5], [55, 72, 17], [39, 74, 23.5], [23, 75, 30], [8, 70, 37], [-4, 60, 43.8], [-14, 47, 51.2], [-16, 38, 55], [-11, 30, 59], [-3, 28, 62.6], [6, 32, 67], [16, 32, 71.7], [25, 31, 76], [33, 36, 80.3], [30, 43, 84], [22, 46, 86]]);
-const RED = bench([[20, 116, 1.4], [17, 99, 5], [3, 90, 13], [-10, 81, 20.5], [-22, 71, 28], [-32, 59, 35.5], [-40, 45, 43], [-45, 30, 51], [-46, 14, 58.5], [-42, -2, 66], [-33, -15, 73.5], [-21, -25, 80.7], [-13, -29, 84], [-7, -18, 84]], 6, [[-8, -18], [2, -21], [13, -20], [22, -13], [27, -3], [27, 8], [21, 18], [12, 24]]);
+const RED = bench([[20, 116, 1.4], [17, 99, 5], [3, 90, 13], [-10, 81, 20.5], [-22, 71, 28], [-32, 59, 35.5], [-40, 45, 43], [-45, 30, 51], [-46, 14, 58.5], [-42, -2, 66], [-33, -15, 73.5], [-21, -25, 80.7], [-13, -29, 84], [-7, -18, 84]], 6, [[-8, -18], [2, -21], [13, -20], [22, -13], [27, -3], [27, 8], [21, 18], [18, 23.5]]);
 
 /** As sete médias do Mar das Brasas. */
 export const EMBER_MEDIUM: readonly IslandData[] = [
@@ -48,6 +48,10 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       EMBER.cut,
       // Boca do Tubo da Brasa, rumo 90.
       { path: [[-130, 48, 2.8], [-112, 48, 3.4]], width: 10, bank: 3 },
+      // Onde o teto dele caiu.
+      { path: [[-98, 52, 15]], width: 5, bank: 1.7 },
+      { path: [[-88, 60, 20.5]], width: 5, bank: 1.7 },
+      { path: [[-77.5, 68, 26.5]], width: 6, bank: 1.7 },
       // Corredores de cinza entre as línguas do campo. As fendas atravessam os três e barram a passagem.
       { path: [[25, -14, 3.2], [100, -104, 3.2]], width: 8, bank: 1.4 },
       { path: [[2, -30, 3.2], [73, -115, 3.2]], width: 8, bank: 1.4 },
@@ -185,10 +189,13 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { path: [[0, 3, 34], [-30, -34, 10], [-52, -62, 3.2]], width: 17, bank: 2.8 },
       // Boca da Galeria de Vidro, rumo 0.
       { path: [[0, 116, 2.4], [0, 93, 3.4]], width: 10, bank: 3 },
+      // Um chão de cinza na crista, onde se cava.
+      { path: [[22, 45, 86]], width: 13, bank: 1.2 },
     ],
     trails: [GLASS.trail, { path: [[4, 122], [0, 114], [0, 94]], width: 3 }, { path: [[-52, -62], [-42, -49]], width: 3 }],
     soils: [
       { kind: 'lava', x: -28, z: -30, radius: 60, across: 12, turn: 318 },
+      { kind: 'cinder', tone: 2, x: 22, z: 45, radius: 6 },
       { kind: 'basalt', x: 34, z: 26, radius: 70, across: 9, turn: 25, above: 20 },
       { kind: 'cinder', tone: 2, x: 26, z: 32, radius: 13, across: 9, turn: 25 },
       { kind: 'cinder', cinder: 'pumice', tone: 1, x: -30, z: 70, radius: 60, across: 15, turn: 225, above: 3 },
@@ -204,7 +211,7 @@ export const EMBER_MEDIUM: readonly IslandData[] = [
       { kind: 'cone', x: 4, z: 2, radius: 112, top: 0.24, height: 101 },
       { kind: 'crater', x: 4, z: 2, radius: 21, top: 0.52, height: 84 },
     ],
-    channels: [RED.cut, { path: [[4, 2, 84], [-12, -24, 84]], width: 9, bank: 0.55 }],
+    channels: [RED.cut, { path: [[13.5, 26.5, 95]], width: 12, bank: 1.2 }, { path: [[4, 2, 84], [-12, -24, 84]], width: 9, bank: 0.55 }],
     // A borda leva ao santuário, no alto.
     trails: [RED.trail],
     soils: [

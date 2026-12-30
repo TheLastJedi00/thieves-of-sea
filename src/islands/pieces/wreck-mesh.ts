@@ -3,7 +3,7 @@ import { cutBox, type CutVolume } from '../../core/cut';
 import { isDegenerate, v3, type MeshBuilder, type Paint, type UV } from '../../core/mesh-builder';
 import { paint } from '../../ships/paints';
 import { propBox } from '../../ships/parts/props';
-import { CRATE, hullWidth, PLANKS_THICK, type HullGrid, type HullPose, type Point3, type Timber, type WreckPiece } from '../../world/pieces/wreck';
+import { CRATE, GRAY_WOOD, HEAP, hullWidth, PLANKS_THICK, type HullGrid, type HullPose, type Point3, type Timber, type WreckPiece } from '../../world/pieces/wreck';
 import { REGION_LOOKS } from '../soil-looks';
 import { islandPaint, type IslandPiece, type PieceLevel } from './piece';
 import { rockSkin, type GridPoint } from './rock';
@@ -17,14 +17,16 @@ const matrixOf = ({ roll, pitch, middle, lift }: HullPose): Matrix4 =>
 /** O naufrágio desenhado. A madeira é a dos navios, com a tinta do sol e do sal. */
 export function drawnWreck(piece: WreckPiece): IslandPiece {
   const { plan } = piece;
-  const { hull, ribs, spars, planks, anchors, crates, shade, roofed, mouths, skyline } = plan;
+  const { hull, ribs, spars, planks, anchors, crates, heaps, shade, roofed, mouths, skyline } = plan;
   const region = REGION_LOOKS[plan.region];
   const soil = region.soils[plan.soil] ?? region.soils.sand!;
+  // Convés e mastros são claros, a não ser num casco queimado.
+  const pale = (color: string): Color => (plan.wood === GRAY_WOOD ? new Color(color) : new Color(plan.wood).lerp(new Color(color), 0.2));
   const wood = {
     planks: paint('hullPaint', plan.wood),
     // Do piche só sobrou a madeira escura.
     tar: paint('hullPaint', new Color(plan.wood).multiplyScalar(0.5)),
-    deck: paint('deck', '#d8d2c8'), timber: paint('hullPaint', new Color(plan.wood).multiplyScalar(0.7)), mast: paint('mastWood', '#e0dad0'), iron: paint('iron', '#b08e78'),
+    deck: paint('deck', pale('#d8d2c8')), timber: paint('hullPaint', new Color(plan.wood).multiplyScalar(0.7)), mast: paint('mastWood', pale('#e0dad0')), iron: paint('iron', '#b08e78'),
   };
 
   const build = (b: MeshBuilder, level: PieceLevel): void => {
@@ -32,6 +34,9 @@ export function drawnWreck(piece: WreckPiece): IslandPiece {
     for (const rib of ribs) buildTimber(b, rib, wood.timber);
     for (const { from, to, radius } of spars) b.cylinder(at(from), at(to), radius, 0.75 * radius, level > 0 ? 5 : 8, wood.mast, true);
     if (level > 1) return;
+    for (const { at: [x, y, z], radius, height, color } of heaps) {
+      for (let k = 1; k < HEAP.length; k++) b.cylinder(v3(x, y + HEAP[k - 1][1] * height, z), v3(x, y + HEAP[k][1] * height, z), HEAP[k - 1][0] * radius, HEAP[k][0] * radius, 9, islandPaint('islandRock', color), k === HEAP.length - 1 ? 'to' : false);
+    }
     for (const { at: [x, y, z], turn, width, length } of planks) {
       b.with(new Matrix4().makeRotationY(-turn).setPosition(x, y, z), () => {
         // Três pranchas largas, de pontas desencontradas.
