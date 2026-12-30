@@ -157,7 +157,7 @@ function setAfloat(ships: readonly Vessel[]): void {
 
 const glow = new LampGlow();
 stage.scene.add(glow);
-const lighthouse = new Lighthouse();
+const lighthouse = new Lighthouse(undefined, (particles) => battle.effects.emit(particles));
 
 function removeOther(): void {
   if (!other) return;

@@ -48,7 +48,7 @@ const LIFE: Readonly<Record<string, Life>> = {
   },
 
   'monte-trovao': {
-    animals: [crabs(-20, 306, 60, 12), lizards(80, 284, 60, 7), lizards(-310, 20, 60, 5), frigates(0, -22, 60, 9), bats(100, -46, 270, 7), bats(-40, 294, 0, 5), fish(-60, 340, 16), fish(120, 330, 16)],
+    animals: [crabs(-20, 306, 60, 12), lizards(80, 284, 60, 7), lizards(-310, 20, 60, 5), frigates(0, -22, 60, 9), bats(96, -46, 270, 7), bats(-40, 292, 0, 5), fish(-60, 340, 16), fish(120, 330, 16)],
     crystals: [1, 4, 5],
     patches: [
       ...grove(area(-196, 196, 52, 26, 235)), ...grove(area(224, 160, 50, 24, 150)), ...grove(area(-60, -290, 60, 20, 95)),
@@ -57,7 +57,7 @@ const LIFE: Readonly<Record<string, Life>> = {
     ],
   },
   'caldeira-partida': {
-    animals: [crabs(0, 306, 70, 8), crabs(300, 0, 40, 4), lizards(10, 294, 70, 5), lizards(64, 20, 60, 7), frigates(-60, 0, 70, 7), bats(-60, -113, 0, 12), fish(-20, 70, 14), fish(10, -50, 14), fish(-110, 60, 14)],
+    animals: [crabs(0, 306, 70, 8), crabs(300, 0, 40, 4), lizards(10, 294, 70, 5), lizards(64, 20, 60, 7), frigates(-60, 0, 70, 7), bats(-60, -116, 0, 12), fish(-20, 70, 14), fish(10, -50, 14), fish(-110, 60, 14)],
     patches: [
       ...grove(area(100, -264, 66, 14, 102)), ...grove(area(20, 288, 70, 14, 92)), heath(area(286, -84, 50, 13, 160)), heath(area(288, 70, 34, 12, 0)), heath(area(-256, 104, 40, 12, 140)),
       ferns(area(-50, 134, 24, 7, 90)), succulents(area(-60, 112, 90, 9, 82)), succulents(area(64, 10, 60, 7, 0)), charred(area(60, 275, 62, 22, 175)),
@@ -65,7 +65,7 @@ const LIFE: Readonly<Record<string, Life>> = {
     ],
   },
   'garganta-do-diabo': {
-    animals: [crabs(-40, 250, 60, 8), crabs(260, 30, 50, 4), lizards(-260, 60, 60, 6), lizards(170, 40, 70, 6), frigates(-70, -60, 60, 8), bats(-100, 54, 90, 7), bats(-33, 54, 270, 5), fish(290, 20, 14), fish(-10, 276, 14)],
+    animals: [crabs(-40, 250, 60, 8), crabs(260, 30, 50, 4), lizards(-260, 60, 60, 6), lizards(170, 40, 70, 6), frigates(-70, -60, 60, 8), bats(-94, 54, 90, 7), bats(-37, 54, 270, 5), fish(290, 20, 14), fish(-10, 276, 14)],
     crystals: [0, 1, 2, 3],
     patches: [
       ...grove(area(-196, 142, 52, 24, 40)), ...grove(area(76, -196, 56, 24, 65)), heath(area(-236, -60, 50, 22, 10)), ferns(area(-108, 62, 9)), ferns(area(-22, 60, 7)),
@@ -73,7 +73,7 @@ const LIFE: Readonly<Record<string, Life>> = {
     ],
   },
   'forja-velha': {
-    animals: [crabs(10, 262, 60, 8), lizards(-270, 0, 60, 6), lizards(250, 130, 60, 6), bats(77, 8, 270, 12), fish(40, 286, 14), fish(-300, 0, 14)],
+    animals: [crabs(10, 262, 60, 8), lizards(-270, 0, 60, 6), lizards(250, 130, 60, 6), bats(73, 8, 270, 12), fish(40, 286, 14), fish(-300, 0, 14)],
     crystals: [0, 1, 2, 3, 4, 5],
     patches: [
       ...grove(area(-206, 40, 60, 26, 165)), ...grove(area(214, 60, 56, 24, 20)), ...grove(area(30, -236, 50, 18, 95)), heath(area(-120, 210, 56, 20, 60)), ferns(area(92, -14, 9)),
@@ -86,11 +86,11 @@ const LIFE: Readonly<Record<string, Life>> = {
     patches: [heath(area(92, 34, 34, 12, 0)), heath(area(-70, -80, 34, 11, 50)), ferns(area(16, 88, 11, 6, 60)), charred(area(-86, 50, 34, 14, 150)), stones(area(30, -104, 34, 10, 100)), stones(area(-108, 20, 34, 10, 10))],
   },
   brasa: {
-    animals: [crabs(-90, 126, 40, 6), lizards(110, -20, 50, 7), lizards(-130, -10, 40, 5), bats(-114, 48, 90, 10), fish(20, 160, 12)],
+    animals: [crabs(-90, 126, 40, 6), lizards(110, -20, 50, 7), lizards(-130, -10, 40, 5), bats(-109, 48, 90, 10), fish(20, 160, 12)],
     patches: [...grove(area(62, 78, 32, 18, 30)), ferns(area(-114, 62, 12, 6, 20)), charred(area(55, -50, 84, 58, 40)), stones(area(-126, -4, 40, 11, 160)), stones(area(132, -30, 40, 12, 170))],
   },
   'costa-negra': {
-    animals: [crabs(0, 140, 80, 10), crabs(140, 40, 34, 2), lizards(-140, 0, 46, 6), lizards(130, -80, 40, 4), bats(-102, 80, 0, 10), fish(30, 162, 14), fish(-60, 172, 12)],
+    animals: [crabs(0, 140, 80, 10), crabs(140, 40, 34, 2), lizards(-140, 0, 46, 6), lizards(130, -80, 40, 4), bats(-102, 77, 0, 10), fish(30, 162, 14), fish(-60, 172, 12)],
     patches: [...grove(area(120, 0, 44, 18, 175)), ...grove(area(-128, -46, 40, 16, 170)), ferns(area(-108, 90, 9)), charred(area(6, 84, 40, 28, 176)), stones(area(60, 138, 60, 12, 95)), stones(area(-30, -170, 40, 12, 80))],
   },
   enxofre: {
@@ -102,7 +102,7 @@ const LIFE: Readonly<Record<string, Life>> = {
     crystals: [0, 1, 2, 3], patches: [heath(area(-94, 22, 30, 12, 20)), heath(area(20, -90, 34, 11, 95)), charred(area(58, 24, 60, 48, 20)), stones(area(114, -10, 34, 11, 160)), stones(area(-60, -84, 34, 10, 60))],
   },
   obsidiana: {
-    animals: [crabs(-20, 118, 36, 5), lizards(60, 70, 60, 5), lizards(-80, 60, 60, 4), bats(0, 95, 0, 10), fish(20, 138, 11)],
+    animals: [crabs(-20, 118, 36, 5), lizards(60, 70, 60, 5), lizards(-80, 60, 60, 4), bats(0, 89, 0, 10), fish(20, 138, 11)],
     patches: [
       { ...area(20, -100, 46, 13, 105), kinds: 'shards', every: 45 }, { ...area(66, 88, 36, 12, 40), kinds: 'shards', every: 45 }, { ...area(112, -34, 42, 11, 170), kinds: 'shards', every: 60 },
       ...grove(area(-76, 40, 34, 16, 10)), ferns(area(-6, 100, 8)), stones(area(-92, -20, 34, 11, 170)),

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { describeAnimals, animalProblems } from './animal-suite';
 import { ANIMAL_KINDS, animalsAt, residentsIn, type AnimalPose, type Asleep } from './animals';
 import { landWith } from './land';
+import { needleAt } from './needles';
 import { plantsAmong, trunksOf } from './plants';
 import { SAMPLE } from './sample-island';
 import { SAMPLE_SOLIDS } from './sample-solids';
@@ -29,7 +30,7 @@ describe('animais', () => {
   });
 
   it('nunca saltam: nem no lugar, nem no rumo, nem na pose, de dia, na virada e à noite', () => {
-    const fastest = { gull: 14, crab: 2.2, pig: 1.8, hen: 1.5, fish: 2.5, lizard: 1.3, frigate: 22, bat: 14 };
+    const fastest = { gull: 14, crab: 2.2, pig: 1.8, hen: 1.5, fish: 2.5, lizard: 1.3, frigate: 22, bat: 14, cormorant: 1, seal: 1.3 };
     const dt = 1 / 30;
     for (const from of [NOON, NOON + 5.7 * 60, NOON + 6.7 * 60, MIDNIGHT, MIDNIGHT + 4.9 * 60]) {
       let before = at(from);
@@ -46,11 +47,11 @@ describe('animais', () => {
         before = now;
       }
     }
-  });
+  }, 60_000);
 
   it('de dia andam, fuçam e ciscam; o caranguejo corre de lado', () => {
     const seen = Array.from({ length: 1200 }, (_, i) => at(NOON + i * 0.1));
-    for (const kind of ['crab', 'pig', 'hen', 'lizard'] as const) {
+    for (const kind of ['crab', 'pig', 'hen', 'lizard', 'cormorant', 'seal'] as const) {
       const poses = seen.flatMap((list) => list.filter((pose) => pose.kind === kind));
       expect(poses.some(({ effort }) => effort > 0.9), kind).toBe(true);
       expect(poses.some(({ graze }) => graze > 0.8), kind).toBe(true);
@@ -79,6 +80,18 @@ describe('animais', () => {
     }
     // A noite inteira no mesmo lugar.
     at(MIDNIGHT + 200).forEach(({ x, z, kind }, i) => kind !== 'fish' && expect([x, z]).toEqual([night[i].x, night[i].z]));
+  });
+
+  it('com agulhas por perto, a gaivota dorme no alto delas e voa por cima', () => {
+    const needle = { x: 60, z: 60, radius: 6, height: 45, lean: 6, toward: 90 };
+    const rocky = { ...SAMPLE, id: 'com-agulha', needles: [needle], animals: [{ kind: 'gull', x: 60, z: 60, radius: 20, count: 5 }] as const };
+    const residents = residentsIn(rocky, land, solids);
+    const top = needleAt(needle, needle.height);
+    for (const { x, y, z } of animalsAt(rocky, MIDNIGHT, 'clock', { residents, terrainAt: land.terrainAt })) {
+      expect(y).toBe(45);
+      expect(Math.hypot(x - SAMPLE.x - top.x, z - SAMPLE.z - top.z)).toBeLessThan(top.radius);
+    }
+    for (const { y } of animalsAt(rocky, NOON, 'clock', { residents, terrainAt: land.terrainAt })) expect(y).toBeGreaterThan(50);
   });
 
   it('morcegos saem da gruta em bando no fim da tarde e voltam antes da noite fechar', () => {

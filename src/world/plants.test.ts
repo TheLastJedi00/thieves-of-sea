@@ -120,7 +120,7 @@ describe('plantas', () => {
   it('troncos e pedras barram; folhagem e coral, não', () => {
     const plants = plantsOf(SAMPLE);
     const trunks = trunksOf(SAMPLE);
-    expect(trunks).toHaveLength(plants.count - count(plants, 'fern', 'bush', 'grass', 'flowers', 'coral', 'burntGrass', 'redFern', 'heather', 'succulent', 'sulfur'));
+    expect(trunks).toHaveLength(plants.count - count(plants, 'fern', 'bush', 'grass', 'flowers', 'coral', 'burntGrass', 'redFern', 'heather', 'succulent', 'sulfur', 'moorHeather', 'heathGrass', 'kelp'));
     for (const { x, z, y0, y1, radius } of trunks) {
       const ground = land.terrainAt(x, z);
       expect(y0).toBeLessThan(ground);

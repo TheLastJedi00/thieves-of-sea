@@ -4,15 +4,18 @@ import { v3 } from '../../core/mesh-builder';
 import { landWith } from '../../world/land';
 import type { RuinPiece } from '../../world/pieces/ruin';
 import { PIECES_ISLE } from '../../world/pieces/sample-pieces';
+import { LANDMARK_ISLE } from '../../world/sample-landmarks';
 import { placed, solidsOf } from '../../world/solids';
 import { reliefOf } from '../../world/terrain';
 import { finish } from '../../world/work-queue';
 import { drawnPiece } from './drawn-piece';
 import { expectSolid, expectSound, meshOf, trianglesOf } from './piece-suite';
 
-const land = landWith([PIECES_ISLE]);
-land.keep(finish(land.build(PIECES_ISLE, 257)));
-const ruins = solidsOf(reliefOf([PIECES_ISLE]), land).piecesOf(PIECES_ISLE).filter(({ kind }) => kind === 'ruin' || kind === 'landmark') as RuinPiece[];
+const ruins = [PIECES_ISLE, LANDMARK_ISLE].flatMap((isle) => {
+  const land = landWith([isle]);
+  land.keep(finish(land.build(isle, 257)));
+  return solidsOf(reliefOf([isle]), land).piecesOf(isle).filter((piece) => (piece as RuinPiece).plan?.kind === 'ruin') as RuinPiece[];
+});
 
 describe.each(ruins.map((piece) => [piece.id, piece] as const))('desenho de %s', (_, piece) => {
   it('cabe no orçamento, com a textura a 64 px/m', () => {
@@ -37,6 +40,8 @@ describe.each(ruins.map((piece) => [piece.id, piece] as const))('desenho de %s',
       const mid = v3(0, 0, 0);
       for (let k = 0; k < 3; k++) mid.add(v3(position.getX(t + k), position.getY(t + k), position.getZ(t + k)));
       mid.divideScalar(3).addScaledVector(v3(normal.getX(t), normal.getY(t), normal.getZ(t)), 0.05);
+      // O bloco do sino é a caixa em volta dele.
+      if (piece.plan.bells.some(({ x, z, top }) => Math.hypot(mid.x - x, mid.z - z) < 0.7 && mid.y < top)) continue;
       if (piece.nav.blocks.some((b) => mid.x > b.x0 && mid.x < b.x1 && mid.z > b.z0 && mid.z < b.z1 && mid.y > b.y0 && mid.y < b.y1)) inside++;
     }
     expect(inside).toBeLessThan(120);

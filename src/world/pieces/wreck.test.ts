@@ -41,6 +41,10 @@ describe('kit de naufrágios', () => {
     const hull = { ship: 'sloop', from: 0.2, to: 0.9 } as const;
     expect(wreckProblems(wreck({ hull: { ...hull, buried: 1 } }), flat)).toEqual([]);
     expect(wreckProblems(wreck({ hull: { ...hull, buried: -1 } }), flat).join()).toContain('no ar');
+    expect(wreckProblems(wreck({ hull: { ...hull, buried: -1, wedged: true } }), flat).join()).toContain('no ar');
+    const tilted = { ...hull, buried: 0.4, pitch: 12 };
+    expect(wreckProblems(wreck({ hull: tilted }), flat).join()).toContain('no ar');
+    expect(wreckProblems(wreck({ hull: { ...tilted, wedged: true } }), flat)).toEqual([]);
     expect(wreckProblems(wreck({ hull: { ...hull, buried: 4 } }), flat).join()).toContain('enterrado');
   });
 

@@ -45,6 +45,11 @@ export const SKINS = {
   charredBark: skin('charredBark', 'repeat'), charredEnd: skin('charredEnd'), obsidianBlades: skin('obsidianBlades'), sulfurCrystals: skin('sulfurCrystals'),
   lizardSkin: skin('lizardSkin'), lizardHead: skin('lizardHead'), batBody: skin('batBody'), batWing: skin('batWing'), frigateBody: skin('frigateBody'), frigateWing: skin('frigateWing'),
   pumice: layer('cinder', [1.125, 1, 0.875]),
+  // Mar dos Rochedos.
+  pineBranch: skin('pineBranch'), pineCrown: skin('pineCrown'), pineFar: skin('pineFar', 'leaning'), pineBark: skin('pineBark', 'repeat'),
+  moorHeather: skin('moorHeather'), heathTuft: skin('heathTuft', 'leaning'), kelp: skin('kelp'),
+  cormorantBody: skin('cormorantBody'), cormorantHead: skin('cormorantHead'), cormorantWing: skin('cormorantWing'),
+  sealBody: skin('sealBody'), sealHead: skin('sealHead'), sealFlipper: skin('sealFlipper'),
 } as const satisfies Record<string, Skin>;
 export type SkinName = keyof typeof SKINS;
 const SKIN_NAMES = Object.keys(SKINS) as SkinName[];

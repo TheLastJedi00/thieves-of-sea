@@ -46,7 +46,7 @@ export const CRAG_OUTPOSTS: readonly IslandData[] = [
       { path: [[0, 153, -9]], width: 86 },
       { path: [[0, 153, -9], [0, 330, -9]], width: 46 },
     ],
-    beacon: { x: 5, y: 84.7, z: -84 },
+    pieces: [{ kind: 'tower', id: 'farol', lighthouse: true, x: 5, z: -84, heading: 180 }],
   },
   {
     // Anel de rocha em volta de uma bacia funda, com a boca debaixo do arco, entre as duas torres mais altas.

@@ -52,6 +52,9 @@ export const SAMPLE: Island = {
       { kinds: { boulder: 2, flatRock: 1, crag: 1 }, x: 150, z: -60, radius: 45, across: 25, every: 90 },
       { kinds: 'coral', x: 0, z: 0, radius: 215, every: 220 },
       { kinds: { burntGrass: 4, redFern: 2, heather: 2, succulent: 2, snag: 1, log: 1, windTree: 1, shards: 1, sulfur: 1, pumice: 1 }, x: -120, z: 60, radius: 34, every: 14, lean: 60 },
+      // Vale do norte, com o vento de sempre para 285°, e algas na beira da laje.
+      { kinds: { pine: 1, moorHeather: 5, heathGrass: 4 }, x: 85, z: 95, radius: 24, every: 7, lean: 285 },
+      { kinds: 'kelp', x: 0, z: 0, radius: 215, every: 40 },
     ],
     // Cinco palmeiras em roda, inclinadas para fora.
     spots: [0, 72, 144, 216, 288].map((turn) => ({ kind: 'bentPalm', x: -100 + 5 * Math.sin((turn * Math.PI) / 180), z: 100 - 5 * Math.cos((turn * Math.PI) / 180), turn })),
@@ -66,5 +69,7 @@ export const SAMPLE: Island = {
     { kind: 'frigate', x: 20, z: -85, radius: 40, count: 3 },
     { kind: 'bat', x: 10, z: -10, radius: 1, count: 8, heading: 0 },
     { kind: 'fish', x: 190, z: 60, radius: 15, count: 8 },
+    { kind: 'cormorant', x: 140, z: 20, radius: 30, count: 8 },
+    { kind: 'seal', x: 130, z: 60, radius: 45, count: 6 },
   ],
 };
