@@ -230,7 +230,7 @@ Hoje `Station` só vale no espaço do navio. Ele ganha `frame`, e o alvo passa a
 - Conta o pé no chão, ou a menos de 0,1 m dele. No ar, sobre ela, não há dano: uma fenda de até 4 m se salta correndo.
 - Anda-se nela a 50% e sem correr. O salto continua valendo, para escapar. Com a vida cheia, são 3,2 s até a morte.
 - Os 20 do primeiro contato só voltam a valer depois de 1 s fora dela.
-- **Antes**: a até 3 m, a borda da tela fica laranja e tremula, e o aviso diz "Lava!". A distância sai do solo de `supportAt` em 8 pontos em volta do pé, na altura dele, 4 vezes por segundo.
+- **Antes**: a até 3 m, a borda da tela fica laranja e tremula, e o aviso diz "Lava!". A distância sai do solo de `supportAt` em 8 direções em volta do pé, a 1, 2 e 3 m, entre 1 m acima e 2 m abaixo dele, 4 vezes por segundo: assim, uma fenda de 1 m não passa entre os pontos.
 - **Durante**: borda vermelha, fumaça e faíscas nos pés, com `Effects`, e o número perdido. A causa da morte é "A lava levou você".
 
 ### Comer

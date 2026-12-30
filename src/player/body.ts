@@ -3,6 +3,7 @@ import type { ShipPose } from '../sea/ship-motion';
 import { changeFrame, pointVelocity, settleTilt, WORLD, type Body, type Frame } from './frames';
 import { pushOut, type HullSolid } from './hull-body';
 import { climb, grab, ladderInReach, letGoLadder, type Ladder } from './ladder';
+import { LAVA_SPEED, onLava } from './lava';
 import { overlaps, PLAYER_RADIUS, STEP_HEIGHT, type NavSpace, type Place, type Vec3 } from './nav';
 import { EYE_HEIGHT, MAX_FRAME, STEP_TIME, stepPlayer, turn } from './player';
 import { lookDirection } from './targeting';
@@ -256,9 +257,10 @@ function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt 
   const before = body.y > HIGHEST_WATER ? null : waterAt(body.x, body.z, t);
   const wading = before === null ? 0 : before - body.y;
   if (body.grounded && wading > SWIM_FROM) return only(stepSwim({ ...body, mode: 'swim', grounded: false }, input, land, waterAt, t));
+  const burning = body.grounded && onLava(body, land);
   const walked = stepPlayer(body, input, land, {
-    speed: (body.grounded ? wadeSpeed(wading) : 1) * (cargo ? CARGO_WALK : 1),
-    run: !cargo,
+    speed: (body.grounded ? wadeSpeed(wading) : 1) * (cargo ? CARGO_WALK : 1) * (burning ? LAVA_SPEED : 1),
+    run: !cargo && !burning,
     jump: !cargo && wading <= WADE_FROM,
     drift: body.drift ?? undefined,
   });
@@ -326,18 +328,23 @@ export class BodySim {
     this.previous = this.current = body;
   }
 
-  /** Leva o corpo até o instante `t` e diz o que ele tocou. `input` é o que se segurou desde a chamada anterior. */
-  update(t: number, input: BodyInput, around: Surroundings): Contact[] {
+  /**
+   * Leva o corpo até o instante `t` e diz o que ele tocou. `input` é o que se segurou desde a chamada anterior, e
+   * `each` recebe cada passo dado: é por ele que a vida anda, igual em qualquer taxa de quadros.
+   */
+  update(t: number, input: BodyInput, around: Surroundings, each?: (step: Step, t: number) => void): Contact[] {
     const contacts: Contact[] = [];
     this.taps = { jump: this.taps.jump || input.jump === true, dive: this.taps.dive || input.dive === true, use: this.taps.use || input.use === true };
     const target = tickAt(t) + 1;
     this.tick = Math.max(this.tick, target - MAX_STEPS);
     while (this.tick < target) {
       this.tick++;
-      const { body, contact } = stepBody(this.current, { ...input, ...this.taps }, around, this.tick * STEP_TIME);
+      const step = stepBody(this.current, { ...input, ...this.taps }, around, this.tick * STEP_TIME);
+      const { body, contact } = step;
       this.previous = body.frame === this.current.frame ? this.current : changeFrame(this.current, frameOf(this.current, around), frameOf(body, around), (this.tick - 1) * STEP_TIME);
       this.current = body;
       if (contact) contacts.push(contact);
+      each?.(step, this.tick * STEP_TIME);
       this.taps = { jump: input.jump === true, dive: input.dive === true, use: input.use === true };
     }
     return contacts;
