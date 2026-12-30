@@ -11,14 +11,15 @@ export interface TargetState {
 }
 
 /** O que cada botão faz. `operate` é o trabalho de `src/controls`, que pede as mãos livres (menos as luminárias). */
-export type Deed = 'operate' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | null;
+export type Deed = 'operate' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | 'eat' | null;
 
 /** Se o alvo pede as mãos livres, e elas não estão. */
 export const handsNeeded = (hand: Item | null, target: TargetState | null): boolean => hand !== null && target !== null && !accepts(target.kind, 'item');
 
-/** Ação principal (E). */
-export function mainDeed(hand: Item | null, target: TargetState | null): Deed {
-  if (!target || handsNeeded(hand, target)) return null;
+/** Ação principal (E). `hungry`: se há vida a recuperar, para não perder comida. */
+export function mainDeed(hand: Item | null, target: TargetState | null, hungry = false): Deed {
+  if (!target) return hungry && hand && isMeat(hand) ? 'eat' : null;
+  if (handsNeeded(hand, target)) return null;
   switch (target.kind) {
     case 'foodChest':
     case 'ammoChest': {

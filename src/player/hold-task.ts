@@ -2,14 +2,14 @@ import { clamp } from '../core/math';
 import type { FrameId } from './frames';
 import type { StationKind } from './targeting';
 
-/** De qual posto se trata, no navio ou no mundo. */
+/** De qual posto se trata, no navio ou no mundo. Comer e deixar-se levar pela corrente não têm posto: o lugar é o próprio corpo. */
 export interface StationRef {
-  readonly kind: StationKind;
+  readonly kind: StationKind | 'eat' | 'current';
   readonly index: number;
   readonly frame: FrameId;
 }
 
-/** Trabalho que se conclui segurando a ação sobre um posto: acender o farol, vender. */
+/** Trabalho que se conclui segurando a ação sobre um posto: acender o farol, vender, comer. */
 export interface HoldTask {
   readonly station: StationRef;
   readonly startedAt: number;
