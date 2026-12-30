@@ -6,6 +6,18 @@ Ordem das branches: `feat/016-body`, `feat/016-grounding`, `feat/016-ladders` e 
 
 Na fase 3, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria. Em `src/player/`, `src/controls/`, `src/sea/` e `src/items/`, os testes são escritos antes da implementação.
 
+## Andamento
+
+Todas as fases prontas e juntas em `release/016-desembarque`, que contém a 014 e a 015.
+
+Pendências para as próximas specs:
+
+- **Fundo das grutas** quase preto, mesmo ao meio-dia.
+- **Começo do jogo** à deriva: o lugar inicial tem 40 m de fundo, e a âncora não segura.
+- **Encalhe longe de folha carregada** custa até 1 ms por passo; perto do jogador, 0,04 a 0,13 ms.
+- **`insideHull`** (`ships/hits.ts`) dá como dentro do casco alguns pontos atrás da popa.
+- **Salto pela borda** não vence a da proa do Galeão, de 1,1 a 1,2 m.
+
 ## Fase 1: Corpo fora do navio (`feat/016-body`)
 
 Sem Three.js nem DOM.
