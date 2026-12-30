@@ -31,6 +31,8 @@ export class InteractionHud {
   private readonly title: HTMLElement;
   /** Rumo, distância e quadrante do ponto na mira do mapa. */
   private readonly route: HTMLElement;
+  /** Quanto já se segurou da ação. */
+  private readonly progress: HTMLElement;
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
@@ -54,6 +56,8 @@ export class InteractionHud {
     this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
     this.route = div('prompt-route', text);
+    this.progress = div('prompt-progress', text);
+    this.progress.hidden = true;
     const row = div('prompt-actions', this.root);
     const pad = div('motion-actions', this.root);
     const button = (action: string, parent = row, label = '') => {
@@ -117,6 +121,12 @@ export class InteractionHud {
       keycap.textContent = KEY[action];
       button.replaceChildren(keycap, offer.hold ? `${offer.label} · segure` : offer.label);
     }
+  }
+
+  /** Quanto já se segurou da ação, de 0 a 1, ou `null` sem nada em curso. */
+  showProgress(share: number | null): void {
+    this.progress.hidden = share === null;
+    if (share !== null) this.progress.style.transform = `scaleX(${share.toFixed(3)})`;
   }
 
   /** Botões de saltar e mergulhar, que só existem no toque. */

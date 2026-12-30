@@ -21,7 +21,8 @@ import type { Ammo } from './items/items';
 import { hullSight } from './atmosphere/sight';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
-import { ladderPrompt } from './player/prompts';
+import { holdProgress, type HoldTask } from './player/hold-task';
+import { ladderPrompt, withItem } from './player/prompts';
 import { heal } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
@@ -74,7 +75,7 @@ import { Submersion } from './viewer/submersion';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { stormPlace } from './world/destinations';
-import { FIXTURES } from './world/beacon-post';
+import { beaconPrompt, FIXTURES, tendBeacon } from './world/beacon-post';
 import { groundHit } from './world/ground-hit';
 import { terrainAt } from './world/land';
 import { START } from './world/start';
@@ -168,6 +169,8 @@ let grip: Grip = EMPTY_GRIP;
 let items: ItemView | null = null;
 let chartView: ChartView | null = null;
 
+/** Segurando para acender o farol. */
+let tending: HoldTask | null = null;
 const stranding = new Stranding();
 let operator: Operator = IDLE_OPERATOR;
 /** Disparou ou arremessou no quadro anterior. */
@@ -406,7 +409,7 @@ stage.onUpdate((dt) => {
     const { reading } = operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task || grip.eating ? 'work' : null;
+    const post = holdsBody(operator) || grip.gun !== null ? 'held' : operator.task || grip.eating || tending ? 'work' : null;
     const turn = player.update({ t: now, dt, read: actions, look, post, burden: grip.item ? 'item' : 'free', own, decks, fought, waterAt: (x, z, t) => waterHeight(sea, x, z, t) });
     hands = turn.actions;
     if (turn.fate === 'died') fallDead(own, now);
@@ -437,12 +440,14 @@ stage.onUpdate((dt) => {
   const deck = feet && player.deck;
   const room = deck && player.room;
   const target = feet && player.aimedOn(own);
+  /** Também o que não é do navio: uma escada, o farol. Diante deles, não se come. */
+  const aimed = feet && player.target;
   const { mode } = player.body;
   const hungry = player.survival.hungry(now);
   // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
   const post = workTarget(grip, target);
   const { gun } = grip;
-  const crew = handleGear(own.gear, grip, { target, actions: holdsBody(operator) ? NO_ACTIONS : hands, move: actions.move, ...actions.choice, mode, hungry }, data.traverse, now);
+  const crew = handleGear(own.gear, grip, { target: aimed, actions: holdsBody(operator) ? NO_ACTIONS : hands, move: actions.move, ...actions.choice, mode, hungry }, data.traverse, now);
   ({ gear: own.gear, grip } = crew);
   if (grip.gun !== null && grip.gun !== gun) player.view.stand(data.guns[grip.gun].post);
   for (const event of crew.events) react(own, event, now);
@@ -455,6 +460,7 @@ stage.onUpdate((dt) => {
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, courseAt(own.voyage.course, now), now);
   handle(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0), ideals: trims.map(({ ideal }, i) => ideal / data.masts[i].swing) }, now, dt);
+  ({ task: tending, litAt: lighthouse.litAt } = tendBeacon(tending, lighthouse.litAt, grip.item ? 'item' : 'free', { target: aimed, ...hands.interact }, now));
   data.parts.highlight(target);
   data.parts.pose(own.controls, courseAt(own.voyage.course, now), now, mooringOf(own, now));
   data.parts.poseStove(own.gear.stove, now);
@@ -477,8 +483,11 @@ stage.onUpdate((dt) => {
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
   const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthAt(place), stranding.label);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
-  // Diante de uma escada, ainda se usa o que está na mão.
-  interaction.showPrompt(ladder ? { ...ladder, ...(prompt?.interactAlt ? { interactAlt: prompt.interactAlt } : {}) } : prompt);
+  const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : null);
+  // Diante de uma escada ou do farol, ainda se usa o que está na mão.
+  interaction.showPrompt(outside ? withItem(outside, prompt?.interactAlt) : prompt);
+  const holding = tending ?? grip.eating;
+  interaction.showProgress(holding && holdProgress(holding, now));
   interaction.showMotion(!feet || holdsBody(operator) || grip.gun !== null ? null : player.pad);
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });

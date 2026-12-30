@@ -235,6 +235,12 @@ body {
   font-weight: 700;
 }
 
+.prompt-progress {
+  height: 4px;
+  background: #d9622a;
+  transform-origin: left;
+}
+
 .prompt-route {
   padding: 0 10px 4px;
 }
