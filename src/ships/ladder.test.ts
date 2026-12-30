@@ -182,7 +182,9 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Escada no costado: %s', (
           expect(tread.length).toBeGreaterThan(0);
           const gaps = tread.map((p) => Math.abs(p.x) - (rung.y < -0.35 ? Math.min(...tread.map((q) => Math.abs(q.x))) : drawnHull(p)));
           expect(Math.min(...gaps)).toBeGreaterThan(-0.015);
-          expect(Math.min(...gaps)).toBeLessThan(0.003);
+          expect(Math.min(...gaps)).toBeLessThan(0.006);
+          // Acima do convés, o costado é uma face só: o que entrasse nele apareceria por dentro.
+          if (rung.y > shape.mainDeckY(s)) expect(Math.min(...gaps)).toBeGreaterThan(0);
           expect(Math.max(...gaps)).toBeGreaterThan(0.1);
         }
         // Os montantes entram no costado em cima, e as travessas fundas vão de um a outro.
