@@ -146,7 +146,7 @@ export const CRAG_MEDIUM: readonly IslandData[] = [
     needles: [{ x: -108, z: 24, radius: 5, height: 30, lean: 5, toward: 285 }],
     climbs: [{ path: [[-46.7, 20], [-34, 16], [-22, 16], [62, 14], [84, -28], [90, -48], ...flat(HEAD_STAIRS), [42, -72], [10, -95]] }],
     soils: [{ kind: 'heath', x: 10, z: 0, radius: 150, above: 28 }],
-    pieces: [{ kind: 'tower', id: 'torre', x: 4, z: -98, heading: 130 }],
+    pieces: [{ kind: 'tower', id: 'torre', x: -22, z: -84, heading: 110 }],
     plants: {
       patches: [
         { kinds: { moorHeather: 5, heathGrass: 6 }, x: 20, z: -96, radius: 60, across: 32, turn: 90, every: 6, lean: 285 },
@@ -164,7 +164,7 @@ export const CRAG_MEDIUM: readonly IslandData[] = [
     finds: [
       { id: 'enseada.1', kind: 'beach', x: -44, z: 34, heading: 80 },
       { id: 'arco.1', kind: 'landmark', x: 25, z: 15, y: 50, heading: 285 },
-      { id: 'torre.1', kind: 'ruin', x: 4, z: -98, heading: 310 },
+      { id: 'torre.1', kind: 'ruin', x: -22, z: -84, heading: 290 },
     ],
     digs: [[-36, 52], [22, -28], [104, -4], [60, -92]],
   },
@@ -235,11 +235,11 @@ export const CRAG_MEDIUM: readonly IslandData[] = [
     ],
     valleys: [{ path: [[-142, 76, 3], [-140, 52, 3], [-132, 18, 16], [-88, -22, 38], [-30, -24, 60.3]], width: 6 }],
     walkways: [{ path: WIND_STAIRS }],
-    arches: [{ from: [70, -10], to: [129, -10], depth: 8, spring: 24, clear: 48, top: 60, ship: true }],
+    arches: [{ from: [70, -9.5], to: [129, -9.5], depth: 8, spring: 24, clear: 48, top: 60, ship: true }],
     channels: [{ path: [[99.5, -200, -12], [99.5, 200, -12]], width: 20 }],
     climbs: [
       { path: [[-142, 84], [-140, 52], [-132, 18], [-88, -22], [-22, -24], [16, -34], ...flat(WIND_STAIRS), [-20, -62]] },
-      { path: [[-142, 84], [-140, 52], [-132, 18], [-88, -22], [-22, -24], [40, -10], [150, -10]] },
+      { path: [[-142, 84], [-140, 52], [-132, 18], [-88, -22], [-22, -24], [40, -9.5], [150, -9.5]] },
     ],
     soils: [{ kind: 'heath', x: 0, z: 0, radius: 200, above: 24 }],
     plants: {
@@ -259,7 +259,7 @@ export const CRAG_MEDIUM: readonly IslandData[] = [
     finds: [
       { id: 'praia.1', kind: 'beach', x: -116, z: 78, heading: 0 },
       { id: 'crista.1', kind: 'landmark', x: -34, z: -66, heading: 330 },
-      { id: 'pilar.1', kind: 'landmark', x: 152, z: -10, y: 60, heading: 90 },
+      { id: 'pilar.1', kind: 'landmark', x: 152, z: -9.5, y: 60, heading: 90 },
     ],
     digs: [[-80, 68], [-122, 66], [6, 22], [-54, 6]],
   },
@@ -371,6 +371,6 @@ export const CRAG_MEDIUM: readonly IslandData[] = [
       { id: 'muros.1', kind: 'ruin', x: -51, z: -84, heading: 260 },
       { id: 'mirante.1', kind: 'landmark', x: 34, z: -56, heading: 60 },
     ],
-    digs: [[-30, 38], [4, 66], [-62, -10], [-92, -84], [2, -60], [50, -20]],
+    digs: [[-30, 38], [4, 66], [-62, -18], [-92, -84], [2, -60], [50, -20]],
   },
 ];
