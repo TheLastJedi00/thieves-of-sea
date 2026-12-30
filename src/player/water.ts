@@ -113,7 +113,7 @@ export function stepSwim(body: Body, input: WaterInput, land: NavSpace, waterAt:
   const ground = bottom?.y ?? -Infinity;
   const depth = surface - ground;
   const ceiling = land.ceilingAt(x, z, Math.max(eye - keel, ground), STEP_HEIGHT) - OVERHEAD;
-  const done = (mode: Body['mode'], height: number, speed: number): Body => ({ ...body, x, y: height - EYE_HEIGHT, z, vx, vy: speed, vz, mode, grounded: false });
+  const done = (mode: Body['mode'], height: number, speed: number): Body => ({ ...body, x, y: height - EYE_HEIGHT, z, vx, vy: speed, vz, mode, grounded: false, surface });
 
   if (diving && depth >= WALK_FROM) {
     const top = surface + EYE_DIPPED;
@@ -134,7 +134,8 @@ export function stepSwim(body: Body, input: WaterInput, land: NavSpace, waterAt:
   }
 
   const target = Math.min(surface + Math.max(EYE_AFLOAT, EYE_HEIGHT - depth), ceiling);
-  const height = approach(eye, target, PASSAGE_SPEED * STEP_TIME);
+  // A onda leva os olhos na hora; só a distância até ela muda aos poucos.
+  const height = approach(eye + surface - (body.surface ?? surface), target, PASSAGE_SPEED * STEP_TIME);
   if (bottom && isFooting(bottom) && depth < WALK_FROM && height - EYE_HEIGHT >= ground - 0.05) {
     return { ...done('walk', ground + EYE_HEIGHT, 0), grounded: true, firm: { x, y: ground, z } };
   }

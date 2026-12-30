@@ -1,7 +1,7 @@
 import { settleTilt, type Body } from './frames';
-import type { NavSpace, Vec3 } from './nav';
+import { STEP_HEIGHT, type NavSpace, type Vec3 } from './nav';
 import { EYE_HEIGHT, MAX_FRAME, STEP_TIME, stepPlayer, turn } from './player';
-import { ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
+import { EYE_AFLOAT, ledgeAhead, stepSwim, SWIM_FROM, wadeSpeed, type WaterAt, type WaterInput } from './water';
 
 /**
  * O corpo do jogador em qualquer lugar: no navio, em terra, na água. Puro, em passos fixos contados do relógio do
@@ -17,10 +17,28 @@ export interface Surroundings {
   readonly waterAt: WaterAt;
 }
 
-export interface Step {
-  readonly body: Body;
+/** O que o corpo tocou num passo. Daqui saem o dano, os sons e os respingos. */
+export interface Contact {
+  /** `land`: pé no chão ou no convés. `splash`: pé na água. */
+  readonly kind: 'land' | 'splash';
+  readonly t: number;
+  /** Descida, em m/s, em relação ao que se tocou. */
+  readonly speed: number;
+  /** Água até o fundo, em metros, só em `splash`. */
+  readonly depth: number;
 }
 
+export interface Step {
+  readonly body: Body;
+  readonly contact: Contact | null;
+}
+
+const only = (body: Body): Step => ({ body, contact: null });
+
+/** Acima disto, em metros, nenhuma onda chega ao pé. */
+const HIGHEST_WATER = 8;
+/** Descida a partir da qual se afunda ao cair na água, em m/s. */
+const PLUNGE_SPEED = 2;
 /** Tempo para passar uma borda, em segundos: a primeira metade sobe, e a outra avança. */
 export const VAULT_TIME = 0.4;
 const VAULT_STEPS = Math.round(VAULT_TIME / STEP_TIME);
@@ -28,23 +46,35 @@ const VAULT_STEPS = Math.round(VAULT_TIME / STEP_TIME);
 /** Avança `STEP_TIME` segundos, até o instante `t`. */
 export function stepBody(body: Body, input: BodyInput, around: Surroundings, t: number): Step {
   const jumped = input.jump === true && !body.jumpHeld;
-  let next = body.vault ? stepVault(body) : inWorld(body, input, jumped, around, t);
-  next = settleTilt(next);
-  return { body: (input.jump === true) === next.jumpHeld ? next : { ...next, jumpHeld: input.jump === true } };
+  const { body: moved, contact } = body.vault ? only(stepVault(body)) : inWorld(body, input, jumped, around, t);
+  return { body: { ...settleTilt(moved), jumpHeld: input.jump === true }, contact };
 }
 
-function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt }: Surroundings, t: number): Body {
+function inWorld(body: Body, input: BodyInput, jumped: boolean, { land, waterAt }: Surroundings, t: number): Step {
   if (body.mode === 'swim' || body.mode === 'dive') {
     if (jumped && body.mode === 'swim' && input.burden !== 'cargo') {
       const to = ledgeAhead(body, land, waterAt(body.x, body.z, t));
-      if (to) return stepVault(vaultTo(body, to));
+      if (to) return only(stepVault(vaultTo(body, to)));
     }
-    return stepSwim(body, input, land, waterAt, t);
+    return only(stepSwim(body, input, land, waterAt, t));
   }
-  const depth = waterAt(body.x, body.z, t) - body.y;
-  if (body.grounded && depth > SWIM_FROM) return stepSwim({ ...body, mode: 'swim', grounded: false }, input, land, waterAt, t);
-  const walked = stepPlayer(body, input, land, { speed: body.grounded ? wadeSpeed(depth) : 1 });
-  return { ...body, ...walked, mode: walked.grounded ? 'walk' : 'air' };
+  const before = body.y > HIGHEST_WATER ? null : waterAt(body.x, body.z, t);
+  const wading = before === null ? 0 : before - body.y;
+  if (body.grounded && wading > SWIM_FROM) return only(stepSwim({ ...body, mode: 'swim', grounded: false }, input, land, waterAt, t));
+  const walked = stepPlayer(body, input, land, { speed: body.grounded ? wadeSpeed(wading) : 1 });
+  const next: Body = { ...body, ...walked, mode: walked.grounded ? 'walk' : 'air', surface: before };
+  const speed = -body.vy;
+  if (body.grounded || before === null) return { body: next, contact: !body.grounded && next.grounded ? { kind: 'land', t, speed, depth: 0 } : null };
+
+  const surface = waterAt(next.x, next.z, t);
+  const depth = surface - (land.supportAt(next.x, next.z, next.y, STEP_HEIGHT)?.y ?? -Infinity);
+  const contact = (kind: Contact['kind']): Contact => ({ kind, t, speed, depth });
+  // O primeiro toque do pé na água vale mais que o do chão, a um passo dali.
+  const splash = body.y > (body.surface ?? before) && next.y <= surface ? contact('splash') : null;
+  if (next.grounded) return { body: next, contact: splash ?? contact('land') };
+  if (depth <= SWIM_FROM || next.y + EYE_HEIGHT > surface + EYE_AFLOAT) return { body: next, contact: splash };
+  // Os olhos chegaram à água: quem vem depressa afunda, e os outros já ficam na superfície.
+  return { body: { ...next, mode: speed > PLUNGE_SPEED && input.burden !== 'cargo' ? 'dive' : 'swim' }, contact: splash };
 }
 
 /** Começa a passar por cima de uma borda, até ficar em pé em `to`. */
@@ -96,18 +126,21 @@ export class BodySim {
     this.previous = this.current = body;
   }
 
-  /** Leva o corpo até o instante `t`. `input` é o que se segurou desde a chamada anterior. */
-  update(t: number, input: BodyInput, around: Surroundings): void {
+  /** Leva o corpo até o instante `t` e diz o que ele tocou. `input` é o que se segurou desde a chamada anterior. */
+  update(t: number, input: BodyInput, around: Surroundings): Contact[] {
+    const contacts: Contact[] = [];
     this.taps = { jump: this.taps.jump || input.jump === true, dive: this.taps.dive || input.dive === true };
     const target = tickAt(t) + 1;
     this.tick = Math.max(this.tick, target - MAX_STEPS);
     while (this.tick < target) {
       this.tick++;
-      const { body } = stepBody(this.current, { ...input, ...this.taps }, around, this.tick * STEP_TIME);
+      const { body, contact } = stepBody(this.current, { ...input, ...this.taps }, around, this.tick * STEP_TIME);
       this.previous = this.current;
       this.current = body;
+      if (contact) contacts.push(contact);
       this.taps = { jump: input.jump === true, dive: input.dive === true };
     }
+    return contacts;
   }
 
   /** Pés no instante `t`, no espaço em que o corpo está. */
