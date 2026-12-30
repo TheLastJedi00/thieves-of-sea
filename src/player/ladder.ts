@@ -1,15 +1,17 @@
-import { clamp } from '../core/math';
+import { clamp, lerp } from '../core/math';
 import type { Host } from './body';
-import { changeFrame, type Body, type Frame, type FrameId } from './frames';
+import { changeFrame, type Body, type Frame } from './frames';
 import { PLAYER_RADIUS, type Vec3 } from './nav';
 import { EYE_HEIGHT, STEP_TIME } from './player';
 import { AIM_ANGLE, lookDirection } from './targeting';
 import type { Burden } from './water';
 
-/** Escada de mão, sem saber de quem é: costado de navio, cais, torre. O corpo fica no espaço do dono dela. */
+/**
+ * Escada de mão, sem saber de quem é: costado de navio (`userData.ladders`), cais, torre. Vale no espaço de quem a
+ * traz, e é nele que o corpo fica.
+ */
 export interface Ladder {
   readonly id: string;
-  readonly frame: FrameId;
   /** Pontas da linha das mãos. */
   readonly foot: Readonly<Vec3>;
   readonly top: Readonly<Vec3>;
@@ -17,6 +19,8 @@ export interface Ladder {
   readonly out: Readonly<Vec3>;
   /** Onde se pisa ao chegar ao alto. */
   readonly landing: Readonly<Vec3>;
+  /** Travessas, de baixo para cima, onde a escada não é reta: as mãos seguem a curva delas. */
+  readonly rungs?: readonly Readonly<Vec3>[];
 }
 
 /** Alcance das mãos, em metros, e quanto abaixo do pé ainda se agarra. */
@@ -37,9 +41,23 @@ const LEAP_UP = 1.5;
 const along = ({ foot, top }: Ladder, share: number): Vec3 => ({ x: foot.x + (top.x - foot.x) * share, y: foot.y + (top.y - foot.y) * share, z: foot.z + (top.z - foot.z) * share });
 const height = ({ foot, top }: Ladder): number => top.y - foot.y;
 
+/** Lugar das mãos a `rung` metros do pé da escada. */
+function handsAt(ladder: Ladder, rung: number): Vec3 {
+  const y = ladder.foot.y + rung;
+  const { rungs = [], top } = ladder;
+  const next = rungs.findIndex((r) => r.y >= y);
+  if (rungs.length === 0) return along(ladder, rung / height(ladder));
+  if (next === 0) return { ...pointOf(rungs[0]), y };
+  // Da última travessa à borda, elas vão até a ponta da escada.
+  const [a, b] = next < 0 ? [rungs[rungs.length - 1], top] : [rungs[next - 1], rungs[next]];
+  const share = b.y === a.y ? 1 : (y - a.y) / (b.y - a.y);
+  return { x: lerp(a.x, b.x, share), y, z: lerp(a.z, b.z, share) };
+}
+const pointOf = ({ x, y, z }: Readonly<Vec3>): Vec3 => ({ x, y, z });
+
 /** Pés de quem tem as mãos a `rung` metros do pé da escada. */
 function placeOn(ladder: Ladder, rung: number): Vec3 {
-  const hands = along(ladder, rung / height(ladder));
+  const hands = handsAt(ladder, rung);
   return { x: hands.x + ladder.out.x * STANDOFF, y: hands.y + HANDS - EYE_HEIGHT, z: hands.z + ladder.out.z * STANDOFF };
 }
 
@@ -56,7 +74,7 @@ function gripOf(ladder: Ladder, body: Body): number | null {
   }
   const rung = eye.y - ladder.foot.y;
   if (rung < -BELOW_FOOT || rung > height(ladder)) return null;
-  const at = along(ladder, clamp(rung / height(ladder), 0, 1));
+  const at = handsAt(ladder, clamp(rung, 0, height(ladder)));
   // Do lado de dentro da borda, ela não está ao alcance.
   const [dx, dz] = [eye.x - at.x, eye.z - at.z];
   return Math.hypot(dx, dz) <= GRAB_REACH && dx * ladder.out.x + dz * ladder.out.z > -PLAYER_RADIUS ? clamp(rung - HANDS, 0, height(ladder)) : null;
