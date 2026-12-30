@@ -17,7 +17,7 @@ export interface ShipControls {
   readonly yards: readonly Yard[];
   /** Roda do timão: -1 toda a bombordo, 1 toda a estibordo. */
   readonly helm: Work;
-  /** Âncora: 0 recolhida, 1 no fundo. */
+  /** Âncora: 0 recolhida, 1 com o cabo todo na água. */
   readonly anchor: Work;
   readonly lamps: readonly boolean[];
 }
@@ -91,6 +91,32 @@ export const toggleLamp = (controls: ShipControls, lamp: number): ShipControls =
   lamps: controls.lamps.map((lit, i) => (i === lamp ? !lit : lit)),
 });
 
+/** Cabo da âncora, em metros, e o fundo mais longe em que ela segura. */
+export const ANCHOR_CABLE = 30;
+export const HOLDING_DEPTH = 20;
+/** Parte da velocidade das velas que sobra com a âncora arrastando. */
+const DRAG = 0.25;
+
+/** O que a âncora faz: `home`, a bordo; `loose`, na água, sem alcançar o fundo; `drag`, arrasta; `hold`, segura. */
+export type AnchorGrip = 'home' | 'loose' | 'drag' | 'hold';
+
+/** O que a âncora faz com `depth` metros de água no lugar do navio. */
+export function anchorGrip(controls: ShipControls, depth: number, t: number): AnchorGrip {
+  const out = anchorAt(controls, t) * ANCHOR_CABLE;
+  if (out === 0) return 'home';
+  if (out < depth) return 'loose';
+  return depth <= HOLDING_DEPTH ? 'hold' : 'drag';
+}
+
+/** Os controles de um navio que chega a um lugar: fundeado, se a âncora segura ali. `depth`: metros de água. */
+export const moor = (controls: ShipControls, depth: number): ShipControls => (depth <= HOLDING_DEPTH ? { ...controls, anchor: atRest(1) } : controls);
+
+/** Abertura média das velas, de 0 a 1. */
+export const spreadAt = (controls: ShipControls, t: number): number => controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t), 0) / Math.max(controls.sails.length, 1);
+
+/** Se há alguém num cabo, no timão ou no cabrestante. A âncora desce sozinha. */
+export const isManned = ({ sails, yards, helm, anchor }: ShipControls): boolean => helm.rate !== 0 || anchor.rate < 0 || [...sails, ...yards].some(({ rate }) => rate !== 0);
+
 /** O que os controles pedem ao navio. */
 export interface Drive {
   /** Fração da velocidade de cruzeiro. */
@@ -104,13 +130,13 @@ const notched = (value: number, notches: number): number => Math.round(value * n
 
 /**
  * Velocidade e giro pedidos no instante `t`: a média, entre os mastros, da abertura pelo rendimento
- * das velas (`yields`). A âncora fora do lugar segura o navio.
+ * das velas (`yields`). A âncora no fundo segura o navio ou, arrastando, o atrasa.
  */
-export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields: readonly number[], t: number): Drive {
-  if (anchorAt(controls, t) > 0) return STOPPED;
+export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields: readonly number[], t: number, grip: AnchorGrip = 'home'): Drive {
+  if (grip === 'hold') return STOPPED;
   const { length } = controls.sails;
   const open = controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t) * yields[i], 0) / Math.max(length, 1);
-  return { speed: notched(open, SPEED_NOTCHES), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
+  return { speed: notched(open, SPEED_NOTCHES) * (grip === 'drag' ? DRAG : 1), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
 }
 
 /** Se alguma coisa se mexe em `t` ou recebeu uma ordem depois dele: quem parou no meio do caminho andou até a ordem. */

@@ -1,3 +1,4 @@
+import { atRest } from './work';
 import { describe, expect, it } from 'vitest';
 import type { ActionStates } from '../input/actions';
 import { galleon } from '../ships/configs/galleon';
@@ -101,6 +102,15 @@ describe('avisos', () => {
     expect(prompt(start, CAPSTAN)?.interactAlt).toEqual({ label: 'Soltar', hold: false });
     expect(prompt(start, { kind: 'lamp', index: 0 })?.interact?.label).toBe('Apagar');
     expect(prompt(start, null)).toBeNull();
+  });
+
+  it('o cabrestante diz o que a âncora faz, e a profundidade só com ela no fundo', () => {
+    const label = (depth: number, down: number) => promptFor(IDLE_OPERATOR, CAPSTAN, { ...createControls(galleon, 1), anchor: atRest(down) }, masts, ['', '', ''], 0, depth)!.title;
+    expect(label(12.4, 0)).toBe('Âncora · recolhida');
+    expect(label(12.4, 0.25)).toBe('Âncora · 75% recolhida');
+    expect(label(12.4, 0.5)).toBe('Âncora · segurando, 12 m');
+    expect(label(24, 1)).toBe('Âncora · arrastando, 24 m');
+    expect(label(40, 1)).toBe('Âncora · não achou o fundo');
   });
 
   it('os mastros têm nome conforme a ordem a partir da proa', () => {

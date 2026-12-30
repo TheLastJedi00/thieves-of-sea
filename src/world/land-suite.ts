@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_HEIGHT, STEP_HEIGHT, overlaps, type NavSpace, type Vec3 } from '../player/nav';
-import { MOVE_SPEED } from '../player/player';
+import { MOVE_SPEED, createPlayer, stepPlayer, type PlayerState } from '../player/player';
 import { drop, walk } from '../player/reach';
 import { Rng } from '../textures/pixel-art';
 import { barredProblems } from './barred';
@@ -10,7 +10,7 @@ import { LandReach, SWIM } from './land-reach';
 import { kitProblems } from './pieces';
 import { digSpotsOf, findSpotsOf, harborOf } from './places';
 import { cornersOf, placed, SOLIDS, type Solids } from './solids';
-import { RUN_SPEED, stride, walkerAt, type Walker } from './test-walker';
+import { walkerAt } from './test-walker';
 
 /** Quem nada pisa no fundo a partir desta altura. */
 const SHALLOW = -0.7;
@@ -65,18 +65,77 @@ export function solidProblems(island: Island, land: Pick<Land, 'terrainAt'>, sol
   return problems;
 }
 
-/** Anda de verdade pelo caminho, nadando no fundo e sem saltar, e devolve onde parou. */
+/** A que distância se dá por alcançado um ponto do caminho, em metros, e passos para ir de um a outro. */
+const WAYPOINT = 0.05;
+const HIKE_STEPS = 120;
+/** Quanto se passa ao lado da linha entre dois pontos, em metros, quando ela roça uma quina íngreme. */
+const ASIDE = [0, 0.15, -0.15, 0.3, -0.3];
+/** Quanto um tronco ou pedra pode afastar o corpo de um ponto do caminho, em metros. */
+const ELBOW = 0.5;
+/** Quantos pontos adiante se tenta alcançar depois de escorregar para fora do caminho. */
+const REJOIN = 12;
+
+/** O corpo do jogador vai em linha reta até perto de `to`, sem saltar. */
+function stroll(space: NavSpace, from: PlayerState, to: { x: number; z: number }): PlayerState {
+  let at = from;
+  for (let i = 0; i < HIKE_STEPS && at.y > SWIM && Math.hypot(to.x - at.x, to.z - at.z) > WAYPOINT; i++) {
+    const yaw = Math.atan2(at.x - to.x, at.z - to.z);
+    // Dobra cada ponto sem abrir a curva: o caminho só é conferido em linha reta, entre um ponto e outro.
+    at = stepPlayer({ ...at, yaw, vx: -Math.sin(yaw) * MOVE_SPEED, vz: -Math.cos(yaw) * MOVE_SPEED }, { moveX: 0, moveY: 1 }, space);
+  }
+  // Até o chão, de qualquer altura: quem quer descer inteiro volta por onde subiu.
+  for (let i = 0; i < 600 && !at.grounded; i++) at = stepPlayer(at, { moveX: 0, moveY: 0 }, space);
+  return at;
+}
+
+const isAt = (at: Vec3, p: Vec3): boolean => Math.hypot(at.x - p.x, at.z - p.z) <= 2 * WAYPOINT && Math.abs(at.y - p.y) < 1;
+
+/** Vai de um ponto do caminho ao seguinte, por um dos lados da linha se for preciso, ou `null` se não chega. */
+function goTo(space: NavSpace, from: PlayerState, to: Vec3): PlayerState | null {
+  const [dx, dz] = [to.x - from.x, to.z - from.z];
+  const length = Math.hypot(dx, dz) || 1;
+  for (const aside of ASIDE) {
+    const middle = { x: from.x + dx / 2 - (dz / length) * aside, z: from.z + dz / 2 + (dx / length) * aside };
+    const end = stroll(space, aside === 0 ? from : stroll(space, from, middle), to);
+    if (isAt(end, to)) return end;
+  }
+  const near = stroll(space, from, to);
+  if (Math.hypot(near.x - to.x, near.z - to.z) > ELBOW) return null;
+  if (Math.abs(near.y - to.y) < 1) return near;
+  // Na beira de uma queda, falta o último passo.
+  const over = stroll(space, near, { x: to.x + (dx / length) * ELBOW, z: to.z + (dz / length) * ELBOW });
+  return Math.abs(over.y - to.y) < 1 ? over : null;
+}
+
+/** O corpo do jogador anda pelo caminho, sem saltar, e onde se nada só se confere a passagem. Devolve onde parou. */
 function hike(space: NavSpace, path: readonly Vec3[], goal: Vec3): Vec3 {
-  let at: Vec3 = path[0];
-  for (const next of [...path.slice(1), goal]) {
+  const points = [...path, goal];
+  let at = createPlayer(path[0].x, path[0].y, path[0].z);
+  for (let k = 1; k < points.length; k++) {
+    const next = points[k];
     if (at.y <= SWIM && next.y < SHALLOW) {
-      at = next;
+      at = createPlayer(next.x, next.y, next.z);
       continue;
     }
-    const end = walk(space, at, next.x, next.z);
-    at = end.ground ? end : (drop(space, end) ?? end);
-    // Preso ou desviado: o caminho não serve.
-    if (Math.hypot(at.x - next.x, at.z - next.z) > 1.5) return at;
+    if (at.y <= SWIM || next.y <= SWIM) {
+      // Na água não se escorrega pelo fundo.
+      const end = walk(space, at, next.x, next.z);
+      const { x, y, z } = end.ground ? end : (drop(space, end) ?? end);
+      at = createPlayer(x, y, z);
+      if (Math.hypot(x - next.x, z - next.z) > 1.5) return at;
+      continue;
+    }
+    const there = goTo(space, at, next);
+    if (there) {
+      at = there;
+      continue;
+    }
+    // Escorregou: dali, tenta voltar ao caminho mais adiante.
+    const slid = stroll(space, at, next);
+    const ahead = points.slice(k + 1, k + 1 + REJOIN).findIndex((p) => isAt(stroll(space, slid, p), p));
+    if (ahead < 0) return slid;
+    k += ahead + 1;
+    at = stroll(space, slid, points[k]);
   }
   return at;
 }
@@ -122,21 +181,21 @@ export function wanderProblems(reach: LandReach, seed = 1): string[] {
   const rng = new Rng(seed);
   const starts = reach.sample(WALK_STARTS);
   return starts.flatMap((start) => {
-    let walker = walkerAt(space, start);
-    let heading = 0;
+    const { y, ground } = walkerAt(space, start);
+    let player: PlayerState = { ...createPlayer(start.x, y, start.z), grounded: ground !== null };
     for (let i = 0; i < WALK_STEPS / starts.length; i++) {
-      if (i % 40 === 0) heading = rng.range(-Math.PI, Math.PI);
-      const before = walker;
-      walker = stride(space, walker, { heading, speed: i % 240 < 80 ? MOVE_SPEED : RUN_SPEED, jump: i % 25 === 0 });
-      const problem = wrongStep(space, before, walker);
-      if (problem) return [`${problem}, em ${inIsland(island, walker)}, no passo ${i} de ${inIsland(island, start)}`];
+      if (i % 40 === 0) player = { ...player, yaw: rng.range(-Math.PI, Math.PI) };
+      const before = player;
+      player = stepPlayer(player, { moveX: 0, moveY: 1, run: i % 240 >= 80, jump: i % 25 === 0 }, space);
+      const problem = wrongStep(space, before, player);
+      if (problem) return [`${problem}, em ${inIsland(island, player)}, no passo ${i} de ${inIsland(island, start)}`];
     }
-    for (let i = 0; i < 600 && !walker.ground; i++) walker = stride(space, walker, { heading: 0, speed: 0 });
-    return reach.returns(walker) ? [] : [`sem volta de ${inIsland(island, walker)}, saindo de ${inIsland(island, start)}`];
+    for (let i = 0; i < 600 && !player.grounded; i++) player = stepPlayer(player, { moveX: 0, moveY: 0 }, space);
+    return reach.returns(player) ? [] : [`sem volta de ${inIsland(island, player)}, saindo de ${inIsland(island, start)}`];
   });
 }
 
-function wrongStep(space: NavSpace, before: Walker, now: Walker): string | null {
+function wrongStep(space: NavSpace, before: Vec3, now: Vec3): string | null {
   if (overlaps(space, now.x, now.z, now.y)) return 'dentro de algo sólido';
   if (space.ceilingAt(now.x, now.z, now.y, STEP_HEIGHT) < now.y + PLAYER_HEIGHT - 1e-3) return 'cabeça no teto';
   if (space.crosses(before, now)) return 'do outro lado de uma parede';

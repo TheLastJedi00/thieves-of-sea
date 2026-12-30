@@ -58,6 +58,9 @@ export interface ShipCourse extends ShipPlace {
   readonly fromTurn?: number;
   readonly turn?: number;
   readonly turnAt?: number;
+  /** Deslocamento constante somado à marcha, em m/s: deriva, arrasto, recuo e maré. */
+  readonly driftX?: number;
+  readonly driftZ?: number;
 }
 
 /** Passo máximo da integração durante as rampas, em segundos. */
@@ -89,8 +92,15 @@ function glide({ x, z, heading }: ShipPlace, speed: number, turn: number, dt: nu
   return { x: x + Math.sin(heading + half) * chord, z: z - Math.cos(heading + half) * chord, heading: heading + turn * dt };
 }
 
-/** Onde o navio está no instante `t`. O custo não cresce com o tempo: depois das rampas, é um arco só. */
+/** Onde o navio está no instante `t`. O custo não cresce com o tempo: depois das rampas, é um arco só, e a deriva, uma reta. */
 export function courseAt(course: ShipCourse, t: number): ShipPlace {
+  const { driftX = 0, driftZ = 0, startedAt } = course;
+  const place = marchAt(course, t);
+  return driftX === 0 && driftZ === 0 ? place : { x: place.x + driftX * (t - startedAt), z: place.z + driftZ * (t - startedAt), heading: place.heading };
+}
+
+/** Onde só a marcha levaria o navio. */
+function marchAt(course: ShipCourse, t: number): ShipPlace {
   const { startedAt } = course;
   const start: ShipPlace = { x: course.x, z: course.z, heading: course.heading };
   const [speed, turn] = [speedRamp(course), turnRamp(course)];
@@ -141,6 +151,30 @@ export const changeTurn = (course: ShipCourse, turn: number, t: number): ShipCou
   turnAt: t,
 });
 
+/** Muda a deriva a partir de `t`, em m/s, sem salto de posição. */
+export const changeDrift = (course: ShipCourse, driftX: number, driftZ: number, t: number): ShipCourse => ({ ...rebase(course, t), driftX, driftZ });
+
+/** Para o navio em `t`, sem a rampa: marcha, giro e deriva vão a zero no mesmo instante. */
+export const haltAt = (course: ShipCourse, t: number): ShipCourse => pushAt(course, { x: 0, z: 0, turn: 0 }, t);
+
+/** Leva o navio sem marcha, a partir de `t`, com deslocamento em m/s e giro em rad/s constantes desde o começo. */
+export function pushAt(course: ShipCourse, { x: driftX, z: driftZ, turn }: { readonly x: number; readonly z: number; readonly turn: number }, t: number): ShipCourse {
+  return { ...courseAt(course, t), fromSpeed: 0, speed: 0, startedAt: t, speedAt: t, fromTurn: turn, turn, turnAt: t, driftX, driftZ };
+}
+
+/** Velocidade de um ponto a (`dx`, `dz`) metros do navio, no mundo, em m/s. */
+export function velocityAt(course: ShipCourse, t: number, dx = 0, dz = 0): { x: number; z: number } {
+  const { heading } = courseAt(course, t);
+  const [speed, turn] = [rampAt(speedRamp(course), t), rampAt(turnRamp(course), t)];
+  return { x: Math.sin(heading) * speed + (course.driftX ?? 0) - dz * turn, z: -Math.cos(heading) * speed + (course.driftZ ?? 0) + dx * turn };
+}
+
+/** O mais depressa que o navio anda de `t` em diante, em m/s, sem contar o giro: zero se está parado. */
+export function topSpeed(course: ShipCourse, t: number): number {
+  const { from, to, at } = speedRamp(course);
+  return Math.max(Math.abs(to), t < at + SPEED_CHANGE ? Math.abs(rampAt({ from, to, at }, t)) : 0) + Math.hypot(course.driftX ?? 0, course.driftZ ?? 0);
+}
+
 /** Se o rumo ainda muda depois de `t`. */
 export function isTurning(course: ShipCourse, t: number): boolean {
   const { from, to, at } = turnRamp(course);
@@ -150,7 +184,7 @@ export function isTurning(course: ShipCourse, t: number): boolean {
 /** A mesma rota, contada a partir de `t`. As rampas em curso continuam de onde estavam. */
 function rebase(course: ShipCourse, t: number): ShipCourse {
   const [speed, turn] = [speedRamp(course), turnRamp(course)];
-  return { ...courseAt(course, t), fromSpeed: speed.from, speed: speed.to, speedAt: speed.at, fromTurn: turn.from, turn: turn.to, turnAt: turn.at, startedAt: t };
+  return { ...courseAt(course, t), fromSpeed: speed.from, speed: speed.to, speedAt: speed.at, fromTurn: turn.from, turn: turn.to, turnAt: turn.at, driftX: course.driftX ?? 0, driftZ: course.driftZ ?? 0, startedAt: t };
 }
 
 /** Altura e inclinações do navio no mar do lugar dele. */

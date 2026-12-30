@@ -7,9 +7,9 @@ import {
   RGBAFormat,
   Vector4,
   type Object3D,
-  type Vector3,
+  Vector3,
 } from 'three';
-import { CUTOUT_COLUMNS, CUTOUT_ROWS, type HullCutout } from '../ships/hull-cutout';
+import { CUTOUT_COLUMNS, CUTOUT_ROWS, cutoutHalfWidth, type HullCutout } from '../ships/hull-cutout';
 
 /** Navios que a água reconhece ao mesmo tempo. */
 export const MAX_HULLS = 4;
@@ -70,6 +70,7 @@ float hullDistance(vec2 point) {
 /** Navios na água e os uniforms de `HULL_CUTOUTS_GLSL`. */
 export class HullCutouts {
   private ships: readonly OceanShip[] = [];
+  private readonly local = new Vector3();
   private readonly texels = new Uint16Array(CUTOUT_COLUMNS * CUTOUT_ROWS * MAX_HULLS * 4);
   readonly uniforms = {
     hullCount: { value: 0 },
@@ -98,6 +99,14 @@ export class HullCutouts {
       object.updateMatrixWorld();
       this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert().multiply(toWorld);
       this.uniforms.hullLevels.value[i] = object.matrixWorld.elements[13];
+    });
+  }
+
+  /** O ponto do mundo está dentro de um dos cascos, onde não há água. */
+  contains(point: Readonly<Vector3>): boolean {
+    return this.ships.some(({ object, cutout }) => {
+      const { x, y, z } = object.worldToLocal(this.local.copy(point));
+      return y > cutout.yMin && y < cutout.yMax && Math.abs(x) < cutoutHalfWidth(cutout, z, y);
     });
   }
 

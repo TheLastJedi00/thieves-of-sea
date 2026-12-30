@@ -1,11 +1,8 @@
-import { AIR_CONTROL, ACCELERATION_TIME, GRAVITY, MOVE_SPEED, STEP_TIME } from '../player/player';
+import { AIR_CONTROL, ACCELERATION_TIME, GRAVITY, JUMP_SPEED, MOVE_SPEED, RUN_SPEED, STEP_TIME } from '../player/player';
 import { MAX_MOVE, fall, isFooting, move, rise, type Moved, type NavSpace, type Vec3 } from '../player/nav';
 
 /** Corpo que anda, corre e salta nos testes de circulação, com as medidas da spec 016. */
-
-export const RUN_SPEED = 5;
-/** Para cima, em m/s: um salto de 0,90 m. */
-export const JUMP_SPEED = 4.2;
+export { JUMP_SPEED, RUN_SPEED };
 
 export interface Walker extends Moved {
   readonly vx: number;

@@ -58,6 +58,23 @@ export class Hud {
     return button;
   }
 
+  /** Botão avulso no alto, escondido até alguém o mostrar. Fecha as opções ao ser usado. */
+  createButton(label: string, onClick: () => void): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.hidden = true;
+    button.addEventListener('click', () => {
+      this.root.classList.remove('hud-open');
+      this.root.querySelector('.hud-menu')!.setAttribute('aria-expanded', 'false');
+      // Com o foco no botão, `Espaço` o apertaria de novo.
+      button.blur();
+      onClick();
+    });
+    this.top.append(button);
+    return button;
+  }
+
   /**
    * Cria um seletor (grupo de botões exclusivos) e seleciona `initial`, ou a primeira opção.
    * Por padrão fica no topo da tela.

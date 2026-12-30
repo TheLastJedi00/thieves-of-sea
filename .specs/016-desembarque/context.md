@@ -127,7 +127,7 @@ Valem em qualquer lugar em que se anda: convés, cômodos, escadas, ilhas e cais
 | Superfície | 2,2 m/s | Direção no plano |
 | Mergulho | 1,8 m/s | Direção do **olhar**, também para cima e para baixo |
 | Subir e descer com as teclas | 1,2 m/s | Somado ao movimento |
-| Sem entrada, submerso | Sobe 0,3 m/s | O corpo boia |
+| Submerso, sem pedir para descer | Sobe 0,3 m/s | O corpo boia, parado ou nadando. Olhar uns 9° para baixo ou segurar a tecla de mergulhar o mantém no fundo |
 
 - Aceleração de 0,5 s e parada de 0,8 s: a água é mais pesada que o convés.
 - **Na superfície**, os olhos seguem a onda real (`surfaceAt`), 0,25 m acima dela e nunca a menos de 0,12 m. O nadador não é arrastado pelas ondas nem pelo vento.
@@ -230,7 +230,7 @@ Hoje `Station` só vale no espaço do navio. Ele ganha `frame`, e o alvo passa a
 - Conta o pé no chão, ou a menos de 0,1 m dele. No ar, sobre ela, não há dano: uma fenda de até 4 m se salta correndo.
 - Anda-se nela a 50% e sem correr. O salto continua valendo, para escapar. Com a vida cheia, são 3,2 s até a morte.
 - Os 20 do primeiro contato só voltam a valer depois de 1 s fora dela.
-- **Antes**: a até 3 m, a borda da tela fica laranja e tremula, e o aviso diz "Lava!". A distância sai do solo de `supportAt` em 8 pontos em volta do pé, na altura dele, 4 vezes por segundo.
+- **Antes**: a até 3 m, a borda da tela fica laranja e tremula, e o aviso diz "Lava!". A distância sai do solo de `supportAt` em 8 direções em volta do pé, a 1, 2 e 3 m, entre 1 m acima e 2 m abaixo dele, 4 vezes por segundo: assim, uma fenda de 1 m não passa entre os pontos.
 - **Durante**: borda vermelha, fumaça e faíscas nos pés, com `Effects`, e o número perdido. A causa da morte é "A lava levou você".
 
 ### Comer
@@ -347,7 +347,7 @@ Em `advance()`, cada passo segue a ordem: âncora, velas e timão, deriva, conta
 
 ### Mar em volta do jogador
 
-A parte fina da malha segue o navio até 20 m dele. Dali a 60 m, o centro (o foco da água, na 013) passa aos poucos para o jogador. Sem isso, a 100 m do navio as ondas desenhadas e as calculadas divergiriam, e o nadador apareceria dentro ou fora da água. O mapa de sombras faz a mesma passagem, se a 013 ainda não a tiver.
+A parte fina da malha segue o navio até 10 m dele. Dali a 40 m (com 20 e 60 m, quem nada a 20 m perderia a onda de 6 m, e o erro passaria de 8 cm), o centro (o foco da água, na 013) passa aos poucos para o jogador. Sem isso, a 100 m do navio as ondas desenhadas e as calculadas divergiriam, e o nadador apareceria dentro ou fora da água. O mapa de sombras aceita a mesma passagem (`Lighting.centerShadows`), mas continua no navio: só ele projeta sombra, e levar o mapa embora apagaria as sombras dele para quem está na água.
 
 ## Controles
 

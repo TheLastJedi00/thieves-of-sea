@@ -27,6 +27,11 @@ export class Projectiles {
     return this.airborne.length;
   }
 
+  /** Os voos em curso. */
+  get flights(): readonly Airborne[] {
+    return this.airborne;
+  }
+
   launch(shot: Shot, item: Item, from: string, thrown: boolean): void {
     this.airborne = [...this.airborne, { flight: launch(shot), item, from, thrown }].slice(-MAX_AIRBORNE);
   }

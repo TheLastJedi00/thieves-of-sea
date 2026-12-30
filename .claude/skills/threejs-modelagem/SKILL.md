@@ -153,6 +153,10 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Itens**: até 120 triângulos, centrados na origem e ao longo de X, em `item-models.ts`; a silhueta os
   distingue, e a cor do cozimento corre pela textura. Peça que some usa `NOWHERE` (escala zero).
 - **Efeitos** não são geometria: partículas de `src/effects/recipes.ts`, com sprite em `effects-art.ts`.
+- **Escada do costado**: lugar e largura em `ShipConfig.ladder`; travessas a cada 0,30 m, de -1,2 m até a borda, longe de
+  canhões na mira e no recuo, portinholas e enxárcias. A Chalupa tem só 144 triângulos livres.
+- **Borda e peças sem apoio**: quem salta usa `ShipNav.rail` (`holds`, `brim`). Peça nova no convés em que não se fica em
+  pé precisa entrar ali, ou o corpo pousa nela.
 
 ## 8. Ilhas
 

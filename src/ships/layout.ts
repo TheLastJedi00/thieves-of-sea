@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { lerp } from '../core/math';
 import { CARRIAGE, carriageHalf, carriageSweep, PORT_CLEARANCE, portReach, type CannonPlace } from './cannon-geometry';
 import { LINING_INSET, type HullShape } from './hull-shape';
+import { placeLadders, type ShipLadder } from './ladder';
 import { bulkheadOpening, DOOR, DOOR_LANDING, FRAME_WIDTH, sideOpening, transomOpening, type WallOpening } from './openings';
 import type { RoomWindows, ShipConfig } from './types';
 
@@ -329,6 +330,8 @@ export class ShipLayout {
   /** Da popa à proa, primeiro as de fora. */
   readonly lamps: LampSpot[] = [];
   readonly footprints: Footprint[] = [];
+  /** Escadas no costado: a de estibordo e a de bombordo. */
+  readonly ladders: readonly ShipLadder[];
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
   /** Objetos da sala do capitão. */
@@ -365,6 +368,7 @@ export class ShipLayout {
     this.placeCastleProps();
     this.placeLamps();
     this.placeWindows();
+    this.ladders = placeLadders(config, shape);
   }
 
   room(id: RoomId): Room | undefined {

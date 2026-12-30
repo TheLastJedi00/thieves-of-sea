@@ -80,6 +80,15 @@ export class Archipelago {
     return this.skyline.cover;
   }
 
+  /** O olho entrou na água ou saiu dela: o que a névoa dali escondia aparece inteiro, sem surgir aos poucos. */
+  set underwater(on: boolean) {
+    if (on === this.terrain.underwater) return;
+    this.terrain.underwater = this.flora.underwater = on;
+    this.terrain.jump();
+    this.pieces.jump();
+    this.flora.jump();
+  }
+
   /** O olho saltou para outro lugar: a ilha mais próxima é montada de uma vez. */
   arrive(): void {
     this.arriving = true;
@@ -110,7 +119,6 @@ export class Archipelago {
     if (this.near.size > 0) this.textures.setRegions(this.near);
     terrain.update(camera, atmosphere, t, dt);
     this.flora.blow(windAt(camera.position.x, camera.position.z, t), mix, t);
-    this.flora.underwater = terrain.underwater;
     const sightOf = (island: Island): number => terrain.sightOf(island);
     this.fauna.reserve(loader.seen);
     this.flora.update(camera, loader.seen, sightOf);

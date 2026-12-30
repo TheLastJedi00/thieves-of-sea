@@ -26,6 +26,8 @@ const HALO = { near: 1.5, spread: 0.018 };
 const AHEAD = 5.5;
 /** Clarão do fogo nas pedras da câmara, vezes o pulso. */
 const HEARTH_GLOW = 1.5;
+/** Junto do fogo, o halo cobriria a tela: ele só aparece inteiro a esta distância, e some na câmara, em metros. */
+const HALO_FROM = [3, 12] as const;
 /** Chamas por segundo, até onde se desenham, e quantas de uma vez depois de uma pausa. */
 const FLAMES = { rate: 9, reach: 260, most: 9 } as const;
 
@@ -62,9 +64,11 @@ export class Lighthouse {
     if (seen === 0) return;
     this.skyline.update(eye, BEACON, dt);
     const power = lighthousePulse(t) * (1 - this.skyline.cover);
+    const clear = Math.min(1, Math.max(0, (distance - HALO_FROM[0]) / (HALO_FROM[1] - HALO_FROM[0])));
+    if (clear === 0) return;
     const nearer = Math.min(AHEAD, distance / 2) / distance;
     const at = { x: BEACON.x + (eye.x - BEACON.x) * nearer, y: BEACON.y + (eye.y - BEACON.y) * nearer, z: BEACON.z + (eye.z - BEACON.z) * nearer };
-    this.beacons = [{ ...at, reach: LIGHTHOUSE_REACH.clear, radius: HALO.near + HALO.spread * distance, power, sight: seen * power }];
+    this.beacons = [{ ...at, reach: LIGHTHOUSE_REACH.clear, radius: HALO.near + HALO.spread * distance, power, sight: seen * power * clear }];
   }
 
   /** As chamas nascem em instantes fixos do relógio: o fogo é o mesmo para todos. */

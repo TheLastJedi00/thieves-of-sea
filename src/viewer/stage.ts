@@ -2,6 +2,7 @@ import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { Lighting } from '../lighting/lighting';
 import { installToneMapping } from '../lighting/tone-mapping';
 import { GpuTimer } from './gpu-timer';
+import { VIEW_RANGE } from './view-range';
 
 export type UpdateFn = (dt: number, time: number) => void;
 
@@ -11,12 +12,6 @@ export type RenderScale = (typeof RENDER_SCALES)[number];
 
 /** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
 export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
-
-/**
- * Do ponto mais próximo ao mais distante que a câmera desenha, em metros: passa do fim da névoa em qualquer
- * clima. A precisão da profundidade depende do perto: a 2 km, superfícies a menos de 2,5 m se confundem.
- */
-export const VIEW_RANGE = { near: 0.1, far: 6000 } as const;
 
 /** Renderer, cena, câmera, iluminação e loop de animação do visualizador. */
 export class Stage {

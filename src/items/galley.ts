@@ -11,7 +11,7 @@ export const COOKING: Readonly<Record<MeatKind, readonly [rare: number, done: nu
   snake: [3, 6, 11],
 };
 
-/** Quanto cada ponto vai curar, quando houver vida. */
+/** Vida que cada ponto devolve. */
 export const HEALING: Readonly<Record<Doneness, number>> = { raw: 5, rare: 20, done: 50, burnt: 5 };
 
 /** Segundos da panela saindo, recebendo a carne e voltando ao forno. */

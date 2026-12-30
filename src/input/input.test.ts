@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
+import { DOUBLE_TAP, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
 import { ActionButtons } from './action-buttons';
 import { Input } from './input';
 import { KeyboardMouse } from './keyboard-mouse';
-import { PINCH_STEP, STICK_RADIUS, TouchControls } from './touch-controls';
+import { PINCH_STEP, RUN_RADIUS, STICK_RADIUS, TouchControls } from './touch-controls';
 
 /** DOM mínimo sobre o `EventTarget` do Node. */
 class FakeElement extends EventTarget {
@@ -32,7 +32,7 @@ const mouse = pointer('mouse');
 const touch = pointer('touch');
 
 /** Visual do joystick sem DOM. */
-const fakeView = () => ({ element: { remove: vi.fn() } as unknown as HTMLElement, show: vi.fn(), hide: vi.fn() });
+const fakeView = () => ({ element: { remove: vi.fn() } as unknown as HTMLElement, show: vi.fn(), edge: vi.fn(), hide: vi.fn() });
 
 function setup() {
   const element = new FakeElement();
@@ -260,6 +260,109 @@ describe('ações', () => {
     input.enabled = false;
     fire(buttons.interactAlt, 'pointerdown', touch(3, 0, 0));
     expect(input.read().actions.interactAlt.held).toBe(false);
+  });
+});
+
+describe('saltar, mergulhar e correr', () => {
+  const NONE = { jump: false, dive: false, run: false };
+  /** Tecla com o instante, em milissegundos: o do `Event` é só leitura. */
+  const key = (page: { window: EventTarget }, type: 'keydown' | 'keyup', code: string, at = 0) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), { code });
+    Object.defineProperty(event, 'timeStamp', { value: at });
+    page.window.dispatchEvent(event);
+    return event;
+  };
+
+  it('Espaço salta, C mergulha e Shift corre, enquanto apertados, e um toque curto ainda conta uma vez', () => {
+    const { page, input } = setup();
+    for (const [code, name] of [['Space', 'jump'], ['KeyC', 'dive'], ['ShiftLeft', 'run'], ['ShiftRight', 'run']]) {
+      key(page, 'keydown', code);
+      expect(input.read().motion).toEqual({ ...NONE, [name]: true });
+      expect(input.read().motion).toEqual({ ...NONE, [name]: true });
+      key(page, 'keyup', code);
+      expect(input.read().motion).toEqual(NONE);
+    }
+    key(page, 'keydown', 'Space');
+    key(page, 'keyup', 'Space');
+    expect(input.read().motion.jump).toBe(true);
+    expect(input.read().motion.jump).toBe(false);
+  });
+
+  it('Espaço não rola a página nem aciona o botão com foco; desligada, deixa a tecla com a página', () => {
+    const { page, input } = setup();
+    expect(key(page, 'keydown', 'Space').defaultPrevented).toBe(true);
+    expect(key(page, 'keyup', 'Space').defaultPrevented).toBe(true);
+    input.enabled = false;
+    expect(key(page, 'keydown', 'Space').defaultPrevented).toBe(false);
+    expect(key(page, 'keyup', 'Space').defaultPrevented).toBe(false);
+  });
+
+  it('Ctrl não faz nada, e Ctrl + W continua do navegador', () => {
+    const { page, input } = setup();
+    fire(page.window, 'keydown', { code: 'ControlLeft', ctrlKey: true });
+    expect(fire(page.window, 'keydown', { code: 'KeyW', ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(input.read()).toMatchObject({ motion: NONE, move: { x: 0, y: 0 } });
+  });
+
+  it('dois toques em W correm até soltar; separados, repetidos pela tecla ou em outra direção, não', () => {
+    const { page, input } = setup();
+    const tap = (code: string, at: number) => {
+      key(page, 'keydown', code, at);
+      key(page, 'keyup', code, at + 40);
+    };
+    tap('KeyW', 1000);
+    key(page, 'keydown', 'KeyW', 1000 + DOUBLE_TAP);
+    expect(input.read()).toMatchObject({ motion: { run: true }, move: { y: 1 } });
+    key(page, 'keydown', 'KeyD', 1500);
+    expect(input.read().motion.run).toBe(true);
+    key(page, 'keyup', 'KeyW', 1600);
+    expect(input.read().motion.run).toBe(false);
+
+    tap('KeyW', 5000);
+    key(page, 'keydown', 'KeyW', 5001 + DOUBLE_TAP);
+    key(page, 'keydown', 'KeyW', 5051 + DOUBLE_TAP);
+    expect(input.read().motion.run).toBe(false);
+    tap('KeyS', 9000);
+    key(page, 'keydown', 'KeyS', 9100);
+    expect(input.read().motion.run).toBe(false);
+  });
+
+  it('o joystick corre além da borda externa, só para a frente, e mostra isso', () => {
+    const { element, input, view } = setup();
+    const drag = (x: number, y: number) => fire(element, 'pointermove', touch(1, 200 + x, 300 + y));
+    fire(element, 'pointerdown', touch(1, 200, 300));
+    expect(view.edge).toHaveBeenLastCalledWith('far');
+    drag(0, 1 - RUN_RADIUS);
+    expect(input.read().motion.run).toBe(false);
+    expect(view.edge).toHaveBeenLastCalledWith('near');
+    drag(0, -RUN_RADIUS);
+    expect(input.read()).toMatchObject({ motion: { run: true }, move: { y: 1 } });
+    expect(view.edge).toHaveBeenLastCalledWith('run');
+    drag(RUN_RADIUS * 0.75, -RUN_RADIUS * 0.75);
+    expect(input.read().motion.run).toBe(true);
+    drag(RUN_RADIUS * 1.2, -RUN_RADIUS * 0.5);
+    expect(input.read().motion.run).toBe(false);
+    drag(0, RUN_RADIUS * 1.5);
+    expect(input.read().motion.run).toBe(false);
+    fire(element, 'pointerup', touch(1, 200, 100));
+    expect(input.read().motion).toEqual(NONE);
+  });
+
+  it('os botões da tela saltam e mergulham com outros dedos no joystick, e perder o foco solta tudo', () => {
+    const base = setup();
+    const buttons = { interact: new FakeElement(), interactAlt: new FakeElement(), jump: new FakeElement(), dive: new FakeElement() };
+    const input = new Input([base.keyboard, base.touchControls, new ActionButtons(buttons)], base.page);
+    input.enabled = true;
+    fire(base.element, 'pointerdown', touch(1, 200, 300));
+    fire(base.element, 'pointermove', touch(1, 200, 300 - RUN_RADIUS));
+    fire(buttons.jump, 'pointerdown', touch(2, 700, 300));
+    fire(buttons.dive, 'pointerdown', touch(3, 700, 400));
+    expect(input.read().motion).toEqual({ jump: true, dive: true, run: true });
+    fire(buttons.dive, 'pointerup', touch(3, 700, 400));
+    expect(input.read().motion.dive).toBe(false);
+    key(base.page, 'keydown', 'ShiftLeft');
+    fire(base.page.window, 'blur');
+    expect(input.read().motion).toEqual(NONE);
   });
 });
 

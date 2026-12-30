@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { clamp } from '../core/math';
+import { landSpaceOf } from '../world/land-space';
 import { PLAYER_RADIUS, overlaps, type ShipNav } from './nav';
-import { EYE_HEIGHT, MAX_PITCH, MOVE_SPEED, PlayerSim, STEP_TIME, createPlayer, stepPlayer, turn, type PlayerInput, type PlayerState } from './player';
+import { EYE_HEIGHT, MAX_PITCH, MOVE_SPEED, RUN_SPEED, PlayerSim, STEP_TIME, createPlayer, stepPlayer, turn, type PlayerInput, type PlayerState } from './player';
 import { TEST_SHIP, doorway, floor, room, wall } from './test-ship';
 
 const STILL: PlayerInput = { moveX: 0, moveY: 0 };
@@ -117,13 +119,11 @@ describe('stepPlayer: escadas e quedas', () => {
     expect(run(nav, falling, STILL, 4)).toMatchObject({ y: 0, grounded: true, vy: 0 });
   });
 
-  it('volta ao último piso firme se cair para fora do navio', () => {
+  it('ao cair para fora, continua caindo: quem sai do navio está no mundo', () => {
     const open: ShipNav = { ...room(), walls: [] };
     const edge = run(open, createPlayer(0, 0, -4.5), FORWARD, 0.8);
     expect(edge.grounded).toBe(false);
-    const back = run(open, edge, STILL, 2);
-    expect(back).toMatchObject({ y: 0, grounded: true });
-    expect(back.z).toBeGreaterThanOrEqual(-5);
+    expect(run(open, edge, STILL, 2).y).toBeLessThan(-15);
   });
 
   it('entre obstáculos apertados demais, fica apoiado neles e consegue sair', () => {
@@ -133,6 +133,102 @@ describe('stepPlayer: escadas e quedas', () => {
     const stuck = run(nav, createPlayer(0, 1, 0), STILL, 2);
     expect(stuck.grounded).toBe(true);
     expect(run(nav, stuck, { moveX: 1, moveY: 0 }, 2)).toMatchObject({ y: 0, grounded: true });
+  });
+});
+
+const RUN: PlayerInput = { ...FORWARD, run: true };
+const wide = (extra: Partial<ShipNav> = {}): ShipNav => ({ floors: [floor('main', -50, 50, 0, 50)], ramps: [], walls: [], blocks: [], ...extra });
+
+/** Aperta saltar com o corpo já em movimento e segue até pousar. */
+function leap(nav: ShipNav, state: PlayerState, input: PlayerInput): { end: PlayerState; peak: number; seconds: number } {
+  let [peak, steps] = [state.y, 0];
+  do {
+    state = stepPlayer(state, { ...input, jump: true }, nav);
+    peak = Math.max(peak, state.y);
+    steps++;
+  } while (!state.grounded && steps < 600);
+  return { end: state, peak, seconds: steps * STEP_TIME };
+}
+
+describe('stepPlayer: correr', () => {
+  it('chega a 5 m/s para a frente e até 45° para os lados, e a 3 m/s nas outras direções', () => {
+    const at = (input: PlayerInput) => speed(run(wide(), createPlayer(0, 0, 0), { ...input, run: true }, 1));
+    expect(at(FORWARD)).toBeCloseTo(RUN_SPEED);
+    expect(at({ moveX: 1, moveY: 1 })).toBeCloseTo(RUN_SPEED);
+    expect(at({ moveX: 1, moveY: 0.5 })).toBeCloseTo(MOVE_SPEED);
+    expect(at({ moveX: 1, moveY: 0 })).toBeCloseTo(MOVE_SPEED);
+    expect(at(BACK)).toBeCloseTo(MOVE_SPEED);
+    const stairs = wide({ ramps: [{ id: 'r', axis: 'z', x0: -5, x1: 5, z0: -50, z1: 50, from: 25, to: -25 }], floors: [] });
+    expect(speed(run(stairs, createPlayer(0, 0, 0), RUN, 1))).toBeCloseTo(3);
+  });
+
+  it('no ar não se começa a correr, mas quem já corria continua', () => {
+    const slow = stepPlayer(run(wide(), createPlayer(0, 0, 0), FORWARD, 0.5), { ...FORWARD, jump: true }, wide());
+    expect(speed(run(wide(), slow, { ...RUN, jump: true }, 0.6))).toBeCloseTo(MOVE_SPEED);
+    const fast = stepPlayer(run(wide(), createPlayer(0, 0, 0), RUN, 0.5), { ...RUN, jump: true }, wide());
+    expect(speed(run(wide(), fast, { ...RUN, jump: true }, 0.6))).toBeCloseTo(RUN_SPEED);
+  });
+});
+
+describe('stepPlayer: saltar', () => {
+  it('sobe 0,90 m em 0,86 s no ar, e vai a 2,6 m andando e 4,3 m correndo', () => {
+    const up = leap(wide(), createPlayer(0, 0, 0), STILL);
+    expect(up.peak).toBeCloseTo(0.9, 2);
+    expect(up.seconds).toBeCloseTo(0.86, 1);
+    expect(up.end).toMatchObject({ x: 0, z: 0 });
+    for (const [input, reach] of [[FORWARD, 2.6], [RUN, 4.3]] as const) {
+      const start = run(wide(), createPlayer(0, 0, 0), input, 0.5);
+      expect(start.z - leap(wide(), start, input).end.z).toBeCloseTo(reach, 0.9);
+    }
+  });
+
+  it('alcança uma borda de 1,2 m, e não uma de 1,25 m', () => {
+    const onto = (height: number) => {
+      const nav = wide({ blocks: [{ x0: -5, x1: 5, z0: -10, z1: -1, y0: 0, y1: height }] });
+      // Correndo, saltando de vários lugares: vale o melhor.
+      const starts = Array.from({ length: 12 }, (_, i) => run(nav, createPlayer(0, 0, 4), RUN, 0.25 + i * 0.05));
+      return Math.max(...starts.map((start) => leap(nav, start, RUN).end.y));
+    };
+    expect(onto(1.19)).toBeCloseTo(1.19);
+    expect(onto(1.25)).toBe(0);
+  });
+
+  it('a tecla vale 0,1 s antes de pousar e 0,1 s depois de perder o chão, e segurar não repete', () => {
+    const falling = (steps: number): PlayerState => {
+      let state: PlayerState = { ...createPlayer(0, 0.4, 0), grounded: false, grace: 0 };
+      const states = [state];
+      while (!state.grounded) states.push((state = stepPlayer(state, STILL, wide())));
+      return states[states.length - 1 - steps];
+    };
+    const pressed = (state: PlayerState, wait: number) => {
+      state = stepPlayer(state, { ...STILL, jump: true }, wide());
+      for (let i = 0; i < wait; i++) state = stepPlayer(state, STILL, wide());
+      return state.vy;
+    };
+    expect(pressed(falling(4), 6)).toBeGreaterThan(0);
+    expect(pressed(falling(12), 14)).toBe(0);
+
+    const ledge = wide({ floors: [floor('high', 0, 50, 0, 50), floor('low', -50, 0, -5, 50)] });
+    const after = (steps: number) => {
+      let state = run(ledge, createPlayer(0, 0, 1), FORWARD, 0.2);
+      while (state.grounded) state = stepPlayer(state, FORWARD, ledge);
+      for (let i = 1; i < steps; i++) state = stepPlayer(state, FORWARD, ledge);
+      return stepPlayer(state, { ...FORWARD, jump: true }, ledge).vy;
+    };
+    expect(after(5)).toBeGreaterThan(3);
+    expect(after(8)).toBeLessThan(0);
+
+    let jumps = 0;
+    run(wide(), createPlayer(0, 0, 0), { ...STILL, jump: true }, 3, (now, before) => void (jumps += before.grounded && !now.grounded ? 1 : 0));
+    expect(jumps).toBe(1);
+  });
+
+  it('num porão de 2 m a cabeça para no teto', () => {
+    const low = wide({ floors: [floor('hold', -50, 50, 0, 50), floor('deck', -50, 50, 2, 50)] });
+    const { peak, end, seconds } = leap(low, createPlayer(0, 0, 0), RUN);
+    expect(peak).toBeCloseTo(0.2, 2);
+    expect(end.y).toBe(0);
+    expect(seconds).toBeLessThan(0.35);
   });
 });
 
@@ -216,5 +312,60 @@ describe('caminhada aleatória', () => {
       }
     }
     expect(floors.size).toBeGreaterThan(1);
+  });
+});
+
+describe('encosta', () => {
+  /** Plano inclinado que sobe para o norte a partir de z = 0, entre dois chãos planos. */
+  const hill = (degrees: number, height = 30) => {
+    const grade = Math.tan((degrees * Math.PI) / 180);
+    const foot = height / grade;
+    const terrainAt = (_: number, z: number) => clamp(-z * grade, 0, height);
+    return landSpaceOf({ terrainAt, slopeAt: (_, z) => (z < 0 && z > -foot ? (degrees * Math.PI) / 180 : 0), soilAt: () => ({ kind: 'rock', heat: 0 }) });
+  };
+  const go = (space: ReturnType<typeof hill>, state: PlayerState, input: PlayerInput, seconds: number, leaps = false) => {
+    let top = state.y;
+    for (let i = 0; i < seconds / STEP_TIME; i++) {
+      state = stepPlayer(state, { ...input, jump: leaps && i % 4 < 2 }, space);
+      if (state.grounded) top = Math.max(top, state.y);
+    }
+    return { state, top };
+  };
+
+  it('até 40°, sobe-se andando', () => {
+    expect(go(hill(39), createPlayer(0, 0, 1), { moveX: 0, moveY: 1 }, 8).state.y).toBeGreaterThan(8);
+  });
+
+  it('acima de 40°, nem saltando sem parar se sobe mais que um salto', () => {
+    for (const degrees of [41, 45, 55, 70, 85]) {
+      for (const run of [false, true]) expect(go(hill(degrees), createPlayer(0, 0, 3), { moveX: 0.3, moveY: 1, run }, 15, true).top, `${degrees}°`).toBeLessThan(1.6);
+    }
+  });
+
+  it('dali o corpo escorrega até o pé, a não mais de 3 m/s, e não salta', () => {
+    const space = hill(50);
+    const y = 12;
+    let state = createPlayer(0, y, -y / Math.tan((50 * Math.PI) / 180));
+    for (let i = 0; i < 1200 && state.y > 0.01; i++) {
+      const next = stepPlayer(state, { moveX: 0, moveY: 1, jump: i % 7 < 3 }, space);
+      expect(next.y).toBeLessThan(state.y);
+      expect(Math.hypot(next.x - state.x, next.z - state.z)).toBeLessThanOrEqual(3 * STEP_TIME + 1e-6);
+      state = next;
+    }
+    expect(state.y).toBeCloseTo(0, 1);
+  });
+
+  it('uma quina íngreme de 0,2 m, a meia encosta, se atravessa andando', () => {
+    const ridge = landSpaceOf({ terrainAt: (x) => -x * 0.5, slopeAt: (_, z) => (z > -1 && z < -0.8 ? 0.8 : 0.46), soilAt: () => ({ kind: 'rock', heat: 0 }) });
+    const { state } = go(ridge, createPlayer(0, 0, 0), { moveX: 0, moveY: 1 }, 2);
+    expect(state.z).toBeLessThan(-4);
+    expect(Math.abs(state.x)).toBeLessThan(0.01);
+  });
+
+  it('num buraco de paredes íngremes, sem para onde descer, o corpo fica em pé e pode saltar', () => {
+    const pit = landSpaceOf({ terrainAt: (x, z) => 2 * Math.hypot(x, z), slopeAt: () => 1.1, soilAt: () => ({ kind: 'rock', heat: 0 }) });
+    const { state } = go(pit, createPlayer(0, 0.4, 0.2), { moveX: 0, moveY: 0 }, 2);
+    expect(state.grounded).toBe(true);
+    expect(stepPlayer(state, { moveX: 0, moveY: 0, jump: true }, pit).vy).toBeGreaterThan(3);
   });
 });
