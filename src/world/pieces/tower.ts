@@ -2,6 +2,7 @@ import { PLAYER_HEIGHT, STEP_HEIGHT, type NavBlock, type NavRamp, type NavRect }
 import type { Island } from '../islands';
 import type { Land } from '../land';
 import type { SolidPiece } from '../solids';
+import { WATCHER_STONE } from './ruin';
 
 /**
  * Torres dos vigias do norte: quadradas, com a porta na frente, que é o -Z, e a escada em lances junto às paredes. A
@@ -62,7 +63,6 @@ export interface TowerPiece extends SolidPiece {
   readonly plan: TowerPlan;
 }
 
-export const WATCHER_STONE = '#8a8d87';
 /** Espessura das paredes, largura da escada e grossura da pedra debaixo dela. */
 const WALL = 0.5;
 const WIDTH = 0.9;
@@ -119,8 +119,8 @@ export function towerPiece(data: TowerData, island: Island, { terrainAt }: Pick<
     const along = side === 'north' || side === 'south';
     const end = along ? half : inner;
     const near = side === 'south' || side === 'east' ? inner : -half;
-    const cuts = [...new Set([-end, end, ...crest.map(([to]) => to), ...gaps.flatMap(({ from, to }) => [from, to])])].sort((a, b) => a - b);
-    // Trechos vizinhos iguais são uma pedra só.
+    const cuts = [...new Set([-end, -inner, inner, end, ...crest.map(([to]) => to), ...gaps.flatMap(({ from, to }) => [from, to])])].sort((a, b) => a - b);
+    // Trechos vizinhos iguais são uma pedra só. No farol, a quina fica à parte, para o clarão acabar nela.
     const runs: { from: number; to: number; spans: [number, number][] }[] = [];
     for (let i = 1; i < cuts.length; i++) {
       const [from, to] = [cuts[i - 1], cuts[i]];
@@ -132,10 +132,16 @@ export function towerPiece(data: TowerData, island: Island, { terrainAt }: Pick<
       }
       spans.push([low, crest.find(([until]) => until >= to - 1e-6)![1]]);
       const last = runs[runs.length - 1];
-      if (last && String(last.spans) === String(spans)) last.to = to;
+      if (last && String(last.spans) === String(spans) && !(data.lighthouse && Math.abs(from) === inner)) last.to = to;
       else runs.push({ from, to, spans });
     }
-    for (const { from, to, spans } of runs) for (const [low, high] of spans) box(along ? [from, to, near, near + WALL] : [near, near + WALL, from, to], low, high, 'blocks', true);
+    for (const { from, to, spans } of runs) {
+      for (const [low, high] of spans) {
+        // Uma emenda no piso da câmara segura ali o clarão do fogo.
+        const seam = low < CHAMBER - 0.3 && high > CHAMBER ? CHAMBER - 0.3 : high;
+        for (const [y0, y1] of [[low, seam], [seam, high]]) if (y1 > y0) box(along ? [from, to, near, near + WALL] : [near, near + WALL, from, to], y0, y1, 'blocks', true);
+      }
+    }
   };
   const slit = (middle: number, low: number, wide = 0.35): Gap => ({ from: middle - wide / 2, to: middle + wide / 2, y0: low, y1: low + 1.25 });
   const door: Gap = { from: -DOOR.half, to: DOOR.half, y0: 0, y1: DOOR.height };

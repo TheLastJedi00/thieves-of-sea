@@ -8,12 +8,12 @@ import { reliefOf } from '../terrain';
 import { finish } from '../work-queue';
 import { CHAMBER, towerPiece, towerProblems, type TowerPiece } from './tower';
 
-const isle = { ...LANDMARK_ISLE, pieces: LANDMARK_ISLE.pieces!.filter(({ kind }) => kind === 'tower') };
+const isle = LANDMARK_ISLE;
 const land = landWith([isle]);
 land.keep(finish(land.build(isle, 257)));
 const solids = solidsOf(reliefOf([isle]), land);
 const space = landSpaceOf(land, solids);
-const towers = solids.piecesOf(isle) as TowerPiece[];
+const towers = solids.piecesOf(isle).filter((piece) => (piece as TowerPiece).plan?.kind === 'tower') as TowerPiece[];
 const [ruined, lighthouse] = towers;
 
 describe('torres dos vigias', () => {
@@ -65,8 +65,8 @@ describe('torres dos vigias', () => {
   });
 });
 
-/** Sobe-se a pé, do mar ao alto de cada torre, e se volta. */
-describeLandNav('torres', [isle], {
+/** Sobe-se a pé, do mar ao alto de cada torre, e se volta; passa-se pelo portal e chega-se ao sino. */
+describeLandNav('marcos dos Rochedos', [isle], {
   land,
   solids,
   goals: () => towers.map((piece) => {

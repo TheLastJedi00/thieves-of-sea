@@ -40,7 +40,7 @@ export function drawnTower(piece: TowerPiece): IslandPiece {
 
   /** O clarão nas pedras da câmara, que o pulso do farol acende e apaga. */
   const heat = ({ x, y, z }: Vector3): number => {
-    if (y < CHAMBER - 0.4 || y > tall + 0.05 || Math.max(Math.abs(x), Math.abs(z)) > inner + 0.05) return 0;
+    if (y < CHAMBER - 0.2 || y > tall + 0.05 || Math.max(Math.abs(x), Math.abs(z)) > inner + 0.05) return 0;
     const away = Math.hypot(x - fire[0], y - fire[1], z - fire[2]);
     return HEAT.warm - (HEAT.warm - HEAT.steam) * clamp((away - 0.9) / FIRE_REACH, 0, 1);
   };
@@ -94,7 +94,7 @@ function buildFlight(b: MeshBuilder, { axis, from, to, wall, well, y0, y1, steps
 
 /** Lenha empilhada em cruz no fogareiro, queimada por cima. */
 function buildPyre(b: MeshBuilder): void {
-  const [wood, burnt] = [paint('darkWood', '#6f5a48'), paint('darkWood', '#3a322d')];
+  const [wood, burnt] = [paint('hullPaint', '#8a6a4a'), paint('hullPaint', '#4a4039')];
   const base = CHAMBER + HEARTH_RISE;
   for (let row = 0; row < 3; row++) {
     const y = base + 0.1 + 0.2 * row;
