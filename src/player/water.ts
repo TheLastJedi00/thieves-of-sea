@@ -33,6 +33,8 @@ export const CARGO_SWIM_SPEED = 1.2;
 /** Subir ou descer com as teclas, somado ao resto, e o que o corpo sobe sozinho. */
 export const RISE_SPEED = 1.2;
 export const BUOYANCY = 0.3;
+/** Olhar mais baixo que isto, em radianos, é querer descer: quem nada assim não boia. */
+const HEADING_DOWN = -0.15;
 /** Segundos até a velocidade máxima e até parar. */
 const SWIM_ACCELERATION_TIME = 0.5;
 const SWIM_STOP_TIME = 0.8;
@@ -77,10 +79,13 @@ function wanted({ yaw, pitch }: Body, { moveX, moveY, jump, dive }: WaterInput, 
   const scale = speed / Math.max(1, Math.hypot(moveX, moveY));
   const ahead = lookDirection(yaw, diving ? pitch : 0);
   const keys = diving ? (jump ? RISE_SPEED : 0) - (dive ? RISE_SPEED : 0) : 0;
-  const idle = moveX === 0 && moveY === 0 && !jump && !dive;
+  const idle = moveX === 0 && moveY === 0;
+  const steered = ahead.y * moveY * scale;
+  // Sem pedir para descer, o corpo boia também nadando: quem pulou do convés não fica debaixo d'água sem saber.
+  const floats = !jump && !dive && (idle || pitch > HEADING_DOWN);
   return {
     x: (ahead.x * moveY + Math.cos(yaw) * moveX) * scale,
-    y: diving ? ahead.y * moveY * scale + keys + (idle ? BUOYANCY : 0) : 0,
+    y: diving ? (floats ? Math.max(steered, BUOYANCY) : steered + keys) : 0,
     z: (ahead.z * moveY - Math.sin(yaw) * moveX) * scale,
   };
 }

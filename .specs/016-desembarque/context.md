@@ -127,7 +127,7 @@ Valem em qualquer lugar em que se anda: convés, cômodos, escadas, ilhas e cais
 | Superfície | 2,2 m/s | Direção no plano |
 | Mergulho | 1,8 m/s | Direção do **olhar**, também para cima e para baixo |
 | Subir e descer com as teclas | 1,2 m/s | Somado ao movimento |
-| Sem entrada, submerso | Sobe 0,3 m/s | O corpo boia |
+| Submerso, sem pedir para descer | Sobe 0,3 m/s | O corpo boia, parado ou nadando. Olhar uns 9° para baixo ou segurar a tecla de mergulhar o mantém no fundo |
 
 - Aceleração de 0,5 s e parada de 0,8 s: a água é mais pesada que o convés.
 - **Na superfície**, os olhos seguem a onda real (`surfaceAt`), 0,25 m acima dela e nunca a menos de 0,12 m. O nadador não é arrastado pelas ondas nem pelo vento.

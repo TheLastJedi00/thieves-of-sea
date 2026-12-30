@@ -80,7 +80,7 @@ describe('mergulho', () => {
 
   it('vai na direção do olhar a 1,8 m/s, com 1,2 m/s das teclas', () => {
     const level = run(under(-5), FORWARD, pool(), 1);
-    expect([level.vx, level.vy, level.vz]).toEqual([expect.closeTo(0), expect.closeTo(0), expect.closeTo(-DIVE_SPEED)]);
+    expect([level.vx, level.vy, level.vz]).toEqual([expect.closeTo(0), expect.closeTo(BUOYANCY), expect.closeTo(-DIVE_SPEED)]);
     const steep = run(under(-3, -1), FORWARD, pool(20), 1);
     expect(steep.vy).toBeCloseTo(-DIVE_SPEED * Math.sin(1));
     expect(run(under(-3), { ...STILL, dive: true }, pool(), 1).vy).toBeCloseTo(-RISE_SPEED);
@@ -91,6 +91,16 @@ describe('mergulho', () => {
   it('sem entrada, sobe a 0,3 m/s até a superfície', () => {
     expect(run(under(-3), STILL, pool(), 1).vy).toBeCloseTo(BUOYANCY);
     expect(run(under(-1), STILL, pool(), 5)).toMatchObject({ mode: 'swim', y: expect.closeTo(EYE_AFLOAT - EYE_HEIGHT) });
+  });
+
+  it('quem não pediu para mergulhar volta à superfície também nadando; olhando para baixo ou com a tecla, não', () => {
+    // Entrou na água de um convés, com o olhar no horizonte e a tecla de andar apertada.
+    const surfaced = run(under(-2), FORWARD, pool(), 9);
+    expect(surfaced.mode).toBe('swim');
+    expect(eye(surfaced)).toBeCloseTo(EYE_AFLOAT);
+    expect(run(under(-2, 0.1), FORWARD, pool(), 9).mode).toBe('swim');
+    expect(eye(run(under(-2, -0.2), FORWARD, pool(), 9))).toBeLessThan(-4);
+    expect(eye(run(under(-2), { ...FORWARD, dive: true }, pool(), 3))).toBeLessThan(-4);
   });
 
   it('não entra no fundo, e sobe com ele', () => {
