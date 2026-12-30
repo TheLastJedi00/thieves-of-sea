@@ -24,6 +24,7 @@ import { adaptExposure } from './lighting/exposure';
 import { aimAt } from './player/targeting';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
+import { focusOf } from './ocean/focus';
 import { HullSpray, type SplashingShip } from './ocean/hull-spray';
 import { Ocean } from './ocean/ocean';
 import { waterColorAt } from './ocean/shallows';
@@ -347,7 +348,7 @@ stage.onUpdate((dt) => {
   own.voyage = advance(own.voyage, own.controls, data, now);
   floatShip(own, now);
   submersion.release(stage.camera);
-  ocean.update(sea, now, dev?.flying ? stage.camera.position : ship.position);
+  ocean.update(sea, now, focusOf(ship.position, dev?.flying ? stage.camera.position : ship.position));
   if (other) {
     floatShip(other, now);
     other.data.parts.pose(other.controls, courseAt(other.voyage.course, now), now);

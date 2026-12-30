@@ -54,8 +54,8 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicM
   }
 
   /**
-   * Leva a malha ao foco e as ondas ao instante `t`. O foco é onde está quem olha: o navio, a câmera livre
-   * ou o jogador fora dele. Os cascos têm detalhe em volta de qualquer jeito. Chamar depois de mover os navios.
+   * Leva a malha ao foco e as ondas ao instante `t`. O foco vem de `focusOf`: o navio ou, longe
+   * dele, quem olha. Os cascos têm detalhe em volta de qualquer jeito. Chamar depois de mover os navios.
    */
   update(state: SeaState, t: number, focus: { readonly x: number; readonly z: number }): void {
     const x = Math.round(focus.x / CENTER_STEP) * CENTER_STEP;

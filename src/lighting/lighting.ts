@@ -44,6 +44,7 @@ export class Lighting extends Group {
   private readonly toSun = new Vector3(0, 1, 0);
   private ship: Object3D | null = null;
   private bounds = new Sphere(new Vector3(), 1);
+  private shadowFocus: Readonly<{ x: number; y: number; z: number }> | null = null;
 
   constructor() {
     super();
@@ -95,6 +96,14 @@ export class Lighting extends Group {
     this.fitShadow();
   }
 
+  /**
+   * Leva o mapa de sombras com `focus`, no mundo (`focusOf`), ou, com `null`, o deixa em volta do navio, que
+   * é o que projeta sombra. Chamar antes de `update`.
+   */
+  centerShadows(focus: Readonly<{ x: number; y: number; z: number }> | null): void {
+    this.shadowFocus = focus;
+  }
+
   /** Lado do mapa de sombras, em texels; 0 desliga as sombras. */
   set shadowMap(size: number) {
     const { shadow } = this.sun;
@@ -133,6 +142,7 @@ export class Lighting extends Group {
     if (this.ship) {
       this.ship.updateMatrixWorld();
       const center = this.ship.localToWorld(this.bounds.center.clone());
+      if (this.shadowFocus) center.sub(this.ship.position).add(this.shadowFocus);
       target.position.copy(snapShadowCenter(center, this.toSun, half, shadow.mapSize.x));
     }
     position.copy(target.position).addScaledVector(this.toSun, half);
