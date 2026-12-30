@@ -23,7 +23,7 @@ export const CRAG_OUTPOSTS: readonly IslandData[] = [
       { kind: 'plateau', x: 118, z: 0, radius: 62, across: 48, turn: 20, top: 0.74, height: 34 },
     ],
     berth: { x: 0, z: 153, heading: 0 },
-    beacon: { x: 5, y: 84.7, z: -72 },
+    pieces: [{ kind: 'tower', id: 'farol', lighthouse: true, x: 5, z: -72, heading: 180 }],
   },
   {
     id: 'porto-da-quilha', name: 'Porto da Quilha', kind: 'outpost', x: 3300, z: -4250, radius: 160, height: 60,

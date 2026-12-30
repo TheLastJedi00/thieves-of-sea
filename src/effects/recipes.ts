@@ -191,6 +191,17 @@ export function cookingSmoke(position: Vec3, carry: Vec3, t: number, seed: numbe
   return [{ ...BASE, position: at, velocity: { x: carry.x, y: carry.y + rng.range(0.3, 0.5), z: carry.z }, birth: t, life: rng.range(0.9, 1.4), sprite: burnt ? 'smokeWide' : 'puff', tint: burnt ? SOOT : STEAM, size: burnt ? [0.12, 0.42] : [0.07, 0.26] }];
 }
 
+/** Chamas de uma fogueira de 1,4 m de lado, com faíscas e, de vez em quando, fumaça. `position` é o meio da lenha. */
+export function bonfire(position: Vec3, t: number, seed: number): Particle[] {
+  const rng = new Rng(seed);
+  const at = (reach: number, up: number): Vec3 => ({ x: position.x + rng.range(-reach, reach), y: position.y + up, z: position.z + rng.range(-reach, reach) });
+  const rise = (from: number, to: number): Vec3 => ({ x: rng.range(-0.15, 0.15), y: rng.range(from, to), z: rng.range(-0.15, 0.15) });
+  const list: Particle[] = [{ ...BASE, position: at(0.4, -0.1), velocity: rise(0.7, 1.3), birth: t, life: rng.range(0.6, 0.95), sprite: 'fire', frames: 2, glow: 1, size: [1.2, 0.6] }];
+  if (rng.chance(0.4)) list.push({ ...BASE, position: at(0.35, 0.1), velocity: rise(1, 1.9), birth: t, life: rng.range(0.6, 1.1), sprite: 'spark', wind: 0.3, glow: 1, size: [0.1, 0.03] });
+  if (rng.chance(0.25)) list.push({ ...BASE, position: at(0.3, 0.5), velocity: rise(0.4, 0.6), birth: t, life: 1.4, sprite: 'smokeTorn', wind: 0.4, tint: SOOT, size: [0.4, 0.9] });
+  return list;
+}
+
 /** Palavra de quadrinho, com altura legível a qualquer distância. */
 export function word(sprite: 'bam' | 'bum' | 'cabum', position: Vec3, carry: Vec3, distance: number, t: number): Particle {
   const width = Math.min(Math.max(distance * 0.16, 0.7), 14) * (sprite === 'cabum' ? 1.6 : 1);

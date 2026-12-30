@@ -188,8 +188,6 @@ export interface IslandData {
   /** Entrada do canal; sem ela, o mar aberto à popa do navio atracado. */
   readonly approach?: Berth;
   readonly plaza?: Plaza;
-  /** Câmara do fogo de um farol, a partir do centro da ilha, com a altura no mundo. */
-  readonly beacon?: { readonly x: number; readonly y: number; readonly z: number };
   readonly channels?: readonly Channel[];
   readonly trails?: readonly Trail[];
   readonly soils?: readonly SoilPatch[];
