@@ -19,7 +19,7 @@ export const CRAG_LARGE: readonly IslandData[] = [
     forms: [{ kind: 'hill', x: 0, z: 70, radius: 135, height: 50 }],
     bluffs: [
       { outline: [0, 1, 2, 3, 4, 5, 6, [262, 20], [150, 60], [-150, 72.6], [-262, 36.6], 20, 21], height: 140 },
-      { outline: [6, 7, 8, 9, 10, 11, [58, 170], [62, 40], [240, -10]], height: 112 },
+      { outline: [6, 7, 8, 9, 10, 11, [60, 196], [60, 40], [240, -10]], height: 112 },
       { outline: [14, 15, 16, 17, 18, [-236, 60], [-220, 30], [-66, 40], [-36, 186]], height: 96 },
     ],
     valleys: [
@@ -36,7 +36,7 @@ export const CRAG_LARGE: readonly IslandData[] = [
     // Mandíbula em arco com nove agulhas, das quais duas nascem numa laje rasa a leste.
     id: 'dentes-da-baleia', name: 'Dentes da Baleia', kind: 'large', x: -1500, z: -2900, radius: 320, height: 120,
     rise: 14, ground: 3, shoal: 45,
-    coast: [[-20, -196], [60, -206], [150, -246], [232, -214], [300, -110], [276, -20], [212, 46], [150, 84], [110, 76], [66, 90], [40, 150], [-30, 196], [-110, 222], [-210, 206], [-286, 138], [-296, 100], [-262, 30], [-206, -30], [-160, -84], [-96, -120]],
+    coast: [[-20, -204], [60, -204], [150, -246], [232, -214], [300, -110], [276, -20], [212, 46], [150, 84], [110, 76], [66, 90], [40, 150], [-30, 196], [-110, 222], [-210, 206], [-286, 138], [-296, 100], [-262, 30], [-206, -30], [-160, -84], [-96, -120]],
     forms: [{ kind: 'hill', x: 0, z: 0, radius: 60, height: 14 }],
     bluffs: [
       { outline: [0, 1, 2, 3, 4, [230, -50], [160, 10], [140, 64], [40, 70], 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], height: 30 },
@@ -51,7 +51,7 @@ export const CRAG_LARGE: readonly IslandData[] = [
       { x: -168, z: 60, radius: 13, height: 82, lean: 6, toward: 220 },
       { x: -222, z: 118, radius: 11, height: 62, lean: 8, toward: 240 },
       { x: 236, z: -12, radius: 9, height: 52, lean: 6, toward: 120 },
-      { x: 180, z: 38, radius: 8, height: 45, lean: 7, toward: 160 },
+      { x: 222, z: 15, radius: 8, height: 45, lean: 7, toward: 160 },
     ],
     valleys: [{ path: [[92, 78, 2], [84, 20, 22], [0, -18, 60]], width: 12 }],
     arches: [{ from: [81.27, 55.03], to: [96.13, 52.97], depth: 6, spring: 15, clear: 22, top: 30 }],
@@ -91,7 +91,7 @@ export const CRAG_LARGE: readonly IslandData[] = [
       { outline: [3, 4, 5, [160, 18.8], [50, 10.1], [40, -130], [120, -150]], height: 110 },
       { outline: [5, 6, [140, 111.7], [30, 91.6], [40, -20], [150, -20]], height: 92 },
       { outline: [6, 7, 8, [20, 210], [-4, 80], [60, 60], [150, 60]], height: 66 },
-      { outline: [8, 9, 10, 11, 12, [-90, 160], [-10, 152], [60, 180]], height: 40 },
+      { outline: [8, 9, 10, 11, 12, [-90, 156], [-10, 156], [60, 180]], height: 40 },
       { outline: [18, 19, 20, 21, 0, [10, -200], [-30, -130], [-96, -96]], height: 36 },
     ],
     valleys: [{ path: [[-108, 8, 3], [-60, 70, 22], [-6, 118, 40], [46, 136, 54], [88, 162, 66]], width: 12 }],
