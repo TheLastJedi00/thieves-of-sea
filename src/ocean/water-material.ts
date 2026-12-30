@@ -89,7 +89,8 @@ export function updateWaterUniforms(uniforms: WaterUniforms, { heading, mix }: W
   uniforms.mirrorStrength.value = SEA_STATES.reduce((sum, { id }) => sum + mix[id] * MIRROR_STRENGTH[id], 0);
 }
 
-const VERTEX_PARS = /* glsl */ `
+/** Declarações e deslocamento da malha, os mesmos na superfície vista de cima e na vista de dentro da água. */
+export const VERTEX_PARS = /* glsl */ `
 ${WAVES_GLSL}
 ${SHALLOWS_GLSL}
 uniform vec2 waveFocus;
@@ -102,7 +103,7 @@ varying vec3 vOceanSeas; // peso de cada mar
 varying vec4 vOceanRegions; // e de cada região, na cor do baixio
 `;
 
-const VERTEX_NORMAL = /* glsl */ `
+export const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
 // A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
 vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
@@ -111,6 +112,24 @@ vOceanSeas = oceanMix(climate);
 vOceanRegions = waterRegions(waterCenter + position.xz);
 vOceanRest = position.xz;
 vOceanNormal = objectNormal;
+`;
+
+/** Leitura da textura da água, para qualquer material que declare `waterTexture` e `waterDrift`. */
+export const RIPPLES_GLSL = /* glsl */ `
+/** Camada da água na densidade pedida; a deriva anda em texels inteiros, para o desenho não borrar. */
+vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec2 dy) {
+  float scale = density / ${WATER_SIZE}.0;
+  vec2 uv = meters * scale - floor(drift * density) / ${WATER_SIZE}.0;
+  return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
+}
+
+/** Marolas na densidade pedida: inclinação (xy) e altura (z). A segunda leitura é espelhada, para não repetir o desenho da primeira. */
+vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
+  const vec2 MIRROR = vec2(-1.0, 1.0);
+  vec4 a = readWater(0.0, meters, waterDrift.xy, density, dx, dy);
+  vec4 b = readWater(0.0, meters * MIRROR + 1.5, waterDrift.zw * MIRROR, density, dx * MIRROR, dy * MIRROR);
+  return vec3((a.xy * 2.0 - 1.0) + (b.xy * 2.0 - 1.0) * MIRROR, (a.z + b.z) * 0.5);
+}
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -152,13 +171,7 @@ const vec3 WATER_CREST_HEIGHTS = vec3(${floats(SEA_STATES.map(({ amplitudes }) =
 /** Compressão em que a espuma começa e em que cobre tudo. */
 const mat3x2 FOAM_RANGES = mat3x2(${floats(SEA_STATES.flatMap(({ id }) => [FOAM_LEVELS[id].start, FOAM_LEVELS[id].full]))});
 
-/** Camada da água na densidade pedida; a deriva anda em texels inteiros, para o desenho não borrar. */
-vec4 readWater(float layer, vec2 meters, vec2 drift, float density, vec2 dx, vec2 dy) {
-  float scale = density / ${WATER_SIZE}.0;
-  vec2 uv = meters * scale - floor(drift * density) / ${WATER_SIZE}.0;
-  return textureGrad(waterTexture, vec3(uv, layer), dx * scale, dy * scale);
-}
-
+${RIPPLES_GLSL}
 /** Metros de água que o olhar atravessa em \`uv\`, da superfície ao que há dentro dela: negativo se está à frente, e enorme se não há nada. */
 float submergedReach(vec2 uv, float surfaceDepth) {
   float depth = texture(submergedDepth, uv).x;
@@ -179,14 +192,6 @@ vec4 readSubmerged(vec2 uv, float surfaceDepth, float descent, float bed) {
   float ground = smoothstep(0.5, 0.9, water * descent / max(bed, 0.1));
   float tinted = ${BED_TINT} * ground * clamp(bed / ${float(SHALLOW_STOPS[1] - SHALLOW_STOPS[0])}, 0.0, 1.0);
   return vec4(texture(submergedMap, uv).rgb, (1.0 - tinted) * (1.0 - smoothstep(${CLEAR_DEPTH}, waterOpaqueDepth, below)));
-}
-
-/** Marolas na densidade pedida: inclinação (xy) e altura (z). A segunda leitura é espelhada, para não repetir o desenho da primeira. */
-vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
-  const vec2 MIRROR = vec2(-1.0, 1.0);
-  vec4 a = readWater(0.0, meters, waterDrift.xy, density, dx, dy);
-  vec4 b = readWater(0.0, meters * MIRROR + 1.5, waterDrift.zw * MIRROR, density, dx * MIRROR, dy * MIRROR);
-  return vec3((a.xy * 2.0 - 1.0) + (b.xy * 2.0 - 1.0) * MIRROR, (a.z + b.z) * 0.5);
 }
 `;
 
@@ -349,7 +354,7 @@ outgoingLight *= caveSky;
 #include <opaque_fragment>
 `;
 
-const inject = (source: string, chunk: string, code: string): string => {
+export const inject = (source: string, chunk: string, code: string): string => {
   const include = `#include <${chunk}>`;
   if (!source.includes(include)) throw new Error(`Shader sem ${include}`);
   return source.replace(include, code);

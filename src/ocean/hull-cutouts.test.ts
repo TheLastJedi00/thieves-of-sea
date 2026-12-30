@@ -2,6 +2,8 @@ import { Object3D, Vector3 } from 'three';
 import { expect, it } from 'vitest';
 import { transformSingle } from '../core/single-precision';
 import { placeShip } from '../viewer/ship-placement';
+import { SHIPS, buildShip } from '../ships';
+import type { ShipUserData } from '../ships/build-ship';
 import { HullCutouts } from './hull-cutouts';
 
 it('nas quinas do mapa, o recorte da água acha o casco com menos de 0,1 mm de erro', () => {
@@ -17,4 +19,18 @@ it('nas quinas do mapa, o recorte da água acha o casco com menos de 0,1 mm de e
       expect(transformSingle(cutouts.uniforms.hullInverses.value[0], water).distanceTo(point)).toBeLessThan(1e-4);
     }
   }
+});
+
+it('sabe o que está dentro do casco, com o navio em qualquer pose', () => {
+  const object = buildShip(SHIPS[0]);
+  const { length, beam, cutout } = object.userData as ShipUserData;
+  const cutouts = new HullCutouts();
+  cutouts.set([{ object, length, beam, cutout }]);
+  placeShip(object, { x: 3000, y: -0.8, z: -2000, heading: 2, pitch: 0.1, roll: -0.2 });
+  object.updateMatrixWorld(true);
+  const at = (x: number, y: number, z: number): boolean => cutouts.contains(object.localToWorld(new Vector3(x, y, z)));
+  expect(at(0, 0.2, 0)).toBe(true);
+  expect(at(beam, 0.2, 0)).toBe(false);
+  expect(at(0, 0.2, length)).toBe(false);
+  expect(at(0, cutout.yMin - 0.5, 0)).toBe(false);
 });

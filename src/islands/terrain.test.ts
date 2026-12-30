@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { atmosphereAt } from '../atmosphere/atmosphere';
 import { shownDay, steadyHour } from '../atmosphere/day';
 import { measure } from '../core/measure';
+import { underwater } from '../atmosphere/underwater';
 import { SUBMERGED_LAYER } from '../ocean/water-passes';
 import { ISLAND_DATA_BYTES } from '../textures/island-textures';
 import { ISLANDS } from '../world/islands';
@@ -90,6 +91,12 @@ describe('terreno', () => {
     islands.terrain.underwater = true;
     look(20);
     expect(measure(ground()).triangles).toBeGreaterThan(above);
+    // Além da costa ainda há baixio, e lá se vê o fundo, mesmo com 10 m de alcance.
+    const murky = underwater(clear, { mix: { coast: 0, open: 0, storm: 1 }, color: [0, 0.1, 0.1] }, 2);
+    look(one.shoal - 5, murky);
+    expect(measure(ground()).triangles).toBeGreaterThan(0);
+    look(one.shoal + 30, murky);
+    expect(measure(ground()).triangles).toBe(0);
     islands.terrain.underwater = false;
     look(400);
     expect(measure(seabed()).triangles).toBe(0);

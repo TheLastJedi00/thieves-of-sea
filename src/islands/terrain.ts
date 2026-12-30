@@ -229,12 +229,17 @@ export class Terrain extends Group {
     }
   }
 
+  /** Metros do olho até a ilha: até a costa ou, de dentro da água, até a beira do baixio dela. */
+  private awayOf({ island, away }: Seen): number {
+    return this.underwater ? Math.max(0, away - island.shoal) : away;
+  }
+
   private pick(mesh: PatchMesh, view: View): void {
     this.patches.count = 0;
     this.onScreen.forEach(({ seen, floor, size }, i) => {
       // O fundo do mar em volta do marco segue o limite de todos.
       const farthest = mesh === this.surface && this.landmark?.island === seen.island ? Infinity : view.farthest;
-      if (seen.away < farthest) pickPatches(i, { ground: seen.forms[size]!.ground!, height: seen.island.height, floor, ceiling: ceilingAt(seen.island, floor) }, farthest === view.farthest ? view : { ...view, farthest }, this.patches);
+      if (this.awayOf(seen) < farthest) pickPatches(i, { ground: seen.forms[size]!.ground!, height: seen.island.height, floor, ceiling: ceilingAt(seen.island, floor) }, farthest === view.farthest ? view : { ...view, farthest }, this.patches);
     });
     mesh.fill(this.patches, this.onScreen, this.position, view.eye.y);
   }
@@ -244,7 +249,7 @@ export class Terrain extends Group {
     this.onScreen.length = 0;
     for (const one of this.shown) {
       const { seen } = one;
-      const visible = this.landmark?.island === seen.island ? this.landmark.sight : islandSight(seen.island, seen.away, atmosphere, eyeY);
+      const visible = this.landmark?.island === seen.island ? this.landmark.sight : islandSight(seen.island, this.awayOf(seen), atmosphere, eyeY);
       if (!this.fit(one, dt) || visible === 0) {
         one.sight = one.emerged = 0;
         continue;

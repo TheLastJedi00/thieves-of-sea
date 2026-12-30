@@ -9,7 +9,7 @@ const REACH: Readonly<Record<SeaStateId, number>> = { coast: 25, open: 18, storm
 export const DEEPEST_LIGHT = 0.35;
 const LIGHT_FALL = 7;
 /** Claridade que a água nunca perde: à noite e na Tempestade, o casco e a superfície ainda se recortam nela. */
-const FAINTEST = 0.2;
+const FAINTEST = 0.3;
 /** Parte da luz direta que a água espalha, a mesma do que não tem normal. */
 const SCATTERED = 0.6;
 /** Quanto a cor da água entra na luz ambiente, e quanto mais clara ela é para cima. */
