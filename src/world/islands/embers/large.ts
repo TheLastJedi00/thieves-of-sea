@@ -49,6 +49,8 @@ export const EMBER_LARGE: readonly IslandData[] = [
       { path: [[1, 6, 164.2], [11, 7, 167.8], [21, 3, 171.5], [26, -1, 174.0], [31, -10, 174.0], [35, -19, 176.9], [35, -29, 180.6], [33, -39, 184.2], [28, -48, 187.9], [21, -55, 191.5], [12, -60, 195.0]], width: 12, bank: 4, ramp: true },
       // Boca da Garganta do Trovão, no quarto patamar, rumo 270.
       { path: [[112, -46, 150], [100, -46, 150]], width: 11, bank: 3 },
+      // Saída dela, na sacada.
+      { path: [[33, -4, 174]], width: 11, bank: 7 },
       // Boca do Tubo do Sal, no espigão da praia do sul, rumo 0.
       { path: [[-40, 308, 2.4], [-40, 294, 3.6]], width: 12, bank: 3 },
       // Patamares largos: o do pórtico e, sobre as duas fendas, onde se salta.

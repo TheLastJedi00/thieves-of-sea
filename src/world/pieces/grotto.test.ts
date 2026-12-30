@@ -50,6 +50,35 @@ describe('medidas das grutas', () => {
     expect(problems(straight({ path: [{ ahead: 0, half: 2.6, roof: 4.2, floor: -2 }, { ahead: 25, half: 2.6, roof: 3.6 }] }), ridge(15, -2))).toContain('sem praia');
   });
 
+  it('acusam a passagem estreita ao lado da lava e a claraboia baixa, estreita ou sem terreno', () => {
+    const wide = (change: Partial<GrottoData>, roof = 3.4) => straight({ path: [{ ahead: 0, half: 1.6, roof: 3 }, { ahead: 8, half: 2.6, roof }, { ahead: 25, half: 2.6, roof }], ...change });
+    const thread = { from: 10, to: 22, side: 1 } as const;
+    expect(problems(wide({ thread, skylights: [{ ahead: 18, long: 3 }] }))).toBe('');
+    expect(problems(straight({ path: [{ ahead: 0, half: 1.2, roof: 2.6 }, { ahead: 25, half: 1.2, roof: 2.6 }], thread }))).toContain('1.4 m ao lado da lava');
+    expect(problems(wide({ skylights: [{ ahead: 18, long: 0.8 }] }))).toContain('estreita demais');
+    expect(problems(wide({ skylights: [{ ahead: 18, long: 3 }] }, 3.05), ridge(4.5))).toContain('o terreno não a cobre');
+  });
+
+  it('o fio de lava fere só na linha dele, e a claraboia abre o terreno até o teto', () => {
+    const piece = grottoPiece(straight({ soil: 'lava', path: [{ ahead: 0, half: 1.6, roof: 3 }, { ahead: 8, half: 2.6, roof: 3.4 }, { ahead: 25, half: 2.6, roof: 3.4 }], thread: { from: 10, to: 22, side: 1 }, skylights: [{ ahead: 18, long: 3 }] }), on, ridge(15));
+    const soil = (px: number, ahead: number) => piece.soil!(at(piece, px, 0, -ahead).x, at(piece, px, 0, -ahead).z)!;
+    expect(soil(2.1, 15)).toMatchObject({ kind: 'lava' });
+    expect(soil(2.1, 15).heat).toBeGreaterThanOrEqual(0.7);
+    expect(soil(0, 15).heat).toBeLessThanOrEqual(0.4);
+    expect(soil(2.1, 5).heat).toBeLessThanOrEqual(0.4);
+    const [, sky] = piece.holes;
+    expect([sky.width, sky.depth]).toEqual([expect.closeTo(2.6, 1), expect.closeTo(3)]);
+    expect(sky.y0 - piece.y).toBeGreaterThan(3.3);
+    expect(sky.y1).toBeGreaterThan(15);
+    // Quem cai nela desce até o piso.
+    const ground = { ...ridge(15), slopeAt: () => 0, soilAt: () => ({ kind: 'grass', heat: 0 }) as const };
+    const space = landSpaceOf(ground, solidsOf(reliefOf([on]), land, { pieces: [() => [piece]], obstacles: [] }));
+    let walker = walkerAt(space, { x: sky.x, y: 17, z: sky.z });
+    for (let i = 0; i < 300; i++) walker = stride(space, walker, { heading: 0, speed: 0 });
+    expect(walker.ground).toBeTruthy();
+    expect(walker.y).toBeCloseTo(2, 1);
+  });
+
   it('de lado a lado, há uma boca e um furo em cada ponta, e se atravessa a pé', () => {
     const piece = grottoPiece(straight({ through: true, path: [{ ahead: 0, half: 1.3, roof: 2.6 }, { ahead: 30, side: 4, half: 1.3, roof: 2.8 }, { ahead: 60, half: 1.3, roof: 2.6 }] }), on, ridge(15));
     expect(grottoProblems(piece, ridge(15))).toEqual([]);
