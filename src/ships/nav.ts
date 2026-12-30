@@ -16,6 +16,9 @@ const BULWARK_INSET = 0.05;
 const BODY = 1.8;
 /** Quinas em que a curva do espelho vira parede reta, de bordo a bordo. */
 const STERN_CUTS = [-1, -0.5, 0, 0.5, 1];
+/** Seções em que se mede o casco por fora, da popa à proa, e quantas a proa e a popa lançadas passam da vertical. */
+const SECTIONS = 100;
+const RAKE = 4;
 /** Altura do corrimão das escadas acima dos degraus. */
 const STAIR_RAIL = 0.95;
 
@@ -300,10 +303,15 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
     return lerp(sternLine[i], sternLine[i + 1], u - i);
   };
   const aftmost = edges.reduce((a, b) => (b.z1 > a.z1 ? b : a));
+  /** Meia largura do casco junto do ponto, com folga. Só em seções fixas: `HullShape` guarda cada uma que se pede. */
+  const insideAt = (y: number, z: number) => {
+    const k = Math.min(Math.max(Math.round((0.5 - z / shape.length) * SECTIONS), 0), SECTIONS);
+    return Math.max(...[-RAKE, 0, RAKE].map((d) => shape.halfWidthAt(Math.min(Math.max(k + d, 0), SECTIONS) / SECTIONS, y)));
+  };
   const railing: NavRail = {
     holds(x, y, z) {
       const edge = edges.find((e) => z >= e.z0 && z <= e.z1) ?? (z > aftmost.z1 ? aftmost : null);
-      return edge !== null && ((y < edge.deck(z) - STEP_HEIGHT && Math.abs(x) < shape.halfWidthAt(shape.sAtZ(z, y), y)) || (z < sternAt(x) && Math.abs(x) < edge.half(z)));
+      return edge !== null && ((y < edge.deck(z) - STEP_HEIGHT && Math.abs(x) < insideAt(y, z)) || (z < sternAt(x) && Math.abs(x) < edge.half(z)));
     },
     brim: (_, z) => rail(z),
   };
