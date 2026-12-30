@@ -8,6 +8,17 @@ Antes da fase 1, conferir os nomes entregues pela 013 (`IslandPiece` com `soil`,
 
 Nas fases 2 a 6, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Em `src/world/` e `src/effects/recipes.ts`, os testes são escritos antes da implementação.
 
+## Andamento
+
+Todas as fases prontas e juntas em `release/014-ilhas-brasas`.
+
+Pendências para as próximas specs:
+
+- **Cristas finas serrilhadas**: na Caldeira Partida e no campo de lava da Brasa, a crista é mais estreita que os nós da folha.
+- **016**: o fundo das grutas é quase preto na exposição normal, e flocos de cinza caem dentro delas.
+- **Lava**: Garganta e Brasa usam 498 e 489 dos 500 triângulos. Mexer nela ou no relevo pode estourar o teste.
+- O recorte `fumarole` está sem uso, porque as peças não têm recorte por alfa.
+
 ## Fase 1: Vulcões, lógica (`feat/014-volcano-core`)
 
 Sem Three.js nem DOM.
