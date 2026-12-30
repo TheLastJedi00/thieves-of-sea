@@ -3,7 +3,7 @@ import { SHIPS } from '../ships';
 import { HullShape } from '../ships/hull-shape';
 import type { ShipConfig } from '../ships/types';
 import { LIVE_SEA, changeSea, steadySea, type SeaState } from './sea-state';
-import { MAX_TILT, changeSpeed, changeTurn, courseAt, poseOver, shipPoint, shipPose, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
+import { MAX_TILT, changeDrift, changeSpeed, changeTurn, courseAt, haltAt, poseOver, pushAt, shipPoint, shipPose, topSpeed, velocityAt, type FloatingHull, type ShipCourse, type ShipPlace } from './ship-motion';
 import { seaMoment, surfaceAt, waterHeight } from './waves';
 
 const STORM = steadySea('storm');
@@ -255,5 +255,64 @@ describe('rota do navio', () => {
     const [a, b, c] = [-step, 0, step].map((d) => courseAt(course, 10 + d));
     expect(b.x - a.x).toBeCloseTo(c.x - b.x, 6);
     expect(b.heading - a.heading).toBeCloseTo(c.heading - b.heading, 9);
+  });
+
+  describe('deriva', () => {
+    const rich = changeTurn(changeSpeed(parked, 7, 0), 0.2, 1);
+
+    it('sem deriva, a rota é a de sempre, com ou sem os campos', () => {
+      for (const t of [-1, 0, 2.7, 30]) expect(courseAt({ ...rich, driftX: 0, driftZ: 0 }, t)).toEqual(courseAt(rich, t));
+      const { driftX: _x, driftZ: _z, ...old } = rich;
+      for (const t of [0.5, 2.7, 30]) expect(courseAt(old, t)).toEqual(courseAt(rich, t));
+    });
+
+    it('soma uma reta à marcha, e continua valendo depois de outra ordem', () => {
+      const adrift = changeDrift(rich, 0.2, -0.15, 1);
+      for (const t of [0.4, 1, 3, 600]) {
+        const [a, b] = [courseAt(rich, t), courseAt(adrift, t)];
+        expect(b.x - a.x).toBeCloseTo(0.2 * (t - 1), 6);
+        expect(b.z - a.z).toBeCloseTo(-0.15 * (t - 1), 6);
+        expect(b.heading).toBeCloseTo(a.heading, 9);
+      }
+      const [plain, moved] = [courseAt(adrift, 400), courseAt(changeSpeed(adrift, 7, 50), 400)];
+      expect(moved.x).toBeCloseTo(plain.x, 5);
+      expect(moved.z).toBeCloseTo(plain.z, 5);
+    });
+
+    it('mudar a deriva não dá salto de posição', () => {
+      const [a, b] = [changeDrift(rich, 0.25, 0, 5), changeDrift(changeDrift(rich, 0.25, 0, 5), 0, 0.25, 9)];
+      expect(courseAt(b, 9)).toEqual(courseAt(a, 9));
+      expect(Math.hypot(courseAt(b, 9.05).x - courseAt(a, 9).x, courseAt(b, 9.05).z - courseAt(a, 9).z)).toBeLessThan(0.4);
+    });
+
+    it('haltAt para no lugar e no mesmo instante, sem rampa', () => {
+      const halted = haltAt(changeDrift(rich, 0.2, 0.1, 3), 6);
+      const at = courseAt(changeDrift(rich, 0.2, 0.1, 3), 6);
+      for (const t of [6, 6.01, 8, 5000]) expect(courseAt(halted, t)).toEqual(at);
+      expect(topSpeed(halted, 6)).toBe(0);
+    });
+
+    it('pushAt desloca e gira desde o primeiro instante, serializável', () => {
+      const pushed = JSON.parse(JSON.stringify(pushAt(rich, { x: 0.3, z: -0.4, turn: 0.05 }, 6))) as ShipCourse;
+      const [a, b] = [courseAt(rich, 6), courseAt(pushed, 16)];
+      expect(b.x - a.x).toBeCloseTo(3, 9);
+      expect(b.z - a.z).toBeCloseTo(-4, 9);
+      expect(b.heading - a.heading).toBeCloseTo(0.5, 9);
+      expect(topSpeed(pushed, 6)).toBeCloseTo(0.5, 9);
+    });
+
+    it('a velocidade de um ponto do casco é a que ele percorre', () => {
+      const course = changeDrift(rich, 0.2, 0.1, 3);
+      const h = 1e-4;
+      for (const t of [3.5, 4.6, 20]) {
+        const [a, b] = [-h, h].map((d) => courseAt(course, t + d));
+        // 10 m à frente do meio do navio.
+        const [sin, cos] = [Math.sin(courseAt(course, t).heading), Math.cos(courseAt(course, t).heading)];
+        const v = velocityAt(course, t, 10 * sin, -10 * cos);
+        expect(v.x).toBeCloseTo((b.x + 10 * Math.sin(b.heading) - a.x - 10 * Math.sin(a.heading)) / (2 * h), 3);
+        expect(v.z).toBeCloseTo((b.z - 10 * Math.cos(b.heading) - a.z + 10 * Math.cos(a.heading)) / (2 * h), 3);
+        expect(Math.hypot(velocityAt(course, t).x, velocityAt(course, t).z)).toBeLessThanOrEqual(topSpeed(course, t) + 1e-9);
+      }
+    });
   });
 });
