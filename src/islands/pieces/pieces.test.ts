@@ -175,4 +175,41 @@ describe('peças na cena', () => {
     }
     expect(group.stats.bytes).toBe(bytes);
   });
+
+  describe('com mais peças de perto do que a memória guarda', () => {
+    let built = 0;
+    /** Trinta peças de uns 5 mil vértices cada no nível 0, e 24 nos outros. */
+    const heavy = Array.from({ length: 30 }, (_, k) =>
+      cube(`pesada-${k}`, 3 * k, {
+        reach: 1200,
+        build(b, level) {
+          built++;
+          for (let i = 0; i < (level === 0 ? 210 : 1); i++) b.box(v3(0, 2 + i / 8, 0), v3(1, 1, 1), islandPaint('islandRock', '#8b8070'));
+        },
+      }),
+    );
+
+    it('a fila esvazia, em vez de montar para sempre a que não cabe', () => {
+      const { group, look } = setUp(heavy);
+      look(0);
+      expect(group.stats.count).toBeGreaterThan(20);
+      expect(group.stats.count).toBeLessThan(30);
+      const before = built;
+      for (let i = 0; i < 5; i++) look(0);
+      expect(built).toBe(before);
+      expect(group.pending).toBe(0);
+    });
+
+    it('de longe cabem todas, porque o detalhe de perto não fica na memória, e ao voltar ele entra de novo', () => {
+      const { group, look } = setUp(heavy);
+      look(700);
+      expect(group.stats.count).toBe(30);
+      const { bytes } = group.stats;
+      look(0);
+      expect(group.stats.bytes).toBeGreaterThan(50 * bytes);
+      look(700);
+      expect(group.stats).toMatchObject({ count: 30, bytes });
+      expect(group.pending).toBe(0);
+    });
+  });
 });

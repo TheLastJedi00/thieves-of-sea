@@ -2,7 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { clamp } from '../../core/math';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../../core/mesh-builder';
 import type { Work } from '../../world/work-queue';
-import { isFar, PIECE_LEVELS, type IslandPiece } from './piece';
+import { isFar, PIECE_LEVELS, type IslandPiece, type PieceLevel } from './piece';
 
 /** Passos por metro das posições e da textura, em 16 bits: 4 mm, e até 128 m da origem da peça. */
 export const PIECE_STEPS = 256;
@@ -31,13 +31,13 @@ export interface PackedMesh {
 /** Do ponto da face, em que direção e a que distância se mede o céu dela. */
 const SKY_STEP = 0.15;
 
-/** Constrói e empacota os níveis de uma peça, uma fatia por nível. Os vértices iguais são um só, também entre níveis. */
-export function* packPiece(piece: IslandPiece): Work<PackedMesh> {
+/** Constrói e empacota os níveis de uma peça, de `finest` em diante, uma fatia por nível; os mais finos ficam vazios. Os vértices iguais são um só, também entre níveis. */
+export function* packPiece(piece: IslandPiece, finest: PieceLevel = 0): Work<PackedMesh> {
   const rows = new VertexTable();
   const levels: Uint32Array[] = [];
   const [sin, cos] = [Math.sin(piece.heading), Math.cos(piece.heading)];
   for (const level of PIECE_LEVELS) {
-    if (level === 2 && !isFar(piece)) {
+    if (level < finest || (level === 2 && !isFar(piece))) {
       levels.push(new Uint32Array(0));
       continue;
     }

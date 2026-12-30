@@ -22,6 +22,13 @@ import { Slab } from './slab';
 
 /** Alcance dos níveis 0 e 1, em metros. Além do segundo, só paredões e o que muda a silhueta da ilha. */
 export const PIECE_RANGES = [150, 400] as const;
+/**
+ * O nível 0 tem quase todos os vértices: só fica na memória de quem está perto, a partir da primeira distância, e sai
+ * depois da segunda. A folga até `PIECE_RANGES[0]` é o tempo de montá-lo.
+ */
+export const FINE_RANGES = [220, 300] as const;
+/** Quem não coube só tenta de novo se algo saiu da memória ou se chegou a esta parte da distância de então. */
+const RETRY = 0.9;
 /** Um nível mais fino só entra a esta parte do alcance dele, para não ficar alternando. */
 const ENTER = 0.95;
 /** Parte final do alcance em que a peça se desfaz em pontilhado, e quanto a mais ela fica na memória. */
@@ -48,6 +55,10 @@ interface Held {
   readonly farthest: number;
   away: number;
   mesh: PackedMesh | null;
+  /** Se a malha na memória, ou a última pedida, tem o nível 0. */
+  fine: boolean;
+  /** Distância em que a peça não coube na memória, e quantas já tinham saído dela até ali. */
+  refused: { readonly away: number; readonly freed: number } | null;
   /** Lugar entre as origens e primeiro vértice no buffer; -1 fora da memória. */
   slot: number;
   start: number;
@@ -94,6 +105,8 @@ export class Pieces extends Group {
   private readonly pieces = new Map<Seen, Held[]>();
   private readonly shown: Held[] = [];
   private readonly queue: WorkQueue<Held | Seen>;
+  /** Quantas peças já saíram da memória. */
+  private freed = 0;
   private wet = '';
   private snap = true;
 
@@ -163,7 +176,10 @@ export class Pieces extends Group {
     this.queue.cancel(nearest);
     for (const one of this.pieces.get(nearest)!) {
       one.away = awayFrom(one.at, eye.x, eye.z);
-      if (one.away < one.farthest && !one.mesh) this.store(one, finish(packPiece(one.piece)));
+      if (one.away < one.farthest && (!one.mesh || (!one.fine && isFine(one)))) {
+        const fine = isFine(one);
+        this.store(one, finish(packPiece(one.piece, fine ? 0 : 1)), fine);
+      }
       this.queue.cancel(one);
     }
   }
@@ -220,7 +236,7 @@ export class Pieces extends Group {
       if (!piece) return [];
       const opening = piece.holes.length > 0 ? MORPH[0] * stepOf(island) : 0;
       const farthest = piece.skyline ? reachOf(island) : (piece.reach ?? PIECE_RANGES[1]);
-      return [{ piece, at: placed(piece), seen, opening, farthest, away: Infinity, mesh: null, slot: -1, start: -1, level: -1, emerged: 0 }];
+      return [{ piece, at: placed(piece), seen, opening, farthest, away: Infinity, mesh: null, fine: false, refused: null, slot: -1, start: -1, level: -1, emerged: 0 }];
     });
   }
 
@@ -235,14 +251,18 @@ export class Pieces extends Group {
     if (!one.mesh) {
       if (one.away < farthest && sight > 0) {
         if (this.queue.has(one)) this.queue.prioritize(one, one.away);
-        else this.queue.add(one, packPiece(piece), one.away, (mesh) => this.store(one, mesh));
+        else if (!one.refused || one.refused.freed !== this.freed || one.away < RETRY * one.refused.away) this.request(one);
       } else this.queue.cancel(one);
       return;
     }
     if (one.away > SLACK * one.farthest) {
+      this.queue.cancel(one);
       this.release(one);
       return;
     }
+    if (isFine(one) === one.fine) this.queue.cancel(one);
+    else if (this.queue.has(one)) this.queue.prioritize(one, one.away);
+    else this.request(one);
     if (visible <= 0) {
       this.leave(one);
       return;
@@ -252,6 +272,12 @@ export class Pieces extends Group {
     image.data!.set([piece.x - origin.x, piece.y - origin.y, piece.z - origin.z, visible * one.emerged], 4 * one.slot);
     this.shown.push(one);
     levels.push(levelAt(one, view.detail));
+  }
+
+  /** Pede a malha de uma peça, com o nível 0 só para as de perto. */
+  private request(one: Held): void {
+    const fine = isFine(one);
+    this.queue.add(one, packPiece(one.piece, fine ? 0 : 1), one.away, (mesh) => this.store(one, mesh, fine));
   }
 
   /** Desce de nível as mais distantes até caber no orçamento. Aquela em que se está nunca desce. */
@@ -271,18 +297,26 @@ export class Pieces extends Group {
     }
   }
 
-  private store(one: Held, mesh: PackedMesh): void {
+  /** Põe a malha no buffer, no lugar da que houver: a troca não a faz surgir de novo. */
+  private store(one: Held, mesh: PackedMesh, fine: boolean): void {
+    const emerged = one.mesh ? one.emerged : 0;
+    if (one.mesh) this.release(one);
     let start = this.slots.length > 0 ? this.slab.take(mesh.vertices) : null;
     while (start === null) {
       const rival = [...this.pieces.values()].flat().reduce<Held | null>((far, other) => (other.mesh && other.away > (far?.away ?? one.away) ? other : far), null);
-      if (!rival) return;
+      if (!rival) {
+        one.refused = { away: one.away, freed: this.freed };
+        return;
+      }
       this.release(rival);
       start = this.slab.take(mesh.vertices);
     }
     one.mesh = mesh;
+    one.fine = fine;
+    one.refused = null;
     one.start = start;
     one.slot = this.slots.pop()!;
-    one.emerged = 0;
+    one.emerged = emerged;
     const place = one.slot + MAX_PIECES * pulseSlot(one.seen.island);
     for (let i = 0; i < mesh.vertices; i++) mesh.position[4 * i + 3] = place;
     const { attributes } = this.surface.geometry;
@@ -304,6 +338,7 @@ export class Pieces extends Group {
     this.slab.free(one.start);
     this.slots.push(one.slot);
     one.mesh = null;
+    this.freed++;
     one.slot = one.start = -1;
   }
 
@@ -339,11 +374,14 @@ export class Pieces extends Group {
   }
 }
 
-/** Nível de uma peça pela distância. Com furo, o primeiro só vale onde o terreno da boca não mudou de forma. */
-function levelAt({ piece, opening, away, level }: Held, detail: number): PieceLevel | -1 {
+/** Se a peça deve ter o nível 0 na memória. */
+const isFine = ({ away, fine, mesh }: Held): boolean => away < FINE_RANGES[mesh && fine ? 1 : 0];
+
+/** Nível de uma peça pela distância, entre os que estão na memória. Com furo, o primeiro só vale onde o terreno da boca não mudou de forma. */
+function levelAt({ piece, opening, away, level, fine }: Held, detail: number): PieceLevel | -1 {
   const near = opening > 0 ? Math.min(PIECE_RANGES[0], opening * detail) : PIECE_RANGES[0];
   const within = (range: number, finest: PieceLevel): boolean => away < range * (level >= 0 && level <= finest ? 1 : ENTER);
-  if (within(near, 0)) return 0;
+  if (fine && within(near, 0)) return 0;
   if (!isFar(piece) || within(PIECE_RANGES[1], 1)) return away < PIECE_RANGES[1] ? 1 : -1;
   return 2;
 }
