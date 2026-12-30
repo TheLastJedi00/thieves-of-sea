@@ -1,15 +1,16 @@
 import { Mesh, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { overlaps, STEP_HEIGHT, supportAt, type Vec3 } from '../player/nav';
-import { createPlayer, stepPlayer, STEP_TIME } from '../player/player';
+import { leapReach } from '../player/leap-reach';
+import { overlaps, PLAYER_HEIGHT, shipSpace, STEP_HEIGHT, supportAt, type Vec3 } from '../player/nav';
+import { createPlayer, stepPlayer, STEP_TIME, type PlayerInput } from '../player/player';
 import { reachable } from '../player/reach';
 import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
 import { ShipLayout } from './layout';
 import { shipNav } from './nav';
 
-/** Partes da suíte: até onde se chega, a volta e o piso, e as caminhadas longas. */
-type NavPart = 'reach' | 'back' | 'walk';
+/** Partes da suíte: até onde se chega, os saltos, a volta e o piso, e as caminhadas longas. */
+type NavPart = 'reach' | 'leap' | 'back' | 'walk';
 
 /**
  * Circulação e altura do piso de um navio. Um arquivo de teste por navio, e por parte nos grandes,
@@ -80,6 +81,19 @@ export function describeNav(id: string, part?: NavPart, share = { index: 0, of: 
       }
     });
 
+    test('leap', 'correndo e saltando, de todo lugar se volta ao convés, e só se pousa onde o corpo cabe', () => {
+      const { traps, problems, count, leapt } = leapReach(nav, start);
+      expect(problems).toEqual([]);
+      expect(traps).toEqual([]);
+      expect(count).toBeGreaterThan(400);
+      expect(leapt, 'lugares a que só se chega saltando').toBeGreaterThan(0);
+    }, 60000);
+
+    test('leap', 'nada que gira, recua ou não tem topo serve de apoio', () => {
+      const moving = [layout.capstan.position, ...layout.guns.map(({ side, hullX, z, y, scale }) => new Vector3(side * (hullX - 0.55 * scale), y, z)), new Vector3(0, shape.deckY(config.helm.s), shape.z(config.helm.s) - 0.2)];
+      for (const { x, y, z } of moving) expect(supportAt(nav, x, z, y + 2, 0)?.kind).not.toBe('block');
+    });
+
     const mine = (i: number) => i % share.of === share.index;
 
     test('back', 'de cada cômodo e convés se volta ao convés principal', () => {
@@ -90,7 +104,7 @@ export function describeNav(id: string, part?: NavPart, share = { index: 0, of: 
       expect(reachable(nav, start, 0.2, { allowFall: true }).leaks).toEqual([]);
     }, 60000);
 
-    test('walk', 'em caminhadas aleatórias longas, não atravessa parede, não sai do casco nem fica preso', () => {
+    test('walk', 'andando, correndo e saltando sem rumo, não atravessa parede nem teto, não sai do casco nem fica preso', () => {
       const random = (seed: number) => () => {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         return seed / 2 ** 32;
@@ -101,22 +115,37 @@ export function describeNav(id: string, part?: NavPart, share = { index: 0, of: 
         if (!mine(seed)) return;
         const next = random(seed + 1);
         let player = createPlayer(p.x, p.y, p.z);
-        let input = { moveX: 0, moveY: 1 };
+        let input: PlayerInput = { moveX: 0, moveY: 1 };
         const cells = new Set<string>();
         for (let i = 0; i < (minutes * 60) / STEP_TIME; i++) {
           if (i % 45 === 0) {
             player = { ...player, yaw: player.yaw + (next() - 0.5) * 2.5 };
-            input = { moveX: next() * 1.2 - 0.6, moveY: next() < 0.9 ? 1 : -1 };
+            input = { moveX: next() * 1.2 - 0.6, moveY: next() < 0.9 ? 1 : -1, run: next() < 0.5, jump: false };
           }
+          // Na segunda metade, também salta.
+          const leaps = i > (minutes * 30) / STEP_TIME;
+          if (leaps && i % 45 === 10) input = { ...input, jump: true };
           const before = player;
           player = stepPlayer(player, input, nav);
+          if (!nav.rail!.holds(player.x, player.y, player.z)) {
+            // Por cima da borda, está no mundo: recomeça de onde partiu.
+            // Junto da quina de um castelo, a do convés principal.
+            const brim = Math.min(nav.rail!.brim(player.x, player.z), shape.mainDeckY(shape.sAtZ(player.z, player.y)) + config.hull.bulwark);
+            if (!leaps || player.y < brim - STEP_HEIGHT - 0.01) throw new Error(`saiu do navio sem saltar a borda, de ${JSON.stringify(before)}`);
+            player = createPlayer(p.x, p.y, p.z);
+            continue;
+          }
           cells.add(`${Math.floor(player.x)},${Math.floor(player.y)},${Math.floor(player.z)}`);
           const where = `${name}, passo ${i}: (${player.x.toFixed(2)}, ${player.y.toFixed(2)}, ${player.z.toFixed(2)})`;
           // `expect` a cada passo seria o mais lento do teste.
           if (player.grounded && overlaps(nav, player.x, player.z, player.y)) throw new Error(`dentro de uma parede em ${where}`);
-          if (player.y - before.y > STEP_HEIGHT + 1e-3) throw new Error(`resgatado de uma queda para fora em ${where}`);
+          if (shipSpace(nav).ceilingAt(player.x, player.z, player.y, STEP_HEIGHT) < player.y + PLAYER_HEIGHT - 1e-3) throw new Error(`cabeça no teto em ${where}`);
+          if (shipSpace(nav).crosses(before, player)) throw new Error(`do outro lado de uma parede em ${where}`);
+          if (player.y - before.y > 2 * STEP_HEIGHT) throw new Error(`altura que salta em ${where}`);
           const s = shape.sAtZ(player.z, player.y);
-          if (s < -0.001 || s > 1.001 || Math.abs(player.x) > shape.halfWidthAt(Math.min(Math.max(s, 0), 1), player.y)) throw new Error(`fora do casco em ${where}`);
+          // Num salto junto de um castelo, acima da borda do convés principal, vale a largura dela.
+          const y = shape.underCastle(s) ? player.y : Math.min(player.y, shape.mainDeckY(s) + config.hull.bulwark);
+          if (s < -0.001 || s > 1.001 || Math.abs(player.x) > shape.halfWidthAt(Math.min(Math.max(s, 0), 1), y)) throw new Error(`fora do casco em ${where}`);
         }
         expect(cells.size, `${name}: metros quadrados visitados`).toBeGreaterThan(10);
         // Apoiado em quinas ou no meio de uma queda não há piso sob o pé: precisa sair dali andando.

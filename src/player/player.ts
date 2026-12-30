@@ -1,5 +1,5 @@
 import { clamp, lerp } from '../core/math';
-import { MAX_MOVE, STEP_HEIGHT, fall, isFooting, move, rise, spaceOf, type Moved, type Place, type Vec3 } from './nav';
+import { MAX_MOVE, PLAYER_HEIGHT, STEP_HEIGHT, fall, isFooting, move, overlaps, rise, spaceOf, type Moved, type NavSpace, type Place, type Vec3 } from './nav';
 
 /**
  * Movimento do jogador: estado + entrada → novo estado, em passos fixos. Puro e no espaço do
@@ -158,9 +158,51 @@ export function stepPlayer(state: PlayerState, input: PlayerInput, place: Place,
   if (at.ground) return land(at, { x: at.x, y: at.y, z: at.z });
   if (climb > 0) return fly(at);
   const next = fall(space, at, -climb);
-  // Apoiado em quinas: parado, mas livre para andar.
-  if (!next) return land(at, state.firm);
-  return next.ground ? land(next, { x: next.x, y: next.y, z: next.z }) : fly(next);
+  const pushed = next ? Math.hypot(next.x - at.x, next.z - at.z) : 0;
+  if (next && pushed <= MAX_MOVE && (!next.ground || fits(space, next))) return next.ground ? land(next, { x: next.x, y: next.y, z: next.z }) : fly(next);
+  // Em cima do que não serve de apoio, numa quina ou num vão mais baixo que o corpo: ele escorrega para o lado livre.
+  vy = 0;
+  const way = next && pushed > MAX_MOVE ? next : wayOut(space, at);
+  const slid = way && slideTo(space, at, way);
+  if (slid?.ground) return land(slid, { x: slid.x, y: slid.y, z: slid.z });
+  // Vai com a velocidade do escorregão: a direção pedida não o segura ali em cima.
+  if (slid) return { ...fly(slid), vx: (slid.x - at.x) / STEP_TIME, vz: (slid.z - at.z) / STEP_TIME };
+  // Sem lado livre, volta ao último lugar em que esteve de pé.
+  return { ...land(state.firm, state.firm), vx: 0, vz: 0 };
+}
+
+/** Se o corpo cabe em pé ali. */
+const fits = (space: NavSpace, { x, y, z }: Vec3): boolean => !overlaps(space, x, z, y) && space.ceilingAt(x, z, y, STEP_HEIGHT) >= y + PLAYER_HEIGHT - 1e-4;
+
+/** Um trecho curto rumo a (x, z), sem descer. */
+function slideTo(space: NavSpace, at: Vec3, { x, z }: { x: number; z: number }): Moved | null {
+  const away = Math.hypot(x - at.x, z - at.z);
+  const share = Math.min(1, MAX_MOVE / (away || 1));
+  const next = move(space, at, at.x + (x - at.x) * share, at.z + (z - at.z) * share, false);
+  return next && Math.hypot(next.x - at.x, next.z - at.z) > 1e-3 ? next : null;
+}
+
+/** Até onde se procura, em metros, um lado livre para quem ficou apoiado numa quina. */
+const WAY_REACH = 1.2;
+const WAY_STEP = 0.1;
+
+/** O lugar mais próximo, em linha reta, em que o corpo fica em pé ou volta a cair. */
+function wayOut(space: NavSpace, at: Vec3): Vec3 | null {
+  const blocked = new Set<number>();
+  for (let away = WAY_STEP; away <= WAY_REACH; away += WAY_STEP) {
+    for (let k = 0; k < 16; k++) {
+      if (blocked.has(k)) continue;
+      const [x, z] = [at.x + Math.sin((k * Math.PI) / 8) * away, at.z - Math.cos((k * Math.PI) / 8) * away];
+      const there = { x, y: at.y, z };
+      if (!fits(space, there) || space.crosses(at, there)) {
+        blocked.add(k);
+        continue;
+      }
+      const next = fall(space, there, WAY_STEP);
+      if (next && Math.hypot(next.x - x, next.z - z) <= MAX_MOVE && (!next.ground || fits(space, next))) return there;
+    }
+  }
+  return null;
 }
 
 /** Aproxima a velocidade no plano da que a entrada pede, somada à de `drift`. */

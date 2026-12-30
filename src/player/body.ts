@@ -36,8 +36,8 @@ export interface Host {
   readonly solid: HullSolid | null;
   /** Piso, paredes e teto, no espaço dele. */
   readonly space: Place;
-  /** Se o ponto está dentro da borda, visto de cima. */
-  holds(x: number, z: number): boolean;
+  /** Se quem está ali está dentro da borda. */
+  holds(x: number, y: number, z: number): boolean;
   /** Altura da borda no ponto: é por cima dela que se entra. */
   brim(x: number, z: number): number;
   readonly ladders?: readonly Ladder[];
@@ -119,14 +119,14 @@ function aboard(body: Body, input: BodyInput, host: Host, t: number): Step {
 /** A que distância da borda se passa uma carga por cima dela, em metros. */
 const RAIL_REACH = 0.8;
 
-function facesOut({ x, z, yaw }: Body, host: Host): boolean {
+function facesOut({ x, y, z, yaw }: Body, host: Host): boolean {
   const look = lookDirection(yaw, 0);
-  return !host.holds(x + look.x * RAIL_REACH, z + look.z * RAIL_REACH);
+  return !host.holds(x + look.x * RAIL_REACH, y, z + look.z * RAIL_REACH);
 }
 
 /** Passa ao mundo quem está solto do lado de fora da borda, com a velocidade do navio. */
 function leaveHost(body: Body, host: Host | null, t: number): Body {
-  if (!host || body.mode === 'ladder' || body.vault || host.holds(body.x, body.z)) return body;
+  if (!host || body.mode === 'ladder' || body.vault || host.holds(body.x, body.y, body.z)) return body;
   const out = changeFrame(body, host.frame, WORLD, t);
   const own = turnToWorld(host.frame.poseAt(t), { x: body.vx, y: body.vy, z: body.vz });
   return { ...out, drift: { x: out.vx - own.x, z: out.vz - own.z } };

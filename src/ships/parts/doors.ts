@@ -1,7 +1,6 @@
 import { Color, type Vector3 } from 'three';
 import type { MeshBuilder, Paint, UV } from '../../core/mesh-builder';
-import { CLOSED_DOOR, doorAngle, stepDoor, type DoorSill, type DoorState } from '../../player/doors';
-import type { Vec3 } from '../../player/nav';
+import { CLOSED_DOOR, doorAngle, stepDoor, type DoorSill, type DoorState, type Passer } from '../../player/doors';
 import { DECALS, TEXELS_PER_METER, surfaceLayer } from '../../textures/surfaces';
 import { doorLeaf, LEAF, type DoorLeaf, type WallOpening } from '../openings';
 import { PAINTS } from '../paints';
@@ -59,7 +58,7 @@ export class Doors {
   }
 
   /** `players`: pés dos jogadores, no espaço do navio. */
-  update(players: readonly Readonly<Vec3>[], dt: number): void {
+  update(players: readonly Passer[], dt: number): void {
     this.states = this.states.map((state, i) => {
       const next = stepDoor(state, this.sills[i], players, dt);
       if (next.swing !== state.swing) {

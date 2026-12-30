@@ -60,6 +60,15 @@ export interface ShipNav {
   readonly ramps: readonly NavRamp[];
   readonly walls: readonly NavWall[];
   readonly blocks: readonly NavBlock[];
+  /** Borda de um navio, vista de cima: dentro dela se está a bordo, e por cima dela se sai saltando. */
+  readonly rail?: NavRail;
+}
+
+export interface NavRail {
+  /** Se o corpo está a bordo. Abaixo do convés, sempre: o casco se abre para baixo, e um cômodo passa da linha da borda. */
+  holds(x: number, y: number, z: number): boolean;
+  /** Altura da borda no ponto. */
+  brim(x: number, z: number): number;
 }
 
 /** Corpo do jogador: cilindro com os pés em `y`. */

@@ -12,7 +12,7 @@ const land = landSpaceOf({ terrainAt: () => -30, slopeAt: () => 0, soilAt: () =>
 const deck = { floors: [floor('main', -20, 20, 2, 3)], ramps: [], walls: [wall(3, -20, 3, 20, 1.5, 3), wall(-3, -20, -3, 20, 1.5, 3)], blocks: [] };
 /** Convés comprido, com amurada de 1 m, num navio a 7 m/s que balança. */
 const rolling: Frame = { id: 'ship', poseAt: (t) => ({ x: 0, z: -7 * t, heading: 0.1 * Math.sin(t / 5), y: Math.sin(t), pitch: 0.1 * Math.sin(t), roll: 0.2 * Math.sin(0.9 * t) }) };
-const ship = (frame: Frame): Host => ({ frame, solid: null, space: deck, holds: (x, z) => Math.abs(x) < 3 && Math.abs(z) < 20, brim: () => 3 });
+const ship = (frame: Frame): Host => ({ frame, solid: null, space: deck, holds: (x, _, z) => Math.abs(x) < 3 && Math.abs(z) < 20, brim: () => 3 });
 const around: Surroundings = { land, waterAt: () => 0, hosts: [ship(rolling)] };
 
 function run(body: Body, input: BodyInput, seconds: number, from = 0, visit?: (now: Body) => void): Body {

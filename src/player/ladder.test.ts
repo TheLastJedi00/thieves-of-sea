@@ -15,7 +15,7 @@ const DOWN: BodyInput = { moveX: 0, moveY: -1 };
 /** Escada de exemplo no costado de estibordo, reta: borda a 2,1 m e convés a 1,3 m da água. */
 const ladderOn = (frame: string): Ladder => ({ id: `${frame}.starboard`, foot: { x: 2.1, y: -1.2, z: 0 }, top: { x: 2.1, y: 2.1, z: 0 }, out: { x: 1, y: 0, z: 0 }, landing: { x: 1.5, y: 1.3, z: 0 } });
 const deck = { floors: [floor('main', -6, 6, 1.3, 2)], ramps: [], walls: [wall(2, -6, 2, 6, 0.8, 2.1)], blocks: [] };
-const host = (frame: Frame): Host => ({ frame, solid: null, space: deck, holds: (x, z) => Math.abs(x) < 2 && Math.abs(z) < 6, brim: () => 2.1, ladders: [ladderOn(frame.id)] });
+const host = (frame: Frame): Host => ({ frame, solid: null, space: deck, holds: (x, _, z) => Math.abs(x) < 2 && Math.abs(z) < 6, brim: () => 2.1, ladders: [ladderOn(frame.id)] });
 const around = (hosts: Host[], ladders: Ladder[] = []): Surroundings => ({
   land: landSpaceOf({ terrainAt: () => -30, slopeAt: () => 0, soilAt: () => ({ kind: 'sand', heat: 0 }) }),
   waterAt: () => 0,

@@ -1,5 +1,5 @@
 import { lerp } from '../core/math';
-import type { NavBlock, NavFloor, NavRamp, NavRect, NavWall, ShipNav } from '../player/nav';
+import { STEP_HEIGHT, type NavBlock, type NavFloor, type NavRail, type NavRamp, type NavRect, type NavWall, type ShipNav } from '../player/nav';
 import { carriageHalf, carriageSweep } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
 import { BOWSPRIT_HEEL_S, flightBox, HOLD, PROP_SIZE, STRINGER_OFFSET, type Flight, type Room, type ShipLayout } from './layout';
@@ -8,14 +8,14 @@ import type { ShipConfig } from './types';
 
 /** Passo, em metros, das tabelas de altura e largura e dos trechos das paredes curvas. */
 const STEP = 0.2;
-/** Altura das barreiras da amurada e do espelho: ninguém cai no mar. */
-const SKY = 1000;
 /** Quanto as paredes laterais descem abaixo do piso, para não sobrar vão entre pisos. */
 const SKIRT = 0.5;
 /** Folga da barreira para dentro da amurada (largura do alcatrate). */
 const BULWARK_INSET = 0.05;
 /** Altura do corpo considerada ao medir a largura livre entre paredes inclinadas. */
 const BODY = 1.8;
+/** Quinas em que a curva do espelho vira parede reta, de bordo a bordo. */
+const STERN_CUTS = [-1, -0.5, 0, 0.5, 1];
 /** Altura do corrimão das escadas acima dos degraus. */
 const STAIR_RAIL = 0.95;
 
@@ -114,6 +114,9 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
 
   // ---------------------------------------------------------------- Paredes dos bordos
   const top = (z: number) => shape.deckY(0.5 - z / shape.length);
+  /** Altura da borda em `z`: andando ou correndo ninguém passa por cima dela, só saltando. */
+  const rail = (z: number) => shape.gunwaleY(Math.min(Math.max(0.5 - z / shape.length, 0), 1));
+  const edges: { z0: number; z1: number; deck: Curve; half: Curve }[] = [];
   /** Barreira do convés mais alto de cada trecho, da popa à proa. */
   const barrier = (z0: number, z1: number, height: (s: number) => number) => {
     const at = sOn(height);
@@ -123,14 +126,16 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
       const s = at(z);
       return Math.max(Math.min(shape.halfWidthAt(s, y), shape.halfWidthAt(shape.sAtZ(z, y + config.hull.bulwark), y + config.hull.bulwark)) - BULWARK_INSET, 0);
     });
-    sides(z0, z1, half, (z) => height(at(z)) - SKIRT, () => SKY);
+    sides(z0, z1, half, (z) => height(at(z)) - SKIRT, rail);
+    edges.push({ z0, z1, deck: tabulate(z0, z1, (z) => height(at(z))), half });
   };
   /** Espelho de popa na altura `y`, reto entre as pontas da curva. */
-  const stern = (y: number, inset: number, y0: number, y1: number) => {
+  const stern = (y: number, inset: number, y0: number, y1: number, arch = 0) => {
     const half = shape.halfWidthAt(0, y);
-    const cs = [-1, -0.5, 0, 0.5, 1];
-    for (let i = 0; i < cs.length - 1; i++) {
-      wall(cs[i] * half, shape.transomZ(cs[i], y) - inset, cs[i + 1] * half, shape.transomZ(cs[i + 1], y) - inset, y0, y1);
+    for (let i = 0; i < STERN_CUTS.length - 1; i++) {
+      const [a, b] = [STERN_CUTS[i], STERN_CUTS[i + 1]];
+      // O alto do coroamento é um arco: no meio, a borda é mais alta.
+      wall(a * half, shape.transomZ(a, y) - inset, b * half, shape.transomZ(b, y) - inset, y0, y1 + arch * (1 - ((a + b) / 2) ** 2));
     }
   };
   barrier(fore === undefined ? bowZ(main) : shape.z(fore), shape.z(aft), main);
@@ -140,7 +145,7 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
     const above = config.castles.find((c, k) => k !== i && c.from === castle.from && c.height > castle.height);
     const aftZ = above ? shape.z(above.to) : castle.from === 0 ? shape.zAt(0, height(0)) : shape.z(castle.from);
     barrier(castle.to >= 1 ? bowZ(height) : shape.z(castle.to), aftZ, height);
-    if (castle.from === 0 && !above) stern(height(0), BULWARK_INSET, height(0) - SKIRT, SKY);
+    if (castle.from === 0 && !above) stern(height(0), BULWARK_INSET, height(0) - SKIRT, shape.gunwaleY(0), shape.archHeight);
   });
   const lining = (room: Pick<Room, 'floor' | 'ceiling'>, z0: number, z1: number, which?: readonly number[]) => {
     const half = tabulate(z0, z1, (z) => {
@@ -167,10 +172,10 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
       const isCabin = passage !== null && index === config.interior.cabin.castle && s === castle.to;
       const half = shape.halfWidthAt(s, below);
       across(shape.z(s), half, isCabin ? layout.holdFloorY(s) : below, deck);
-      const rail = deck + config.hull.bulwark * 0.55;
+      const parapet = deck + config.hull.bulwark * 0.55;
       const gaps = layout.gaps.filter((g) => g.castle === index && Math.abs(g.s - s) < 1e-9).sort((a, b) => a.x0 - b.x0);
       const cuts = [-half, ...gaps.flatMap((g) => [g.x0, g.x1]), half];
-      for (let k = 0; k < cuts.length; k += 2) if (cuts[k + 1] > cuts[k]) wall(cuts[k], shape.z(s), cuts[k + 1], shape.z(s), deck - 0.1, rail);
+      for (let k = 0; k < cuts.length; k += 2) if (cuts[k + 1] > cuts[k]) wall(cuts[k], shape.z(s), cuts[k + 1], shape.z(s), deck - 0.1, parapet);
     }
   });
   const hold = layout.room('hold')!;
@@ -250,39 +255,60 @@ export function shipNav(config: ShipConfig, shape: HullShape, layout: ShipLayout
   }
 
   // ---------------------------------------------------------------- Obstáculos
-  const block = (x: number, z: number, hx: number, hz: number, y0: number, y1: number) => blocks.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, y1 });
-  for (const mast of config.masts) block(0, shape.z(mast.s), mast.radius, mast.radius, -10, main(mast.s) + mast.height);
-  for (const { mount, from } of layout.lamps) if (mount === 'post') block(from.x, from.z, 0.08, 0.08, from.y, from.y + 1.7);
+  const block = (x: number, z: number, hx: number, hz: number, y0: number, y1: number, perch = true) =>
+    blocks.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, y0, y1, ...(perch ? {} : { perch }) });
+  // `false` no fim: gira, recua ou não tem topo, e não serve de apoio.
+  for (const mast of config.masts) block(0, shape.z(mast.s), mast.radius, mast.radius, -10, main(mast.s) + mast.height, false);
+  for (const { mount, from } of layout.lamps) if (mount === 'post') block(from.x, from.z, 0.08, 0.08, from.y, from.y + 1.7, false);
   // Cepo das adriças, preso ao mastro.
-  for (const { position: p } of layout.halyards) block(p.x, p.z, 0.08, 0.08, p.y - 0.35, p.y);
+  for (const { position: p } of layout.halyards) block(p.x, p.z, 0.08, 0.08, p.y - 0.35, p.y, false);
   // Cunho e sobra dos braços, rente à amurada.
-  for (const { position: p, foot } of layout.braces) block(p.x, p.z, 0.02, 0.15, foot.y - 0.5, p.y);
+  for (const { position: p, foot } of layout.braces) block(p.x, p.z, 0.02, 0.15, foot.y - 0.5, p.y, false);
   const { capstan, hatch, guns } = layout;
-  block(0, capstan.position.z, capstan.reach * 0.9, capstan.reach * 0.9, capstan.position.y, capstan.position.y + 1);
+  block(0, capstan.position.z, capstan.reach * 0.9, capstan.reach * 0.9, capstan.position.y, capstan.position.y + 1, false);
   block(0, shape.z(hatch.s), hatch.size / 2, hatch.size / 2, main(hatch.s), main(hatch.s) + 0.25);
   const helmZ = shape.z(config.helm.s);
-  block(0, helmZ - 0.2, 0.5, 0.3, shape.deckY(config.helm.s), shape.deckY(config.helm.s) + 1.7);
+  block(0, helmZ - 0.2, 0.5, 0.3, shape.deckY(config.helm.s), shape.deckY(config.helm.s) + 1.7, false);
   // Tudo o que a carreta varre ao girar, em duas caixas: perto do costado ela quase não sai do lugar.
   for (const { side, hullX, z, y, scale, post } of guns) {
     const { half, depth } = carriageSweep(scale, config.cannons.traverse);
     const near = (carriageHalf(scale) + half) / 2;
     const top = y + 0.2 * scale;
-    block(side * (hullX - depth * 0.25), z, depth * 0.25, near, post.y, top);
-    block(side * (hullX - depth * 0.75), z, depth * 0.25, half, post.y, top);
+    block(side * (hullX - depth * 0.25), z, depth * 0.25, near, post.y, top, false);
+    block(side * (hullX - depth * 0.75), z, depth * 0.25, half, post.y, top, false);
   }
   for (const { kind, position } of [...layout.holdProps, ...layout.cabinProps, ...layout.castleProps]) {
     const size = PROP_SIZE[kind];
     block(position.x, position.z, size.x / 2, size.z / 2, position.y, position.y + size.y);
-    if (kind === 'stove') block(position.x + Math.sign(position.x) * 0.05, position.z, 0.1, 0.1, position.y, top(position.z) + 0.7);
+    if (kind === 'stove') block(position.x + Math.sign(position.x) * 0.05, position.z, 0.1, 0.1, position.y, top(position.z) + 0.7, false);
   }
   if (!shape.underCastle(BOWSPRIT_HEEL_S)) {
     const deck = main(BOWSPRIT_HEEL_S);
     const z = shape.z(BOWSPRIT_HEEL_S);
     const r = 0.35;
-    blocks.push({ x0: -r, x1: r, z0: bowZ(main), z1: z + r, y0: deck, y1: deck + 1.2 });
+    blocks.push({ x0: -r, x1: r, z0: bowZ(main), z1: z + r, y0: deck, y1: deck + 1.2, perch: false });
   }
 
-  return { floors, ramps, walls, blocks };
+  // ---------------------------------------------------------------- Borda
+  const poop = Math.max(...config.castles.filter((c) => c.from === 0).map((c) => main(0) + c.height), main(0));
+  const sternHalf = shape.halfWidthAt(0, poop);
+  const sternLine = STERN_CUTS.map((c) => shape.transomZ(c, poop) - BULWARK_INSET);
+  /** Onde fica a parede do espelho, em z, na largura `x`. */
+  const sternAt = (x: number) => {
+    const u = Math.min(Math.max((x / sternHalf + 1) * 2, 0), STERN_CUTS.length - 1);
+    const i = Math.min(Math.floor(u), STERN_CUTS.length - 2);
+    return lerp(sternLine[i], sternLine[i + 1], u - i);
+  };
+  const aftmost = edges.reduce((a, b) => (b.z1 > a.z1 ? b : a));
+  const railing: NavRail = {
+    holds(x, y, z) {
+      const edge = edges.find((e) => z >= e.z0 && z <= e.z1) ?? (z > aftmost.z1 ? aftmost : null);
+      return edge !== null && (y < edge.deck(z) - STEP_HEIGHT || (z < sternAt(x) && Math.abs(x) < edge.half(z)));
+    },
+    brim: (_, z) => rail(z),
+  };
+
+  return { floors, ramps, walls, blocks, rail: railing };
 }
 
 /** Cômodo coberto em que está o ponto (espaço do navio), ou `null` no convés e nos castelos. */
