@@ -5,11 +5,13 @@ import { CHAMBER, type TowerPiece } from '../../world/pieces/tower';
 import { LANDMARK_ISLE } from '../../world/sample-landmarks';
 import { solidsOf } from '../../world/solids';
 import { reliefOf } from '../../world/terrain';
+import type { GrottoPiece } from '../../world/pieces/grotto';
 import { drawnPiece } from './drawn-piece';
 import { expectSolid, expectSound, meshOf, trianglesOf } from './piece-suite';
 
 const land = landWith([LANDMARK_ISLE]);
-const towers = solidsOf(reliefOf([LANDMARK_ISLE]), land).piecesOf(LANDMARK_ISLE).filter((piece) => (piece as TowerPiece).plan?.kind === 'tower') as TowerPiece[];
+const pieces = solidsOf(reliefOf([LANDMARK_ISLE]), land).piecesOf(LANDMARK_ISLE);
+const towers = pieces.filter((piece) => (piece as TowerPiece).plan?.kind === 'tower') as TowerPiece[];
 
 describe.each(towers.map((piece) => [piece.id, piece] as const))('desenho de %s', (_, piece) => {
   it('cabe no orçamento, com a textura a 64 px/m, e o que se vê é o que se toca', () => {
@@ -36,5 +38,16 @@ describe.each(towers.map((piece) => [piece.id, piece] as const))('desenho de %s'
     expect(heat!(v3(2.9, CHAMBER + 1, 2.9))).toBeGreaterThan(0.25);
     expect(heat!(v3(0, 5, 0))).toBe(0);
     expect(heat!(v3(4, CHAMBER + 1, 0))).toBe(0);
+  });
+});
+
+describe('grutas e naufrágios dos Rochedos', () => {
+  const kits = pieces.filter((piece) => ['grotto', 'wreck'].includes((piece as GrottoPiece).plan?.kind));
+
+  it.each(kits.map((piece) => [piece.id, piece] as const))('%s cabe no orçamento, sem face defeituosa', (_, piece) => {
+    const near = meshOf(piece, 0);
+    console.info(`${piece.id}: ${trianglesOf(near)} triângulos`);
+    expect(trianglesOf(near)).toBeLessThanOrEqual(piece.kind === 'grotto' ? 1500 : 1200);
+    expectSound(near, piece.kind === 'grotto' ? 1.65 : 1.3);
   });
 });

@@ -190,6 +190,9 @@ vec3 readRipples(vec2 meters, float density, vec2 dx, vec2 dy) {
 }
 `;
 
+/** Água dentro das grutas, em metros: sem a espuma da beira, que só aparece onde o piso sobe. */
+const CAVE_BED = 4;
+
 /** Tudo é calculado no centro do texel, a partir das derivadas de tela: cada pixel da água tem uma só cor. */
 const FRAGMENT_COLOR = /* glsl */ `
 vec3 waterTrough = WATER_TROUGHS * vOceanSeas;
@@ -238,6 +241,9 @@ float ripple = ripples.z;
 
 // Baixio: a cor da região, do claro da beira ao mar aberto, em degraus que as marolas recortam.
 float waterBed = shoreBed(waterPoint.xz);
+// Dentro de uma gruta marinha, o mapa só conhece o morro por cima: o fundo é o do piso dela.
+float caveSky = caveLight(waterCenter + waterPoint.xz);
+if (caveSky < 1.0) waterBed = max(waterBed, ${float(CAVE_BED)} * (1.0 - smoothstep(0.93, 1.0, caveSky)));
 if (waterBed < ${float(SHALLOW_STOPS[3])}) {
   float shoal = shallowRamp(waterBed * (1.0 + 0.5 * waterDetailLeft * (ripple - RIPPLE_MEAN)));
   shoal = mix(floor(shoal * ${SHALLOW_TONES}.0 + 0.5) / ${SHALLOW_TONES}.0, shoal, waterSoft);
@@ -339,7 +345,7 @@ if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
 // Águas Negras: a mesma conta de borderAt, no ponto da água, para a borda se ver de longe.
 outgoingLight *= 1.0 - ${BLACKNESS} * min(length(max(abs(waterCenter + waterPoint.xz) - ${MAP_HALF}.0, 0.0)) / ${BORDER_WIDTH}.0, 1.0);
 // Dentro de uma gruta marinha.
-outgoingLight *= caveLight(waterCenter + waterPoint.xz);
+outgoingLight *= caveSky;
 #include <opaque_fragment>
 `;
 

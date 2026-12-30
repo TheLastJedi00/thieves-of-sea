@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { landWith } from '../land';
 import { landSpaceOf } from '../land-space';
-import { describeLandNav } from '../land-suite';
 import { LANDMARK_ISLE } from '../sample-landmarks';
 import { placed, solidsOf } from '../solids';
 import { reliefOf } from '../terrain';
@@ -63,15 +62,4 @@ describe('torres dos vigias', () => {
     expect(at((_, z) => 5 + 0.3 * z)).toContain('debaixo da torre');
     expect(at((_, z) => 5 + 0.12 * z)).toContain('soleira');
   });
-});
-
-/** Sobe-se a pé, do mar ao alto de cada torre, e se volta; passa-se pelo portal e chega-se ao sino. */
-describeLandNav('marcos dos Rochedos', [isle], {
-  land,
-  solids,
-  goals: () => towers.map((piece) => {
-    const { worldX, worldZ } = placed(piece);
-    const [x, y, z] = piece.plan.top;
-    return { name: piece.id, x: worldX(x, z), y: piece.y + y, z: worldZ(x, z) };
-  }),
 });

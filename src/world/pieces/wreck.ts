@@ -23,6 +23,8 @@ export interface WreckHull {
   readonly pitch?: number;
   /** Trecho em que o convés ainda está no lugar, na mesma medida de `from` e `to`. Na proa, leve-o até 1: diante dele sobraria um poço. */
   readonly deck?: readonly [from: number, to: number];
+  /** Entalado entre pedras: pode ficar no ar, contanto que uma das pontas toque o chão. */
+  readonly wedged?: boolean;
   /** Tábuas arrancadas do costado, deixando ver as cavernas: quantos rombos. */
   readonly gaps?: number;
 }
@@ -109,6 +111,7 @@ export interface WreckPlan {
   readonly wood: string;
   readonly skyline: boolean;
   readonly hull: HullGrid | null;
+  readonly wedged: boolean;
   /** Chão à sombra do casco emborcado ou do convés, um pouco acima do terreno. */
   readonly shade: readonly (readonly Point3[])[];
   /** Solo desse chão: o do lugar, sem o capim, que ali não nasce. */
@@ -439,7 +442,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
   return {
     id, island: island.id, kind: 'wreck', x: x0, y, z: z0, heading,
     nav: { floors: [], ramps, walls, blocks }, obstacles, holes: [], soil: () => soil,
-    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, shade, get soil() { return under(); }, roofed, mouths, ribs, ...plan },
+    plan: { kind: 'wreck', region: island.region, wood: data.wood ?? GRAY_WOOD, skyline: data.skyline ?? false, hull, wedged: data.hull?.wedged ?? false, shade, get soil() { return under(); }, roofed, mouths, ribs, ...plan },
   };
 }
 
@@ -482,7 +485,7 @@ export function hullWidth({ profiles }: Pick<HullGrid, 'profiles'>, y: number, z
 }
 
 /** O que há de errado com um naufrágio no lugar em que está: solto no ar ou todo enterrado. */
-export function wreckProblems({ x, y, z, heading, plan: { hull } }: WreckPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
+export function wreckProblems({ x, y, z, heading, plan: { hull, wedged } }: WreckPiece, { terrainAt }: Pick<Land, 'terrainAt'>): string[] {
   if (!hull) return [];
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   const over = ([px, h, pz]: Point3): number => h - (terrainAt(x + px * cos - pz * sin, z + px * sin + pz * cos) - y);
@@ -490,7 +493,7 @@ export function wreckProblems({ x, y, z, heading, plan: { hull } }: WreckPiece, 
   const stations = hull.points[0].length;
   const lows = Array.from({ length: stations }, (_, i) => Math.min(...hull.points.flatMap((bord) => bord[i].map(({ p }) => over(p)))));
   const floating = lows.filter((low) => low > 0.3).length;
-  if (floating > stations / 4) problems.push(`casco no ar em ${floating} de ${stations} cavernas`);
+  if (floating > (wedged ? stations - 1 : stations / 4)) problems.push(`casco no ar em ${floating} de ${stations} cavernas`);
   if (hull.panels.length < hull.points[0][0].length) problems.push('casco quase todo enterrado');
   return problems;
 }
