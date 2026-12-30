@@ -180,6 +180,8 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
   const known = new Map<Island, IslandSolids>();
   const pieces = new Map<Island, readonly SolidPiece[]>();
   const cells = new Map<number, NearSolids>();
+  /** A última célula respondida: um passo pergunta dezenas de vezes pela mesma. */
+  let [lastKey, last] = [NaN, NOTHING];
 
   /** Só as peças: quem as desenha ao longe não precisa dos milhares de troncos. */
   function* gather(island: Island): Work<readonly SolidPiece[]> {
@@ -234,10 +236,12 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
     obstaclesNear,
     gather,
     near(x, z) {
+      const i = Math.floor(x / CELL);
+      const j = Math.floor(z / CELL);
+      const key = keyOf(i, j);
+      if (key === lastKey) return last;
       const islands = around(x, z);
       if (islands.length === 0) return NOTHING;
-      const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
-      const key = keyOf(i, j);
       let cell = cells.get(key);
       if (!cell) {
         const [cx, cz] = [(i + 0.5) * CELL, (j + 0.5) * CELL];
@@ -253,6 +257,7 @@ export function solidsOf({ around }: Pick<Relief, 'around'>, land: Land, sources
         cell = pieces.length + holes.length + obstacles.length === 0 ? NOTHING : { pieces, holes, obstacles };
         cells.set(key, cell);
       }
+      [lastKey, last] = [key, cell];
       return cell;
     },
     piecesOf,
