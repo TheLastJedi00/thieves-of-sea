@@ -29,6 +29,7 @@ import { buildVanes } from './parts/vanes';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import { buildShafts } from './parts/shafts';
+import { buildLadders } from './parts/ladder';
 import { buildLamps } from './parts/lamps';
 import { buildSlamPoints } from './parts/slam-points';
 import { buildBraces, buildHalyards } from './parts/tackle';
@@ -105,6 +106,7 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   buildHelmAndRudder(ctx);
   buildStern(ctx);
   buildStairs(ctx);
+  buildLadders(ctx);
   buildCabin(ctx);
   buildHold(ctx);
   buildCastleRooms(ctx);

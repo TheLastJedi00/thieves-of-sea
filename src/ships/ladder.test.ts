@@ -1,6 +1,7 @@
-import { Box3, LineSegments, Mesh, Triangle, Vector3 } from 'three';
+import { Box3, LineSegments, Mesh, Ray, Triangle, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ELEVATION, RECOIL } from '../combat/cannon';
+import { MeshBuilder } from '../core/mesh-builder';
 import { PLAYER_HEIGHT, PLAYER_RADIUS, resolve, supportAt } from '../player/nav';
 import { reachable } from '../player/reach';
 import type { ShipUserData } from './build-ship';
@@ -9,12 +10,16 @@ import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
 import type { ShipLadder } from './ladder';
 import { FRAME_WIDTH } from './openings';
+import { buildHull } from './parts/hull';
 import { barrelPart, buildCannons, carriagePart } from './parts/cannons';
 import { PartContext } from './parts/context';
+import { BALUSTER_HEIGHT, buildLadders } from './parts/ladder';
 import { PART_ATTRIBUTE } from './part-poses';
 
 /** Vão mínimo entre a escada (com os balaústres) e qualquer outra peça do costado. */
 const MARGIN = 0.05;
+/** Triângulos das duas escadas, no máximo. */
+const LADDER_BUDGET: Record<string, number> = { sloop: 240, brigantine: 400, galleon: 400 };
 
 describe.each(SHIPS.map((c) => [c.name, c] as const))('Escada no costado: %s', (_name, config) => {
   const shape = new HullShape(config);
@@ -68,6 +73,8 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Escada no costado: %s', (
         const x = foot.x + ((top.x - foot.x) * k) / 20;
         expect(Math.abs(x) - shape.halfWidthAt(s, y), `linha das mãos em y = ${y.toFixed(2)}`).toBeGreaterThan(0);
       }
+      // A reta passa perto de toda travessa: as mãos a alcançam.
+      for (const rung of rungs) expect(Math.abs(foot.x + ((top.x - foot.x) * (rung.y - foot.y)) / (top.y - foot.y) - rung.x), `mãos em y = ${rung.y.toFixed(2)}`).toBeLessThan(0.25);
       for (const rung of rungs) expect(Math.abs(rung.x) - shape.halfWidthAt(s, rung.y), `travessa em y = ${rung.y.toFixed(2)}`).toBeGreaterThan(0.1);
     }
   });
@@ -133,5 +140,83 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Escada no costado: %s', (
       if ([a, b, c].every(({ x, y }) => y < shape.mainDeckY(s) && Math.abs(x) < shape.halfWidthAt(s, y))) continue;
       for (const volume of volumes) expect(volume.intersectsTriangle(triangle), `peça em ${a.toArray().map((n) => n.toFixed(2))}`).toBe(false);
     }
+  });
+
+  describe('travessas e balaústres', () => {
+    const own = new PartContext(config, shape);
+    buildLadders(own);
+    const geometry = own.solid.toGeometry();
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const points = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
+    const bare = new MeshBuilder();
+    buildHull(bare, shape, config.colors);
+    const hull = bare.toGeometry().getAttribute('position');
+    const near = Array.from({ length: hull.count / 3 }, (_, t) => new Triangle(...([0, 1, 2].map((k) => new Vector3().fromBufferAttribute(hull, 3 * t + k)) as [Vector3, Vector3, Vector3]))).filter(
+      ({ a, b, c }) => Math.max(a.z, b.z, c.z) > shape.z(s) - 1 && Math.min(a.z, b.z, c.z) < shape.z(s) + 1,
+    );
+    /** Distância do eixo ao costado desenhado, na altura e no `z` do ponto. */
+    const drawnHull = ({ x, y, z }: Vector3): number => {
+      const ray = new Ray(new Vector3(Math.sign(x) * 20, y, z), new Vector3(-Math.sign(x), 0, 0));
+      return Math.max(...near.flatMap(({ a, b, c }) => (ray.intersectTriangle(a, b, c, false, new Vector3()) ? [Math.abs(ray.intersectTriangle(a, b, c, false, new Vector3())!.x)] : [])));
+    };
+
+    it('cabem no orçamento', () => {
+      expect(own.solid.triangleCount).toBeGreaterThan(0);
+      expect(own.solid.triangleCount).toBeLessThanOrEqual(LADDER_BUDGET[config.id]);
+    });
+
+    it('descem a 1,2 m da linha d\'água, sem passar da quilha, e sobem 0,5 m acima da borda', () => {
+      const ys = points.map(({ y }) => y);
+      expect(Math.min(...ys)).toBeLessThanOrEqual(-1.2);
+      expect(Math.min(...ys)).toBeGreaterThan(-config.hull.draft);
+      expect(BALUSTER_HEIGHT).toBe(0.5);
+      expect(Math.max(...ys)).toBeCloseTo(rail + BALUSTER_HEIGHT, 6);
+    });
+
+    it('cada travessa encosta no costado ou nos montantes, sem aparecer por dentro da amurada', () => {
+      for (const ladder of ladders) {
+        const side = Math.sign(ladder.foot.x);
+        for (const rung of ladder.rungs) {
+          const tread = points.filter((p) => p.x * side > 0 && Math.abs(p.y - rung.y) < 1e-6 && Math.abs(p.z - rung.z) < config.ladder.width / 2 + 1e-6);
+          expect(tread.length).toBeGreaterThan(0);
+          const gaps = tread.map((p) => Math.abs(p.x) - (rung.y < -0.35 ? Math.min(...tread.map((q) => Math.abs(q.x))) : drawnHull(p)));
+          expect(Math.min(...gaps)).toBeGreaterThan(-0.015);
+          expect(Math.min(...gaps)).toBeLessThan(0.003);
+          expect(Math.max(...gaps)).toBeGreaterThan(0.1);
+        }
+        // Os montantes entram no costado em cima, e as travessas fundas vão de um a outro.
+        const stiles = points.filter((p) => p.x * side > 0 && p.y < 0 && Math.abs(p.z - ladder.foot.z) > config.ladder.width / 2 + 0.01);
+        const head = Math.max(...stiles.map(({ y }) => y));
+        for (const p of stiles.filter(({ y }) => y === head)) expect(Math.min(...stiles.map((q) => Math.abs(q.x)))).toBeLessThan(drawnHull(p));
+        const reach = stiles.map(({ x }) => Math.abs(x));
+        const back = Math.min(...points.filter((p) => p.x * side > 0 && Math.abs(p.y + 1.2) < 1e-6).map(({ x }) => Math.abs(x)));
+        expect(back).toBeGreaterThanOrEqual(Math.min(...reach) - 0.01);
+        expect(back).toBeLessThan(Math.max(...reach));
+      }
+    });
+
+    it('os balaústres ficam sobre o alcatrate', () => {
+      const feet = points.filter(({ y }) => Math.abs(y - rail) < 1e-6);
+      expect(feet.length).toBeGreaterThan(0);
+      for (const { x, z } of feet) {
+        const edge = shape.halfWidthAt(shape.sAtZ(z, rail), rail);
+        expect(Math.abs(x)).toBeLessThanOrEqual(edge + 0.005);
+        expect(Math.abs(x)).toBeGreaterThanOrEqual(edge - 0.16 - 0.005);
+      }
+    });
+
+    it('as faces se voltam para fora de cada peça', () => {
+      let treads = 0;
+      for (let i = 0; i < points.length; i += 3) {
+        const n = new Vector3().fromBufferAttribute(normal, i);
+        expect(n.length()).toBeCloseTo(1, 5);
+        const level = ladders[0].rungs.some(({ y }) => [0, 1, 2].every((k) => Math.abs(points[i + k].y - y) < 1e-6));
+        if (!level) continue;
+        expect(n.y).toBeCloseTo(1, 5);
+        treads++;
+      }
+      expect(treads).toBe(2 * 2 * ladders[0].rungs.length);
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { lerp } from '../core/math';
 import { PLAYER_RADIUS, type Vec3 } from '../player/nav';
 import type { HullShape } from './hull-shape';
 import type { ShipConfig } from './types';
@@ -36,14 +37,15 @@ const HAND_GAP = 0.03;
 /** Meia-largura do costado onde a travessa da altura `y` se prende. */
 export const ladderHull = (shape: HullShape, s: number, y: number): number => shape.halfWidthAt(s, Math.max(y, PLUMB_BELOW));
 
-/** Distância do pé da linha das mãos ao eixo: a da travessa, ou mais, para a reta até `top` não cortar o bojo. */
-function footReach(shape: HullShape, s: number, top: number, rail: number): number {
-  let reach = ladderHull(shape, s, -LADDER_DEPTH) + RUNG_REACH;
-  for (let y = -LADDER_DEPTH; y < rail - RUNG_STEP; y += 0.05) {
-    const t = (y + LADDER_DEPTH) / (rail + LADDER_DEPTH);
-    reach = Math.max(reach, (shape.halfWidthAt(s, y) + HAND_GAP - top * t) / (1 - t));
+/** Distâncias do pé e do alto da linha das mãos ao eixo: as das travessas, afastadas até a reta não cortar o bojo. */
+function handLine(shape: HullShape, s: number, rail: number): { foot: number; top: number } {
+  const foot = ladderHull(shape, s, -LADDER_DEPTH) + RUNG_REACH;
+  const top = shape.halfWidthAt(s, rail) + RUNG_REACH;
+  let shift = 0;
+  for (let y = -LADDER_DEPTH; y < rail; y += 0.05) {
+    shift = Math.max(shift, shape.halfWidthAt(s, y) + HAND_GAP - lerp(foot, top, (y + LADDER_DEPTH) / (rail + LADDER_DEPTH)));
   }
-  return reach;
+  return { foot: foot + shift, top: top + shift };
 }
 
 /** Uma escada em cada bordo, na posição da configuração. */
@@ -53,8 +55,7 @@ export function placeLadders({ ladder: { s, width } }: ShipConfig, shape: HullSh
   const deck = shape.mainDeckY(s);
   const count = Math.floor((rail - RAIL_GAP + LADDER_DEPTH) / RUNG_STEP + 1e-6) + 1;
   const normal = shape.sideNormal(s, 0);
-  const top = shape.halfWidthAt(s, rail) + RUNG_REACH;
-  const foot = footReach(shape, s, top, rail);
+  const { foot, top } = handLine(shape, s, rail);
   return ([1, -1] as const).map((side) => {
     const at = (y: number) => new Vector3(side * (ladderHull(shape, s, y) + RUNG_REACH), y, z);
     const inner = Math.min(shape.halfWidthAt(s, deck), shape.halfWidthAt(s, rail)) - LANDING_GAP - PLAYER_RADIUS;
