@@ -1,7 +1,9 @@
 import { invLerp, lerp, mod, smoothstep } from '../core/math';
 import { ISLANDS, type Island, type LavaRun } from './islands';
 import { LAND, type Land } from './land';
+import { grottoPiece, sectionAt } from './pieces/grotto';
 import { lot, seedOf } from './random';
+import { placed } from './solids';
 
 /**
  * Vulcões ativos: atividade, bocas, colunas e brilhos. Só ambiente, tirado do relógio do mar e dos dados das
@@ -106,6 +108,12 @@ export interface Column extends ColumnShape {
   readonly lean: number;
 }
 
+/** O fio de lava viva de uma gruta quente, em coordenadas do mundo, e a altura do piso debaixo dele. */
+export interface HotThread {
+  readonly run: LavaRun;
+  readonly floorAt: (x: number, z: number) => number;
+}
+
 /** Um vulcão, no mundo. */
 export interface Volcano {
   readonly id: string;
@@ -115,6 +123,7 @@ export interface Volcano {
   readonly column: Column | null;
   readonly glow: (Spot & { readonly reach: number; readonly halo: number }) | null;
   readonly lava: readonly LavaRun[];
+  readonly threads: readonly HotThread[];
   readonly vents: readonly Spot[];
   readonly sulfur: boolean;
 }
@@ -160,13 +169,24 @@ function mouthOf({ x, z, forms }: Island, { heightAt }: Pick<Land, 'heightAt'>):
   return { ...at, y: heightAt(at.x, at.z), radius: Math.min(radius, across), rim };
 }
 
+const threadsOf = (island: Island, { heightAt }: Pick<Land, 'heightAt'>): HotThread[] =>
+  (island.pieces ?? []).flatMap((data) => {
+    if (data.kind !== 'grotto' || !data.thread) return [];
+    const piece = grottoPiece(data, island, { terrainAt: heightAt });
+    const { sections, lava } = piece.plan;
+    const { worldX, worldZ, localZ } = placed(piece);
+    const run = { width: lava!.width, points: lava!.points.map(([x, z]) => [worldX(x, z), worldZ(x, z)] as const) };
+    return [{ run, floorAt: (x: number, z: number) => piece.y + sectionAt(sections, localZ(x, z)).floor }];
+  });
+
 /** Os vulcões e as fumarolas de um conjunto de ilhas. */
 export function volcanoesOf(islands: readonly Island[], land: Pick<Land, 'heightAt'>): Volcano[] {
   const { heightAt } = land;
   return islands.flatMap((island): Volcano[] => {
     const { id, x, z, lava = [], vents = [] } = island;
     const habit = HABITS[id];
-    if (!habit && vents.length === 0 && lava.length === 0) return [];
+    const threads = threadsOf(island, land);
+    if (!habit && vents.length === 0 && lava.length === 0 && threads.length === 0) return [];
     const { column, glow, sulfur = false } = habit ?? {};
     const mouth = column ? mouthOf(island, land) : null;
     const lean = mouth ? LEAN * mouth.radius : 0;
@@ -181,6 +201,7 @@ export function volcanoesOf(islands: readonly Island[], land: Pick<Land, 'height
       column: column && mouth ? { ...column, y: columnBase(column, mouth, lean), coarseY: columnBase(column, mouth, lean, COARSE_WIDTH), lean } : null,
       glow: glow && (mouth || all.length > 0) ? { ...glow, x: cx, y: mouth ? mouth.rim : heightAt(cx, cz) + 2, z: cz } : null,
       lava,
+      threads,
       // Na cratera alagada, o vapor sai da água.
       vents: vents.map(([vx, vz]) => ({ x: x + vx, y: Math.max(0, heightAt(x + vx, z + vz)), z: z + vz })),
       sulfur,

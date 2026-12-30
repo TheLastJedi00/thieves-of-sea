@@ -32,6 +32,7 @@ export type WreckPart = { readonly at: readonly [x: number, z: number]; readonly
   | { /** Mastro, verga ou tronco de jangada caído, com o meio em `at`. */ readonly part: 'spar'; readonly length: number; readonly radius?: number }
   | { /** Pedaço de convés no chão. */ readonly part: 'planks'; readonly width: number; readonly length: number }
   | { readonly part: 'anchor' }
+  | { /** Monte da carga derramada; sem cor, carvão. */ readonly part: 'heap'; readonly radius: number; readonly height: number; readonly color?: string }
   | { /** Caixote; `up` o põe sobre outro. */ readonly part: 'crate'; readonly up?: number }
 );
 
@@ -120,6 +121,7 @@ export interface WreckPlan {
   readonly planks: readonly { readonly at: Point3; readonly turn: number; readonly width: number; readonly length: number }[];
   readonly anchors: readonly { readonly at: Point3; readonly turn: number }[];
   readonly crates: readonly { readonly at: Point3; readonly turn: number }[];
+  readonly heaps: readonly { readonly at: Point3; readonly radius: number; readonly height: number; readonly color: string }[];
 }
 
 export interface WreckPiece extends SolidPiece {
@@ -128,6 +130,11 @@ export interface WreckPiece extends SolidPiece {
 
 export const GRAY_WOOD = '#a08f7a';
 export const CRATE = 0.75;
+/** Madeira queimada, e carvão. */
+export const CHARRED_WOOD = '#5d5049';
+const COAL = '#26232a';
+/** Perfil de um monte: raio e altura, em partes dos dele. */
+export const HEAP = [[1, 0], [0.62, 0.62], [0.2, 1]] as const;
 export const PLANKS_THICK = 0.14;
 /** Distância entre as cavernas à mostra, com lugar para passar entre elas. */
 const RIB_SPACING = 0.95;
@@ -199,7 +206,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
     }
     stations.push(to);
     const last = shape.levels.length - 1;
-    const rows = shape.levels.map((_, j) => j).filter((j) => j === last || j % 2 === last % 2);
+    const rows = shape.levels.map((_, j) => j).filter((j) => j === last || j % 2 === last % 2 || (flipped && j === 0));
 
     // O ponto mais baixo fica enterrado o que os dados pedem.
     const pose: HullPose = { roll, pitch, middle, lift: 0 };
@@ -373,7 +380,7 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
     }
   }
 
-  const plan = { spars: [] as Timber[], planks: [] as WreckPlan['planks'][number][], anchors: [] as WreckPlan['anchors'][number][], crates: [] as WreckPlan['crates'][number][] };
+  const plan = { spars: [] as Timber[], planks: [] as WreckPlan['planks'][number][], anchors: [] as WreckPlan['anchors'][number][], crates: [] as WreckPlan['crates'][number][], heaps: [] as WreckPlan['heaps'][number][] };
   (data.parts ?? []).forEach((part) => {
     const turn = ((part.turn ?? 0) * Math.PI) / 180;
     const [x, z] = part.at;
@@ -403,6 +410,13 @@ export function wreckPiece(data: WreckData, island: Island, { terrainAt, soilAt 
       case 'anchor': {
         plan.anchors.push({ at: [x, ground(x, z), z], turn });
         row([x - dx * 0.8, ground(x, z) + 0.2, z - dz * 0.8], [x + dx * 0.7, ground(x, z) + 0.35, z + dz * 0.7], 0.2);
+        break;
+      }
+      case 'heap': {
+        const { radius, height, color = COAL } = part;
+        const foot = ground(x, z) - 0.1;
+        plan.heaps.push({ at: [x, foot, z], radius, height, color });
+        for (let k = 0; k < 4; k++) obstacles.push({ ...world(x, z), radius: radius * (0.9 - 0.2 * k), y0: y + foot + (k * height) / 4 - (k === 0 ? 0.3 : 0), y1: y + foot + ((k + 1) * height) / 4 });
         break;
       }
       case 'crate': {
