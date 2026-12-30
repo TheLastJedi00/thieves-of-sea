@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { breathAt, breathe, burn, createVitals, FULL_BREATH, FULL_HEALTH, healthAt, heal, hurt, settleVitals, type Vitals } from './vitals';
+import { breathAt, breathe, burn, createVitals, FULL_BREATH, FULL_HEALTH, healthAt, heal, hurt, hurtByShot, settleVitals, type Vitals } from './vitals';
 
 /** O relógio do mar já passou de 30 milhões de segundos. */
 const T = 31_400_000;
@@ -74,6 +74,14 @@ describe('vida', () => {
     const once = hurt(createVitals(), 25, 'splinters', T, 'galleon-3');
     expect(hurt(once, 25, 'splinters', T + 0.1, 'galleon-3')).toBe(once);
     expect(healthAt(hurt(once, 25, 'splinters', T + 0.1, 'galleon-4'), T + 1)).toBe(50);
+  });
+});
+
+describe('tiros', () => {
+  it('hurtByShot usa a tabela, e um tiro de antes do último evento não cobra duas vezes o que fere por segundo', () => {
+    const v = burn(createVitals(), true, T);
+    const hit = hurtByShot(v, { kind: 'splinters', distance: 1, sheltered: false, t: T - 0.05, shot: 'a' });
+    expect(healthAt(hit, T + 1)).toBeCloseTo(100 - 20 - 25 - 25);
   });
 });
 

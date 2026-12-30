@@ -1,5 +1,5 @@
 import { atRest, setRate, workAt, type Work, type WorkSpec } from '../controls/work';
-import { DROWNING, LAVA_BURN, LAVA_TOUCH, type DamageCause } from './damage';
+import { damageFrom, DROWNING, LAVA_BURN, LAVA_TOUCH, type DamageCause, type ShotHarm } from './damage';
 
 /**
  * Vida e fôlego. Puro: guarda pontos de partida, ritmos e instantes, e só muda em evento. A morte sai da conta no
@@ -94,12 +94,17 @@ export function breathe(v: Vitals, under: boolean, t: number): Vitals {
 
 /** Tira `amount` de uma vez. Com `shot`, o mesmo tiro só fere uma vez. */
 export function hurt(v: Vitals, amount: number, cause: DamageCause, t: number, shot?: string): Vitals {
+  // O instante de um tiro pode ser um pouco anterior ao último evento.
+  t = Math.max(t, v.health.since);
   v = settleVitals(v, t);
   if (v.death || amount <= 0 || (shot !== undefined && v.shots.includes(shot))) return v;
   const left = healthAt(v, t) - amount;
   const next: Vitals = { ...v, wound: { amount, cause, t }, shots: shot === undefined ? v.shots : [...v.shots, shot].slice(-REMEMBERED) };
   return left <= 0 ? dead(next, cause, t) : { ...next, health: healthFrom(next, left, t) };
 }
+
+/** O que um tiro faz a quem ele atinge. */
+export const hurtByShot = (v: Vitals, harm: ShotHarm): Vitals => hurt(v, damageFrom(harm), harm.kind, harm.t, harm.shot);
 
 export function heal(v: Vitals, amount: number, t: number): Vitals {
   v = settleVitals(v, t);
