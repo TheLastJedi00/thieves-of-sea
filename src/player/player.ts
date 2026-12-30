@@ -64,12 +64,14 @@ export const createPlayer = (x: number, y: number, z: number, yaw = 0): PlayerSt
 });
 
 /** Gira o olhar. O yaw fica em (-π, π]. */
-export function turn(state: PlayerState, yaw: number, pitch: number): PlayerState {
+export function turn<S extends PlayerState>(state: S, yaw: number, pitch: number): S {
   const turned = state.yaw + yaw;
+  // Sair de um navio inclinado pode deixar o olhar além do limite: ele volta sem salto.
+  const limit = Math.max(MAX_PITCH, Math.abs(state.pitch));
   return {
     ...state,
     yaw: turned - 2 * Math.PI * Math.ceil((turned - Math.PI) / (2 * Math.PI)),
-    pitch: clamp(state.pitch + pitch, -MAX_PITCH, MAX_PITCH),
+    pitch: clamp(state.pitch + pitch, -limit, limit),
   };
 }
 
