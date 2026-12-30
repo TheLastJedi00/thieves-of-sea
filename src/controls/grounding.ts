@@ -70,8 +70,10 @@ const MAX_CELLS = 60_000;
 const LOOK = 8;
 /** Do fim do baixio, a 3 m de fundo, até a água do maior calado, com um passo da folha: o fundo desce 1 m a cada 5. */
 const OFFING = 12;
-/** Espaço entre as sondas que procuram uma folga em volta do casco. */
+/** De quantos em quantos metros se sonda o fundo em volta do casco, e em quantos rumos. */
 const PROBE = 1;
+const PROBES = Array.from({ length: 8 }, (_, k) => [Math.sin((k * Math.PI) / 4), Math.cos((k * Math.PI) / 4)] as const);
+const HERE = [[0, 0]] as const;
 
 const keyOf = (i: number, j: number): number => (i + 0x8000) * 0x10000 + (j + 0x8000);
 
@@ -103,14 +105,15 @@ export function seabedOf({ terrainAt, obstaclesNear, clearanceAt }: SeabedSource
     let found: Contact | null = null;
 
     for (let away = 0; away <= room; away += PROBE) {
-      for (const p of hull.points) {
-        const [side, aft] = [p.x + p.outX * away, p.z + p.outZ * away];
-        const [px, pz] = [x + side * cos - aft * sin, z + side * sin + aft * cos];
-        const depth = above(px, p.y - TOUCH_DEPTH, pz);
-        if (depth <= deepest) continue;
-        deepest = depth;
-        found = { kind: 'bottom', x: px, y: p.y, z: pz, outX: 0, outZ: 0 };
-        if (any) return found;
+      for (const [dx, dz] of away === 0 ? HERE : PROBES) {
+        for (const p of hull.points) {
+          const [px, pz] = [x + dx * away + p.x * cos - p.z * sin, z + dz * away + p.x * sin + p.z * cos];
+          const depth = above(px, p.y - TOUCH_DEPTH, pz);
+          if (depth <= deepest) continue;
+          deepest = depth;
+          found = { kind: 'bottom', x: px, y: p.y, z: pz, outX: 0, outZ: 0 };
+          if (any) return found;
+        }
       }
     }
 
@@ -177,6 +180,31 @@ export function seabedOf({ terrainAt, obstaclesNear, clearanceAt }: SeabedSource
 
 /** O fundo e os obstáculos do mapa. */
 export const SEABED = seabedOf({ terrainAt: LAND.terrainAt, obstaclesNear, clearanceAt });
+
+/** Metros livres a partir do lugar, no rumo dado, sem girar o navio: até `most`. */
+export function freeRun(seabed: Seabed, hull: HullProfile, { x, z, heading }: ShipPlace, toward: number, most: number): number {
+  let free = 0;
+  while (free < most && seabed.isFree(hull, { x: x + Math.sin(toward) * (free + 1), z: z - Math.cos(toward) * (free + 1), heading })) free++;
+  return free;
+}
+
+/** Rumos em que se procura um lugar livre, e até que distância. */
+const RAYS = 32;
+const SEARCH = 1000;
+
+/** O lugar mais próximo em que o casco cabe, no mesmo rumo, com `room` metros livres em volta. */
+export function freePlaceNear(seabed: Seabed, hull: HullProfile, place: ShipPlace, room: number): ShipPlace {
+  if (seabed.isFree(hull, place, room)) return place;
+  for (let away = 1; away <= SEARCH; away++) {
+    const rays = Math.min(RAYS, 6 * away);
+    for (let k = 0; k < rays; k++) {
+      const toward = (2 * Math.PI * k) / rays;
+      const at = { ...place, x: place.x + Math.sin(toward) * away, z: place.z - Math.cos(toward) * away };
+      if (seabed.isFree(hull, at, room)) return at;
+    }
+  }
+  return place;
+}
 
 /** O choque de quem ia na rota `course` e encontrou `contact` em `t`, ou `null` se foi só um encosto. */
 export function shockOf(course: ShipCourse, place: ShipPlace, { kind, x, y, z, outX, outZ }: Contact, t: number): Grounding | null {

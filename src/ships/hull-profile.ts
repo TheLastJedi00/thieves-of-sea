@@ -1,15 +1,7 @@
 import { invLerp, lerp } from '../core/math';
+import type { Vec3 } from '../player/nav';
 import type { HullShape } from './hull-shape';
 import type { ShipConfig } from './types';
-
-/** Ponto do costado, no espaço do navio, e a direção para fora dele em planta. */
-export interface HullPoint {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly outX: number;
-  readonly outZ: number;
-}
 
 /** Fatia do casco entre duas alturas: a maior meia-largura dela em cada trecho do comprimento, ou -1 onde não há casco. */
 export interface HullBand {
@@ -26,14 +18,14 @@ export interface HullProfile {
   /** Alcance de tudo isto em volta do meio do navio, em planta. */
   readonly radius: number;
   /** Pontos que sondam o fundo: a até `POINT_GAP` metros um do outro, em quatro níveis. */
-  readonly points: readonly HullPoint[];
+  readonly points: readonly Vec3[];
   readonly bands: readonly HullBand[];
   /** Começo do primeiro trecho das fatias e o comprimento de cada um, da proa para a popa. */
   readonly bow: number;
   readonly slice: number;
 }
 
-export const POINT_GAP = 2;
+export const POINT_GAP = 1.25;
 /** O nível da sapata dos paredões, que fica a 1 m de profundidade. */
 const SHELF_LEVEL = 0.8;
 /** Altura das fatias e quantos trechos cada uma tem. */
@@ -52,20 +44,20 @@ export function hullProfile(shape: HullShape, { hull: { draft } }: Pick<ShipConf
     return y >= shape.counterY ? [{ x: line[0].x, z: line[0].z + shape.transomBulge }, ...line] : line;
   };
 
-  const points: HullPoint[] = [];
-  for (const level of [0, -SHELF_LEVEL, -draft / 2, -draft]) {
+  const points: Vec3[] = [];
+  for (const level of [0, -SHELF_LEVEL, -(SHELF_LEVEL + draft) / 2, -draft]) {
     // Onde a quilha sobe, o ponto a acompanha.
     const line = stations.map((s) => {
       const y = Math.max(level, shape.section(s)[0].y);
       return { ...shape.sectionPointAt(s, y), y };
     });
     const [stern, bow] = [line[0], line[line.length - 1]];
-    const add = (x: number, y: number, z: number, outX: number, outZ: number): void => {
-      points.push({ x, y, z, outX, outZ });
-      if (x > 0.01) points.push({ x: -x, y, z, outX: -outX, outZ });
+    const add = (x: number, y: number, z: number): void => {
+      points.push({ x, y, z });
+      if (x > 0.01) points.push({ x: -x, y, z });
     };
     const across = Math.ceil(stern.x / POINT_GAP);
-    for (let i = 0; i < across; i++) add((i * stern.x) / across, stern.y, stern.z, 0, 1);
+    for (let i = 0; i < across; i++) add((i * stern.x) / across, stern.y, stern.z);
     // Pontos a passos iguais ao longo do costado, da popa à roda de proa.
     const lengths = line.slice(1).map((p, i) => Math.hypot(p.x - line[i].x, p.z - line[i].z));
     const total = lengths.reduce((sum, length) => sum + length, 0);
@@ -74,10 +66,9 @@ export function hullProfile(shape: HullShape, { hull: { draft } }: Pick<ShipConf
       const along = (k * total) / count;
       while (passed + lengths[i] <= along) passed += lengths[i++];
       const [aft, fore, t] = [line[i], line[i + 1], (along - passed) / lengths[i]];
-      const [outX, outZ] = outward(aft, fore);
-      add(lerp(aft.x, fore.x, t), lerp(aft.y, fore.y, t), lerp(aft.z, fore.z, t), outX, outZ);
+      add(lerp(aft.x, fore.x, t), lerp(aft.y, fore.y, t), lerp(aft.z, fore.z, t));
     }
-    add(bow.x, bow.y, bow.z, 0, -1);
+    add(bow.x, bow.y, bow.z);
   }
 
   const rows = Math.ceil((top + draft) / BAND);
@@ -109,11 +100,4 @@ export function hullProfile(shape: HullShape, { hull: { draft } }: Pick<ShipConf
     if (x >= 0) radius = Math.max(radius, Math.hypot(x, bow + k * slice), Math.hypot(x, bow + (k + 1) * slice));
   });
   return { draft, top, radius, points, bands, bow, slice };
-}
-
-/** Para fora do costado de estibordo, que vai de `aft` a `fore`. */
-function outward(aft: { x: number; z: number }, fore: { x: number; z: number }): [x: number, z: number] {
-  const [dx, dz] = [fore.x - aft.x, fore.z - aft.z];
-  const length = Math.hypot(dx, dz) || 1;
-  return [-dz / length, dx / length];
 }

@@ -8,21 +8,17 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('perfil do
   const profile = hullProfile(shape, config);
   const { points, bands, bow, slice, radius, draft } = profile;
 
-  it('tem de 40 a 150 pontos, da quilha à linha d\'água, dentro do alcance', () => {
+  it('tem de 40 a 220 pontos, da quilha à linha d\'água, dentro do alcance', () => {
     console.info(`${config.name}: ${points.length} pontos, ${bands.length} fatias, ${radius.toFixed(1)} m de alcance`);
     expect(points.length).toBeGreaterThanOrEqual(40);
-    expect(points.length).toBeLessThanOrEqual(150);
+    expect(points.length).toBeLessThanOrEqual(220);
     expect(Math.min(...points.map(({ y }) => y))).toBeCloseTo(-draft, 6);
     expect(Math.max(...points.map(({ y }) => y))).toBe(0);
-    for (const { x, z, outX, outZ } of points) {
-      expect(Math.hypot(x, z)).toBeLessThanOrEqual(radius);
-      expect(Math.hypot(outX, outZ)).toBeCloseTo(1, 6);
-      if (Math.abs(x) > 0.5 && Math.abs(outZ) < 0.9) expect(Math.sign(outX)).toBe(Math.sign(x));
-    }
+    for (const { x, z } of points) expect(Math.hypot(x, z)).toBeLessThanOrEqual(radius);
   });
 
-  it('todo ponto do costado em cada nível tem uma sonda a até 2 m', () => {
-    for (const y of [0, -0.8, -draft / 2]) {
+  it('todo ponto do costado em cada nível tem uma sonda a até 1,25 m', () => {
+    for (const y of [0, -0.8, -(0.8 + draft) / 2]) {
       const near = points.filter((p) => Math.abs(p.y - y) < 0.02);
       for (let s = 0; s <= 1; s += 0.01) {
         if (shape.section(s)[0].y > y) continue;
