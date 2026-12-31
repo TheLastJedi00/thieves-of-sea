@@ -17,7 +17,7 @@ export function buildCastles(ctx: PartContext): void {
 function buildCastleDeck(ctx: PartContext, castle: CastleConfig): void {
   const { shape } = ctx;
   // O convés corre inteiro, mesmo sob um castelo mais alto: é o teto da sala de baixo.
-  const stations = shape.stations().filter((s) => s >= castle.from && s <= castle.to);
+  const stations = ctx.hull.stations.filter((s) => s >= castle.from && s <= castle.to);
   for (let i = 0; i < stations.length - 1; i++) {
     const s0 = stations[i];
     const s1 = stations[i + 1];
@@ -45,6 +45,8 @@ function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s:
   const face = (points: Vector3[], p: Paint) => ctx.solid.polygon(openDir > 0 ? points : [...points].reverse(), p);
 
   ctx.withOpenings(['bulkhead'], () => face([v3(-w(y0), y0, z), v3(w(y0), y0, z), v3(w(y1), y1, z), v3(-w(y1), y1, z)], PAINTS.hullPlanks));
+
+  if (ctx.level === 'far') return;
 
   // Parapeito com vãos nas chegadas das escadas, e friso no topo de cada trecho.
   const gaps = layout.gaps.filter((g) => g.castle === index && Math.abs(g.s - s) < 1e-9).sort((a, b) => a.x0 - b.x0);

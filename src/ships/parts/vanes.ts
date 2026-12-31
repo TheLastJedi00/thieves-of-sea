@@ -43,7 +43,9 @@ export function windVanes(config: ShipConfig, shape: HullShape, layout: ShipLayo
 /** Desenha os panos apontados para a popa. */
 export function buildVanes(ctx: PartContext): void {
   const cloth = paint('cloth', FLAG_COLOR);
-  for (const { part, at, hoist, tip, fly } of windVanes(ctx.config, ctx.shape, ctx.layout)) {
+  const vanes = windVanes(ctx.config, ctx.shape, ctx.layout);
+  // As fitas só interessam a quem está a bordo.
+  for (const { part, at, hoist, tip, fly } of ctx.level === 'full' ? vanes : vanes.slice(0, 1)) {
     const edge = (k: number, dir: number) => {
       const u = k / SEGMENTS;
       return at.clone().add(v3(0, (dir * (hoist + (tip - hoist) * u)) / 2, fly * u));

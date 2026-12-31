@@ -71,12 +71,12 @@ export class WaterPasses {
     waterDepthRange: { value: new Vector2() },
   };
 
-  /** Navios na água; o primeiro é o que aparece no reflexo. O cordame fica fora dos dois renders. */
+  /** O navio do jogador é o primeiro, e só ele entra nos dois renders: os outros custariam um a mais cada. O cordame fica fora dos dois renders. */
   setShips(ships: readonly Object3D[]): void {
     for (const object of this.hulls) object.layers.disable(SUBMERGED_LAYER);
     for (const object of this.mirrored) object.layers.disable(MIRROR_LAYER);
     const parts = (ship: Object3D | undefined, names: string[]) => names.map((name) => ship?.getObjectByName(name)).filter((part) => part !== undefined);
-    this.hulls = ships.flatMap((ship) => parts(ship, ['hull']));
+    this.hulls = parts(ships[0], ['hull']);
     this.mirrored = parts(ships[0], ['hull', 'sails', 'moving']);
     for (const object of this.hulls) object.layers.enable(SUBMERGED_LAYER);
     for (const object of this.mirrored) object.layers.enable(MIRROR_LAYER);

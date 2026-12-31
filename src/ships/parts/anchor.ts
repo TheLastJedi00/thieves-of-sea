@@ -13,7 +13,7 @@ import type { PartContext, RopeEnd } from './context';
 /** Onde (s) ficam os turcos das âncoras: na bochecha da proa, à ré das balaustradas do beque. */
 const ANCHOR_S = 0.87;
 /** Barras do cabrestante, nos navios em que elas cabem armadas. */
-const CAPSTAN_BARS = 6;
+export const CAPSTAN_BARS = 6;
 
 export const ANCHOR_PART = 'anchor';
 export const CAPSTAN_PART = 'capstan';

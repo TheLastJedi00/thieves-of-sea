@@ -3,6 +3,8 @@ import { HOURS, type HourChoice } from '../atmosphere/day';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
+import type { MateState } from '../net/session';
+import type { DamageCause } from '../player/damage';
 import type { SeaChoice } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { SEA_STATES } from '../sea/waves';
@@ -11,7 +13,9 @@ import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
+import type { Cast } from './rehearsal';
 import type { Stage } from './stage';
+import type { Vessel } from './vessel';
 
 const ORBIT_FOV = 50;
 /** Salto do navio que leva junto a câmera livre, e a altura dela na chegada, em metros. */
@@ -38,6 +42,12 @@ export interface DevHooks {
   advanceClock(minutes: number): void;
   /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
   testShip(distance: number | null): void;
+  /** Escolhe os jogadores e navios simulados. */
+  cast(id: Cast): void;
+  /** Os jogadores simulados, como estão em `t`. */
+  matesAt(t: number): MateState[];
+  /** Mostra o aviso de que o primeiro deles caiu, por `cause`. */
+  fell(cause: DamageCause): void;
   /** Acende ou apaga todas as luzes do navio de teste. */
   testLights(on: boolean): void;
   /** Acende agora o Farol do Norte, ou o apaga. */
@@ -50,6 +60,8 @@ export interface DevHooks {
   runAshore(): void;
   /** Fere em 30, cura ou acaba com o fôlego. */
   ail(what: 'hurt' | 'heal' | 'breathless'): void;
+  /** O jogador está noutro navio. */
+  boarded(ship: Vessel): void;
   /** Mostra a profundidade e os pontos do casco que a sondam. */
   showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
@@ -130,6 +142,23 @@ export class DevPanel {
       },
       hud.dev,
     );
+    hud.createSelector(
+      'Gente simulada',
+      [{ id: 'none', label: 'Ninguém' }, { id: 'crew', label: 'Tripulação' }, { id: 'near', label: 'Posturas a 5 m' }, { id: 'far', label: 'A 30 m' }, { id: 'full', label: '4 navios e 12 pessoas' }] satisfies { id: Cast; label: string }[],
+      (id) => {
+        if (id === 'full') other.select('');
+        hooks.cast(id as Cast);
+      },
+      hud.dev,
+      'none',
+    );
+    hud.createSelector(
+      'Avisos',
+      [{ id: 'drown', label: 'Aviso: afogado' }, { id: 'lava', label: 'Aviso: lava' }, { id: 'ball', label: 'Aviso: derrubado' }] satisfies { id: DamageCause; label: string }[],
+      (id) => id && hooks.fell(id as DamageCause),
+      hud.dev,
+      '',
+    );
     const other = hud.createSelector(
       'Navio de teste',
       [{ id: '', label: 'Sem navio' }, ...[60, 250, 400, 1000, 2300].map((m) => ({ id: String(m), label: `${m} m` }))],
@@ -203,6 +232,11 @@ export class DevPanel {
     );
   }
 
+  /** Os jogadores simulados. */
+  mates(t: number): MateState[] {
+    return this.hooks.matesAt(t);
+  }
+
   /** A câmera está fora dos olhos do jogador. */
   get outside(): boolean {
     return this.view === 'orbit' || this.view === 'free';
@@ -226,9 +260,10 @@ export class DevPanel {
   }
 
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
-  setShip(ship: Object3D): void {
-    this.ship = ship;
-    const views = viewsOf(ship);
+  setShip(ship: Vessel): void {
+    this.ship = ship.object;
+    this.hooks.boarded(ship);
+    const views = viewsOf(ship.object);
     this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);
     this.camera.select(this.view === 'orbit' || this.view === 'free' || views.includes(this.view) ? this.view : 'captain');
   }

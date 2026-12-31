@@ -122,3 +122,12 @@ TDD, nos emuladores.
 - Transação interrompida por uma queda **falha sem se saber se valeu**: o item se perde, e nunca se duplica.
 - Ids: mapa com 6 caracteres e tripulação com 12. Com isso, a posição custa os 106 bytes da conta. O tiro de bomba acesa custa até 205, e a verga, até 130.
 - `transport-suite.ts` é a suíte que todo transporte cumpre. A do Firebase a roda na fase 5.
+
+**Fase 4, concluída.** O que as próximas fases usam:
+
+- `Fleet.sync(ships)` recebe os `ShipState`, e `crew.update({ mates, ... })`, os `MateState`, a cada quadro. Só falta trocar o `[]` de `mates` em `main.ts` pela sessão. `crew.threw(seat, t)` faz o gesto do arremesso, e `CrewHud.announce(deathNotice(...))`, os avisos.
+- `prepareFleet` e `prepareCrew` fazem antes as malhas e os programas: rodam na espera antes do mapa. Hoje só o `DevPanel` os chama.
+- Só o navio do jogador entra na transparência e no reflexo da água. Nunca há dois navios inteiros na tela: o novo espera o outro sair.
+- Quem trabalha é desenhado **no posto**, e não onde a posição recebida o põe. Com barras no cabrestante, cada um anda com a sua.
+- Os postos assumidos de um navio são `Vessel.manned`; `posts` são os lugares que se operam.
+- `Rehearsal` (`?dev`, **Gente simulada**) monta posturas, postos e o mapa cheio, sem rede.

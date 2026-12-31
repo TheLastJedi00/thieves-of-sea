@@ -31,7 +31,7 @@ export const CLIMB_SPEED = 1.2;
 export const CARGO_CLIMB_SPEED = 0.6;
 /** Mãos abaixo dos olhos, e corpo afastado da linha delas, em metros. */
 const HANDS = 0.5;
-const STANDOFF = PLAYER_RADIUS + 0.1;
+export const STANDOFF = PLAYER_RADIUS + 0.1;
 /** Com que rapidez o corpo chega ao lugar dele na escada, em m/s. */
 const PULL_SPEED = 4;
 /** Impulso de quem solta com um salto, para fora e para cima, em m/s. */

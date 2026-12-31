@@ -116,7 +116,7 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const head = base + mast.height;
   // Dividido nos conveses: cada trecho recebe a luz do cômodo em que está.
   const decks = [base, ...ctx.config.castles.filter((c) => mast.s > c.from && mast.s < c.to).map((c) => base + c.height)].filter((y) => y > foot + 0.5);
-  const levels = [foot, ...decks.sort((a, b) => a - b), head];
+  const levels = ctx.level === 'full' ? [foot, ...decks.sort((a, b) => a - b), head] : [base - 0.3, head];
   const radiusAt = (y: number) => mast.radius * MathUtils.lerp(1, MAST_TAPER, (y - foot) / (head - foot));
   for (let k = 0; k < levels.length - 1; k++) {
     ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to');
@@ -151,6 +151,7 @@ function buildTop(ctx: PartContext, { mast, base, z }: MastFrame): void {
   const trim = paint('trim', ctx.config.colors.trim);
   const y0 = base + top.height;
   const y1 = y0 + TOP_FLOOR;
+  if (ctx.level !== 'full') return buildFarTop(ctx, v3(0, y0, z + top.offset), top.radius);
   const center = v3(0, y1, z + top.offset);
   const corner = (k: number, radius: number, y: number) => {
     const angle = ((k + 0.5) / TOP_SIDES) * Math.PI * 2;
@@ -180,6 +181,13 @@ function buildTop(ctx: PartContext, { mast, base, z }: MastFrame): void {
       ctx.line(edge.clone().setY(y1), v3(side * mastRadius(mast, headHeight), base + headHeight, z));
     }
   }
+}
+
+/** O cesto visto de longe: o piso e, no nível médio, o corrimão. */
+function buildFarTop({ solid, level }: PartContext, { x, y, z }: Vector3, radius: number): void {
+  const sides = level === 'mid' ? 6 : 4;
+  solid.cylinder(v3(x, y, z), v3(x, y + TOP_FLOOR, z), radius, radius, sides, PAINTS.darkWood, level === 'mid' && 'to');
+  if (level === 'mid') solid.cylinder(v3(x, y + TOP_RAIL, z), v3(x, y + TOP_RAIL + 0.12, z), radius, radius, sides, PAINTS.darkWood);
 }
 
 /** Raio do rolo de uma vela recolhida. */
