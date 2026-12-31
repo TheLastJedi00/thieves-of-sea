@@ -62,6 +62,8 @@ export function stationPart({ kind, index }: Station): string | null {
     case 'mapTable':
     case 'ladder':
     case 'beacon':
+    case 'cargo':
+    case 'cargoSpot':
       return null;
   }
 }

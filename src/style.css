@@ -550,6 +550,13 @@ body {
   }
 }
 
+/* Em tela estreita, lado a lado cobririam o nome do que está na mira. */
+@media (pointer: coarse) and (max-width: 480px) {
+  .motion-actions {
+    flex-direction: column;
+  }
+}
+
 /* Celular deitado. Opções: os botões à esquerda, uma linha por seletor, e o painel à direita, abaixo do botão da entrada. */
 @media (max-height: 420px) {
   .hud-open {

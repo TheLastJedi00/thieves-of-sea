@@ -7,7 +7,7 @@ export const REACH = 2;
 /** Maior ângulo entre o olhar e o alvo, em radianos. */
 export const AIM_ANGLE = 0.38;
 
-export type StationKind = 'lamp' | 'sail' | 'brace' | 'capstan' | 'helm' | 'foodChest' | 'ammoChest' | 'stove' | 'cannon' | 'mapTable' | 'ladder' | 'beacon';
+export type StationKind = 'lamp' | 'sail' | 'brace' | 'capstan' | 'helm' | 'foodChest' | 'ammoChest' | 'stove' | 'cannon' | 'mapTable' | 'ladder' | 'beacon' | 'cargo' | 'cargoSpot';
 
 const FREE: readonly Burden[] = ['free'];
 const ONE_ITEM: readonly Burden[] = ['free', 'item'];
@@ -26,6 +26,8 @@ const HANDS: Record<StationKind, readonly Burden[]> = {
   mapTable: FREE,
   ladder: ['free', 'item', 'cargo'],
   beacon: ONE_ITEM,
+  cargo: FREE,
+  cargoSpot: ['cargo'],
 };
 
 export const accepts = (kind: StationKind, burden: Burden): boolean => HANDS[kind].includes(burden);
@@ -40,6 +42,8 @@ export interface Station {
   readonly room: string | null;
   /** De quem é a posição. Sem ele, do navio que traz o posto. */
   readonly frame?: FrameId;
+  /** O volume que se pega, nos alvos `cargo`. */
+  readonly cargo?: string;
 }
 
 /** Direção do olhar no espaço do navio, na convenção do Three.js. */

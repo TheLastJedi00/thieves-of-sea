@@ -19,6 +19,8 @@ export interface ShipConfig {
   helm: { s: number };
   /** Escada no costado, uma por bordo, longe de canhões, enxárcias e escadas do convés. Largura em metros. */
   ladder: { s: number; width: number };
+  /** Lugares de carga: onde (`s`) e a quantos metros do eixo, no convés mais alto (`deck`) ou num cômodo. A ordem é a identidade deles. */
+  cargo: readonly { on: 'deck' | 'cabin' | 'hold' | 'forecastle'; s: number; x: number }[];
   /** Âncoras nas bochechas da proa: 1 (só a estibordo) ou 2. */
   anchors: 1 | 2;
   /** Varandas de alheta: galerias fechadas nos dois bordos da popa, com janelas. */

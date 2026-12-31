@@ -86,6 +86,12 @@ export class Deckhand {
     return this.operator.task || this.holding ? 'work' : null;
   }
 
+  /** Se nada ocupa as mãos: nem item, nem posto, nem trabalho, nem um pedido sem resposta. */
+  get free(): boolean {
+    const { grip, asking, waiting } = this;
+    return this.post === null && grip.item === null && grip.menu === null && asking === null && !waiting;
+  }
+
   /** O que se segura para concluir. */
   get holding(): HoldTask | null {
     return this.tending ?? this.player.survival.pull ?? this.grip.eating;
