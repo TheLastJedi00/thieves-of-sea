@@ -96,9 +96,11 @@ export class MateLink {
       this.near = near;
       this.track.clear();
       for (const topic of [this.position, this.item]) topic.listen(near);
-      if (!this.crewmate) for (const topic of [this.hands, this.vitals]) topic.listen(near);
+      if (!this.crewmate) this.hands.listen(near);
     }
     const inRange = this.present && hears('fire', gunDistance, this.inRange);
+    // A vida vai até onde o tiro alcança: quem o derrubou de longe também sabe.
+    if (!this.crewmate) this.vitals.listen(near || inRange);
     if (inRange === this.inRange) return;
     this.inRange = inRange;
     for (const topic of this.shots) topic.listen(inRange);

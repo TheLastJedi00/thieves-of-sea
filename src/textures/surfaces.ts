@@ -20,7 +20,6 @@ import {
   drawWindow,
 } from './atlas-art';
 import { drawBone, drawFire, drawFoodTop, drawMeat, drawPan, drawShot } from './items-art';
-import { drawFolk } from './folk-art';
 import { PALETTE } from './palette';
 import { PixelArt, Rng } from './pixel-art';
 import {
@@ -229,8 +228,8 @@ export const SURFACES = [
     drawPan(art, rng, DECALS.pan);
     drawBone(art, rng, DECALS.bone);
   }),
-  /** Gente: rostos e roupas dos jogadores, dos vendedores e da loja. */
-  surface('folk', 163, 0.8, (art, rng) => drawFolk(art, rng, DECALS)),
+  /** Gente: rostos e roupas dos jogadores, dos vendedores e da loja. Fica lisa até alguém pintar `FOLK` por cima. */
+  surface('folk', 163, 0.8, (art) => art.fill({ color: [0, 0, 0], height: 0.5 })),
 ] as const satisfies readonly SurfaceDef[];
 
 export type SurfaceName = (typeof SURFACES)[number]['name'];

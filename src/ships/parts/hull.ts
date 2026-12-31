@@ -3,7 +3,6 @@ import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../../core/m
 import { BOW_START, PLANK, type HullShape, type SectionPoint } from '../hull-shape';
 import { RAIL_WIDTH, type Opening } from '../layout';
 import { PAINTS, paint as surfacePaint } from '../paints';
-import type { ShipLevel } from '../ship-level';
 import type { ShipColors } from '../types';
 
 /** Até esta altura o casco é pintado de piche: a borda fica na fresta mais alta abaixo dela. */
@@ -21,23 +20,8 @@ export interface HullDetail {
   readonly trimmed: boolean;
 }
 
-/** Distância (em s) entre as cavernas de longe: no corpo do navio e na proa, onde a curva fecha. */
-const STEP: Record<Exclude<ShipLevel, 'full'>, readonly [body: number, bow: number]> = { mid: [0.09, 0.04], far: [0.2, 0.11] };
-
-export function hullDetail(shape: HullShape, level: ShipLevel): HullDetail {
-  const [stations, all] = [shape.stations(), shape.levels.map((_, i) => i)];
-  if (level === 'full') return { stations, rows: all, facets: transomFacets(shape), trimmed: true };
-  const [body, bow] = STEP[level];
-  // Os degraus dos castelos fazem a silhueta: ficam sempre.
-  const edges = shape.castles.flatMap(({ from, to }) => [from, to]).filter((s) => s > 0 && s < 1);
-  const nearEdge = (s: number) => edges.some((edge) => Math.abs(s - edge) * shape.length < 0.6);
-  const kept: number[] = [];
-  for (const s of stations) if (s === 0 || s === 1 || nearEdge(s) || s - kept[kept.length - 1] >= (s > BOW_START ? bow : body)) kept.push(s);
-  const [strip, top] = [shape.levels.indexOf(PLANK), all.length - 1];
-  // Do fundo só se vê o que o balanço mostra.
-  const rows = level === 'mid' ? [0, ...all.slice(Math.min(2, shape.counterLevel))] : [0, shape.counterLevel, strip, top];
-  return { stations: kept, rows: [...new Set(rows)], facets: level === 'mid' ? 4 : 2, trimmed: level === 'mid' };
-}
+/** Tudo o que a forma tem. */
+export const wholeHull = (shape: HullShape): HullDetail => ({ stations: shape.stations(), rows: shape.levels.map((_, i) => i), facets: transomFacets(shape), trimmed: true });
 
 interface GridVertex {
   p: Vector3;
@@ -77,7 +61,7 @@ function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint, s
  * partir do cintado, então as tábuas acompanham o tosado. As normais são
  * suavizadas entre cavernas vizinhas para o casco parecer arredondado.
  */
-export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors, detail = hullDetail(shape, 'full')): void {
+export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors, detail = wholeHull(shape)): void {
   const painter = rowPainter(shape, colors);
   const trim = surfacePaint('trim', colors.trim);
   const { stations } = detail;

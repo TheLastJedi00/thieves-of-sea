@@ -9,7 +9,7 @@ export interface GamePort {
   deviceNow(): number;
   modelOf(ship: ShipId): ShipModel;
   readonly seabed: Seabed;
-  /** Faz antes, em fatias, as malhas e os programas do que pode aparecer no mapa. Chamar de novo não refaz. */
+  /** Baixa e monta antes, em fatias, o que pode aparecer no mapa. Chamar de novo não refaz, a não ser o que falhou. */
   prepare(): Promise<void>;
   /** Mostra este navio na espera. */
   preview(ship: ShipId): void;

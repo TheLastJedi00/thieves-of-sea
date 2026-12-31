@@ -22,7 +22,8 @@ export function openLobby(container: HTMLElement, port: GamePort, config: NetCon
     port,
     connection: Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(36).padStart(2, '0')).join(''),
     load: config && (async () => {
-      const { openNetwork } = await import('./network');
+      const [{ openNetwork }, screens] = await Promise.all([import('./network'), import('./crew-screens')]);
+      view.screens = screens;
       return (network ??= openNetwork(config));
     }),
     shelf: {

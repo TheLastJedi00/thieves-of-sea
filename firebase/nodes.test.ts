@@ -90,7 +90,7 @@ describe('só a API escreve', () => {
 
 describe('o que cada um diz de si', () => {
   const t = now();
-  const shot = (seq: number, over: object = {}) => ({ seq, t, position: { x: 1, y: 2, z: 3 }, velocity: { x: 10, y: 2, z: 0 }, item: { kind: 'bomb' as const, litAt: t }, explodesAt: t + 8, from: OWN, thrown: true, ...over });
+  const shot = (seq: number, over: object = {}) => ({ seq, t, position: { x: 1, y: 2, z: 3 }, velocity: { x: 10, y: 2, z: 0 }, item: { kind: 'bomb' as const, litAt: t }, explodesAt: t + 8, from: OWN, thrown: true, by: null, ...over });
   const work = { value: 100, rate: 0, since: t };
   /** Caminho, valores que passam e valores brutos que não passam. */
   const cases: [string, (j: number) => NodeRef<any>, readonly unknown[], readonly Json[]][] = [
@@ -101,8 +101,8 @@ describe('o que cada um diz de si', () => {
     ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }], [['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
     ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
       [{ h: [101, 0, t], b: [9, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [9, 0, t], x: 1 }]],
-    ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false })],
-      [{ q: 1, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 201, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], n: 4 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], z: 1 }]],
+    ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false, by: 11 })],
+      [{ q: 1, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 201, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], n: 4 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], b: 12 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], z: 1 }]],
   ];
   it.each(cases)('%s: só no próprio nó, e só no formato', async (_, node, good, bad) => {
     for (const value of good) await allowed('bia', set(node(1), value));

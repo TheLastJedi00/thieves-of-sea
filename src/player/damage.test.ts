@@ -84,7 +84,7 @@ describe('bala que passa', () => {
 });
 
 const landing = (over: Partial<Impact>, more: Partial<Landing> = {}): Landing => ({
-  shot, item: { kind: 'ball', litAt: null }, from: 'other', thrown: false,
+  shot, item: { kind: 'ball', litAt: null }, from: 'other', crew: 'other', by: null, thrown: false,
   impact: { kind: 'hull', t: T + 2, position: { x: 101, y: 6, z: 0 }, explodes: false, ship: 'mine', soil: null, ...over }, ...more,
 });
 const total = (l: Landing, v = victim(), room: string | null = null, ground: Parameters<typeof landingHarms>[3] = none) => landingHarms(l, v, room, ground).reduce((sum, harm) => sum + damageFrom(harm), 0);
@@ -103,7 +103,7 @@ describe('fim de um tiro', () => {
   });
 
   it('a da própria tripulação e o arremesso sem pavio não ferem', () => {
-    expect(landingHarms(landing({ explodes: true }, { from: 'mine' }), victim(), null, none)).toEqual([]);
+    expect(landingHarms(landing({ explodes: true }, { crew: 'mine' }), victim(), null, none)).toEqual([]);
     expect(total(landing({}, { thrown: true }))).toBe(0);
   });
 

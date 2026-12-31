@@ -14,7 +14,10 @@ import type { ShipUserData } from '../ships/build-ship';
 import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
 import { zoneOf } from '../ships/lamp-zones';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
-import { createPosedDepthMaterial, createSurfaceMaterial, type LampUniforms } from '../textures/surface-material';
+import { createCrowdMaterial } from '../textures/crowd-material';
+import { FOLK } from '../textures/folk-art';
+import { createPosedDepthMaterial, type LampUniforms } from '../textures/surface-material';
+import { repaint } from '../textures/surface-textures';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
 import { lookOf } from './looks';
@@ -68,7 +71,7 @@ export interface Person {
   /** Alto da cabeça e pés, no mundo. */
   readonly top: Vector3;
   readonly feet: Vector3;
-  readonly room: string | null;
+  readonly room: Parameters<typeof zoneOf>[0];
   readonly distance: number;
   /** Quanto dele se vê, de 0 a 1. */
   readonly sight: number;
@@ -111,8 +114,10 @@ const itemOf = (kind: ItemKind) =>
     return b.toGeometry().setAttribute(PART_ATTRIBUTE, new BufferAttribute(new Float32Array(b.vertexCount).fill(ITEM_PART), 1));
   });
 
-/** Faz antes as malhas de quem pode aparecer: chegar alguém não trava o quadro. */
+/** Faz antes a textura e as malhas de quem pode aparecer: chegar alguém não trava o quadro. */
 export function* prepareCrew(people: readonly Pick<MateState, 'ship' | 'seat'>[]): Generator<void> {
+  repaint(FOLK);
+  yield;
   for (const kind of ITEM_KINDS) itemOf(kind);
   for (const { ship, seat } of people) {
     bodyOf(ship, seat, 'near');
@@ -154,7 +159,7 @@ export class Crew extends Mesh<BufferGeometry> {
 
   constructor() {
     const poses = new PartPoses(Array.from({ length: MAX_PEOPLE }, (_, row) => [...BODY_PARTS, 'item'].map((part) => partOf(row, part))).flat());
-    super(new BufferGeometry(), createSurfaceMaterial({ poses: poses.texture, crowd: true }));
+    super(new BufferGeometry(), createCrowdMaterial(poses.texture));
     this.customDepthMaterial = createPosedDepthMaterial(poses.texture);
     this.poses = poses;
     this.name = 'crew';

@@ -50,7 +50,7 @@ export class WaterPasses {
   mirrorHeight = 0;
   /** Centro da malha do mar: as matrizes da água partem dele, para a GPU só ver coordenadas pequenas. */
   readonly center = new Vector3();
-  private readonly submerged = createTarget(true);
+  readonly submerged = createTarget(true);
   private readonly mirror = createTarget(false);
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly size = new Vector2();

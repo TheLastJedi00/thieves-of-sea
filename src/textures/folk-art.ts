@@ -1,5 +1,6 @@
 import { PALETTE } from './palette';
 import { organicField, PixelArt, Rng, shiftRGB, type Material, type Rect } from './pixel-art';
+import { DECALS, SURFACES, surfaceLayer, type SurfaceDef } from './surfaces';
 
 /** O que a spec 019 vai desenhar na camada: rostos dos vendedores e roupas. Até lá, fica vazio. */
 export const FOLK_RESERVED: readonly Rect[] = [
@@ -7,22 +8,23 @@ export const FOLK_RESERVED: readonly Rect[] = [
   { x: 0, y: 64, w: 128, h: 64 },
 ];
 
-type Cell = 'face0' | 'face1' | 'face2' | 'face3' | 'hair' | 'beard' | 'kerchief' | 'hat' | 'shirt' | 'trousers' | 'boots' | 'belt' | 'skin';
-
 /** Desenha a parte dos jogadores. As costas espelham a frente, e o meio da célula é o meio do corpo. */
-export function drawFolk(art: PixelArt, rng: Rng, cells: Readonly<Record<Cell, Rect>>): void {
+function drawFolk(art: PixelArt, rng: Rng): void {
   art.fill({ color: [0, 0, 0], height: 0.5 });
-  for (let i = 0; i < 4; i++) drawFace(art, rng, cells[`face${i}` as Cell], i);
-  drawLocks(art, rng, cells.hair, 0.4);
-  drawLocks(art, rng, cells.beard, 0.75);
-  drawKerchief(art, rng, cells.kerchief);
-  drawFelt(art, rng, cells.hat);
-  drawShirt(art, rng, cells.shirt);
-  drawTrousers(art, rng, cells.trousers);
-  drawBoots(art, rng, cells.boots);
-  drawBelt(art, rng, cells.belt);
-  drawBase(art, rng, cells.skin, PALETTE.skin, 0.16);
+  for (let i = 0; i < 4; i++) drawFace(art, rng, DECALS[`face${i as 0 | 1 | 2 | 3}`], i);
+  drawLocks(art, rng, DECALS.hair, 0.4);
+  drawLocks(art, rng, DECALS.beard, 0.75);
+  drawKerchief(art, rng, DECALS.kerchief);
+  drawFelt(art, rng, DECALS.hat);
+  drawShirt(art, rng, DECALS.shirt);
+  drawTrousers(art, rng, DECALS.trousers);
+  drawBoots(art, rng, DECALS.boots);
+  drawBelt(art, rng, DECALS.belt);
+  drawBase(art, rng, DECALS.skin, PALETTE.skin, 0.16);
 }
+
+/** A camada `folk` pintada. Só se baixa com quem a veste: `repaint` a põe no lugar da lisa. */
+export const FOLK: SurfaceDef = { ...SURFACES[surfaceLayer('folk')], draw: drawFolk };
 
 /** Fundo com manchas suaves do material. */
 function drawBase(art: PixelArt, rng: Rng, d: Rect, ramp: Material, contrast: number): void {

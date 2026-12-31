@@ -77,7 +77,7 @@ export class PartPoses {
     this.write(this.row(name) * COLUMNS * 4 + 16, [fill, flutter, phase]);
   }
 
-  /** Só nas malhas de gente (`crowd`), que não têm pano: a luz que chega à peça, de que lado do mundo e com que força, e quanto dela aparece. */
+  /** Só nas malhas de gente (`createCrowdMaterial`), que não têm pano: a luz que chega à peça, de que lado do mundo e com que força, e quanto dela aparece. */
   shine(name: string, { x, y, z }: { readonly x: number; readonly y: number; readonly z: number }, sight: number): void {
     this.write(this.row(name) * COLUMNS * 4 + 16, [x, y, z, sight]);
   }

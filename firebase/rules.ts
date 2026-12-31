@@ -155,7 +155,7 @@ export const DATABASE_RULES: Rules = {
         $j: {
           $k: {
             '.write': OWN_SEAT,
-            ...object({ q: int(0, 1e9), f: tuple([time, plane, plane, plane, ...Array.from({ length: 3 }, () => num(-200, 200))]), i: item }, { e: time, n: int(0, 3), h: bool }),
+            ...object({ q: int(0, 1e9), f: tuple([time, plane, plane, plane, ...Array.from({ length: 3 }, () => num(-200, 200))]), i: item }, { e: time, n: int(0, 3), h: bool, b: int(0, 11) }),
             ...check(`newData.hasChildren(['q', 'f', 'i']) && (newData.child('q').val() % ${SHOT_RING}) + '' === $k`),
           },
         },

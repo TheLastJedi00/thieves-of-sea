@@ -12,7 +12,7 @@ import { bakeLampZones } from './lamp-zones';
 import { shipStations } from './stations';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
-import { buildCannons, buildFarCannons } from './parts/cannons';
+import { buildCannons } from './parts/cannons';
 import { PartContext } from './parts/context';
 import { buildDoors } from './parts/doors';
 import { buildGlass } from './parts/glass';
@@ -21,7 +21,7 @@ import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildVanes } from './parts/vanes';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
-import { buildFrames, paintOpenings } from './parts/openings';
+import { buildFrames } from './parts/openings';
 import type { ShaftWindow } from './parts/shafts';
 import { buildLadders } from './parts/ladder';
 import { buildLamps } from './parts/lamps';
@@ -30,7 +30,6 @@ import { buildBraces, buildHalyards } from './parts/tackle';
 import { buildStairs } from './parts/stairs';
 import { buildCastles } from './parts/superstructure';
 import type { ShipData } from './build-ship';
-import type { ShipLevel } from './ship-level';
 import type { ShipConfig } from './types';
 
 const FORWARD = new Vector3(0, 0, 1);
@@ -49,10 +48,9 @@ export interface ShipModel {
 }
 
 const models = new WeakMap<ShipConfig, ShipModel>();
-const outlines = new WeakMap<ShipConfig, Map<ShipLevel, BufferGeometry>>();
 
 /** Malha que fica na memória para o próximo navio do mesmo tipo: `disposeModel` não a libera. */
-const share = <G extends BufferGeometry>(geometry: G): G => {
+export const share = <G extends BufferGeometry>(geometry: G): G => {
   geometry.userData.shared = true;
   return geometry;
 };
@@ -64,45 +62,6 @@ export function shipModel(config: ShipConfig): ShipModel {
   const model = createModel(config);
   models.set(config, model);
   return model;
-}
-
-/** O navio visto de longe, numa malha só, com as mesmas peças móveis do inteiro. Feito uma vez por tipo. */
-export function outlineOf(config: ShipConfig, level: Exclude<ShipLevel, 'full'>): BufferGeometry {
-  const known = outlines.get(config)?.get(level);
-  if (known) return known;
-  const geometry = share(createOutline(config, level));
-  outlines.set(config, (outlines.get(config) ?? new Map<ShipLevel, BufferGeometry>()).set(level, geometry));
-  return geometry;
-}
-
-/** Faz as malhas dos navios em passos: quem chama os espalha pela espera, para nenhum navio travar o quadro ao chegar. */
-export function* prepareModels(configs: readonly ShipConfig[]): Generator<void> {
-  for (const config of configs) {
-    shipModel(config);
-    yield;
-    for (const level of ['mid', 'far'] as const) {
-      outlineOf(config, level);
-      yield;
-    }
-  }
-}
-
-function createOutline(config: ShipConfig, level: Exclude<ShipLevel, 'full'>): BufferGeometry {
-  const { shape, layout, partNames } = shipModel(config);
-  const ctx = new PartContext(config, shape, level, { layout, partNames: [...partNames] });
-  buildHull(ctx.solid, shape, config.colors, ctx.hull);
-  buildBow(ctx);
-  buildMainDeck(ctx.solid, shape, [], ctx.hull.stations);
-  buildCastles(ctx);
-  buildRig(ctx);
-  buildVanes(ctx);
-  if (level === 'mid') {
-    buildFarCannons(ctx);
-    buildStern(ctx);
-    paintOpenings(ctx);
-  }
-  if (ctx.partNames.length > partNames.length) throw new Error(`Peças só do nível ${level}: ${ctx.partNames.slice(partNames.length)}`);
-  return ctx.levelGeometry();
 }
 
 function createModel(config: ShipConfig): ShipModel {

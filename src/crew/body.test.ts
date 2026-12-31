@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import type { ShipSlot } from '../net/position';
 import { PART_ATTRIBUTE } from '../ships/part-poses';
-import { FOLK_RESERVED } from '../textures/folk-art';
-import { DECALS, drawSurface, SURFACES, surfaceLayer, TEXELS_PER_METER } from '../textures/surfaces';
+import { FOLK, FOLK_RESERVED } from '../textures/folk-art';
+import { DECALS, drawSurface, surfaceLayer, TEXELS_PER_METER } from '../textures/surfaces';
 import { BODY_PARTS, BONES, buildBody, DETAILS } from './body';
 import { CREW_COLORS, lookOf } from './looks';
 
@@ -38,8 +38,7 @@ const standing = (geometry: BufferGeometry): Vector3[] => {
 };
 
 describe('camada folk', () => {
-  const def = SURFACES[surfaceLayer('folk')];
-  const art = drawSurface(def);
+  const art = drawSurface(FOLK);
 
   it('deixa vazia a área da spec 019', () => {
     for (const { x, y, w, h } of FOLK_RESERVED) {

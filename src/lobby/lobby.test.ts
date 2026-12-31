@@ -109,6 +109,7 @@ class Player {
   session: Session | null = null;
   paused = false;
   loaded = 0;
+  prepare = async (): Promise<void> => {};
   readonly server: MemoryServer;
 
   constructor(readonly world: World, readonly uid: string, { code = null, nickname = uid, connection = `aba-${uid}`, load }: { code?: string | null; nickname?: string | null; connection?: string; load?: null } = {}) {
@@ -130,7 +131,7 @@ class Player {
         return { accounts, api: world.api(uid), Dock, openSession, linkGoogle, crewNode: ROOT.crew };
       },
       port: {
-        deviceNow: () => world.server.now, modelOf, prepare: async () => {}, preview: () => {},
+        deviceNow: () => world.server.now, modelOf, prepare: () => this.prepare(), preview: () => {},
         board: (session) => (this.session = session), ashore: () => (this.session = null), pause: (paused) => (this.paused = paused), announce: (text) => void this.said.push(text),
       } as Partial<LobbyOptions['port']> as LobbyOptions['port'],
     });
@@ -161,6 +162,22 @@ async function sailing() {
   await world.run(4000);
   return { world, ana, bia };
 }
+
+it('sem conseguir baixar os outros jogadores, avisa, e tentar de novo leva ao mar', async () => {
+  const world = new World();
+  const ana = new Player(world, 'Ana');
+  ana.prepare = async () => Promise.reject(new Error('pedaço que não chegou'));
+  ana.lobby.create('sloop');
+  await world.run();
+  ana.lobby.sail();
+  await world.run(4000);
+  expect(ana.session).toBeNull();
+  expect(ana.kind).toBe('trouble');
+  ana.prepare = async () => {};
+  ana.lobby.take('return');
+  await world.run(4000);
+  expect([ana.kind, ana.session === null]).toEqual(['sea', false]);
+});
 
 it('sozinho: não baixa nada, tira o convite do endereço e devolve as mãos ao jogo', () => {
   const player = new Player(new World(), 'Ana');

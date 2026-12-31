@@ -215,6 +215,9 @@
               "h": {
                 ".validate": "newData.isBoolean()"
               },
+              "b": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11 && newData.val() % 1 === 0"
+              },
               "$other": {
                 ".validate": false
               }

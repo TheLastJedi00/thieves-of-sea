@@ -1,4 +1,3 @@
-import type { Object3D } from 'three';
 import { changeHour } from '../atmosphere/day';
 import { SEABED } from '../controls/grounding';
 import { postpone, startVoyage } from '../controls/voyage';
@@ -6,6 +5,7 @@ import { atRest } from '../controls/work';
 import { fillHands } from '../items/crew';
 import type { Archipelago } from '../islands/archipelago';
 import type { MateState, Session, ShipState } from '../net/session';
+import type { WaterPasses } from '../ocean/water-passes';
 import { createBody, WORLD, type Body } from '../player/frames';
 import { EYE_HEIGHT } from '../player/player';
 import { FULL_HEALTH, heal, hurt } from '../player/vitals';
@@ -15,25 +15,26 @@ import type { ShipPlace } from '../sea/ship-motion';
 import { beaconStand } from '../world/beacon-post';
 import { stormPlace } from '../world/destinations';
 import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
-import { prepareCrew } from '../crew/crew';
 import { deathNotice } from '../crew/notices';
 import type { Battle } from './battle';
-import type { CrewHud } from './crew-hud';
+import type { Company } from './company';
 import type { Deckhand } from './deckhand';
 import type { DevHooks } from './dev-panel';
-import { prepareFleet, type Fleet } from './fleet';
+import type { Fleet } from './fleet';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
+import type { InteractionHud } from './interaction-hud';
 import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
 import type { SoloBench } from './solo-bench';
+import type { Stage } from './stage';
 import { placeOf, primed, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
 export interface Workings {
   readonly hud: Hud;
-  readonly crewHud: CrewHud;
+  readonly interaction: InteractionHud;
   readonly clock: SeaClock;
   readonly skies: Skies;
   readonly fleet: Fleet;
@@ -41,25 +42,27 @@ export interface Workings {
   readonly deckhand: Deckhand;
   readonly battle: Battle;
   readonly islands: Archipelago;
+  /** Baixa o que desenha os outros. */
+  readonly gather: () => Promise<Company>;
   readonly session: () => Session | null;
   /** O que muda por fora a viagem de quem está sozinho, ou `null` em rede. */
   readonly solo: () => SoloBench | null;
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
-  /** Compila os programas do que ainda vai aparecer. */
-  readonly compile: (sample: Object3D) => void;
+  readonly stage: Stage;
+  readonly passes: WaterPasses;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   readonly watching: DevHooks['watching'];
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, battle, islands, session, solo, skip, compile, watching }: Workings): DevHooks {
+export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, skip, stage, passes, watching }: Workings): DevHooks {
   let known: SoloBench | null = null;
   /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
   const onBench = (work: (bench: SoloBench) => void): void => {
     const bench = solo();
     if (!bench) {
-      if (session()) crewHud.announce('Só no modo sozinho', clock.now());
+      if (session()) interaction.announce('Só no modo sozinho', clock.now());
       return;
     }
     if (bench !== known) {
@@ -73,13 +76,18 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
   let lit = true;
-  let ready = false;
   const rehearsal = new Rehearsal();
   const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
   const probes = new HullProbes();
   let probing = false;
+  /** Baixa e monta os outros, de uma vez. Até lá, os de mentira não aparecem. */
+  const ready = async (): Promise<Company> => {
+    const company = await gather();
+    for (const _ of company.prepare(stage, passes));
+    return company;
+  };
   const showStranger = (): void => {
-    if ((stranger || rehearsal.ships.length > 0) && !ready) for (const _ of prepareFleet(compile)) ready = true;
+    if (stranger || rehearsal.cast !== 'none') void ready();
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
   };
   /** Leva o navio do jogador a `place`, com ele a bordo. */
@@ -146,7 +154,6 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
       rehearsal.stage(id, placeOf(own, now), now);
       onBench((bench) => bench.man(rehearsal.mannedOn(own.config), own.manned));
       showStranger();
-      for (const _ of prepareCrew(matesAt(now)));
     },
     matesAt,
     fell: (cause) => {
@@ -157,7 +164,7 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
         return seat === 0 ? { name: '', ship: 0 as const, self: true } : mate ? { name: mate.nickname, ship: mate.ship, self: false } : null;
       };
       const notice = deathNotice({ seat: mates[0]?.seat ?? 0, death: { t: now, cause, by: cause === 'ball' ? (mates.at(-1)?.seat ?? null) : null } }, partyOf, 0);
-      if (notice) crewHud.announce(notice, now);
+      if (notice) void ready().then(({ hud }) => hud.announce(notice, now));
     },
     testLights: (on) => {
       lit = on;

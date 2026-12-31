@@ -1,5 +1,4 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3, type ColorRepresentation } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshBuilder, SURFACE_UV_ATTRIBUTE, type Paint } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import type { HullShape } from '../hull-shape';
@@ -10,7 +9,7 @@ import { FLUTTER, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePh
 import type { ShipLevel } from '../ship-level';
 import type { ShipConfig } from '../types';
 import { ROPE_COLOR } from '../paints';
-import { hullDetail, type HullDetail } from './hull';
+import { wholeHull, type HullDetail } from './hull';
 
 const UP = new Vector3(0, 1, 0);
 const WHITE = new Color('#ffffff');
@@ -78,6 +77,7 @@ export class PartContext {
   /** Fator de escala de detalhes em relação a um navio de 22 m. */
   readonly detailScale: number;
   /** Disposição de canhões, escotilha, escadas e aberturas, calculada antes da geometria. */
+  readonly level: ShipLevel;
   readonly layout: ShipLayout;
   /** Cavernas e fiadas com que o costado e os conveses se fazem. */
   readonly hull: HullDetail;
@@ -85,16 +85,16 @@ export class PartContext {
   constructor(
     readonly config: ShipConfig,
     readonly shape: HullShape,
-    /** Nos níveis de longe, o layout e as peças móveis são os do navio inteiro. */
-    readonly level: ShipLevel = 'full',
-    full?: Pick<PartContext, 'layout' | 'partNames'>,
+    /** De longe, o casco é mais simples, e o layout e as peças móveis são os do navio inteiro. */
+    far?: Pick<PartContext, 'level' | 'layout' | 'partNames' | 'hull'>,
   ) {
     this.detailScale = detailScale(config);
-    this.layout = full?.layout ?? new ShipLayout(config, shape);
-    this.partNames = [...(full?.partNames ?? [FIXED_PART])];
-    this.solid = new MeshBuilder(MAX_SIDES[level]);
-    this.moving = new MeshBuilder(MAX_SIDES[level]);
-    this.hull = hullDetail(shape, level);
+    this.level = far?.level ?? 'full';
+    this.layout = far?.layout ?? new ShipLayout(config, shape);
+    this.partNames = [...(far?.partNames ?? [FIXED_PART])];
+    this.solid = new MeshBuilder(MAX_SIDES[this.level]);
+    this.moving = new MeshBuilder(MAX_SIDES[this.level]);
+    this.hull = far?.hull ?? wholeHull(shape);
   }
 
   line(...ends: [RopeEnd, RopeEnd]): void {
@@ -189,24 +189,6 @@ export class PartContext {
   private sway({ bulge, flat, flutter, phase }: SailVertex): void {
     this.windward.bulge.push(...bulge.toArray(), flutter);
     this.windward.flat.push(...flat.toArray(), phase);
-  }
-
-  /** Tudo numa malha só, para o material das velas: o que não é pano fica parado na forma em que foi construído. */
-  levelGeometry(): BufferGeometry {
-    const still = (geometry: BufferGeometry, parts: readonly number[]): BufferGeometry => {
-      const { position, normal } = geometry.attributes;
-      const flat = new Float32Array(position.count * 4);
-      for (let i = 0; i < position.count; i++) flat.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 4);
-      return geometry
-        .setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(parts, 1))
-        .setAttribute(FURLED_ATTRIBUTE, position.clone())
-        .setAttribute(FURLED_NORMAL_ATTRIBUTE, normal.clone())
-        .setAttribute(FURLED_UV_ATTRIBUTE, geometry.getAttribute(SURFACE_UV_ATTRIBUTE).clone())
-        .setAttribute(SAIL_BULGE_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(flat.length), 4))
-        .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(flat, 4));
-    };
-    const fixed = still(this.solid.toGeometry(), new Array(this.solid.vertexCount).fill(0));
-    return mergeGeometries([fixed, still(this.moving.toGeometry(), this.movingParts), this.sailGeometry()]);
   }
 
   movingGeometry(): BufferGeometry {

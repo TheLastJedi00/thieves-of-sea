@@ -28,7 +28,7 @@ const course = changeDrift(changeTurn(changeSpeed(startVoyage({ x: 1234.5678, z:
 const voyage = settled(m.voyage(0), { course, tick: Math.floor(NOW * 20), aground: null });
 const aground = { at: NOW - 3, seaward: 1.234, effort: { value: 2, rate: 0.5, since: NOW - 1 }, tide: null };
 const seating = { at: NOW - 3, from: { held: 0, lean: 0 }, to: { held: 1, lean: -0.069813 } };
-const shot: ShotReport = { seq: 21, t: NOW, position: { x: 1000.12, y: 4.51, z: -2000.45 }, velocity: { x: 60.12, y: 12.55, z: -30.43 }, item: { kind: 'bomb', litAt: NOW - 2 }, explodesAt: NOW + 6, from: 2, thrown: false };
+const shot: ShotReport = { seq: 21, t: NOW, position: { x: 1000.12, y: 4.51, z: -2000.45 }, velocity: { x: 60.12, y: 12.55, z: -30.43 }, item: { kind: 'bomb', litAt: NOW - 2 }, explodesAt: NOW + 6, from: 2, thrown: false, by: 11 };
 const berth = { crew: 'abcdefghijkl', ship: 'galleon', seats: [0, 1, 2, 3], harbor: 'porto-do-meio', reservedAt: SERVER } as const;
 const member = { nickname: 'Zé da Proa', place: 0, joinedAt: SERVER };
 
@@ -184,7 +184,7 @@ describe('esquema', () => {
 
   it('cada mensagem cabe na conta de tráfego da spec', () => {
     const bytes = <T>(ref: NodeRef<T>, value: T): number => messageBytes(ref.path, ref.write(value));
-    const ball: ShotReport = { ...shot, item: { kind: 'ball', litAt: null }, explodesAt: null };
+    const ball: ShotReport = { ...shot, item: { kind: 'ball', litAt: null }, explodesAt: null, by: null };
     const health = { value: 61.23456, rate: -10, since: NOW };
     expect(bytes(m.position(11, () => NOW), { t: NOW, ship: 0, posture: 'walk', x: 1, y: 2, z: 3, yaw: 0, pitch: 0, vx: 1, vy: 0, vz: 0 })).toBe(106);
     expect(bytes(m.voyage(3), voyage)).toBeLessThanOrEqual(244);

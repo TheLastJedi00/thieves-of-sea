@@ -95,7 +95,6 @@ export class Lobby {
   private retry: (() => void) | null = null;
   /** Vezes seguidas em que o mar estava cheio. */
   private full = 0;
-  private preparing: Promise<void> | null = null;
 
   constructor(private readonly options: LobbyOptions) {}
 
@@ -419,8 +418,8 @@ export class Lobby {
     this.berth = { id: reply.crew, code: reply.code };
     address.code = reply.code;
     port.preview(reply.ship);
-    // As malhas se fazem durante a espera. Uma falha aqui só as deixa para depois.
-    this.preparing ??= port.prepare().catch(() => undefined);
+    // Os outros jogadores se baixam e se montam durante a espera. O que falhar aqui se tenta de novo ao zarpar.
+    port.prepare().catch(() => undefined);
     if (reply.sailing) this.board(reply.crew);
     else this.moor(reply.crew);
   }
@@ -492,7 +491,7 @@ export class Lobby {
     const { port, connection } = this.options;
     const node = this.network!.crewNode(id);
     const { turn } = this;
-    await this.preparing;
+    await port.prepare().catch(() => Promise.reject(new LostError('Sem os outros jogadores')));
     const transport = await this.dial();
     const crew = node.read(await transport.read(node.path));
     if (!crew?.sailing) {

@@ -28,7 +28,7 @@ import { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import { vanishTime } from './vacancy';
 import { metered, TrafficMeter, type TrafficReport } from './traffic';
-import { SERVER_TIME, type Changes, type Transport, type Unsubscribe } from './transport';
+import { SERVER_TIME, type Transport, type Unsubscribe } from './transport';
 import { Topic, Wire } from './wire';
 
 /** Prazos no relógio do aparelho, em milissegundos: queda que se avisa, aba escondida, ninguém nos comandos e o aviso disso. Valem também no cais. */
@@ -351,9 +351,11 @@ class LiveSession implements Session {
     return this.online ? this.desk.toggleMarker(view) : 'lost';
   }
 
-  throwItem(shot: Omit<ShotReport, 'seq'>): { readonly id: string; readonly shot: ShotReport } {
+  throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport } {
     this.touch();
-    const { changes, id, report } = this.numbered(shot);
+    const { changes, id, report } = this.numbered({ ...shot, by: null });
+    // O item sai da mão com o arremesso: uma queda entre os dois o deixaria nos dois lugares.
+    if (this.online && !this.alone) this.tell(changes, this.nodes.item(this.seat), null);
     void this.wire.write(changes);
     return { id, shot: report };
   }
@@ -700,10 +702,10 @@ class LiveSession implements Session {
     this.mendedAt = this.t;
   }
 
-  private numbered(shot: Omit<ShotReport, 'seq'>): { readonly changes: Changes; readonly id: string; readonly report: ShotReport } {
+  private numbered(shot: Omit<ShotReport, 'seq'>): { readonly changes: Record<string, Json>; readonly id: string; readonly report: ShotReport } {
     const seq = this.seq++;
     const node = this.nodes.shot(this.seat, seq);
-    const report = settled(node, { ...shot, seq });
+    const report = settled(node, { ...shot, seq, by: shot.by === this.seat ? null : shot.by });
     return { changes: { [node.path]: node.write(report) }, id: shotId(this.seat, seq), report };
   }
 }

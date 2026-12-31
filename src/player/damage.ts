@@ -78,7 +78,7 @@ export function bodyDistance(p: Readonly<Vec3>, feet: Readonly<Vec3>): number {
  * Se a bala de outra tripulação passou pelo corpo entre `from` e `to`. Só vale o voo que já houve: quem chama passa,
  * em `to`, no máximo o instante do impacto.
  */
-export function ballHarm(shot: Shot, crew: string, from: number, to: number, { crew: own, feet }: Victim): ShotHarm | null {
+export function ballHarm(shot: Shot, crew: string | null, from: number, to: number, { crew: own, feet }: Victim): ShotHarm | null {
   if (shot.ammo !== 'ball' || crew === own) return null;
   // Em passos contados do disparo e partidos em quartos: a bala anda 1,2 m por passo.
   const step = FLIGHT_STEP / 4;
@@ -118,8 +118,8 @@ export function blastHarm(shot: string, t: number, at: Readonly<Vec3>, place: Sh
 }
 
 /** O que o fim de um voo faz a quem está perto. `room`: cômodo do navio atingido em que ele acabou. */
-export function landingHarms({ shot, impact, from, thrown }: Landing, victim: Victim, room: string | null, groundAt: GroundHitFinder): ShotHarm[] {
-  if (from === victim.crew) return [];
+export function landingHarms({ shot, impact, crew, thrown }: Omit<Landing, 'item' | 'from' | 'by'>, victim: Victim, room: string | null, groundAt: GroundHitFinder): ShotHarm[] {
+  if (crew === victim.crew) return [];
   const { kind, position, t, explodes, ship } = impact;
   const place = { ship, room };
   const harms: ShotHarm[] = [];

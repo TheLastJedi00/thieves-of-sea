@@ -1,8 +1,9 @@
-import { Mesh, Vector2, type Material, type Object3D, type Texture } from 'three';
+import { Mesh, Vector2, type Group, type Material, type Object3D, type Texture } from 'three';
 import { ditherMaterial, type LampUniforms } from '../textures/surface-material';
+import { buildShip, type ShipUserData } from './build-ship';
 import { createOutlineMaterial } from './ship-materials';
 import { SHIP_LEVELS, type ShipLevel } from './ship-level';
-import { outlineOf } from './ship-model';
+import { outlineOf } from './ship-outline';
 import type { ShipConfig } from './types';
 
 /** Segundos em que um nível dá lugar ao outro. */
@@ -55,4 +56,14 @@ export class ShipLevels {
       for (const object of this.objects[one]) object.visible = value.y > value.x;
     }
   }
+}
+
+/** Navio que não é o do jogador: muda de detalhe com a distância e some de longe, conforme `userData.levels`. Ganha as malhas `mid` e `far`. */
+export function buildForeignShip(config: ShipConfig): Group {
+  const ship = buildShip(config);
+  const data = ship.userData as ShipUserData;
+  const { poses, lamps } = data.parts;
+  const whole = ['hull', 'sails', 'rigging', 'glass', 'moving'].map((name) => ship.getObjectByName(name) as Mesh);
+  data.levels = new ShipLevels(config, whole, poses.texture, lamps.uniforms);
+  return ship.add(...data.levels.outlines);
 }

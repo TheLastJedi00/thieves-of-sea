@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { CODE_ALPHABET } from '../net/schema';
-import { FLAG, flagAt } from './pixels';
+import { FLAG, flagAt } from './flags';
 
 it('cada caractere dos códigos tem uma bandeira, e nenhuma se repete', () => {
   const cells = Array.from({ length: FLAG * FLAG }, (_, i) => [i % FLAG, Math.floor(i / FLAG)] as const);

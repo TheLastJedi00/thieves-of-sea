@@ -1,3 +1,4 @@
+import './crew-hud.css';
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { NameTag } from '../crew/names';
 import { addNotice, settleNotices, type Notice } from '../crew/notices';
@@ -11,13 +12,12 @@ export class CrewHud {
   private written: readonly Notice[] = [];
   private readonly point = new Vector3();
 
-  constructor(container: HTMLElement) {
+  constructor() {
     this.root.className = 'crew-hud';
     this.feed.className = 'notices';
     this.feed.setAttribute('role', 'log');
     this.feed.setAttribute('aria-live', 'polite');
     this.root.append(this.feed);
-    container.append(this.root);
   }
 
   announce(text: string, t: number): void {

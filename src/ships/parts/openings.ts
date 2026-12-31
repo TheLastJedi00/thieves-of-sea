@@ -58,24 +58,6 @@ export function buildFrames(ctx: PartContext): void {
   }
 }
 
-/** Escuro por trás de vidraças e portinholas. */
-const DIM = '#20262b';
-
-/** Os vãos vistos de longe: pintados na parede, com a moldura das janelas num quadro por trás. */
-export function paintOpenings(ctx: PartContext): void {
-  const trim = paint('trim', ctx.config.colors.trim);
-  for (const opening of ctx.layout.wallOpenings) {
-    const { kind, center, normal, width, height, depth } = opening;
-    const { right, up } = openingAxes(opening);
-    const panel = (grow: number, lift: number, paint: Paint) => {
-      const at = (x: number, y: number) => center.clone().addScaledVector(right, x * (width / 2 + grow)).addScaledVector(up, y * (height / 2 + grow)).addScaledVector(normal, depth[1] + lift);
-      ctx.solid.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), paint);
-    };
-    if (kind === 'window') panel(FRAME_WIDTH, 0.02, trim);
-    panel(0, 0.06, kind === 'door' ? PAINTS.darkWood : paint('iron', DIM));
-  }
-}
-
 /** Corrimão de madeira ao longo de `points` (nos cantos de uma abertura do piso), com balaústres. */
 export function buildRailing(ctx: PartContext, points: readonly Vector3[], height: number): void {
   const { solid } = ctx;

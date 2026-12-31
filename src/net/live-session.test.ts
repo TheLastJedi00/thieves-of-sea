@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceFlight, launch, type World } from '../combat/flight';
+import { advanceFlight, launch, MAX_FLIGHT, type World } from '../combat/flight';
 import { FUSE_TIME, LOAD_TIME } from '../combat/cannon';
 import { sailAt } from '../controls/ship-controls';
 import { freshItem } from '../items/items';
@@ -78,7 +78,7 @@ describe('sessão', () => {
       expect(sailor.seen('shot')[0]).toEqual(first);
       expect(landing(sailor.seen('shot')[0])).toEqual(landing(first));
     }
-    expect(first).toMatchObject({ seat: 0, id: '0-0', shot: { from: 0, thrown: false } });
+    expect(first).toMatchObject({ seat: 0, id: '0-0', shot: { from: 0, thrown: false, by: 1 } });
     expect(first.shot.velocity.y).toBeGreaterThan(3);
     expect(b.shipOf().gear.cannons[0]).toMatchObject({ load: null, fuseAt: null });
   });
@@ -98,6 +98,27 @@ describe('sessão', () => {
     expect(toss().id).toBe('0-1');
     await fleet.run(500);
     expect(b.seen('shot').map(({ id }) => id)).toEqual(['0-0', '0-1']);
+  });
+
+  it('o item arremessado some da mão no mesmo envio, para uma queda não o deixar nos dois lugares', async () => {
+    const fleet = await new Fleet([{ ship: 'sloop', crew: 2, place: OPEN }]).open();
+    const [a, b] = fleet.sailors;
+    a.item = freshItem('ball');
+    await fleet.run(1000);
+    expect(b.session.mates[0].item).toEqual(a.item);
+    a.session.throwItem({ t: a.t, position: { x: 1500, y: 4, z: 1000 }, velocity: { x: 8, y: 2, z: 0 }, item: a.item, explodesAt: null, from: 0, thrown: true });
+    a.awake = false;
+    await fleet.run(1000);
+    expect([b.seen('shot').length, b.session.mates[0].item]).toEqual([1, null]);
+  });
+
+  it('um tiro que chega depois de o voo acabar é ignorado; o que ainda está no ar, não', async () => {
+    const fleet = await new Fleet([{ ship: 'sloop', crew: 2, place: OPEN }]).open();
+    const [a, b] = fleet.sailors;
+    await fleet.run(500);
+    for (const age of [MAX_FLIGHT + 1, 5]) a.session.throwItem({ t: a.t - age, position: { x: 1500, y: 4, z: 1000 }, velocity: { x: 8, y: 2, z: 0 }, item: freshItem('ball'), explodesAt: null, from: 0, thrown: true });
+    await fleet.run(500);
+    expect(b.seen('shot').map(({ id }) => id)).toEqual(['0-1']);
   });
 
   it('a morte é contada uma vez, com o autor', async () => {
@@ -172,6 +193,17 @@ describe('interesse na sessão', () => {
     await fleet.run(1000);
     expect(a.session.mates[0].place).toBeNull();
   });
+});
+
+it('a morte chega até onde o tiro alcança: quem derruba de longe também sabe', async () => {
+  const fleet = await new Fleet([{ ship: 'sloop', crew: 1, place: OPEN }, { ship: 'sloop', crew: 1, place: at(700) }, { ship: 'sloop', crew: 1, place: at(1700) }]).open();
+  const [victim, gunner, far] = fleet.sailors;
+  await fleet.run(1000);
+  victim.vitals = hurt(victim.vitals, 200, 'ball', victim.t);
+  victim.killedBy = gunner.seat;
+  await fleet.run(1000);
+  expect([gunner, far].map((sailor) => sailor.seen('died').map(({ death }) => death.by))).toEqual([[gunner.seat], []]);
+  expect(gunner.session.mates.find(({ seat }) => seat === victim.seat)).toMatchObject({ place: null, item: null });
 });
 
 describe('conexão', () => {

@@ -5,9 +5,9 @@ import type { Whereabouts } from './schema';
 export const RANGES = {
   /** Velas e vergas: até onde o casco aparece de dia. */
   sails: 2400,
-  /** Tiros, luminárias, timão e âncora. */
+  /** Tiros, vida, luminárias, timão e âncora. */
   fire: 1000,
-  /** Posição, item, mãos, vida e canhões. */
+  /** Posição, item, mãos e canhões. */
   people: 300,
   /** Fogão, pela fumaça. */
   smoke: 60,

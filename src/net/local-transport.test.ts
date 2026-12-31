@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { settle as settleCannon, type Cannon } from '../combat/cannon';
+import { BOMB_FUSE, settle as settleCannon, type Cannon } from '../combat/cannon';
+import { Projectiles } from '../combat/projectiles';
 import { braceYards, dropAnchor, haulSail, raiseAnchor, steer, type ShipControls } from '../controls/ship-controls';
 import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { trimsAt } from '../controls/sailing';
 import { createGear, type Gear } from '../items/crew';
 import { fulfil, type GearOrder } from '../items/orders';
 import { freshItem } from '../items/items';
+import { shotHarms } from '../player/crossfire';
+import { damageFrom } from '../player/damage';
 import { createBody } from '../player/frames';
 import { createVitals } from '../player/vitals';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { LocalServer, openSolo } from './local-transport';
 import type { MemoryTransport } from './memory-transport';
-import { seaTime, type Hand, type ShipId } from './schema';
+import { seaTime, type Hand, type ShipId, type ShotReport } from './schema';
 import type { SelfReport, SessionEvent } from './session';
 import { modelOf, OPEN } from './test-fleet';
 import { describeTransport } from './transport-suite';
@@ -70,6 +73,28 @@ describe('sozinho', () => {
     expect(game.events).toEqual([]);
     expect(await session.lightBeacon()).toBe(true);
     expect(await session.lightBeacon()).toBe(false);
+  });
+
+  it('o arremesso voa na hora com o que se pediu, e fere como o da 016', async () => {
+    const game = await solo('sloop', OPEN);
+    await game.step();
+    const item = { kind: 'bomb', litAt: game.t - 7 } as const;
+    const asked = { t: game.t, position: { x: 1500.1234, y: 4.5678, z: 1000 }, velocity: { x: 0, y: 9.12345, z: 0 }, item, explodesAt: item.litAt + BOMB_FUSE, from: null, thrown: true };
+    const { id, shot } = game.session.throwItem(asked);
+    const feet = { x: 1501.5, y: 6, z: 1000 };
+    /** O dano a quem está perto, conforme de quem é a bomba. */
+    const harm = (flown: Pick<ShotReport, 't' | 'position' | 'velocity' | 'explodesAt'>, crew: string) => {
+      const projectiles = new Projectiles();
+      projectiles.launch({ id, ammo: 'bomb', ...flown }, item, { from: 'world', crew, by: 0, thrown: true });
+      const { flights } = projectiles;
+      const landings = projectiles.advance(asked.t + 3, () => ({ waterAt: () => 0, hullAt: () => null, groundAt: () => null }));
+      return shotHarms({ flights, landings, from: asked.t, to: asked.t + 3 }, { crew: 'ship-0', feet, place: { ship: null, room: null } }, () => null, () => null).map(damageFrom);
+    };
+    const [before] = harm(asked, 'other');
+    expect(before).toBeGreaterThan(10);
+    expect(Math.abs(harm(shot, 'other')[0] - before)).toBeLessThan(0.5);
+    expect(harm(shot, 'ship-0')).toEqual([]);
+    expect(game.events).toEqual([]);
   });
 
   /** O navio como o jogo da spec 016 o leva, chamando as funções direto. */
