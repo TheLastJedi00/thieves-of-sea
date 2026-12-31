@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci && npm --prefix .. ci --omit=dev",
+  "buildCommand": "node build-vercel.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "feat/**": false,
+      "fix/**": false
+    }
+  }
+}
