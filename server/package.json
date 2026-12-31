@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "dev": "node build.mjs && node dist/index.js",
     "dev:emulators": "node ../firebase/emulators.mjs \"npm --prefix server run dev\"",
+    "measure": "node build.mjs && node ../firebase/emulators.mjs \"node server/measure.mjs\"",
     "test": "node ../firebase/emulators.mjs \"npm --prefix server run test:run\"",
     "test:run": "tsc -p . && vitest run"
   },
