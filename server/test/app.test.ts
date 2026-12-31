@@ -38,7 +38,7 @@ describe('entrada da API', () => {
     for (const origin of ['https://jogo.example', 'http://localhost:4200']) {
       const { status, headers } = await preflight(origin);
       expect([status, headers.get('access-control-allow-origin')]).toEqual([204, origin]);
-      expect(headers.get('access-control-allow-headers')).toContain('X-Game-Version');
+      expect(headers.get('access-control-allow-headers')).toContain('x-game-version');
       // Também num erro, para o jogo poder lê-lo.
       expect((await bench.call('GET', 'nada', null, undefined, { Origin: origin })).headers.get('access-control-allow-origin')).toBe(origin);
     }

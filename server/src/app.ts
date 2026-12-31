@@ -1,9 +1,11 @@
 import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler, type Response } from 'express';
-import type { ApiError, HealthReply, KeepRequest, NicknameRequest } from '../../src/net/api';
+import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type NicknameRequest, type ShipRequest } from '../../src/net/api';
 import { SCHEMA_VERSION } from '../../src/net/schema';
+import { Crews } from './crews';
 import { Refusal } from './errors';
 import { Meter } from './limits';
 import { Profiles } from './profiles';
+import { Sea } from './sea';
 import type { Services } from './services';
 
 /** Por quanto tempo a resposta de `/v1/health`, que não pede conta, serve a todos, em segundos. */
@@ -15,7 +17,7 @@ const cors = (origins: readonly string[]): RequestHandler => (request, response,
   const known = origin !== undefined && origins.includes(origin);
   if (known) response.set('Access-Control-Allow-Origin', origin);
   if (request.method !== 'OPTIONS') return next();
-  if (known) response.set({ 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Game-Version', 'Access-Control-Max-Age': '86400' });
+  if (known) response.set({ 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE', 'Access-Control-Allow-Headers': `Authorization, Content-Type, ${VERSION_HEADER}`, 'Access-Control-Max-Age': '86400' });
   response.status(known ? 204 : 403).end();
 };
 
@@ -37,9 +39,10 @@ const bodyOf = <T>({ body }: Request): { readonly [K in keyof T]?: unknown } => 
 const uidOf = (response: Response): string => response.locals.uid as string;
 
 export function createApp(services: Services): Express {
-  const { bank, accounts, origins, now } = services;
-  const profiles = new Profiles(services);
+  const { bank, accounts, origins, versions, now } = services;
   const meter = new Meter(bank, now);
+  const profiles = new Profiles(services, (uid) => crews.quit(uid));
+  const crews = new Crews(bank, new Sea(bank, now), profiles, meter, now);
   const app = express();
   app.disable('x-powered-by');
   app.use(cors(origins));
@@ -86,6 +89,30 @@ export function createApp(services: Services): Express {
   });
   app.post('/v1/profile/keep', async (request, response) => {
     response.json(await profiles.keep(uidOf(response), bodyOf<KeepRequest>(request).drop));
+  });
+
+  const versionOf = (request: Request): number => {
+    const version = Number(request.get(VERSION_HEADER));
+    if (!versions.includes(version)) throw new Refusal('outdated');
+    return version;
+  };
+  app.post('/v1/crews', async (request, response) => {
+    versionOf(request);
+    response.json(await crews.create(uidOf(response), bodyOf<ShipRequest>(request).ship));
+  });
+  app.post('/v1/crews/:code/join', async (request, response) => {
+    response.json(await crews.join(uidOf(response), request.params.code, versionOf(request)));
+  });
+  app.put('/v1/crews/:code/ship', async (request, response) => {
+    versionOf(request);
+    response.json(await crews.changeShip(uidOf(response), request.params.code, bodyOf<ShipRequest>(request).ship));
+  });
+  app.post('/v1/crews/:code/dock', async (request, response) => {
+    response.json(await crews.dock(uidOf(response), request.params.code));
+  });
+  app.post('/v1/crews/:code/leave', async (request, response) => {
+    await crews.leave(uidOf(response), request.params.code);
+    response.status(204).end();
   });
 
   app.use(() => {

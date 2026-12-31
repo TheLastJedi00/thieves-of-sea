@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ApiErrorCode } from '../../src/net/api';
@@ -31,6 +32,13 @@ export const signUp = (): Promise<Account> => signIn('signUp', {});
 export const googleAccount = (sub: string): Promise<Account> =>
   signIn('signInWithIdp', { requestUri: 'http://localhost', postBody: `providerId=google.com&id_token=${encodeURIComponent(JSON.stringify({ sub, email: `${sub}@example.com`, email_verified: true }))}` });
 
+/** Uma conta com apelido, pronta para jogar. */
+export async function player(bench: ApiBench, nickname: string): Promise<Account> {
+  const account = await signUp();
+  await bench.services.vault.write([{ path: `profiles/${account.uid}`, fields: { nickname } }]);
+  return account;
+}
+
 export class ApiBench {
   /** Quanto o relógio da API está adiantado, em milissegundos. */
   ahead = 0;
@@ -46,6 +54,7 @@ export class ApiBench {
   static async open(name: string, change: (services: Services) => Partial<Services> = () => ({})): Promise<ApiBench> {
     const bench = new ApiBench(name, change);
     await bench.clear();
+    await fetch(`http://${process.env.FIREBASE_DATABASE_EMULATOR_HOST}/.settings/rules.json?ns=${name}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: readFileSync(new URL('../../firebase/database.rules.json', import.meta.url)) });
     await new Promise<void>((resolve) => (bench.server = createApp(bench.services).listen(0, () => resolve())));
     bench.url = `http://127.0.0.1:${(bench.server.address() as AddressInfo).port}`;
     return bench;

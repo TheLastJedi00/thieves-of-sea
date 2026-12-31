@@ -21,7 +21,11 @@ const replyOf = (doc: Doc | null): ProfileReply => ({
 
 /** Perfis no Firestore, um documento por conta. */
 export class Profiles {
-  constructor(private readonly services: Pick<Services, 'vault' | 'accounts' | 'bank' | 'now'>) {}
+  constructor(
+    private readonly services: Pick<Services, 'vault' | 'accounts' | 'bank' | 'now'>,
+    /** Tira a conta da tripulação em que estiver. */
+    private readonly quit: (uid: string) => Promise<void>,
+  ) {}
 
   async read(uid: string): Promise<ProfileReply> {
     return replyOf(await this.services.vault.read(pathOf(uid)));
@@ -51,6 +55,7 @@ export class Profiles {
   /** Apaga tudo o que é da conta, e ela por último: se algo falha no meio, o token ainda vale para pedir de novo. */
   async remove(uid: string): Promise<void> {
     const { vault, bank, accounts } = this.services;
+    await this.quit(uid);
     await vault.write([pathOf(uid), walletOf(uid)].map((path): Edit => ({ path, fields: null })));
     await bank.patch({ [ROOT.quota(uid).path]: null });
     await accounts.remove(uid);

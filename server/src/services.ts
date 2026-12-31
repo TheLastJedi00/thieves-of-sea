@@ -1,3 +1,4 @@
+import { SCHEMA_VERSION } from '../../src/net/schema';
 import { firebaseAccounts, type Accounts } from './accounts';
 import { Bank } from './bank';
 import { Vault } from './vault';
@@ -11,8 +12,8 @@ export interface Services {
   readonly origins: readonly string[];
   /** Hora, em milissegundos. */
   now(): number;
-  /** Número de 0 a 1. */
-  random(): number;
+  /** Versões do esquema que se aceitam: a de antes também, enquanto o jogo se publica. */
+  readonly versions: readonly number[];
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -49,6 +50,6 @@ export function servicesFrom(env: Env): Services {
     accounts: firebaseAccounts(async () => (await import('firebase-admin/auth')).getAuth(await open())),
     origins: [LOCAL_GAME, ...(env.ALLOWED_ORIGINS ?? '').split(',').map((it) => it.trim()).filter(Boolean)],
     now: Date.now,
-    random: Math.random,
+    versions: [SCHEMA_VERSION - 1, SCHEMA_VERSION].filter((version) => version > 0),
   };
 }
