@@ -69,6 +69,8 @@ const HARBOR_PATTERN = /^[a-z0-9-]{1,40}$/;
 const time = num(0, 4e9, 3);
 /** Hora do servidor, em milissegundos. */
 const serverTime = num(SEA_EPOCH, SEA_EPOCH + 4e12, 0);
+/** Uma hora do servidor lida do banco, ou `null`. */
+export const serverTimeOf = (raw: unknown): number | null => serverTime.read(raw) ?? null;
 const seat = int(0, MAX_PLAYERS - 1);
 const slot = oneOf(SHIP_SLOTS);
 const plane = num(-WORLD_LIMIT, WORLD_LIMIT, 3);
