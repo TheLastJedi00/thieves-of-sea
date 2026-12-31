@@ -85,10 +85,13 @@ export function stormBlow(hull: DamagedHull, damage: ShipDamage, slams: readonly
 
 const BLACK_TICKS = Math.round(BLACK.every / VOYAGE_TICK);
 
-/** O golpe das Águas Negras no passo `tick`, com o navio a `border` (`borderAt`) da linha. Baixos primeiro, em bordos alternados. */
-export function blackBlow(hull: DamagedHull, damage: ShipDamage, border: number, tick: number): Blow | null {
-  if (border <= 0 || tick % BLACK_TICKS !== 0) return null;
-  const turn = tick / BLACK_TICKS;
+/**
+ * O golpe das Águas Negras no passo `tick`, com o navio a `border` (`borderAt`) da linha, que ele cruzou no passo `crossed`.
+ * O primeiro vem 5 s depois dela. Baixos primeiro, em bordos alternados.
+ */
+export function blackBlow(hull: DamagedHull, damage: ShipDamage, border: number, tick: number, crossed: number): Blow | null {
+  if (border <= 0 || tick - Math.max(crossed, tickOf(lastBlow(damage, 'black'))) < BLACK_TICKS) return null;
+  const turn = Math.floor(tick / BLACK_TICKS);
   const holes: number[] = [];
   for (let k = 0; k < (border >= BLACK.deep ? 2 : 1); k++) {
     const side = (turn + k) % 2 === 0 ? 1 : -1;

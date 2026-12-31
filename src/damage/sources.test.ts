@@ -111,7 +111,7 @@ describe.each(HULLS)('Origens dos golpes: $name', ({ hull, config, shape }) => {
       let damage: ShipDamage = whole;
       const blows: number[][] = [];
       for (let tick = 0; tick < 20 * 100; tick++) {
-        const blow = blackBlow(hull, damage, border, tick);
+        const blow = blackBlow(hull, damage, border, tick, 30);
         if (!blow) continue;
         blows.push([tick, ...blow.holes]);
         // A água não conta aqui: só a ordem das vagas.
@@ -121,11 +121,11 @@ describe.each(HULLS)('Origens dos golpes: $name', ({ hull, config, shape }) => {
     };
     expect(run(0)).toEqual([]);
     const single = run(0.1);
-    expect(single.slice(0, 3).map(([tick]) => tick)).toEqual([0, 100, 200]);
+    expect(single.slice(0, 3).map(([tick]) => tick)).toEqual([130, 230, 330]);
     const order = single.map(([, slot]) => hull.slots[slot]);
     const lows = slotsOf(hull, true).length;
     expect(order.slice(0, lows).every(({ low }) => low)).toBe(true);
-    expect(order.slice(0, 4).map(({ side }) => side)).toEqual([1, -1, 1, -1]);
+    expect(order.slice(0, 4).map(({ side }) => side)).toEqual([-1, 1, -1, 1]);
     const double = run(0.5);
     expect(double[0]).toHaveLength(3);
     expect(new Set(double[0].slice(1).map((i) => hull.slots[i].side)).size).toBe(2);
