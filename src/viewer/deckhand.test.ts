@@ -51,7 +51,7 @@ class Mate {
     Object.assign(this.own, stateOf(this.sailor.shipOf()));
     this.tower.litAt = this.sailor.session.lighthouse;
     const target: Target | null = kind && { kind, index, position: { x: 0, y: 0, z: 0 }, room: null, frame: kind === 'beacon' ? 'world' : this.own.frame.id };
-    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false }, this.sailor.t);
+    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false }, this.sailor.t, 0.05);
     this.deckhand.tend(target, actions, this.sailor.t);
   }
 }
@@ -147,6 +147,20 @@ describe('mãos na sessão', () => {
     await run(FUSE_TIME * 1000 + 1000);
     expect([gunner.deckhand.grip.gun, other.own.manned.gun1]).toEqual([null, undefined]);
     expect(net.sailors.map((sailor) => sailor.seen('shot').length)).toEqual([1, 1]);
+  });
+
+  it('a mesa mostra ao outro a vista e o marcador de quem a lê', async () => {
+    const { mates, run } = await crew();
+    const [reader, other] = mates;
+    reader.frame('mapTable', 0, E);
+    await run(500);
+    expect(reader.deckhand.operator.reading).toBe(true);
+    await run(500, (mate) => mate.frame(null, 0, NO_ACTIONS, mate === reader ? { move: { x: 1, y: 0 } } : {}));
+    reader.frame(null, 0, Q);
+    await run(1000);
+    const [seen, view] = [other.own.chart.view!, reader.own.chart.view!];
+    expect([seen.x, seen.z, seen.zoom]).toEqual([expect.closeTo(view.x, 1), expect.closeTo(view.z, 1), view.zoom]);
+    expect(other.own.chart.markers).toHaveLength(1);
   });
 
   it('quem perde o posto numa queda o larga ao voltar', async () => {

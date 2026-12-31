@@ -36,15 +36,20 @@ function moveView(view: ChartView, { look, move, choice }: ChartHands, dt: numbe
   return zoomBy(choice.pick === null ? dragged : zoomTo(dragged, choice.pick), -choice.scroll);
 }
 
+/** O que quem assumiu a mesa faz ao mapa: a vista de agora, e se marca ou desmarca o ponto na mira. Quem acaba de abrir a centra no navio. */
+export function askChart(view: Chart['view'], hands: ChartHands, ship: ShipPlace, dt: number): { readonly view: ChartView; readonly marks: boolean } {
+  return view ? { view: moveView(view, hands, dt), marks: hands.actions.interactAlt.pressed } : { view: centerOn(ship), marks: false };
+}
+
 /**
- * Passa ao mapa o que as mãos fazem. `was` e `operator` são o operador antes e depois de `operate()`
+ * Passa ao mapa de um navio que só este cliente muda o que as mãos fazem. `was` e `operator` são o operador antes e depois de `operate()`
  * neste quadro: quem abre centra o navio, a não ser que já haja alguém lendo, e o último a sair larga a vista.
  */
 export function handleChart(chart: Chart, was: Operator, operator: Operator, hands: ChartHands, ship: ShipPlace, dt: number): { readonly chart: Chart; readonly outcome: MarkerOutcome | null } {
   if (!operator.reading) return { chart: was.reading && hands.people <= 1 ? { ...chart, view: null } : chart, outcome: null };
   if (!was.reading || !chart.view) return { chart: chart.view ? chart : { ...chart, view: centerOn(ship) }, outcome: null };
-  const view = moveView(chart.view, hands, dt);
-  if (hands.actions.interactAlt.pressed) {
+  const { view, marks } = askChart(chart.view, hands, ship, dt);
+  if (marks) {
     const { markers, outcome } = toggleMarker(chart.markers, view);
     return { chart: { view, markers }, outcome };
   }

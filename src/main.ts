@@ -287,7 +287,7 @@ stage.onUpdate((dt) => {
   const aimed = feet && player.target;
   const { mode } = player.body;
   const hungry = player.survival.hungry(now);
-  deckhand.update(own, { target: aimed, hands, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry }, now);
+  deckhand.update(own, { target: aimed, hands, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry }, now, dt);
   dev?.help();
   // Os navios de mentira do painel não têm quem os leve; os do mapa disparam pelo responsável de cada um.
   if (session?.status === 'alone') for (const ship of fleet.others) {

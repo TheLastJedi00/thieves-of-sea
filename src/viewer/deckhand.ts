@@ -1,4 +1,5 @@
-import type { ChartHands } from '../controls/chart-table';
+import { MAX_MARKERS } from '../controls/chart-markers';
+import { askChart, type ChartHands } from '../controls/chart-table';
 import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
 import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
 import { askGear, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
@@ -16,7 +17,7 @@ import type { Battle } from './battle';
 import type { InteractionHud } from './interaction-hud';
 import type { Lighthouse } from './lighthouse';
 import type { Seafarer } from './seafarer';
-import { fighting, type Vessel } from './vessel';
+import { fighting, placeOf, type Vessel } from './vessel';
 
 /** Quanto se espera que o navio confirme um posto já concedido, em segundos. */
 const CONFIRMATION = 2;
@@ -127,7 +128,7 @@ export class Deckhand {
   }
 
   /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */
-  update(own: Vessel, { target, hands, input, look, hungry }: DeckInput, t: number): void {
+  update(own: Vessel, { target, hands, input, look, hungry }: DeckInput, t: number, dt: number): void {
     const { session } = this;
     this.now = t;
     if (!session) return;
@@ -135,7 +136,7 @@ export class Deckhand {
     // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
     const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);
     this.handle(session, own, { target, hands, input, hungry }, t);
-    this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 });
+    this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 }, t, dt);
   }
 
   /** O Farol do Norte, para quem está diante dele. */
@@ -215,7 +216,7 @@ export class Deckhand {
   }
 
   /** Cordas, cabrestante, timão, mesa e luminárias. */
-  private operate(session: Session, own: Vessel, hands: ChartHands & Pick<Hands, 'target'>): void {
+  private operate(session: Session, own: Vessel, hands: ChartHands & Pick<Hands, 'target'>, t: number, dt: number): void {
     const was = this.operator;
     const asked = askPosts(was, { ...hands, moveX: hands.move.x });
     this.operator = asked.operator;
@@ -224,6 +225,13 @@ export class Deckhand {
     if (asked.lamp !== null) void this.order(session, own, { kind: 'lamp', lamp: asked.lamp });
     session.work(this.hand);
     if (asked.dropsAnchor) session.dropAnchor();
+    if (!this.operator.reading) return;
+    const { view, marks } = askChart(own.chart.view, hands, placeOf(own, t), dt);
+    if (view !== own.chart.view) session.moveChart(view);
+    if (marks) void session.toggleMarker(view).then((outcome) => {
+      if (outcome === 'full') this.interaction.announce(`Só cabem ${MAX_MARKERS} marcadores`, this.now);
+      else if (outcome === 'lost') this.interaction.announce('Não deu: tente de novo', this.now);
+    });
   }
 }
 
