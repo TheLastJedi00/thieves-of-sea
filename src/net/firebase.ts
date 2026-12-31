@@ -68,7 +68,7 @@ class FirebaseAccounts implements Accounts {
     const { app } = await this.borrow(this.user);
     const db = getDatabase(app);
     if (this.emulated) connectDatabaseEmulator(db, EMULATORS.host, EMULATORS.database);
-    return new FirebaseTransport(db, () => void deleteApp(app), window);
+    return new FirebaseTransport(db, () => void deleteApp(app), globalThis.window);
   }
 
   async prepareGoogle(): Promise<void> {
