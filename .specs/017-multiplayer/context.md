@@ -397,8 +397,8 @@ firebase.json  emuladores, regras e Hosting
 ### Deploy
 
 1. **Verificação**, em cada PR: tipos, testes do front, da API e das regras nos emuladores, e build.
-2. **Deploy**, no merge na `main`: regras primeiro, depois o front no Firebase Hosting, com conta de serviço em secret do GitHub.
-3. **API**: a Vercel publica a pasta `server/` pela integração com o GitHub. As prévias usam o projeto de teste.
+2. **Deploy**: regras primeiro, depois o front no Firebase Hosting, com conta de serviço em secret do GitHub. O merge na `main` publica em produção, e o envio à branch `teste`, no projeto de teste. Sem segredos ou variáveis, ele se pula com um aviso.
+3. **API**: a Vercel publica a pasta `server/` pela integração com o GitHub. As prévias usam o projeto de teste, e a da branch `teste` tem endereço fixo e público, que o jogo de teste chama.
 
 Regras e API aceitam a versão anterior do front durante a troca.
 
@@ -411,7 +411,8 @@ Regras e API aceitam a versão anterior do front durante a troca.
 5. **Variáveis no GitHub**: `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_CONFIG` e `VITE_API_URL`. Não são segredo: vão no bundle.
 6. **Variáveis na Vercel**, em Preview e Production: `FIREBASE_SERVICE_ACCOUNT` (JSON da conta da API, marcada como sensível), `FIREBASE_DATABASE_URL` e `ALLOWED_ORIGINS`.
 7. Os domínios do jogo na lista de autorizados do login.
-8. Nada mais neste computador: o Java 25 do Android Studio roda os emuladores.
+8. Na Vercel, o endereço fixo da branch `teste` e a exceção dele na proteção de prévias. O passo a passo completo está no `README.md`.
+9. Nada mais neste computador: o Java 25 do Android Studio roda os emuladores.
 
 As chaves JSON nunca entram no repositório nem na conversa.
 
