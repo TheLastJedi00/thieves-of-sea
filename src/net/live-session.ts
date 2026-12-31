@@ -2,6 +2,7 @@ import { aim } from '../combat/cannon';
 import { MAX_FLIGHT, toWorld } from '../combat/flight';
 import type { Chart } from '../controls/chart-table';
 import type { Company } from '../controls/alongside';
+import type { Wounds } from '../controls/ship-controls';
 import type { Seabed } from '../controls/grounding';
 import { refusal, usesHand, type GearOrder, type GearReply } from '../items/orders';
 import { WORLD } from '../player/frames';
@@ -64,6 +65,8 @@ export interface SessionOptions {
   fireOutAt?(): number;
   /** Os outros navios que o próprio pode tocar. Sem isto, os cascos se atravessam. */
   company?(): Company | undefined;
+  /** O dano do navio deste jogador, como a rota e as mãos o sentem. */
+  wounds?(): Wounds | undefined;
   /** Sem rede: um jogador só, sempre responsável, e nada encerra a sessão. */
   readonly alone?: boolean;
 }
@@ -193,6 +196,7 @@ class LiveSession implements Session {
     this.captain = new Captain(this.wire, nodes, this.own, {
       seabed,
       company: options.company,
+      wounds: options.wounds,
       shoot: (shot) => {
         const { changes, id, report } = this.numbered(shot);
         return { changes, tell: () => this.emit({ kind: 'shot', id, seat: this.seat, shot: report }) };
@@ -616,7 +620,7 @@ class LiveSession implements Session {
     if (this.captain.voyage && this.responsible) this.captain.run(t, this.allHands());
     else {
       const { controls } = own.parts;
-      own.rigging.pull(controls, own.model.handling, this.allHands(), idealsOf(controls, own.model, own.placeAt(t), t), t);
+      own.rigging.pull(controls, own.model.handling, this.allHands(), idealsOf(controls, own.model, own.placeAt(t), t), t, this.options.wounds?.());
     }
   }
 

@@ -1,6 +1,6 @@
 import type { Company } from '../controls/alongside';
 import type { Seabed } from '../controls/grounding';
-import { createControls, moor } from '../controls/ship-controls';
+import { createControls, moor, type Wounds } from '../controls/ship-controls';
 import { startVoyage } from '../controls/voyage';
 import type { SeaState } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
@@ -55,6 +55,8 @@ export interface SoloOptions {
   fireOutAt?(): number;
   /** Os outros navios que o próprio pode tocar: só os de mentira, do painel de desenvolvimento. */
   company?(): Company | undefined;
+  /** O dano do navio, como a rota e as mãos o sentem. */
+  wounds?(): Wounds | undefined;
 }
 
 /** O jogo sozinho: a mesma sessão, com um jogador e nenhuma conexão. `server`: o banco dela, para quem ainda vai mexer nele por fora. */

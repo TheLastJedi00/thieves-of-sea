@@ -1,12 +1,22 @@
 import type { Landing } from '../combat/projectiles';
+import type { Grounding } from '../controls/grounding';
 import { sailAngle } from '../controls/sailing';
+import type { Wounds } from '../controls/ship-controls';
+import { VOYAGE_TICK } from '../controls/voyage';
+import { toShip } from '../combat/flight';
 import { dip, pourBack } from '../damage/bucket';
 import { bail, intact, isSunk, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
 import { endTruce, renewed } from '../damage/homecoming';
 import type { DamagedHull } from '../damage/hull';
 import { mendTogether, type Job, type Mender } from '../damage/repair';
-import { shotBlow } from '../damage/sources';
+import { blackBlow, blastBlow, groundBlow, ramBlow, shotBlow, shotKey, stormBlow, type Rigged } from '../damage/sources';
+import { inTruce } from '../damage/truce';
+import { woundsOf } from '../damage/wounds';
 import type { ShipSlot } from '../net/position';
+import type { Slam, SlamShip } from '../sea/slam';
+import type { ShipPlace } from '../sea/ship-motion';
+import { borderAt } from '../world/border';
+import type { Blast } from './battle';
 import { hullOf, type DamageSource } from './flooding';
 import type { Vessel } from './vessel';
 
@@ -30,6 +40,8 @@ export class SoloDamage implements DamageDesk {
   private readonly damages = new Map<Vessel, ShipDamage>();
   private menders: readonly Mender[] = [];
   private blows = 0;
+  /** O passo em que cada navio entrou nas Águas Negras. */
+  private readonly crossed = new Map<Vessel, number>();
 
   /** `before` é chamado em `t`, antes de cada mudança no navio do jogador: o fogão grava o que já assou com a água de até ali. */
   constructor(
@@ -73,11 +85,52 @@ export class SoloDamage implements DamageDesk {
 
   /** O fim de um voo: a bala ou a bomba que acertou `ship`. */
   land(ship: Vessel, landing: Landing, t: number): void {
-    const { data, controls, config } = ship;
-    const state = { angle: (mast: number) => sailAngle(controls, data.masts, mast, landing.impact.t) };
-    const hull = hullOf(config);
-    const blow = shotBlow(hull, this.damages.get(ship) ?? intact(hull, t), { targets: data.rig, state }, landing);
+    this.suffer(ship, t, (hull, damage) => shotBlow(hull, damage, this.rigged(ship, landing.impact.t), landing));
+  }
+
+  /** Um choque de `ship` com o fundo, com uma pedra ou com o navio `other`. */
+  bump(ship: Vessel, shock: Grounding, other: Vessel | null, t: number): void {
+    this.suffer(ship, t, (hull, damage) =>
+      shock.kind === 'ship'
+        ? other && ramBlow(hull, damage, this.rigged(ship, shock.t), shock, String(ship.slot), other.data.profile.plan, inTruce(this.damageOf(other.slot), shock.t))
+        : groundBlow(hull, damage, shock));
+  }
+
+  /** Uma bomba que explodiu na mão ou no canhão, em `ship`. */
+  blast(ship: Vessel, { id, t: at, position }: Omit<Blast, 'ship'>, t: number): void {
+    this.suffer(ship, t, (hull, damage) => blastBlow(hull, damage, this.rigged(ship, at), shotKey({ id, t: at }), at, toShip(ship.frame.poseAt(at), position)));
+  }
+
+  /** As batidas de `ship` nas ondas num passo do relógio. `storm`: a parte de Tempestade no lugar dele. */
+  slam(ship: Vessel, slams: readonly Slam[], points: SlamShip['points'], storm: number, t: number): void {
+    this.suffer(ship, t, (hull, damage) => stormBlow(hull, damage, slams, points, storm));
+  }
+
+  /** `ship` está em `place`: além da borda, as Águas Negras o furam. Chamar a cada quadro. */
+  roam(ship: Vessel, { x, z }: Pick<ShipPlace, 'x' | 'z'>, t: number): void {
+    const border = borderAt(x, z);
+    if (border <= 0) return void this.crossed.delete(ship);
+    const tick = Math.floor(t / VOYAGE_TICK);
+    const crossed = this.crossed.get(ship) ?? tick;
+    this.crossed.set(ship, crossed);
+    this.suffer(ship, t, (hull, damage) => blackBlow(hull, damage, border, tick, crossed));
+  }
+
+  /** O dano de `ship`, como a rota e as mãos o sentem. */
+  woundsOf(ship: Vessel): Wounds | undefined {
+    const damage = this.damages.get(ship);
+    return damage && woundsOf(damage, hullOf(ship.config));
+  }
+
+  /** O golpe que `blowOf` tira do dano de agora, se algum. */
+  private suffer(ship: Vessel, t: number, blowOf: (hull: DamagedHull, damage: ShipDamage) => Blow | null): void {
+    const hull = hullOf(ship.config);
+    const blow = blowOf(hull, this.damages.get(ship) ?? intact(hull, t));
     if (blow) this.hurt(ship, blow, t);
+  }
+
+  private rigged({ data, controls, damage }: Vessel, t: number): Rigged {
+    return { targets: data.rig, state: { angle: (mast) => sailAngle(controls, data.masts, mast, t), isDown: (mast) => Boolean(damage?.masts[mast].fell) } };
   }
 
   /** Conserta tudo sem tábuas: os furos, ou também o mastreamento e o timão. A água fica. */

@@ -204,6 +204,7 @@ function hear(event: SessionEvent): void {
   if (event.kind === 'grounding') {
     const { shock } = event;
     const aboard = player.deck === own;
+    wounds?.bump(own, shock, shock.kind === 'ship' ? fleet.at(Number(shock.other) as ShipSlot) : null, clock.now());
     if (shock.kind !== 'ship') return void (aboard && battle.jolt(shock.strength, shock.t));
     battle.ram(fighting(own), shock, aboard);
     if (!aboard || shock.jolt! < 1) return;
@@ -344,9 +345,18 @@ stage.onUpdate((dt) => {
   battle.victim = inTruce((player.deck as Vessel | null)?.damage, now) ? null : player.victim(own.frame.id, now);
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), fleet.worldOf, items!.fuseTip);
   // Sozinho, só o painel de desenvolvimento quebra navios: em rede, o golpe é do responsável por cada um.
-  if (wounds) for (const landing of battle.landings) {
-    const struck = decks.find(({ frame }) => frame.id === landing.impact.ship);
-    if (struck) wounds.land(struck, landing, now);
+  const blasts = battle.takeBlasts();
+  if (wounds) {
+    const struck = (id: string | null) => decks.find(({ frame }) => frame.id === id);
+    for (const landing of battle.landings) {
+      const ship = struck(landing.impact.ship);
+      if (ship) wounds.land(ship, landing, now);
+    }
+    for (const blast of blasts) {
+      const ship = struck(blast.ship);
+      if (ship) wounds.blast(ship, blast, now);
+    }
+    wounds.roam(own, placeOf(own, now), now);
   }
   const trims = trimsAt(own.controls, data.masts, placeOf(own, now), now);
   const { survival } = player;
@@ -409,7 +419,9 @@ stage.onUpdate((dt) => {
   setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
   // Encalhado ou afundando, o casco não bate nas ondas.
-  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now);
+  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, wounds ? (it, slams) => {
+    if (it.key === own.frame.id) wounds!.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
+  } : undefined);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
@@ -502,7 +514,7 @@ async function sailAlone(id: string): Promise<void> {
   // Fica fora do começo, que só desenha o navio parado.
   const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
-  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity, company: dev ? () => dev.company : undefined }, server);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity, company: dev ? () => dev.company : undefined, wounds: () => wounds?.woundsOf(own) }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);

@@ -1,5 +1,6 @@
 import { companyOf, type Neighbour } from '../controls/alongside';
-import { SEABED, type Seabed } from '../controls/grounding';
+import { SEABED, type Grounding, type Seabed } from '../controls/grounding';
+import type { Wounds } from '../controls/ship-controls';
 import { advance } from '../controls/voyage';
 import { atRest } from '../controls/work';
 import type { ShipId } from '../net/names';
@@ -58,10 +59,11 @@ export function orderRival(rival: ShipState, order: RivalOrder, t: number): Ship
   };
 }
 
-/** Leva o rival até `t`, com os outros navios à volta. */
-export function sailRival(rival: ShipState, others: readonly Neighbour[], t: number, seabed: Seabed = SEABED): ShipState {
+/** Leva o rival até `t`, com os outros navios à volta. `shock` ouve cada batida dele, e `wounds` é o dano que ele leva. */
+export function sailRival(rival: ShipState, others: readonly Neighbour[], t: number, { seabed = SEABED, wounds, shock }: { readonly seabed?: Seabed; readonly wounds?: Wounds; shock?(it: Grounding): void } = {}): ShipState {
   const { config, profile } = dataOf(rival.ship);
-  const { voyage } = advance(rival.voyage, rival.controls, { ...config, profile }, t, seabed, undefined, companyOf(String(rival.slot), others));
+  const { voyage, groundings } = advance(rival.voyage, rival.controls, { ...config, profile }, t, seabed, wounds, companyOf(String(rival.slot), others));
+  if (shock) groundings.forEach(shock);
   return voyage === rival.voyage ? rival : { ...rival, voyage };
 }
 

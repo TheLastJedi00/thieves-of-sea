@@ -29,6 +29,15 @@ describe.each(SHIPS.map((config) => ({ name: config.name, config })))('mãos som
     expect(anchorAt(raised, home - 0.1)).toBeGreaterThan(0);
   });
 
+  it('o dano pesa nas mãos: mastro caído não responde, e o timão quebrado gira pela metade (spec 018)', () => {
+    const wounds = { since: NOW, speedAt: () => 1, turnAt: () => 1, sails: config.masts.map(() => 0), wheel: 0.5 };
+    const hands = [on('sail'), on('helm')];
+    const [well, hurt] = [undefined, wounds].map((it) => workTogether(start, handling, hands, [], NOW, it));
+    expect(well.sails[0].rate).toBeGreaterThan(0);
+    expect(hurt.sails[0].rate).toBe(0);
+    expect(hurt.helm.rate).toBeCloseTo(well.helm.rate / 2);
+  });
+
   it('bordos opostos se anulam, e a vela vai para o de quem é mais', () => {
     expect(workTogether(start, handling, [on('brace', 0, 1), on('brace', 1, -1)], [], NOW)).toBe(start);
     const [three, at] = after([on('brace', 0, 1), on('brace', 1, -1), on('brace', 1, -1)], 1);

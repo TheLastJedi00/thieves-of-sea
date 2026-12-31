@@ -114,6 +114,18 @@ describe.each(HULLS)('O dano na rota: $name', ({ config, hull, shape }) => {
     expect(fight(1.3, shoal)).toEqual(stuck);
   });
 
+  it('com o porão cheio, o navio perde a velocidade em 4 s, e o timão não o vira mais', () => {
+    const sunk = woundsOf(bail(whole, hull, -hull.capacity, T + 30), hull);
+    const start = startVoyage({ x: 0, z: 0, heading: windHeading(windAt(0, 0, T)) }, T);
+    const sailing = advance(start, turning, ship, T + 30, SEA, woundsOf(whole, hull)).voyage;
+    const speedOf = (voyage: Voyage, t: number) => Math.hypot(courseAt(voyage.course, t + 0.05).x - courseAt(voyage.course, t).x, courseAt(voyage.course, t + 0.05).z - courseAt(voyage.course, t).z) / 0.05;
+    expect(speedOf(sailing, T + 30)).toBeGreaterThan(1);
+    const { voyage } = advance(sailing, turning, ship, T + 40, SEA, sunk);
+    // A água é ouvida a cada segundo cheio.
+    expect(speedOf(voyage, T + 35.1)).toBeLessThanOrEqual(DRIFT_SPEED + 1e-6);
+    expect([voyage.course.speed, voyage.course.turn]).toEqual([0, 0]);
+  });
+
   it('com o porão enchendo, a velocidade cai em degraus até o fundo', () => {
     const damage = strike(whole, blow({ holes: slotsOf(hull, true).slice(0, 2) }), hull);
     const end = sinksAt(damage, hull)!;

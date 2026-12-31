@@ -53,6 +53,17 @@ const UP: Vec3 = { x: 0, y: 1, z: 0 };
 const MAX_TICKS = 6;
 const seedOf = (t: number, salt = 0): number => (Math.floor(t * 1000) + salt * 7919) % 2 ** 31;
 
+/** Uma bomba que explodiu na mão ou no canhão. */
+export interface Blast {
+  /** A identidade da explosão, a mesma em todo cliente. */
+  readonly id: string;
+  readonly t: number;
+  /** No mundo. */
+  readonly position: Vec3;
+  /** O `frame.id` do navio em que foi, ou `null` fora de qualquer um. */
+  readonly ship: string | null;
+}
+
 /** Projéteis no ar e tudo o que se vê de um combate: pavios, disparos, explosões, clarões e tremor. */
 export class Battle {
   readonly projectiles = new Projectiles();
@@ -61,6 +72,7 @@ export class Battle {
   victim: Victim | null = null;
   /** Os voos que acabaram neste quadro: deles saem os golpes nos navios. */
   landings: readonly Landing[] = [];
+  private blasts: Blast[] = [];
   private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
   private flashes = new Map<string, { spot: { room: RoomId | null; position: Vector3 }; until: number }>();
@@ -138,7 +150,13 @@ export class Battle {
   }
 
   private blast(shot: string, position: Vec3, ship: FightingShip | null, room: RoomId | null, t: number, by: number | null): void {
+    this.blasts.push({ id: shot, t, position, ship: ship?.key ?? null });
     if (this.victim && t >= this.last - LATE_HARM) this.harms.push({ ...blastHarm(shot, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit), by });
+  }
+
+  /** As bombas que explodiram na mão ou no canhão desde a última chamada: ferem o navio. */
+  takeBlasts(): readonly Blast[] {
+    return this.blasts.splice(0);
   }
 
   /** O que feriu `victim` desde a última chamada. */

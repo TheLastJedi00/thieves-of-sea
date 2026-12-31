@@ -80,7 +80,7 @@ export class Fleet {
         const start = toShip(frame.poseAt(since), from);
         const struck = { ship: frame.id, point, toward: point.x < start.x ? (-1 as const) : (1 as const) };
         if (own ? data.touch(point) : data.hit(point)) return { ...struck, part: 'hull', index: 0 };
-        const rig = own ? null : strikeRig(data.rig, { angle: (mast) => sailAngle(controls, data.masts, mast, t) }, start, point);
+        const rig = own ? null : strikeRig(data.rig, { angle: (mast) => sailAngle(controls, data.masts, mast, t), isDown: (mast) => Boolean(ship.damage?.masts[mast].fell) }, start, point);
         if (rig) return { ...struck, part: rig.part, index: rig.index };
       }
       return null;

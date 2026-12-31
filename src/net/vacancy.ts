@@ -1,6 +1,6 @@
 import type { Company } from '../controls/alongside';
 import { freePlaceNear, SEABED, type Seabed } from '../controls/grounding';
-import { anchorAt, helmAt, yardAt, type ShipControls } from '../controls/ship-controls';
+import { anchorAt, helmAt, yardAt, type ShipControls, type Wounds } from '../controls/ship-controls';
 import { advance, postpone, startVoyage, VOYAGE_TICK, type SailingShip, type Voyage } from '../controls/voyage';
 import { courseAt } from '../sea/ship-motion';
 import { resume } from './route';
@@ -34,10 +34,10 @@ export const isLaidUp = (voyage: Voyage, vanishedAt: number): boolean => voyage.
 
 /**
  * O navio como se encontra ao voltar em `t`: onde sumiu, parado, com as velas recolhidas e nenhum trabalho em curso. Se há
- * outro casco ali (`company`), no lugar livre mais próximo.
+ * outro casco ali (`company`), no lugar livre mais próximo. `wounds`: o dano dele.
  */
-export function layUp(voyage: Voyage, controls: ShipControls, ship: SailingShip, vanishedAt: number, t: number, seabed: Seabed = SEABED, company?: Company): { readonly voyage: Voyage; readonly controls: ShipControls } {
-  const last = advance(resume(voyage, controls, vanishedAt), controls, ship, vanishedAt, seabed, undefined, company).voyage;
+export function layUp(voyage: Voyage, controls: ShipControls, ship: SailingShip, vanishedAt: number, t: number, seabed: Seabed = SEABED, company?: Company, wounds?: Wounds): { readonly voyage: Voyage; readonly controls: ShipControls } {
+  const last = advance(resume(voyage, controls, vanishedAt), controls, ship, vanishedAt, seabed, wounds, company).voyage;
   // Sem ninguém para refazer a rota, os outros o viram seguir a última publicada até ali: vale o que viram, se cabe um navio.
   const seen = courseAt(voyage.course, vanishedAt);
   const place = seabed.contactAt(ship.profile, seen) ? courseAt(last.course, vanishedAt) : seen;

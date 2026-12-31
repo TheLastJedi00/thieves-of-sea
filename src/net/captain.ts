@@ -3,7 +3,7 @@ import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
 import type { Company } from '../controls/alongside';
 import type { Grounding, Seabed } from '../controls/grounding';
 import { trimsAt } from '../controls/sailing';
-import type { ShipControls } from '../controls/ship-controls';
+import type { ShipControls, Wounds } from '../controls/ship-controls';
 import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
@@ -35,6 +35,8 @@ export interface CaptainOptions {
   grounded(shock: Grounding): void;
   /** Os outros navios que se podem tocar, ou nada: aí o navio os atravessa. */
   company?(): Company | undefined;
+  /** O dano do navio, como a rota e as mãos o sentem. */
+  wounds?(): Wounds | undefined;
 }
 
 /** O que só o responsável faz pelo navio: leva a rota adiante, soma as mãos e dispara os canhões. */
@@ -66,11 +68,11 @@ export class Captain {
     const voyage = ship.voyage.value;
     if (!voyage) this.voyage = startVoyage(courseAt(ship.official.course, t), t);
     else if (vanishedAt !== null && t > vanishedAt && isLaidUp(voyage, vanishedAt)) {
-      const rest = layUp(voyage, controls, ship.model, vanishedAt, t, this.options.seabed, this.options.company?.());
+      const rest = layUp(voyage, controls, ship.model, vanishedAt, t, this.options.seabed, this.options.company?.(), this.options.wounds?.());
       this.voyage = rest.voyage;
       // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
       void this.wire.write(this.changesOf(controls, rest.controls));
-    } else this.voyage = takeOver(voyage, controls, ship.model, t, this.options.seabed, this.options.company?.());
+    } else this.voyage = takeOver(voyage, controls, ship.model, t, this.options.seabed, this.options.company?.(), this.options.wounds?.());
     this.echo = voyage;
     this.since = this.ranAt = t;
     this.publishedAt = -Infinity;
@@ -87,16 +89,17 @@ export class Captain {
     const { slot, model } = ship;
     // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
     if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
-    else if (ship.voyage.value && t > this.ranAt + STALL_TIME && t < this.ranAt + LEASE_TIME / 1000) this.voyage = takeOver(ship.voyage.value, ship.parts.controls, model, t, this.options.seabed, this.options.company?.());
+    else if (ship.voyage.value && t > this.ranAt + STALL_TIME && t < this.ranAt + LEASE_TIME / 1000) this.voyage = takeOver(ship.voyage.value, ship.parts.controls, model, t, this.options.seabed, this.options.company?.(), this.options.wounds?.());
     this.ranAt = t;
+    const wounds = this.options.wounds?.();
     const was = this.voyage!;
-    const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed, undefined, this.options.company?.());
+    const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed, wounds, this.options.company?.());
     this.voyage = voyage;
     for (const shock of groundings) if (shock.t >= this.since - LATE_FUSE) this.options.grounded(shock);
     ship.show(t, voyage);
     this.fire(t);
     const { controls } = ship.parts;
-    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(voyage.course, t), t), t);
+    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(voyage.course, t), t), t, wounds);
     const { course } = voyage;
     const { speed, turn, driftX, driftZ } = course;
     this.due ||= course !== was.course;

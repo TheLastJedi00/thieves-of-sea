@@ -99,3 +99,25 @@ it('o navio que volta do naufrágio recomeça no porto, com a âncora no fundo e
   expect([...own().controls.sails.map(({ value }) => value), own().controls.anchor.value, own().controls.helm.value]).toEqual([...first.controls.sails.map(() => 0), 1, 0]);
   session.close();
 });
+
+it('o dano que se dá à sessão pesa na rota e na roda do timão (spec 018)', async () => {
+  let now = Date.UTC(2027, 0, 1);
+  let hurt = false;
+  const server = new LocalServer(() => now);
+  const session = await openSolo({ ship: 'sloop', place: OPEN, deviceNow: () => now, modelOf, wounds: () => (hurt ? { since: seaTime(now), speedAt: () => 0, turnAt: () => 0, sails: [1], wheel: 0.5 } : undefined) }, server);
+  const bench = new SoloBench(server);
+  const self: SelfReport = { body: createBody('ship-0', 0, 3, 0), ship: 0, vitals: createVitals(), killedBy: null, item: null };
+  const run = async (seconds: number) => {
+    for (let past = 0; past < seconds; past += 0.05) {
+      now += 50;
+      session.update(seaTime(now), self);
+      for (let i = 0; i < 50; i++) await Promise.resolve();
+    }
+  };
+  bench.rig({ sails: [atRest(1)], anchor: atRest(0) });
+  await run(6);
+  expect(session.ships[0].voyage.course.speed).toBeGreaterThan(0);
+  hurt = true;
+  await run(1.2);
+  expect(session.ships[0].voyage.course.speed).toBe(0);
+});

@@ -34,7 +34,7 @@ import type { Skies } from './skies';
 import type { SoloBench } from './solo-bench';
 import type { SoloDamage } from './solo-damage';
 import type { Stage } from './stage';
-import { placeOf, primed, toHelm, type Vessel } from './vessel';
+import { placeOf, primed, sinksAt, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
 export interface Workings {
@@ -124,10 +124,15 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     rival = ship && rivalAt(ship, approach, placeOf(own, now), own.data.profile, now);
     showStranger();
   };
+  /** Se o navio deste lugar já afunda: aí não toca em ninguém. */
+  const isLost = (slot: ShipState['slot']): boolean => {
+    const ship = fleet.at(slot);
+    return ship !== null && clock.now() >= sinksAt(ship);
+  };
   /** O navio do jogador e o de teste, como o rival os encontra. */
   const facing = () => {
     const { own } = fleet;
-    return [...(own ? [{ id: String(own.slot), voyage: own.voyage, controls: own.controls, profile: own.data.profile }] : []), ...(stranger ? [neighbourOf(stranger)] : [])];
+    return rival && isLost(rival.slot) ? [] : [...(own && !isLost(own.slot) ? [{ id: String(own.slot), voyage: own.voyage, controls: own.controls, profile: own.data.profile }] : []), ...(stranger && !isLost(stranger.slot) ? [neighbourOf(stranger)] : [])];
   };
   hud.stats.setLine('ram', () => {
     const shock = fleet.own?.voyage.touches?.find((touch) => touch.shock)?.shock;
@@ -143,10 +148,16 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       if (rival) rival = orderRival(rival, order, clock.now());
     },
     sail: (t) => {
-      if (rival) rival = sailRival(rival, facing(), t);
+      if (!rival) return;
+      const [ship, damage] = [fleet.at(rival.slot), wounds()];
+      rival = sailRival(rival, facing(), t, {
+        wounds: ship && damage ? damage.woundsOf(ship) : undefined,
+        shock: (it) => ship && damage?.bump(ship, it, it.other === undefined ? null : fleet.at(Number(it.other) as ShipState['slot']), t),
+      });
     },
     get company() {
-      return rival || stranger ? companyOf(String(fleet.own?.slot ?? 0), [rival, stranger].flatMap((ship) => (ship ? [neighbourOf(ship)] : []))) : undefined;
+      const slot = fleet.own?.slot ?? 0;
+      return (rival || stranger) && !isLost(slot) ? companyOf(String(slot), [rival, stranger].flatMap((ship) => (ship && !isLost(ship.slot) ? [neighbourOf(ship)] : []))) : undefined;
     },
     get traffic() {
       const current = session();
