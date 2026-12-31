@@ -13,7 +13,7 @@ import { obstaclesNear, type Obstacle } from '../world/solids';
 /** Um choque do casco. */
 export interface Grounding {
   readonly t: number;
-  /** `ship`: outro navio, que ainda não existe aqui. */
+  /** `ship`: outro navio (`alongside.ts`). */
   readonly kind: 'bottom' | 'obstacle' | 'ship';
   /** O outro navio, só com `ship`. */
   readonly other?: string;
@@ -25,13 +25,16 @@ export interface Grounding {
   readonly speed: number;
   /** De 0 a 1. */
   readonly strength: number;
+  /** Só com `ship`: a parte de `speed` que este navio sente, pelas massas, e o lugar do outro no espaço dele. */
+  readonly jolt?: number;
+  readonly berth?: ShipPlace;
 }
 
 /** Folga entre o casco e o fundo em que já há contato, em metros. */
 export const TOUCH_DEPTH = 0.3;
 /** Velocidade em que o choque é máximo, e aquela abaixo da qual o navio só para, em m/s. */
 const FULL_SHOCK = 7;
-const LEAST_SHOCK = 0.5;
+export const LEAST_SHOCK = 0.5;
 
 /** O que o casco encontra num lugar, no mundo. */
 export interface Contact {
@@ -206,6 +209,29 @@ export function freePlaceNear(seabed: Seabed, hull: HullProfile, place: ShipPlac
   return place;
 }
 
+/** Leva uma direção do mundo ao espaço de um navio a prumo. */
+const into = ({ heading }: ShipPlace): ((x: number, y: number, z: number) => Vec3) => {
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  return (x, y, z) => ({ x: x * cos + z * sin, y, z: z * cos - x * sin });
+};
+
+/** O choque com outro navio, de quem está em `place`: `point` e `out`, do outro para este, vêm em planta e no mundo. */
+export function shockAt(place: ShipPlace, other: { readonly id: string; readonly place: ShipPlace }, point: { readonly x: number; readonly z: number }, out: { readonly x: number; readonly z: number }, speed: number, jolt: number, t: number): Grounding {
+  const inShip = into(place);
+  const { x, z } = inShip(other.place.x - place.x, 0, other.place.z - place.z);
+  return {
+    t,
+    kind: 'ship',
+    other: other.id,
+    point: inShip(point.x - place.x, 0, point.z - place.z),
+    normal: inShip(out.x, 0, out.z),
+    speed,
+    strength: Math.min(1, jolt / FULL_SHOCK),
+    jolt,
+    berth: { x, z, heading: other.place.heading - place.heading },
+  };
+}
+
 /** O choque de quem ia na rota `course` e encontrou `contact` em `t`, ou `null` se foi só um encosto. */
 export function shockOf(course: ShipCourse, place: ShipPlace, { kind, x, y, z, outX, outZ }: Contact, t: number): Grounding | null {
   const [dx, dz] = [x - place.x, z - place.z];
@@ -216,7 +242,6 @@ export function shockOf(course: ShipCourse, place: ShipPlace, { kind, x, y, z, o
   const [nx, nz] = outX === 0 && outZ === 0 ? [-v.x / pace, -v.z / pace] : [outX, outZ];
   const speed = -(v.x * nx + v.z * nz);
   if (speed < LEAST_SHOCK) return null;
-  const [sin, cos] = [Math.sin(place.heading), Math.cos(place.heading)];
-  const inShip = (wx: number, wy: number, wz: number): Vec3 => ({ x: wx * cos + wz * sin, y: wy, z: wz * cos - wx * sin });
+  const inShip = into(place);
   return { t, kind, point: inShip(dx, y, dz), normal: inShip(nx, 0, nz), speed, strength: Math.min(1, speed / FULL_SHOCK) };
 }
