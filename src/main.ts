@@ -48,7 +48,6 @@ import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
 import { Crew } from './crew/crew';
 import { clearLine, namesFor } from './crew/names';
-import type { MateState } from './net/session';
 import { CrewHud } from './viewer/crew-hud';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
@@ -172,7 +171,7 @@ stage.scene.add(glow);
 const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
     ? new DevPanel(stage, hud, devHooks({
-        hud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands,
+        hud, crewHud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands,
         compile: (sample) => stage.renderer.compile(sample, stage.camera, stage.scene),
         watching: (view) => {
           input.enabled = view !== 'orbit';
@@ -202,7 +201,7 @@ stage.onUpdate((dt) => {
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
   const decks = fleet.ships;
-  const mates: MateState[] = [];
+  const mates = dev?.mates(now) ?? [];
   /** O que as mãos pedem aos postos. */
   let hands: ActionStates = NO_ACTIONS;
   if (dev?.outside) dev.update(dt, ship, read, (x, z) => waterAt(x, z, now), terrainAt);

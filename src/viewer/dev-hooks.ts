@@ -5,33 +5,35 @@ import { advance, postpone, startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
 import { fillHands, restock } from '../items/crew';
 import type { Archipelago } from '../islands/archipelago';
-import type { ShipState } from '../net/session';
+import type { MateState, ShipState } from '../net/session';
 import { createBody, WORLD, type Body } from '../player/frames';
 import { EYE_HEIGHT } from '../player/player';
 import { FULL_HEALTH, heal, hurt } from '../player/vitals';
 import type { SeaClock } from '../sea/clock';
 import { changeSea } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
-import { SHIPS } from '../ships';
-import { HullShape } from '../ships/hull-shape';
-import { ShipLayout } from '../ships/layout';
 import { beaconStand } from '../world/beacon-post';
 import { stormPlace } from '../world/destinations';
 import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
+import { prepareCrew } from '../crew/crew';
+import { deathNotice } from '../crew/notices';
 import type { Battle } from './battle';
+import type { CrewHud } from './crew-hud';
 import type { Deckhand } from './deckhand';
 import type { DevHooks } from './dev-panel';
 import { prepareFleet, type Fleet } from './fleet';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
 import type { Lighthouse } from './lighthouse';
+import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
-import { freshState, placeOf, primed, toHelm, type Vessel } from './vessel';
+import { placeOf, primed, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
 export interface Workings {
   readonly hud: Hud;
+  readonly crewHud: CrewHud;
   readonly clock: SeaClock;
   readonly skies: Skies;
   readonly fleet: Fleet;
@@ -46,25 +48,20 @@ export interface Workings {
   readonly watching: DevHooks['watching'];
 }
 
-/** Um navio parado em `place`, de outra tripulação, como a sessão o daria. */
-function strangerAt(place: ShipPlace, t: number): ShipState {
-  const config = SHIPS.find(({ id }) => id === 'brigantine')!;
-  const { manned, ...state } = freshState(config, new ShipLayout(config, new HullShape(config)), place, t);
-  return { slot: 1, ship: 'brigantine', own: false, ...state, posts: manned, lease: null };
-}
-
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands, compile, watching }: Workings): DevHooks {
+export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands, compile, watching }: Workings): DevHooks {
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
   let lit = true;
   let ready = false;
+  const rehearsal = new Rehearsal();
+  const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
   const probes = new HullProbes();
   let probing = false;
   const showStranger = (): void => {
-    if (stranger && !ready) for (const _ of prepareFleet(compile)) ready = true;
+    if ((stranger || rehearsal.ships.length > 0) && !ready) for (const _ of prepareFleet(compile)) ready = true;
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
-    fleet.sync(stranger ? [stranger] : []);
+    fleet.sync(stranger ? [stranger] : rehearsal.ships);
   };
   /** Leva o navio do jogador a `place`, com ele a bordo. */
   const moveShip = (own: Vessel, place: ShipPlace, t: number): void => {
@@ -106,8 +103,29 @@ export function devHooks({ hud, clock, skies, fleet, player, deckhand, battle, l
       const now = clock.now();
       const { x, z, heading } = placeOf(own, now);
       // De lado para quem olha, para mostrar o costado.
-      stranger = strangerAt({ x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading: heading + Math.PI / 2 }, now);
+      stranger = strangerAt(1, 'brigantine', { x: x + Math.sin(heading) * distance, z: z - Math.cos(heading) * distance, heading: heading + Math.PI / 2 }, now);
       showStranger();
+    },
+    cast: (id) => {
+      const { own } = fleet;
+      if (!own) return;
+      const now = clock.now();
+      if (id === 'full') stranger = null;
+      rehearsal.stage(id, placeOf(own, now), now);
+      own.manned = rehearsal.mannedOn(own.config);
+      showStranger();
+      for (const _ of prepareCrew(matesAt(now)));
+    },
+    matesAt,
+    fell: (cause) => {
+      const now = clock.now();
+      const mates = matesAt(now);
+      const partyOf = (seat: number) => {
+        const mate = mates.find((mate) => mate.seat === seat);
+        return seat === 0 ? { name: '', ship: 0 as const, self: true } : mate ? { name: mate.nickname, ship: mate.ship, self: false } : null;
+      };
+      const notice = deathNotice({ seat: mates[0]?.seat ?? 0, death: { t: now, cause, by: cause === 'ball' ? (mates.at(-1)?.seat ?? null) : null } }, partyOf, 0);
+      if (notice) crewHud.announce(notice, now);
     },
     testLights: (on) => {
       lit = on;
@@ -150,6 +168,7 @@ export function devHooks({ hud, clock, skies, fleet, player, deckhand, battle, l
       hud.stats.setLine('depth', () => (probing && fleet.own ? probes.update(fleet.own.data.profile, placeOf(fleet.own, clock.now())) : ''));
     },
     boarded: (own) => {
+      own.manned = rehearsal.mannedOn(own.config);
       if (probing) probes.show(own.object, own.data.profile);
     },
     restock: () => {
