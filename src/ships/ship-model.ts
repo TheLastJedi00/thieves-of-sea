@@ -125,6 +125,7 @@ function createModel(config: ShipConfig): ShipModel {
       touch: (point) => touchesShip(shape, nav, point),
       stations: shipStations(config, shape, ctx.layout),
       ladders: ctx.layout.ladders,
+      cargoSpots: ctx.layout.cargoSpots,
     },
     geometries: { hull: share(hull), sails: share(ctx.sailGeometry()), rigging: share(ctx.riggingGeometry()), glass: share(glass), moving: share(moving) },
     shafts: ctx.layout.wallOpenings
