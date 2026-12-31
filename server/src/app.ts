@@ -1,8 +1,9 @@
-import express, { type ErrorRequestHandler, type Express, type RequestHandler, type Response } from 'express';
-import type { ApiError, HealthReply } from '../../src/net/api';
+import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler, type Response } from 'express';
+import type { ApiError, HealthReply, KeepRequest, NicknameRequest } from '../../src/net/api';
 import { SCHEMA_VERSION } from '../../src/net/schema';
 import { Refusal } from './errors';
 import { Meter } from './limits';
+import { Profiles } from './profiles';
 import type { Services } from './services';
 
 /** Por quanto tempo a resposta de `/v1/health`, que não pede conta, serve a todos, em segundos. */
@@ -29,11 +30,15 @@ const answer: ErrorRequestHandler = (error: unknown, _request, response, next) =
   response.status(refusal.status).json({ error: { code, message, ...(retryAfter !== undefined && { retryAfter }) } } satisfies ApiError);
 };
 
+/** O corpo, com os campos ainda por conferir. */
+const bodyOf = <T>({ body }: Request): { readonly [K in keyof T]?: unknown } => (typeof body === 'object' && body !== null ? body : {});
+
 /** A conta de quem pede, já conferida. */
-export const uidOf = (response: Response): string => response.locals.uid as string;
+const uidOf = (response: Response): string => response.locals.uid as string;
 
 export function createApp(services: Services): Express {
   const { bank, accounts, origins, now } = services;
+  const profiles = new Profiles(services);
   const meter = new Meter(bank, now);
   const app = express();
   app.disable('x-powered-by');
@@ -68,6 +73,20 @@ export function createApp(services: Services): Express {
     next();
   });
   app.use(express.json({ limit: '8kb' }));
+
+  app.get('/v1/profile', async (_request, response) => {
+    response.json(await profiles.read(uidOf(response)));
+  });
+  app.put('/v1/profile', async (request, response) => {
+    response.json(await profiles.rename(uidOf(response), bodyOf<NicknameRequest>(request).nickname));
+  });
+  app.delete('/v1/profile', async (_request, response) => {
+    await profiles.remove(uidOf(response));
+    response.status(204).end();
+  });
+  app.post('/v1/profile/keep', async (request, response) => {
+    response.json(await profiles.keep(uidOf(response), bodyOf<KeepRequest>(request).drop));
+  });
 
   app.use(() => {
     throw new Refusal('not-found');
