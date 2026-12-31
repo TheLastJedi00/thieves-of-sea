@@ -18,7 +18,7 @@ export const WHEEL = { hub: 1.05, rim: 0.5, handle: 0.7, segments: 12, spokes: 8
 
 export const HELM_PART = 'helm_wheel';
 /** Voltas da roda, do meio a um dos lados. */
-const WHEEL_TURNS = 1.25;
+export const WHEEL_TURNS = 1.25;
 
 /** Pose da roda com o timão em `helm` (-1 a 1): para estibordo, gira no sentido horário de quem a segura. */
 export const helmPose = (config: ShipConfig, shape: HullShape, helm: number): Matrix4 =>
@@ -112,7 +112,7 @@ export function buildStern(ctx: PartContext): void {
   const carvingY = top.y - 0.3;
   const half = shape.transomHalfWidth(carvingY);
   const spacing = 0.6;
-  const count = Math.max(1, Math.floor((2 * half * 0.85) / spacing));
+  const count = ctx.level === 'full' ? Math.max(1, Math.floor((2 * half * 0.85) / spacing)) : 0;
   for (let k = 0; k < count; k++) {
     const x = (k - (count - 1) / 2) * spacing;
     transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim);

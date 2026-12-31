@@ -1,0 +1,436 @@
+import { fuseEnd, type AimAxis, type Cannon } from '../combat/cannon';
+import { MAX_AIRBORNE } from '../combat/projectiles';
+import type { Shot } from '../combat/flight';
+import type { Aground } from '../controls/aground';
+import { ZOOMS, type ChartView } from '../controls/chart';
+import { MAX_MARKERS, type Marker } from '../controls/chart-markers';
+import type { Seat } from '../controls/seat';
+import type { Yard } from '../controls/ship-controls';
+import type { Voyage } from '../controls/voyage';
+import type { Work } from '../controls/work';
+import type { Stove } from '../items/galley';
+import { AMMO, isMeat, ITEM_KINDS, MEATS, type Ammo, type Item, type ItemKind, type Meat } from '../items/items';
+import type { DamageCause } from '../player/damage';
+import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/vitals';
+import { SEA_EPOCH } from '../sea/clock';
+import type { ShipCourse } from '../sea/ship-motion';
+import { as, bool, dictionary, fields, int, list, nullable, num, oneOf, text, tuple, type Codec, type Json } from './codec';
+import { CODE_PATTERN, CREW_SIZE, MAX_MAPS, MAX_PLAYERS, MAX_SHIPS, NICKNAME_PATTERN, SHIP_SLOTS, type ShipId } from './names';
+import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlot } from './position';
+
+/**
+ * Tudo o que passa pelo RTDB: caminhos, formatos e limites. Usado pelo jogo, pela API e pelos testes das regras. Nó
+ * novo exige entrada aqui, regra, teste de recusa e linha na conta de tráfego.
+ *
+ * O que se lê é o que se escreveu arredondado, e escrever de novo não o muda: quem publica usa o valor lido de volta
+ * (`settled`), para fazer a mesma conta que os outros.
+ */
+
+export * from './names';
+
+/** Sobe a cada mudança que uma versão antiga não entende: mapas de versões diferentes não se misturam. */
+export const SCHEMA_VERSION = 1;
+
+const SHIP_IDS = Object.keys(CREW_SIZE) as ShipId[];
+/** A maior tripulação. */
+const MAX_CREW = Math.max(...Object.values(CREW_SIZE));
+
+/** Prazos, em milissegundos. */
+export const LEASE_TIME = 12_000;
+export const LEASE_RENEWAL = 5_000;
+
+/** O que as regras conferem na rota, em m/s, e até onde se vai do centro do mapa, em metros. */
+export const MAX_COURSE_SPEED = 8;
+export const MAX_DRIFT_SPEED = 1.5;
+export const WORLD_LIMIT = 10_000;
+/** Maiores índices dos postos de qualquer navio. */
+const MAX_INDEX = 63;
+const MAX_CANNON = 11;
+/** Mais do que o dobro do básico do Galeão, em cada item e em carnes que já foram ao forno. */
+const MAX_STOCK = 96;
+const MAX_COOKED = 40;
+
+// Nomes.
+export const MAP_ID_PATTERN = /^[A-Za-z0-9]{6}$/;
+export const CREW_ID_PATTERN = /^[A-Za-z0-9]{12}$/;
+export const UID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
+const HARBOR_PATTERN = /^[a-z0-9-]{1,40}$/;
+
+// Peças comuns.
+/** Instante no relógio do mar, em segundos, com milissegundos. */
+const time = num(0, 4e9, 3);
+/** Hora do servidor, em milissegundos. */
+const serverTime = num(SEA_EPOCH, SEA_EPOCH + 4e12, 0);
+/** Uma hora do servidor lida do banco, ou `null`. */
+export const serverTimeOf = (raw: unknown): number | null => serverTime.read(raw) ?? null;
+const seat = int(0, MAX_PLAYERS - 1);
+const slot = oneOf(SHIP_SLOTS);
+const plane = num(-WORLD_LIMIT, WORLD_LIMIT, 3);
+const angle = num(-1e4, 1e4, 6);
+const share = num(0, 1, 6);
+
+const work = (min: number, max: number): Codec<Work> => as(tuple(num(min, max, 6), num(-100, 100, 6), time), ([value, rate, since]) => ({ value, rate, since }), ({ value, rate, since }) => [value, rate, since] as const);
+
+const yard: Codec<Yard> = as(
+  tuple(num(-1, 1, 6), num(-100, 100, 6), time, num(-1, 1, 6)),
+  ([value, rate, since, ideal]) => ({ value, rate, since, ideal }),
+  ({ value, rate, since, ideal }) => [value, rate, since, ideal] as const,
+);
+
+const meat: Codec<Meat> = as(tuple(oneOf(MEATS), num(0, 1e6, 3)), ([kind, cooked]) => ({ kind, cooked }), ({ kind, cooked }) => [kind, cooked] as const);
+const ammo: Codec<Ammo> = as(tuple(oneOf(AMMO), nullable(time)), ([kind, litAt]) => ({ kind, litAt }), ({ kind, litAt }) => [kind, litAt] as const);
+const item: Codec<Item> = {
+  write: (value) => (isMeat(value) ? meat.write(value) : ammo.write(value)),
+  read: (raw) => meat.read(raw) ?? ammo.read(raw),
+};
+
+// O que cada jogador diz de si.
+
+/** O que as mãos operam. Os quatro últimos são da spec 018. */
+export const HAND_POSTS = ['sail', 'brace', 'capstan', 'helm', 'hole', 'stump', 'yard', 'helmMend'] as const;
+export interface Hand {
+  readonly post: (typeof HAND_POSTS)[number];
+  readonly index: number;
+  readonly dir: 1 | -1;
+}
+/** As mãos de um jogador. */
+export interface Hands {
+  readonly work: Hand | null;
+  /** Mandou soltar a âncora: fica até ela descer, para a ordem não se perder na troca de responsável. */
+  readonly dropAnchor: boolean;
+  /** Baldes que já tirou do porão (018): o responsável desconta a diferença. */
+  readonly buckets: number;
+}
+export const IDLE_HANDS: Hands = { work: null, dropAnchor: false, buckets: 0 };
+const hand: Codec<Hand> = as(tuple(oneOf(HAND_POSTS), int(0, MAX_INDEX), oneOf([1, -1])), ([post, index, dir]) => ({ post, index, dir }), ({ post, index, dir }) => [post, index, dir] as const);
+const hands: Codec<Hands> = as(
+  fields({ w: nullable(hand), a: nullable(bool), n: nullable(int(0, 1e9)) }),
+  ({ w, a, n }) => ({ work: w, dropAnchor: a ?? false, buckets: n ?? 0 }),
+  ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets || null }),
+);
+
+export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
+/** A vida de um jogador, como os outros a veem. */
+export interface VitalsReport extends Pick<Vitals, 'health' | 'breath' | 'under' | 'burning'> {
+  /** `by`: lugar de quem o derrubou, ou `null`. */
+  readonly death: { readonly t: number; readonly cause: DamageCause; readonly by: number | null } | null;
+}
+export const reportVitals = ({ health, breath, under, burning, death }: Vitals, by: number | null): VitalsReport => ({ health, breath, under, burning, death: death && { ...death, by } });
+/** A vida de quem volta depois de cair da rede. O que só ele sabia recomeça. */
+export const restoreVitals = ({ death, ...rest }: VitalsReport): Vitals => ({ ...createVitals(), ...rest, death: death && { t: death.t, cause: death.cause } });
+const vitals: Codec<VitalsReport> = as(
+  fields({ h: work(0, FULL_HEALTH), b: work(0, FULL_BREATH), u: nullable(bool), l: nullable(bool), d: nullable(tuple(time, oneOf(CAUSES), nullable(seat))) }),
+  ({ h, b, u, l, d }) => ({ health: h, breath: b, under: u ?? false, burning: l ?? false, death: d && { t: d[0], cause: d[1], by: d[2] } }),
+  ({ health, breath, under, burning, death }) => ({ h: health, b: breath, u: under || null, l: burning || null, d: death && ([death.t, death.cause, death.by] as const) }),
+);
+
+/** Um tiro de canhão ou um arremesso, como todos o recebem. A identidade é `jogador-sequência`. */
+export interface ShotReport extends Omit<Shot, 'id' | 'ammo'> {
+  /** Sequência de quem o publica: dela sai o lugar no anel. */
+  readonly seq: number;
+  readonly item: Item;
+  /** Navio de onde saiu, ou `null` do mundo. */
+  readonly from: ShipSlot | null;
+  readonly thrown: boolean;
+  /** Lugar de quem atirou, se não é quem publica: o tiro de canhão sai pelo responsável do navio. */
+  readonly by: number | null;
+}
+export const SHOT_RING = MAX_AIRBORNE;
+export const shotId = (seat: number, seq: number): string => `${seat}-${seq}`;
+/** Em centímetros e cm/s: quem atira voa com o valor lido de volta, e o voo é o mesmo em todos. */
+const spot = num(-WORLD_LIMIT, WORLD_LIMIT, 2);
+const velocity = num(-200, 200, 2);
+const shot: Codec<ShotReport> = as(
+  fields({ q: int(0, 1e9), f: tuple(time, spot, spot, spot, velocity, velocity, velocity), i: item, e: nullable(time), n: nullable(slot), h: nullable(bool), b: nullable(seat) }),
+  // O fim do pavio só vai se não for o do item.
+  ({ q, f: [t, x, y, z, vx, vy, vz], i, e, n, h, b }) => ({ seq: q, t, position: { x, y, z }, velocity: { x: vx, y: vy, z: vz }, item: i, explodesAt: e ?? fuseEnd(i), from: n, thrown: h ?? false, by: b }),
+  ({ seq, t, position: p, velocity: v, item: i, explodesAt, from, thrown, by }) => ({ q: seq, f: [t, p.x, p.y, p.z, v.x, v.y, v.z] as const, i, e: explodesAt === fuseEnd(i) ? null : explodesAt, n: from, h: thrown || null, b: by }),
+);
+
+/** Onde o jogador está, para quem decide o que escutar: num navio ou num quadrante. */
+export type Whereabouts = ShipSlot | string;
+const quadrant = text(/^[A-T](?:[1-9]|1\d|20)$/);
+const whereabouts: Codec<Whereabouts> = {
+  write: (value) => value,
+  read: (raw) => slot.read(raw) ?? quadrant.read(raw),
+};
+
+// O navio, escrito pelo responsável.
+
+/** Quem é o responsável e quando renovou a concessão, na hora do servidor. */
+export interface Lease {
+  readonly seat: number;
+  readonly at: number;
+}
+const lease: Codec<Lease> = as(fields({ j: seat, t: serverTime }), ({ j, t }) => ({ seat: j, at: t }), (it) => ({ j: it.seat, t: it.at }));
+/** Se a concessão ainda vale. `now` é a hora do servidor, em milissegundos. */
+export const isHeld = (it: Lease | null, now: number): it is Lease => it !== null && now < it.at + LEASE_TIME;
+
+const speed = num(0, MAX_COURSE_SPEED, 6);
+const drift = num(-MAX_DRIFT_SPEED, MAX_DRIFT_SPEED, 6);
+const turn = num(-10, 10, 8);
+/** Os doze números da rota, sempre todos: as regras os leem pela posição. */
+const course: Codec<ShipCourse> = as(
+  tuple(plane, plane, angle, time, speed, speed, time, turn, turn, time, drift, drift),
+  ([x, z, heading, startedAt, fromSpeed, speed, speedAt, fromTurn, turn, turnAt, driftX, driftZ]) => ({ x, z, heading, startedAt, fromSpeed, speed, speedAt, fromTurn, turn, turnAt, driftX, driftZ }),
+  ({ x, z, heading, startedAt, fromSpeed, speed, speedAt = startedAt, fromTurn = 0, turn = 0, turnAt = startedAt, driftX = 0, driftZ = 0 }) =>
+    [x, z, heading, startedAt, fromSpeed, speed, speedAt, fromTurn, turn, turnAt, driftX, driftZ] as const,
+);
+const tick = int(0, 8e10);
+const aground: Codec<Aground> = as(
+  fields({ t: time, s: angle, e: work(0, 1e3), m: nullable(tick) }),
+  ({ t, s, e, m }) => ({ at: t, seaward: s, effort: e, tide: m }),
+  ({ at, seaward, effort, tide }) => ({ t: at, s: seaward, e: effort, m: tide }),
+);
+const rest = tuple(share, num(-1, 1, 6));
+const settling: Codec<Seat> = as(
+  tuple(time, rest, rest),
+  ([at, from, to]) => ({ at, from: { held: from[0], lean: from[1] }, to: { held: to[0], lean: to[1] } }),
+  ({ at, from, to }) => [at, [from.held, from.lean], [to.held, to.lean]] as const,
+);
+/** Rota, encalhe e último passo. O último choque (`k`) e a geração (`g`) chegam com a 018. */
+const voyage: Codec<Voyage> = as(
+  fields({ c: course, p: tick, a: nullable(aground), s: nullable(settling) }),
+  ({ c, p, a, s }) => ({ course: c, tick: p, aground: a, ...(s && { seat: s }) }),
+  ({ course, tick, aground, seat }) => ({ c: course, p: tick, a: aground, s: seat ?? null }),
+);
+
+// O navio, mudado pela tripulação.
+
+/** Postos que só um assume: o timão, a mesa e cada canhão. */
+export type Post = 'helm' | 'table' | `gun${number}`;
+export type CannonCharge = Pick<Cannon, 'load' | 'fuseAt' | 'firedAt'>;
+export type CannonAim = Pick<Cannon, 'yaw' | 'pitch'>;
+const charge: Codec<CannonCharge> = as(
+  fields({ l: nullable(tuple(ammo, time)), f: nullable(time), t: nullable(time) }),
+  ({ l, f, t }) => ({ load: l && { ammo: l[0], since: l[1] }, fuseAt: f, firedAt: t }),
+  ({ load, fuseAt, firedAt }) => ({ l: load && ([load.ammo, load.since] as const), f: fuseAt, t: firedAt }),
+);
+const axis: Codec<AimAxis> = as(tuple(num(-2, 2, 6), oneOf([-1, 0, 1]), time), ([value, dir, since]) => ({ value, dir, since }), ({ value, dir, since }) => [value, dir, since] as const);
+const aim: Codec<CannonAim> = as(tuple(axis, axis), ([yaw, pitch]) => ({ yaw, pitch }), ({ yaw, pitch }) => [yaw, pitch] as const);
+const stove: Codec<Stove> = as(fields({ m: nullable(meat), t: nullable(time) }), ({ m, t }) => ({ meat: m, since: t ?? 0 }), ({ meat, since }) => ({ m: meat, t: meat && since }));
+const chartPoint = num(-WORLD_LIMIT, WORLD_LIMIT, 0);
+const marker: Codec<Marker> = as(tuple(chartPoint, chartPoint), ([x, z]) => ({ x, z }), ({ x, z }) => [x, z] as const);
+const view: Codec<ChartView> = as(tuple(num(-WORLD_LIMIT, WORLD_LIMIT, 1), num(-WORLD_LIMIT, WORLD_LIMIT, 1), oneOf(ZOOMS)), ([x, z, zoom]) => ({ x, z, zoom }), ({ x, z, zoom }) => [x, z, zoom] as const);
+
+// O que só a API escreve.
+
+/** Um navio numa vaga: a reserva guarda a lotação inteira. */
+export interface Berth {
+  readonly crew: string;
+  readonly ship: ShipId;
+  /** Lugares de jogador, de 0 a 11, que são dele. */
+  readonly seats: readonly number[];
+  /** O posto em que nasce: dois que zarpam ao mesmo tempo não escolhem o mesmo. */
+  readonly harbor: string;
+  readonly reservedAt: number;
+}
+export interface MapSlots {
+  readonly version: number;
+  readonly createdAt: number;
+  readonly ships: Readonly<Record<string, Berth>>;
+}
+const berth: Codec<Berth> = as(
+  fields({ t: text(CREW_ID_PATTERN), k: oneOf(SHIP_IDS), j: list(seat, MAX_CREW), p: text(HARBOR_PATTERN), at: serverTime }),
+  ({ t, k, j, p, at }) => ({ crew: t, ship: k, seats: j, harbor: p, reservedAt: at }),
+  ({ crew, ship, seats, harbor, reservedAt }) => ({ t: crew, k: ship, j: seats, p: harbor, at: reservedAt }),
+);
+const version = int(1, 1e6);
+const mapSlots: Codec<MapSlots> = as(
+  fields({ v: version, at: serverTime, n: dictionary(/^[0-3]$/, berth, MAX_SHIPS) }),
+  ({ v, at, n }) => ({ version: v, createdAt: at, ships: n }),
+  (it) => ({ v: it.version, at: it.createdAt, n: it.ships }),
+);
+
+export interface CrewMember {
+  readonly nickname: string;
+  /** Lugar no cais, de 0 a 3, em que registra a presença. */
+  readonly place: number;
+  readonly joinedAt: number;
+}
+/** Uma tripulação no cais ou no mar. */
+export interface Crew {
+  readonly code: string;
+  readonly ship: ShipId;
+  readonly captain: string;
+  readonly createdAt: number;
+  readonly members: Readonly<Record<string, CrewMember>>;
+  /** Onde ela navega, ou `null` no cais. */
+  readonly sailing: { readonly map: string; readonly slot: ShipSlot } | null;
+}
+const nickname = text(NICKNAME_PATTERN);
+const uid = text(UID_PATTERN);
+const member: Codec<CrewMember> = as(
+  fields({ k: nickname, j: int(0, MAX_CREW - 1), at: serverTime }),
+  ({ k, j, at }) => ({ nickname: k, place: j, joinedAt: at }),
+  (it) => ({ k: it.nickname, j: it.place, at: it.joinedAt }),
+);
+const crew: Codec<Crew> = as(
+  fields({ c: text(CODE_PATTERN), s: oneOf(SHIP_IDS), k: uid, at: serverTime, u: dictionary(UID_PATTERN, member, MAX_CREW), m: nullable(tuple(text(MAP_ID_PATTERN), slot)) }),
+  ({ c, s, k, at, u, m }) => ({ code: c, ship: s, captain: k, createdAt: at, members: u, sailing: m && { map: m[0], slot: m[1] } }),
+  (it) => ({ c: it.code, s: it.ship, k: it.captain, at: it.createdAt, u: it.members, m: it.sailing && ([it.sailing.map, it.sailing.slot] as const) }),
+);
+
+export interface MapInfo {
+  readonly version: number;
+  readonly seed: number;
+  readonly createdAt: number;
+}
+/** `seed` por extenso: a 019 o lê por este nome. */
+const mapInfo: Codec<MapInfo> = as(fields({ v: version, seed: int(0, 2 ** 32 - 1), at: serverTime }), ({ v, seed, at }) => ({ version: v, seed, createdAt: at }), (it) => ({ v: it.version, seed: it.seed, at: it.createdAt }));
+
+/** Um jogador do mapa. A roupa (`outfit`) chega com a 019. */
+export interface Player {
+  readonly ship: ShipSlot;
+  readonly seat: number;
+  readonly nickname: string;
+  readonly joinedAt: number;
+}
+const player: Codec<Player> = as(
+  fields({ n: slot, j: seat, k: nickname, at: serverTime }),
+  ({ n, j, k, at }) => ({ ship: n, seat: j, nickname: k, joinedAt: at }),
+  (it) => ({ n: it.ship, j: it.seat, k: it.nickname, at: it.joinedAt }),
+);
+/** Um navio do mapa e o posto onde nasceu. A aparência (`livery`) chega com a 019. */
+export interface ShipInfo {
+  readonly ship: ShipId;
+  readonly crew: string;
+  readonly harbor: string;
+}
+const shipInfo: Codec<ShipInfo> = as(
+  fields({ k: oneOf(SHIP_IDS), t: text(CREW_ID_PATTERN), p: text(HARBOR_PATTERN) }),
+  ({ k, t, p }) => ({ ship: k, crew: t, harbor: p }),
+  ({ ship, crew, harbor }) => ({ k: ship, t: crew, p: harbor }),
+);
+
+/** Pedidos de uma conta no minuto que começou em `since`. */
+export interface Quota {
+  readonly since: number;
+  readonly requests: number;
+  readonly wrongCodes: number;
+}
+const quota: Codec<Quota> = as(
+  fields({ at: serverTime, n: int(0, 1e6), w: nullable(int(0, 1e6)) }),
+  ({ at, n, w }) => ({ since: at, requests: n, wrongCodes: w ?? 0 }),
+  (it) => ({ at: it.since, n: it.requests, w: it.wrongCodes || null }),
+);
+
+// Os caminhos.
+
+/** Um nó do banco: onde fica e como se escreve e se lê. */
+export interface NodeRef<T> {
+  readonly path: string;
+  write(value: T): Json;
+  /** `null` se está vazio ou se não passa na leitura: dado estranho não quebra o quadro. */
+  read(raw: unknown): T | null;
+}
+const node = <T>(path: string, { write, read }: Codec<T>): NodeRef<T> => ({ path, write, read: (raw) => read(raw) ?? null });
+
+/** O valor como os outros o leem. */
+export const settled = <T>({ write, read }: Pick<NodeRef<T>, 'write' | 'read'>, value: T): T => read(write(value)) ?? value;
+
+const postKey = (post: Post): string => (post === 'helm' ? 'h' : post === 'table' ? 'm' : `c${post.slice(3)}`);
+/** Horas de cada conexão de cada lugar, em milissegundos: tudo o que há em `on/{mapa}`. */
+export type Presences = ReadonlyMap<number, Readonly<Record<string, number>>>;
+const connections = dictionary(/^[^/]+$/, serverTime, 32);
+/** Marca, no nome da conexão, o nó em que ela mede o relógio: não é presença. */
+const CLOCK_MARK = '_t';
+/** Um lugar que não passa na leitura não esconde os outros. */
+function readPresences(raw: unknown): Presences {
+  const seats = typeof raw === 'object' && raw !== null ? Object.entries(raw) : [];
+  return new Map(seats.flatMap(([seat, value]) => {
+    const read = Object.entries(connections.read(value) ?? {}).filter(([connection]) => !connection.endsWith(CLOCK_MARK));
+    return read.length > 0 ? [[Number(seat), Object.fromEntries(read)] as const] : [];
+  }));
+}
+const presence = (place: string, seat: number, connection: string): NodeRef<number> => node(`on/${place}/${seat}/${connection}`, serverTime);
+
+/** Nós que não são de um mapa. */
+export const ROOT = {
+  slots: node<Readonly<Record<string, MapSlots>>>('slots', dictionary(MAP_ID_PATTERN, mapSlots, MAX_MAPS)),
+  code: (code: string) => node(`codes/${code}`, text(CREW_ID_PATTERN)),
+  quota: (uid: string) => node(`limits/${uid}`, quota),
+  crew: (id: string) => node(`t/${id}`, crew),
+  /** Presença no cais; a do mapa é `mapNodes(m).presence`. */
+  presence: (crew: string, place: number, connection: string) => presence(crew, place, connection),
+  /** A última saída de um lugar no cais: quem cai a grava em `onDisconnect`. A do mapa é `mapNodes(m).leftAt`. */
+  leftAt: (crew: string, place: number) => node(`off/${crew}/${place}`, serverTime),
+} as const;
+
+/** Os nós de um mapa. `n` é o navio, e `j`, o lugar do jogador. */
+export function mapNodes(id: string) {
+  const at = (...parts: readonly (string | number)[]): string => ['m', id, ...parts].join('/');
+  return {
+    root: at(),
+    info: node(at('a'), mapInfo),
+    /** Hora do servidor em que o farol foi aceso; `seaTime` a leva ao relógio do mar. */
+    beacon: node(at('f'), serverTime),
+    players: node<Readonly<Record<string, Player>>>(at('u'), dictionary(UID_PATTERN, player, MAX_PLAYERS)),
+    player: (uid: string) => node(at('u', uid), player),
+    ship: (n: ShipSlot) => node(at('b', n), shipInfo),
+    presence: (j: number, connection: string) => presence(id, j, connection),
+    /** Onde uma conexão grava a hora do servidor para medir o relógio. */
+    clock: (j: number, connection: string) => presence(id, j, connection + CLOCK_MARK),
+    /** Tudo o que há de presença no mapa, para escutar. */
+    presences: { path: `on/${id}`, read: readPresences },
+    leftAt: (j: number) => node(at('off', j), serverTime),
+
+    /** `now`: instante no relógio do mar, para achar a volta do instante de cada amostra. */
+    position: (j: number, now: () => number): NodeRef<Sample> => ({ path: at('p', j), write: writePosition, read: (raw) => readPosition(raw, now()) }),
+    whereabouts: (j: number) => node(at('l', j), whereabouts),
+    hands: (j: number) => node(at('h', j), hands),
+    item: (j: number) => node(at('i', j), item),
+    vitals: (j: number) => node(at('v', j), vitals),
+    shots: (j: number) => at('s', j),
+    shot: (j: number, seq: number) => node(at('s', j, seq % SHOT_RING), shot),
+
+    lease: (n: ShipSlot) => node(at('q', n), lease),
+    voyage: (n: ShipSlot) => node(at('r', n), voyage),
+    sail: (n: ShipSlot, mast: number) => node(at('c', n, 's', mast), work(0, 1)),
+    yard: (n: ShipSlot, mast: number) => node(at('c', n, 'y', mast), yard),
+    helm: (n: ShipSlot) => node(at('c', n, 'h'), work(-1, 1)),
+    anchor: (n: ShipSlot) => node(at('c', n, 'a'), work(0, 1)),
+
+    stock: (n: ShipSlot, kind: ItemKind) => node(at('e', n, 's', kind), int(0, MAX_STOCK)),
+    cooked: (n: ShipSlot) => node(at('e', n, 'k'), list(meat, MAX_COOKED)),
+    stove: (n: ShipSlot) => node(at('e', n, 'f'), stove),
+    charge: (n: ShipSlot, gun: number) => node(at('e', n, 'c', gun), charge),
+    aim: (n: ShipSlot, gun: number) => node(at('e', n, 'a', gun), aim),
+    lamp: (n: ShipSlot, lamp: number) => node(at('e', n, 'l', lamp), bool),
+    markers: (n: ShipSlot) => node(at('e', n, 'm'), list(marker, MAX_MARKERS)),
+    view: (n: ShipSlot) => node(at('e', n, 'v'), view),
+    /** Lugar de quem assumiu o posto. */
+    post: (n: ShipSlot, post: Post) => node(at('e', n, 'p', postKey(post)), seat),
+
+    // Reservados: o conteúdo e as regras chegam com a 018 e a 019.
+    damage: (n: ShipSlot) => at('d', n),
+    cargo: (cargo: string) => at('g', cargo),
+    find: (spot: string) => at('x', keyOf(spot)),
+    quests: (n: ShipSlot) => at('k', n),
+    livery: (n: ShipSlot) => at('b', n, 'livery'),
+    outfit: (uid: string) => at('u', uid, 'outfit'),
+  } as const;
+}
+export type MapNodes = ReturnType<typeof mapNodes>;
+
+/** O RTDB não aceita ponto em chave: `papagaio-rei.gruta.1` vira `papagaio-rei_gruta_1`. */
+export const keyOf = (name: string): string => name.replaceAll('.', '_');
+
+/** Limites que as regras do banco repetem. */
+export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, itemKinds: ITEM_KINDS } as const;
+
+// Tempo.
+/** Hora do servidor, em milissegundos, no relógio do mar, em segundos; e o contrário. */
+export const seaTime = (serverMs: number): number => (serverMs - SEA_EPOCH) / 1000;
+export const serverMs = (t: number): number => t * 1000 + SEA_EPOCH;
+/** Folga para o relógio de quem escreveu, em segundos. */
+const AHEAD = 1;
+/** Se um instante recebido em `now` não está no futuro nem é mais velho que `age`, em segundos. */
+export const isTimely = (t: number, now: number, age = Infinity): boolean => t <= now + AHEAD && t >= now - age;
+
+// Tráfego.
+/** Bytes do WebSocket e do TLS em cada mensagem. */
+const FRAME_BYTES = 26;
+const encoder = new TextEncoder();
+/** Bytes que se baixam quando o valor de um caminho escutado muda. */
+export const messageBytes = (path: string, value: Json): number => FRAME_BYTES + encoder.encode(JSON.stringify({ t: 'd', d: { b: { p: path, d: value }, a: 'd' } })).length;

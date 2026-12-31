@@ -1,4 +1,4 @@
-import type { HandlingConfig, ShipConfig } from '../ships/types';
+import type { HandlingConfig } from '../ships/types';
 import { atRest, isMoving, setRate, workAt, type Work, type WorkSpec } from './work';
 
 /**
@@ -23,7 +23,7 @@ export interface ShipControls {
 }
 
 export const SAIL_SPEC: WorkSpec = { min: 0, max: 1, stops: [0.5], pause: 0.5 };
-const yardSpec = ({ ideal }: Yard): WorkSpec => ({ min: -1, max: 1, stops: [ideal], pause: 0.5 });
+export const yardSpec = ({ ideal }: Yard): WorkSpec => ({ min: -1, max: 1, stops: [ideal], pause: 0.5 });
 export const HELM_SPEC: WorkSpec = { min: -1, max: 1, stops: [0], pause: 0.4 };
 export const ANCHOR_SPEC: WorkSpec = { min: 0, max: 1, stops: [], pause: 0 };
 
@@ -37,7 +37,7 @@ export const ANCHOR_DROP_TIME = 3;
 /** Quanto abrir a vela é mais rápido que recolhê-la. */
 const OPEN_EASE = 2;
 
-export const createControls = (config: Pick<ShipConfig, 'masts'>, lamps: number): ShipControls => ({
+export const createControls = (config: { readonly masts: readonly unknown[] }, lamps: number): ShipControls => ({
   sails: config.masts.map(() => atRest(0)),
   yards: config.masts.map(() => ({ ...atRest(0), ideal: 0 })),
   helm: atRest(0),

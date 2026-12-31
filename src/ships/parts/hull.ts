@@ -10,6 +10,19 @@ const TAR_LINE = 0.1;
 /** Altura da quilha aparente abaixo do casco. */
 export const KEEL_HEIGHT = 0.18;
 
+/** Com quantas cavernas, fiadas e facetas do espelho o casco se faz. */
+export interface HullDetail {
+  readonly stations: readonly number[];
+  /** Índices em `shape.levels`. */
+  readonly rows: readonly number[];
+  readonly facets: number;
+  /** Alcatrate e quilha. */
+  readonly trimmed: boolean;
+}
+
+/** Tudo o que a forma tem. */
+export const wholeHull = (shape: HullShape): HullDetail => ({ stations: shape.stations(), rows: shape.levels.map((_, i) => i), facets: transomFacets(shape), trimmed: true });
+
 interface GridVertex {
   p: Vector3;
   uv: UV;
@@ -24,7 +37,8 @@ function rowPainter(shape: HullShape, colors: ShipColors): (row: number, topY: n
   const paint = surfacePaint('hullPaint', colors.paint);
   const trim = surfacePaint('trim', colors.trim);
   return (row, topY) => {
-    const level = shape.levels[row];
+    // `row` é o índice em `shape.levels`; além do último, a faixa do coroamento.
+    const level = row < shape.levels.length ? shape.levels[row] : Infinity;
     if (level >= PLANK - 1e-9) return paint;
     if (level >= -1e-9) return trim;
     return topY <= TAR_LINE ? PAINTS.hullTar : PAINTS.hullPlanks;
@@ -47,13 +61,14 @@ function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint, s
  * partir do cintado, então as tábuas acompanham o tosado. As normais são
  * suavizadas entre cavernas vizinhas para o casco parecer arredondado.
  */
-export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors): void {
+export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors, detail = wholeHull(shape)): void {
   const painter = rowPainter(shape, colors);
   const trim = surfacePaint('trim', colors.trim);
-  const stations = shape.stations();
-  const sections = stations.map((s) => shape.section(s));
-  const rows = shape.levels.length;
-  const us = lengthwiseUv(shape, stations, sections);
+  const { stations } = detail;
+  const pick = (section: SectionPoint[]) => detail.rows.map((row) => section[row]);
+  const sections = stations.map((s) => pick(shape.section(s)));
+  const rows = detail.rows.length;
+  const us = lengthwiseUv(shape, stations, sections, detail.rows.findIndex((row) => shape.levels[row] >= 0));
   const inner = railInnerEdge(stations, sections.map((section) => section[rows - 1]));
   // Borda do piche em cada caverna: o nível mais alto abaixo da linha do piche.
   const tarEdge = sections.map((section) => section.filter((p) => p.y <= TAR_LINE).length - 1);
@@ -70,8 +85,8 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
         const [aft, fore] = [tarEdge[i], tarEdge[i + 1]];
         const crossing = j >= Math.min(aft, fore) && j < Math.max(aft, fore);
         const falling = crossing && aft > fore;
-        const below = j < Math.max(aft, fore) ? PAINTS.hullTar : painter(j, Infinity);
-        const above = crossing ? painter(j, Infinity) : below;
+        const below = j < Math.max(aft, fore) ? PAINTS.hullTar : painter(detail.rows[j], Infinity);
+        const above = crossing ? painter(detail.rows[j], Infinity) : below;
         // Triângulo de baixo e, a partir da mesma diagonal, o de cima.
         let cells: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
         if (falling) cells = [cells[3], cells[0], cells[1], cells[2]];
@@ -87,6 +102,7 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
           paints[1],
         );
       }
+      if (!detail.trimmed) continue;
       // Alcatrate: faixa horizontal no topo da amurada, com o veio ao longo do casco.
       const ga = sections[i][rows - 1];
       const gc = sections[i + 1][rows - 1];
@@ -104,8 +120,8 @@ export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors):
     }
   }
 
-  buildTransom(b, shape, painter, trim);
-  buildKeel(b, sections);
+  buildTransom(b, shape, painter, trim, detail);
+  if (detail.trimmed) buildKeel(b, sections);
 }
 
 /** Número de facetas verticais do espelho curvo. */
@@ -116,13 +132,14 @@ export const transomFacets = (shape: HullShape) => (shape.beam >= 8 ? 6 : 4);
  * mesmos níveis da caverna 0. Acima do painel é o espelho com caimento; abaixo, o casco que
  * recua e afina até o codaste. No topo, o coroamento em arco com o alcatrate de popa.
  */
-function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, topY: number) => Paint, trim: Paint): void {
-  const facets = transomFacets(shape);
+function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, topY: number) => Paint, trim: Paint, detail: HullDetail): void {
+  const { facets } = detail;
   const columns = Array.from({ length: facets + 1 }, (_, k) => -1 + (2 * k) / facets);
   const section = shape.section(0);
   // Linhas sem repetição (níveis presos à mesma ponta viram uma linha só).
   const rows: { point: SectionPoint; level: number }[] = [];
-  section.forEach((point, level) => {
+  detail.rows.forEach((level) => {
+    const point = section[level];
     const last = rows[rows.length - 1];
     if (!last || Math.abs(point.y - last.point.y) > 1e-6 || Math.abs(point.x - last.point.x) > 1e-6) rows.push({ point, level });
   });
@@ -148,7 +165,7 @@ function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, t
   const normals = smoothNormals(byColumn, (n) => n);
 
   for (let j = 0; j < grid.length - 1; j++) {
-    const paint = j < rows.length - 1 ? painter(rows[j].level, (grid[j + 1][0].y + grid[j + 1][center].y) / 2) : painter(rows.length, Infinity);
+    const paint = j < rows.length - 1 ? painter(rows[j].level, (grid[j + 1][0].y + grid[j + 1][center].y) / 2) : painter(shape.levels.length, Infinity);
     for (let k = 0; k < facets; k++) {
       const cells: [number, number][] = [[k, j], [k + 1, j], [k + 1, j + 1], [k, j + 1]];
       gridQuad(
@@ -160,6 +177,7 @@ function buildTransom(b: MeshBuilder, shape: HullShape, painter: (row: number, t
     }
   }
 
+  if (!detail.trimmed) return;
   // Alcatrate de popa sobre o arco do coroamento.
   const arch = grid[grid.length - 1];
   for (let k = 0; k < facets; k++) {
@@ -190,9 +208,8 @@ function buildKeel(b: MeshBuilder, sections: SectionPoint[][]): void {
  * da fiada, para a textura não esticar nas bochechas. Os pontos presos à quilha, que não seguem
  * uma fiada, partem do nível de cima.
  */
-function lengthwiseUv(shape: HullShape, stations: number[], sections: SectionPoint[][]): number[][] {
+function lengthwiseUv(shape: HullShape, stations: readonly number[], sections: SectionPoint[][], wale: number): number[][] {
   const us: number[][] = [];
-  const wale = shape.levels.indexOf(0);
   sections.forEach((section, i) => {
     const row = section.map((p, j) => {
       if (stations[i] <= BOW_START) return shape.length / 2 - p.z;
@@ -213,7 +230,7 @@ function lengthwiseUv(shape: HullShape, stations: number[], sections: SectionPoi
  * Borda de dentro do alcatrate em cada caverna: a largura do alcatrate para dentro do casco,
  * medida em planta. Na proa segue a normal da borda, porque ali ela corre de través.
  */
-function railInnerEdge(stations: number[], edge: SectionPoint[]): { x: number; z: number }[] {
+function railInnerEdge(stations: readonly number[], edge: SectionPoint[]): { x: number; z: number }[] {
   return edge.map((p, i) => {
     if (stations[i] <= BOW_START) return { x: Math.max(p.x - RAIL_WIDTH, 0), z: p.z };
     const a = edge[i - 1];
@@ -258,9 +275,9 @@ function smoothNormals(grid: Vector3[][], orient: (n: Vector3) => Vector3): Vect
  * aberturas: as bordas das aberturas viram cavernas do convés, e cada faixa que cruza uma
  * abertura é dividida em pedaços à esquerda e à direita dela.
  */
-export function buildMainDeck(b: MeshBuilder, shape: HullShape, openings: readonly Opening[] = []): void {
+export function buildMainDeck(b: MeshBuilder, shape: HullShape, openings: readonly Opening[] = [], along = shape.stations() as readonly number[]): void {
   const edges = openings.flatMap((o) => [o.s0, o.s1]);
-  const stations = [...new Set([...shape.stations(), ...edges])].sort((a, c) => a - c);
+  const stations = [...new Set([...along, ...edges])].sort((a, c) => a - c);
   for (let i = 0; i < stations.length - 1; i++) {
     const s0 = stations[i];
     const s1 = stations[i + 1];

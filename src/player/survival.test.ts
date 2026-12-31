@@ -5,7 +5,7 @@ import { CURRENT_HOLD, CURRENT_WAIT } from './current';
 import { RESPAWN_TIME } from './death';
 import { createBody } from './frames';
 import { Survival, type Fate } from './survival';
-import { breathAt, FULL_BREATH, FULL_HEALTH, healthAt, hurt } from './vitals';
+import { breathAt, burn, FULL_BREATH, FULL_HEALTH, healthAt, hurt } from './vitals';
 
 const NOW = 31_400_000;
 const STILL: BodyInput = { moveX: 0, moveY: 0 };
@@ -33,6 +33,23 @@ describe('a vida de um quadro ao outro', () => {
       expect(rest).toEqual([]);
       expect([healthAt(survival.vitals, NOW + 8), breathAt(survival.vitals, NOW + 8)]).toEqual([FULL_HEALTH, FULL_BREATH]);
     }
+  });
+
+  it('guarda quem deu o tiro que o matou, só enquanto está morto e só se foi o tiro', () => {
+    const ball = (by: number, t = NOW) => ({ kind: 'ball', distance: 0, t, shot: `${by}-${t}`, by }) as const;
+    const shot = new Survival();
+    shot.struck(ball(4));
+    expect([shot.dead, shot.killedBy]).toEqual([false, null]);
+    shot.struck(ball(5));
+    shot.struck(ball(6));
+    expect([shot.dead, shot.killedBy]).toEqual([true, 5]);
+    play(shot, 8);
+    expect([shot.dead, shot.killedBy]).toEqual([false, null]);
+    // A lava o matou antes de a bala chegar.
+    const burnt = new Survival();
+    burnt.vitals = burn(burnt.vitals, true, NOW - 10);
+    burnt.struck(ball(4));
+    expect([burnt.vitals.death?.cause, burnt.killedBy]).toEqual(['lava', null]);
   });
 
   it('a corrente traz de volta em 10 s com a mesma vida, e mover-se, lutar ou chegar antes a cancela', () => {

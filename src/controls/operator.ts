@@ -4,7 +4,7 @@ import type { HandlingConfig } from '../ships/types';
 import { anchorAt, anchorGrip, braceYards, dropAnchor, haulSail, raiseAnchor, sailAt, steer, toggleLamp, yardAt, type AnchorGrip, type ShipControls } from './ship-controls';
 
 /** Trabalho contínuo em curso, dividido por `people`. */
-interface Task {
+export interface Task {
   readonly kind: 'sail' | 'brace' | 'capstan' | 'helm';
   readonly index: number;
   readonly dir: 1 | -1;
@@ -67,28 +67,46 @@ function apply(controls: ShipControls, handling: HandlingConfig, { kind, index, 
   return steer(controls, on ? dir : 0, t);
 }
 
-/**
- * Passa o que as mãos fazem aos controles do navio. O estado só muda quando alguém começa ou para:
- * é o que haverá para transmitir. Largar o posto, ou perdê-lo da mira, para o trabalho.
- */
-export function operate(operator: Operator, controls: ShipControls, handling: HandlingConfig, hands: Hands, t: number): { operator: Operator; controls: ShipControls } {
-  const { target, actions, ideals = [] } = hands;
-  let { steering, reading } = operator;
-  let next = controls;
-  if (actions.interact.pressed) {
-    if (steering || reading) steering = reading = false;
-    else if (target?.kind === 'helm') steering = true;
-    else if (target?.kind === 'mapTable') reading = true;
-    else if (target?.kind === 'lamp') next = toggleLamp(next, target.index);
-  }
+/** O que as mãos fizeram nos postos neste quadro: a parte delas, já feita, e o que pedem ao navio, que é de todos. */
+export interface PostsAsked {
+  /** Quem larga o timão ou a mesa já os largou; quem os quer só os tem com a resposta (`assume`). */
+  readonly operator: Operator;
+  readonly want: 'helm' | 'table' | null;
+  readonly lamp: number | null;
+  readonly dropsAnchor: boolean;
+}
+
+/** Lê os botões com o que há na mira. Não muda o navio: diz o que lhe pedir. */
+export function askPosts(operator: Operator, hands: Hands): PostsAsked {
+  const { target, actions } = hands;
+  const { pressed } = actions.interact;
+  const free = pressed || !holdsBody(operator);
+  const [steering, reading] = [operator.steering && !pressed, operator.reading && !pressed];
+  const asks = pressed && !holdsBody(operator);
   const task = reading ? null : taskOf(steering, hands);
+  return {
+    operator: steering === operator.steering && reading === operator.reading && sameTask(task, operator.task) ? operator : { steering, reading, task },
+    want: !asks ? null : target?.kind === 'helm' ? 'helm' : target?.kind === 'mapTable' ? 'table' : null,
+    lamp: asks && target?.kind === 'lamp' ? target.index : null,
+    dropsAnchor: free && target?.kind === 'capstan' && actions.interactAlt.pressed && !task,
+  };
+}
+
+/** O timão ou a mesa já são deste jogador. */
+export const assume = (post: 'helm' | 'table'): Operator => ({ steering: post === 'helm', reading: post === 'table', task: null });
+
+/** Passa o que as mãos fazem aos controles de um navio que só este cliente muda. O estado só muda quando alguém começa ou para. */
+export function operate(operator: Operator, controls: ShipControls, handling: HandlingConfig, hands: Hands, t: number): { operator: Operator; controls: ShipControls } {
+  const { ideals = [] } = hands;
+  const asked = askPosts(operator, hands);
+  const { task } = asked.operator;
+  let next = asked.lamp === null ? controls : toggleLamp(controls, asked.lamp);
   if (!sameTask(task, operator.task)) {
     if (operator.task) next = apply(next, handling, operator.task, false, ideals, t);
     if (task) next = apply(next, handling, task, true, ideals, t);
   }
-  if (!steering && !reading && target?.kind === 'capstan' && actions.interactAlt.pressed && !task) next = dropAnchor(next, t);
-  if (steering === operator.steering && reading === operator.reading && sameTask(task, operator.task)) return { operator, controls: next };
-  return { operator: { steering, reading, task }, controls: next };
+  if (asked.dropsAnchor) next = dropAnchor(next, t);
+  return { operator: asked.want ? assume(asked.want) : asked.operator, controls: next };
 }
 
 /** Larga o que se segura, onde está: a corda, o timão, o mapa. A rota já foi levada até `t` com os controles antigos. */

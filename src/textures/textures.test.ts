@@ -1,9 +1,10 @@
 import { ShaderLib } from 'three';
 import { describe, expect, it } from 'vitest';
+import { FOLK } from './folk-art';
 import { heightToNormals } from './normal-map';
 import { PixelArt, Rng, hex, organicField, shiftRGB, type Material } from './pixel-art';
 import { createSurfaceMaterial } from './surface-material';
-import { arrayTextureBytes, generateSurfaceData, getSurfaceTextures } from './surface-textures';
+import { arrayTextureBytes, generateSurfaceData, getSurfaceTextures, repaint } from './surface-textures';
 import { DECALS, LAYER_SIZE, SURFACES, TEXELS_PER_METER, decalSize, drawSurface, surfaceLayer } from './surfaces';
 
 /** Orçamento de memória das texturas (spec 004): cor + normais, com mipmaps. */
@@ -103,6 +104,9 @@ describe('heightToNormals', () => {
   });
 });
 
+/** O catálogo com a camada das pessoas já pintada. */
+const PAINTED = SURFACES.map((def) => (def.name === FOLK.name ? FOLK : def));
+
 describe('catálogo de superfícies', () => {
   const data = generateSurfaceData();
 
@@ -133,6 +137,18 @@ describe('catálogo de superfícies', () => {
     expect(wrong).toEqual([]);
   });
 
+  it('a camada das pessoas nasce lisa e é pintada por cima, sem tocar nas outras', () => {
+    const { color, normal } = getSurfaceTextures();
+    const pixels = color.image.data as Uint8Array;
+    const at = surfaceLayer('folk') * LAYER_SIZE ** 2 * 4;
+    const versions = [color.version, normal.version];
+    expect(pixels.every((value, i) => value === data.color[i])).toBe(true);
+    repaint(FOLK);
+    const painted = generateSurfaceData([FOLK]).color;
+    expect(pixels.every((value, i) => value === (i < at ? data.color[i] : painted[i - at]))).toBe(true);
+    expect([color.version, normal.version]).toEqual(versions.map((version) => version + 1));
+  });
+
   it('é determinístico', () => {
     const again = generateSurfaceData();
     expect(again.color).toEqual(data.color);
@@ -140,7 +156,7 @@ describe('catálogo de superfícies', () => {
   });
 
   it('cada superfície tem relevo e alguma variação de cor', () => {
-    for (const def of SURFACES) {
+    for (const def of PAINTED) {
       const art = drawSurface(def);
       const heights = new Set(art.height);
       const colors = new Set<number>();
@@ -182,7 +198,7 @@ describe('catálogo de superfícies', () => {
 
   it('todo decalque tem desenho e relevo próprios', () => {
     for (const [name, decal] of Object.entries(DECALS)) {
-      const art = drawSurface(SURFACES[surfaceLayer(decal.surface)]);
+      const art = drawSurface(PAINTED[surfaceLayer(decal.surface)]);
       const colors = new Set<string>();
       const heights = new Set<number>();
       for (let y = decal.y; y < decal.y + decal.h; y++) {

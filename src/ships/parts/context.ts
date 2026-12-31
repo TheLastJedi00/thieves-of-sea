@@ -6,7 +6,10 @@ import { ShipLayout, detailScale } from '../layout';
 import { openingVolume, type WallOpening } from '../openings';
 import { FIXED_PART, PART_ATTRIBUTE } from '../part-poses';
 import { FLUTTER, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePhase, type SailEdges, type SailVertex } from '../sail-shape';
+import type { ShipLevel } from '../ship-level';
 import type { ShipConfig } from '../types';
+import { ROPE_COLOR } from '../paints';
+import { wholeHull, type HullDetail } from './hull';
 
 const UP = new Vector3(0, 1, 0);
 const WHITE = new Color('#ffffff');
@@ -45,19 +48,25 @@ export interface SailSpec {
   edges: SailEdges;
 }
 
+/** Lados das peças redondas em cada nível, e a largura das fitas que fazem as vezes dos cabos. */
+const MAX_SIDES: Record<ShipLevel, number> = { full: Infinity, mid: 6, far: 3 };
+const STRAND = 0.05;
+/** Grade das velas do vulto. */
+const FAR_GRID = [2, 2] as const;
+
 /** Tudo o que as peças precisam para se construir: um builder por material, cordame e pontos de referência. */
 export class PartContext {
   /** Peças opacas (casco, convés, mastros, canhões...). */
-  readonly solid = new MeshBuilder();
+  readonly solid: MeshBuilder;
   /** Velas e bandeira (dupla face, cor clara). */
   readonly sails = new MeshBuilder();
   /** Peças que se movem: portas, roda do timão, cabrestante e âncora. Construídas com `part()`. */
-  readonly moving = new MeshBuilder();
+  readonly moving: MeshBuilder;
   /** Pares de pontos do cordame (LineSegments). */
   readonly rigging: number[] = [];
   readonly anchors: AnchorSpec[] = [];
   /** Nomes das peças móveis, na ordem das linhas da textura de poses. */
-  readonly partNames: string[] = [FIXED_PART];
+  readonly partNames: string[];
   private readonly movingParts: number[] = [];
   private readonly sailParts: number[] = [];
   private readonly furled = { position: [] as number[], normal: [] as number[], uv: [] as number[] };
@@ -68,22 +77,56 @@ export class PartContext {
   /** Fator de escala de detalhes em relação a um navio de 22 m. */
   readonly detailScale: number;
   /** Disposição de canhões, escotilha, escadas e aberturas, calculada antes da geometria. */
+  readonly level: ShipLevel;
   readonly layout: ShipLayout;
+  /** Cavernas e fiadas com que o costado e os conveses se fazem. */
+  readonly hull: HullDetail;
 
   constructor(
     readonly config: ShipConfig,
     readonly shape: HullShape,
+    /** De longe, o casco é mais simples, e o layout e as peças móveis são os do navio inteiro. */
+    far?: Pick<PartContext, 'level' | 'layout' | 'partNames' | 'hull'>,
   ) {
     this.detailScale = detailScale(config);
-    this.layout = new ShipLayout(config, shape);
+    this.level = far?.level ?? 'full';
+    this.layout = far?.layout ?? new ShipLayout(config, shape);
+    this.partNames = [...(far?.partNames ?? [FIXED_PART])];
+    this.solid = new MeshBuilder(MAX_SIDES[this.level]);
+    this.moving = new MeshBuilder(MAX_SIDES[this.level]);
+    this.hull = far?.hull ?? wholeHull(shape);
   }
 
   line(...ends: [RopeEnd, RopeEnd]): void {
-    for (const end of ends) {
-      const { at, part, furled = at } = end instanceof Vector3 ? { at: end, part: FIXED_PART } : end;
+    if (this.level === 'far') return;
+    const tied = ends.map((end) => (end instanceof Vector3 ? { at: end, part: FIXED_PART, furled: end } : { furled: end.at, ...end }));
+    if (this.level === 'mid') return this.strand(tied);
+    for (const { at, part, furled } of tied) {
       this.rigging.push(...at.toArray());
       this.ropeFurled.push(...furled.toArray());
       this.ropeParts.push(this.partRow(part));
+    }
+  }
+
+  /** Cabo visto de longe: uma fita na malha das velas, com cada ponta na sua peça. */
+  private strand(ends: readonly { at: Vector3; part: string; furled: Vector3 }[]): void {
+    const [a, b] = ends;
+    const along = b.at.clone().sub(a.at);
+    // De lado para quem olha do mar.
+    const across = along.clone().cross(new Vector3(1, 0, 0)).setLength(STRAND / 2);
+    const corner = (k: number, side: number) => ends[k].at.clone().addScaledVector(across, side);
+    const length = along.length();
+    const uvs = [[0, 0], [STRAND, 0], [STRAND, length], [0, length]] as const;
+    const corners = [corner(0, -1), corner(0, 1), corner(1, 1), corner(1, -1)] as const;
+    const normal = new Vector3().crossVectors(across, along).normalize();
+    this.sails.quad(...corners, { layer: surfaceLayer('darkWood'), tint: ROPE_COLOR }, { uvs });
+    for (const k of [0, 1, 2, 0, 2, 3]) {
+      const { at, part, furled } = k < 2 ? a : b;
+      this.furled.position.push(...corners[k].clone().sub(at).add(furled).toArray());
+      this.furled.normal.push(...normal.toArray());
+      this.furled.uv.push(...uvs[k]);
+      this.sway({ bulge: new Vector3(), flat: normal, flutter: 0, phase: 0 });
+      this.sailParts.push(this.partRow(part));
     }
   }
 
@@ -111,7 +154,8 @@ export class PartContext {
   }
 
   /** Vela com a forma recolhida: um rolo ao longo da borda presa. Retorna os punhos p00 e p10 para os cabos. */
-  sail({ part, corners: [p00, p10, p01, p11], grid, bulge, paint, furl, roll, edges }: SailSpec): [RopeEnd, RopeEnd] {
+  sail({ part, corners: [p00, p10, p01, p11], grid: fine, bulge, paint, furl, roll, edges }: SailSpec): [RopeEnd, RopeEnd] {
+    const grid = this.level === 'far' ? FAR_GRID : fine;
     const [from, to] = furl === 'head' ? [p01, p11] : [p00, p01];
     const axis = to.clone().sub(from).normalize();
     // Da borda presa para dentro do pano, no plano da vela.
@@ -204,8 +248,9 @@ export class PartContext {
     });
   }
 
-  /** Executa `build` abrindo, na geometria, os vãos das paredes indicadas. */
+  /** Executa `build` abrindo, na geometria, os vãos das paredes indicadas. De longe, eles são só pintados (`paintOpenings`). */
   withOpenings(walls: readonly WallOpening['wall'][], build: () => void): void {
+    if (this.level !== 'full') return build();
     const openings = this.layout.wallOpenings.filter((o) => walls.includes(o.wall));
     this.solid.cutting(openings.map(openingVolume), build);
   }

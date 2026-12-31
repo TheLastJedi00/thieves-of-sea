@@ -3,6 +3,9 @@ import { HOURS, type HourChoice } from '../atmosphere/day';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
+import type { MateState, ShipState } from '../net/session';
+import type { TrafficReport } from '../net/traffic';
+import type { DamageCause } from '../player/damage';
 import type { SeaChoice } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { SEA_STATES } from '../sea/waves';
@@ -11,7 +14,10 @@ import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
+import type { Cast } from './rehearsal';
+import { FAIR, RoughNetwork, type Weather } from './rough-network';
 import type { Stage } from './stage';
+import type { Vessel } from './vessel';
 
 const ORBIT_FOV = 50;
 /** Salto do navio que leva junto a câmera livre, e a altura dela na chegada, em metros. */
@@ -25,7 +31,20 @@ const OUTSIDE = [
   { id: 'free', label: 'Livre' },
 ] as const;
 
+/** Redes para provar o jogo. A última é a do `context.md` da spec 017. */
+const NETWORKS: Readonly<Record<string, { readonly label: string; readonly weather: Weather }>> = {
+  fair: { label: 'Rede boa', weather: FAIR },
+  far: { label: '300 ms', weather: { delay: 300, jitter: 0, loss: 0 } },
+  rough: { label: '300 ms e perda', weather: { delay: 300, jitter: 100, loss: 0.05 } },
+};
+
 export interface DevHooks {
+  /** O que a sessão em rede já baixou, ou `null` sozinho. */
+  readonly traffic: TrafficReport | null;
+  /** Os navios de mentira. */
+  readonly ships: readonly ShipState[];
+  /** Põe pessoas de mentira a ajudar no que o jogador faz. Chamado a cada quadro. */
+  help(count: number): void;
   /** Leva o jogador a um ponto de partida do navio. */
   goTo(view: FirstPersonView): void;
   /** Leva o navio, parado, a outro lugar do mapa, ou à beira da tempestade mais próxima. */
@@ -38,6 +57,12 @@ export interface DevHooks {
   advanceClock(minutes: number): void;
   /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
   testShip(distance: number | null): void;
+  /** Escolhe os jogadores e navios simulados. */
+  cast(id: Cast): void;
+  /** Os jogadores simulados, como estão em `t`. */
+  matesAt(t: number): MateState[];
+  /** Mostra o aviso de que o primeiro deles caiu, por `cause`. */
+  fell(cause: DamageCause): void;
   /** Acende ou apaga todas as luzes do navio de teste. */
   testLights(on: boolean): void;
   /** Acende agora o Farol do Norte, ou o apaga. */
@@ -50,6 +75,8 @@ export interface DevHooks {
   runAshore(): void;
   /** Fere em 30, cura ou acaba com o fôlego. */
   ail(what: 'hurt' | 'heal' | 'breathless'): void;
+  /** O jogador está noutro navio. */
+  boarded(ship: Vessel): void;
   /** Mostra a profundidade e os pontos do casco que a sondam. */
   showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
@@ -87,13 +114,20 @@ function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
   return list;
 }
 
+/** O tráfego da sessão: quanto baixou, a média por hora e os tipos de mensagem mais comuns. */
+export function trafficLine(report: TrafficReport | null): string {
+  if (!report) return 'Rede: sozinho';
+  const kinds = Object.entries(report.messages).sort(([, a], [, b]) => b - a).slice(0, 4);
+  return `Rede ${(report.bytes / 1000).toFixed(0)} kB · ${report.perHour.toFixed(1)} MB/h · ${kinds.map(([kind, count]) => `${kind} ${count}`).join(' · ')}`;
+}
+
 /**
  * Painel de desenvolvimento, só com `?dev` no endereço e fora do build de produção: câmera em
  * órbita ou livre, pontos de partida, lugares do mapa, mar e hora impostos, relógio e ajudantes simulados nos postos.
  */
 export class DevPanel {
   /** Pessoas que ajudam o jogador no posto em que ele trabalha. */
-  helpers = 0;
+  private helpers = 0;
   readonly orbit: OrbitCamera;
   readonly free: FreeCamera;
   /** Onde o navio estava no último quadro da câmera livre. */
@@ -122,6 +156,17 @@ export class DevPanel {
       hud.dev,
       '',
     );
+    const network = new RoughNetwork();
+    network.install(window);
+    hud.createSelector(
+      'Rede',
+      Object.entries(NETWORKS).map(([id, { label }]) => ({ id, label })),
+      (id) => (network.weather = NETWORKS[id].weather),
+      hud.dev,
+      'fair',
+    );
+    hud.createSelector('Conexão', [{ id: 'up', label: 'Conectado' }, { id: 'down', label: 'Queda' }], (id) => (network.down = id === 'down'), hud.dev, 'up');
+    hud.stats.setLine('traffic', () => trafficLine(hooks.traffic));
     hud.createSelector(
       'Ajudantes',
       [0, 1, 2, 3].map((n) => ({ id: String(n), label: n === 0 ? 'Sozinho' : `+${n}` })),
@@ -129,6 +174,23 @@ export class DevPanel {
         this.helpers = Number(id);
       },
       hud.dev,
+    );
+    hud.createSelector(
+      'Gente simulada',
+      [{ id: 'none', label: 'Ninguém' }, { id: 'crew', label: 'Tripulação' }, { id: 'near', label: 'Posturas a 5 m' }, { id: 'far', label: 'A 30 m' }, { id: 'full', label: '4 navios e 12 pessoas' }] satisfies { id: Cast; label: string }[],
+      (id) => {
+        if (id === 'full') other.select('');
+        hooks.cast(id as Cast);
+      },
+      hud.dev,
+      'none',
+    );
+    hud.createSelector(
+      'Avisos',
+      [{ id: 'drown', label: 'Aviso: afogado' }, { id: 'lava', label: 'Aviso: lava' }, { id: 'ball', label: 'Aviso: derrubado' }] satisfies { id: DamageCause; label: string }[],
+      (id) => id && hooks.fell(id as DamageCause),
+      hud.dev,
+      '',
     );
     const other = hud.createSelector(
       'Navio de teste',
@@ -203,6 +265,21 @@ export class DevPanel {
     );
   }
 
+  /** Os navios de mentira. */
+  get ships(): readonly ShipState[] {
+    return this.hooks.ships;
+  }
+
+  /** Os ajudantes seguem as mãos do jogador, já como estão neste quadro. */
+  help(): void {
+    this.hooks.help(this.helpers);
+  }
+
+  /** Os jogadores simulados. */
+  mates(t: number): MateState[] {
+    return this.hooks.matesAt(t);
+  }
+
   /** A câmera está fora dos olhos do jogador. */
   get outside(): boolean {
     return this.view === 'orbit' || this.view === 'free';
@@ -226,9 +303,10 @@ export class DevPanel {
   }
 
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
-  setShip(ship: Object3D): void {
-    this.ship = ship;
-    const views = viewsOf(ship);
+  setShip(ship: Vessel): void {
+    this.ship = ship.object;
+    this.hooks.boarded(ship);
+    const views = viewsOf(ship.object);
     this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);
     this.camera.select(this.view === 'orbit' || this.view === 'free' || views.includes(this.view) ? this.view : 'captain');
   }

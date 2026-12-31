@@ -121,6 +121,21 @@ export const DECALS = {
   bomb: { surface: 'items', x: 96, y: 88, w: 32, h: 16 },
   pan: { surface: 'items', x: 96, y: 104, w: 32, h: 16 },
   bone: { surface: 'items', x: 96, y: 120, w: 32, h: 8 },
+  /** Gente (`folk`): rostos, o que vai na cabeça e as roupas, claros para receber tinta. O resto da camada é da spec 019. */
+  face0: { surface: 'folk', x: 0, y: 0, w: 16, h: 16 },
+  face1: { surface: 'folk', x: 16, y: 0, w: 16, h: 16 },
+  face2: { surface: 'folk', x: 32, y: 0, w: 16, h: 16 },
+  face3: { surface: 'folk', x: 48, y: 0, w: 16, h: 16 },
+  hair: { surface: 'folk', x: 64, y: 0, w: 16, h: 16 },
+  beard: { surface: 'folk', x: 80, y: 0, w: 16, h: 16 },
+  kerchief: { surface: 'folk', x: 96, y: 0, w: 16, h: 16 },
+  hat: { surface: 'folk', x: 112, y: 0, w: 16, h: 16 },
+  shirt: { surface: 'folk', x: 0, y: 32, w: 32, h: 32 },
+  trousers: { surface: 'folk', x: 32, y: 32, w: 32, h: 32 },
+  /** Bota de cano alto nos 26 pixels de baixo e, em cima dela, o cinto. */
+  boots: { surface: 'folk', x: 64, y: 32, w: 32, h: 26 },
+  belt: { surface: 'folk', x: 64, y: 58, w: 32, h: 6 },
+  skin: { surface: 'folk', x: 96, y: 32, w: 32, h: 32 },
 } as const satisfies Record<string, DecalDef>;
 
 export type DecalName = keyof typeof DECALS;
@@ -213,6 +228,8 @@ export const SURFACES = [
     drawPan(art, rng, DECALS.pan);
     drawBone(art, rng, DECALS.bone);
   }),
+  /** Gente: rostos e roupas dos jogadores, dos vendedores e da loja. Fica lisa até alguém pintar `FOLK` por cima. */
+  surface('folk', 163, 0.8, (art) => art.fill({ color: [0, 0, 0], height: 0.5 })),
 ] as const satisfies readonly SurfaceDef[];
 
 export type SurfaceName = (typeof SURFACES)[number]['name'];

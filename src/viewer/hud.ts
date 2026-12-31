@@ -11,6 +11,7 @@ export interface Selector {
   select(id: string): void;
   /** Mostra só estas opções. */
   offer(ids: readonly string[]): void;
+  visible: boolean;
 }
 
 /** Camada de interface sobre o canvas. */
@@ -105,6 +106,12 @@ export class Hud {
     if (initial !== undefined) select(initial);
     return {
       select,
+      get visible() {
+        return !group.hidden;
+      },
+      set visible(visible) {
+        group.hidden = !visible;
+      },
       offer: (ids) => {
         for (const button of buttons) button.hidden = !ids.includes(button.dataset.id!);
       },

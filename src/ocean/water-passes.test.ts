@@ -44,9 +44,9 @@ describe('renders extras da água', () => {
     camera.lookAt(0, 2, 0);
   });
 
-  it('desenham só os cascos e o navio em foco, nunca o oceano', () => {
+  it('desenham só o navio do jogador, nunca os outros nem o oceano', () => {
     render();
-    expect(renderer.renders.map((r) => r.visible)).toEqual([['hull', 'hull'], ['hull', 'sails', 'moving']]);
+    expect(renderer.renders.map((r) => r.visible)).toEqual([['hull'], ['hull', 'sails', 'moving']]);
     expect(camera.layers.mask).toBe(1);
   });
 

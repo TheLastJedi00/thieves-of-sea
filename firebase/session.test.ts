@@ -1,0 +1,192 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { FUSE_TIME, LOAD_TIME } from '../src/combat/cannon';
+import { startVoyage } from '../src/controls/voyage';
+import { freshItem } from '../src/items/items';
+import { openSession } from '../src/net/live-session';
+import type { ShipSlot } from '../src/net/position';
+import { mapNodes, SCHEMA_VERSION, seaTime } from '../src/net/schema';
+import type { Session, SessionEvent } from '../src/net/session';
+import type { Changes } from '../src/net/transport';
+import { deckOf, modelOf, OPEN } from '../src/net/test-fleet';
+import { createBody, type Body } from '../src/player/frames';
+import { createVitals, hurt } from '../src/player/vitals';
+import type { Item } from '../src/items/items';
+import { RulesBench } from './bench';
+import { TestClient } from './client';
+
+/** A sessão do jogo, em tempo real, contra o banco com as regras: tudo o que ela grava tem de ser aceito. */
+const MAP = 'aB3dE9';
+const m = mapNodes(MAP);
+let bench: RulesBench;
+const sailors: Sailor[] = [];
+
+class Sailor {
+  readonly client: TestClient;
+  session!: Session;
+  body: Body;
+  item: Item | null = null;
+  vitals = createVitals();
+  readonly events: SessionEvent[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(readonly uid: string, readonly seat: number, readonly slot: ShipSlot) {
+    this.client = new TestClient(bench, uid);
+    const { x, y, z } = deckOf('sloop').ladders[0].landing;
+    this.body = createBody(`ship-${slot}`, x, y, z);
+  }
+
+  get t(): number {
+    return seaTime(Date.now() + this.session.clockOffset);
+  }
+
+  async open(): Promise<void> {
+    this.session = await openSession({ transport: this.client, map: MAP, uid: this.uid, connection: `aba${this.seat}`, deviceNow: () => Date.now(), modelOf });
+    this.session.onEvent((event) => this.events.push(event));
+    this.timer = setInterval(() => this.session.update(this.t, { body: this.body, ship: this.slot, vitals: this.vitals, killedBy: null, item: this.item }), 50);
+  }
+
+  close(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.session?.close();
+  }
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+async function until(what: string, done: () => boolean | Promise<boolean>, most = 15_000): Promise<void> {
+  for (const start = Date.now(); Date.now() < start + most; await wait(50)) if (await done()) return;
+  throw new Error(`Não aconteceu: ${what}`);
+}
+
+beforeAll(async () => {
+  bench = await RulesBench.open('sessao');
+  await bench.clear();
+  const at = Date.now();
+  const seats: [string, number, ShipSlot][] = [['ana', 0, 0], ['bia', 1, 0], ['caio', 2, 1]];
+  const changes: Record<string, Changes[string]> = { [m.info.path]: m.info.write({ version: SCHEMA_VERSION, seed: 7, createdAt: at }) };
+  for (const slot of [0, 1] as const) {
+    changes[m.ship(slot).path] = m.ship(slot).write({ ship: 'sloop', crew: `crew0000000${slot}`, harbor: 'porto-do-meio' });
+    changes[m.voyage(slot).path] = m.voyage(slot).write(startVoyage({ ...OPEN, x: OPEN.x + 100 * slot }, seaTime(at)));
+    changes[m.anchor(slot).path] = m.anchor(slot).write({ value: 0, rate: 0, since: 0 });
+  }
+  seats.forEach(([uid, seat, ship]) => (changes[m.player(uid).path] = m.player(uid).write({ ship, seat, nickname: `Marujo ${seat}`, joinedAt: at + seat })));
+  await bench.put(changes);
+  for (const seat of seats) sailors.push(new Sailor(...seat));
+  await Promise.all(sailors.map((it) => it.open()));
+});
+afterAll(async () => {
+  for (const it of sailors) it.close();
+  await wait(200);
+});
+
+/**
+ * O que se recusou, fora as disputas perdidas: quem pede o timão ou a concessão logo depois de outro tem recusado o
+ * registro da queda, porque o lugar já é do outro. A gravação e a transação nunca entram aqui.
+ */
+const LOST_RACES = [m.post(0, 'helm').path, m.lease(0).path].map((path) => `ao cair, ${path}`);
+const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refusals.filter((it) => !LOST_RACES.includes(it)).map((it) => `${uid}: ${it}`));
+
+it('viagem, controles, mãos, itens, canhões, mesa e farol: as regras aceitam tudo o que a sessão grava', async () => {
+  const [ana, bia, caio] = sailors;
+  await until('uma só responsável', () => ana.session.responsible && caio.session.responsible && !bia.session.responsible);
+  const own = () => ana.session.ships.find(({ slot }) => slot === 0)!;
+
+  // As duas na adriça, e o navio ganha marcha.
+  ana.session.work({ post: 'sail', index: 0, dir: 1 });
+  bia.session.work({ post: 'sail', index: 0, dir: 1 });
+  await until('a vela aberta', () => own().voyage.course.speed > 1);
+  ana.session.work(null);
+  bia.session.work({ post: 'brace', index: 0, dir: 1 });
+  await wait(700);
+  bia.session.work({ post: 'helm', index: 0, dir: 1 });
+  expect(await bia.session.takePost('helm')).toBe(true);
+  expect(await ana.session.takePost('helm')).toBe(false);
+  await until('o timão girado', () => own().voyage.course.turn !== 0 && own().voyage.course.turn !== undefined);
+  bia.session.work(null);
+  bia.session.leavePost('helm');
+
+  // Andar, ferir-se e mudar de lugar.
+  bia.body = { ...bia.body, vx: 2, running: true };
+  bia.vitals = hurt(bia.vitals, 30, 'fall', bia.t);
+
+  // Baú, forno, canhão, luminária.
+  expect(await bia.session.order({ kind: 'take', item: 'pork' })).toMatchObject({ done: true });
+  bia.item = freshItem('pork');
+  await wait(100);
+  const cooking = bia.session.order({ kind: 'cook', item: freshItem('pork') });
+  bia.item = null;
+  expect(await cooking).toMatchObject({ done: true });
+  await wait(1200);
+  const roast = await bia.session.order({ kind: 'takeRoast' });
+  expect(roast).toMatchObject({ done: true });
+  if (roast.done && roast.item) {
+    expect(await bia.session.order({ kind: 'store', item: roast.item, chest: 'food' })).toMatchObject({ done: true });
+    await until('a carne no baú', () => own().gear.stock.cooked.length === 1);
+    expect(await ana.session.order({ kind: 'takeCooked', index: 0 })).toMatchObject({ done: true });
+  }
+  expect(await bia.session.order({ kind: 'take', item: 'ball' })).toMatchObject({ done: true });
+  expect(await bia.session.takePost('gun0')).toBe(true);
+  await until('o canhão assumido', () => bia.session.ships.find(({ slot }) => slot === 0)!.posts.gun0 === 1);
+  expect(await bia.session.order({ kind: 'load', gun: 0, item: freshItem('ball') })).toMatchObject({ done: true });
+  bia.session.aim(0, 1, 1);
+  await wait(LOAD_TIME * 1000 + 200);
+  bia.session.aim(0, 0, 0);
+  expect(await bia.session.order({ kind: 'light', gun: 0 })).toMatchObject({ done: true });
+  await wait(FUSE_TIME * 1000);
+  await until('o tiro visto pelos três', () => sailors.every(({ events }) => events.some(({ kind }) => kind === 'shot')));
+  expect(await ana.session.order({ kind: 'lamp', lamp: 0 })).toMatchObject({ done: true });
+  bia.session.throwItem({ t: bia.t, position: { x: OPEN.x, y: 3, z: OPEN.z }, velocity: { x: 3, y: 2, z: 1 }, item: freshItem('bomb'), explodesAt: bia.t + 8, from: 0, thrown: true });
+
+  // Mesa, farol e âncora.
+  expect(await ana.session.takePost('table')).toBe(true);
+  await until('a mesa assumida', () => own().posts.table === 0);
+  ana.session.moveChart({ x: 100, z: -50, zoom: 2 });
+  expect(await ana.session.toggleMarker({ x: 100, z: -50, zoom: 2 })).toBe('placed');
+  await wait(300);
+  ana.session.leavePost('table');
+  expect(await caio.session.lightBeacon()).toBe(true);
+  expect(await ana.session.lightBeacon()).toBe(false);
+  bia.session.dropAnchor();
+  await until('a âncora a descer', () => own().controls.anchor.rate > 0);
+  await wait(300);
+  expect(refusals()).toEqual([]);
+
+  // Cada nó por que se passou de fato mudou.
+  const written = new Set([ana, bia].flatMap(({ client }) => client.written.flatMap((it) => Object.keys(it))));
+  for (const path of [m.voyage(0), m.sail(0, 0), m.yard(0, 0), m.helm(0), m.anchor(0), m.hands(1), m.item(1), m.vitals(1), m.whereabouts(1), m.position(1, () => 0), m.lease(0), m.stock(0, 'ball'), m.cooked(0), m.stove(0), m.charge(0, 0), m.aim(0, 0), m.lamp(0, 0), m.markers(0), m.view(0), m.post(0, 'helm'), m.shot(1, 0), m.clock(1, 'aba1-1'), m.presence(1, 'aba1-1')]) expect([...written]).toContain(path.path);
+});
+
+it('nada do que esta tripulação gravou seria aceito de outra', async () => {
+  const [ana, bia] = sailors;
+  const last = new Map<string, Changes[string]>();
+  for (const { client } of [ana, bia]) for (const changes of client.written) for (const [path, value] of Object.entries(changes)) last.set(path, value);
+  expect(last.size).toBeGreaterThan(25);
+  for (const [path, value] of last) for (const uid of ['caio', 'eva']) expect(await bench.writes(uid, { [path]: value }), `${uid} grava ${path}`).toBe(false);
+});
+
+it('a queda apaga presença, mãos, posto e concessão, e a volta é aceita', async () => {
+  const [ana, bia] = sailors;
+  ana.session.work({ post: 'sail', index: 0, dir: -1 });
+  expect(await ana.session.takePost('gun1')).toBe(true);
+  await until('as mãos no banco', async () => (await bench.peek(m.hands(0).path)) !== null);
+  ana.client.drop();
+  await until('o rastro apagado', async () => (await bench.peek(`${m.presences.path}/0`)) === null);
+  expect([await bench.peek(m.hands(0).path), await bench.peek(m.post(0, 'gun1').path)]).toEqual([null, null]);
+  expect(m.leftAt(0).read(await bench.peek(m.leftAt(0).path))).toBeGreaterThan(Date.now() - 10_000);
+  await until('outra responsável', () => bia.session.responsible);
+  ana.client.restore();
+  await until('a volta', async () => (await bench.peek(`${m.presences.path}/0`)) !== null);
+  await until('a conexão', () => ana.session.status === 'online');
+  await wait(500);
+  // A concessão da outra não caiu com a queda desta.
+  expect(m.lease(0).read(await bench.peek(m.lease(0).path))?.seat).toBe(1);
+  expect(refusals()).toEqual([]);
+});
+
+it('quem perde o lugar, ou o navio, fica sabendo, mesmo sem poder mais ler o mapa', async () => {
+  const [, bia, caio] = sailors;
+  const reasonOf = ({ events }: Sailor) => events.flatMap((it) => (it.kind === 'ended' ? [it.reason] : []));
+  await bench.put({ [m.ship(1).path]: null, [m.player('caio').path]: null });
+  await until('o fim da viagem', () => caio.session.status === 'ended');
+  expect(['docked', 'expired']).toContain(reasonOf(caio)[0]);
+  expect(bia.session.status).toBe('online');
+});

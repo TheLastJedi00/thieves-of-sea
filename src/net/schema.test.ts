@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { aim, IDLE_CANNON, lightFuse, load } from '../combat/cannon';
+import { createControls, haulSail } from '../controls/ship-controls';
+import { startVoyage } from '../controls/voyage';
+import { atRest } from '../controls/work';
+import { EMPTY_STOVE } from '../items/galley';
+import { ITEM_KINDS } from '../items/items';
+import { createVitals, healthAt, hurt } from '../player/vitals';
+import { changeDrift, changeSpeed, changeTurn, courseAt } from '../sea/ship-motion';
+import { SHIPS } from '../ships';
+import { ISLANDS } from '../world/islands';
+import { harborOf } from '../world/places';
+import type { Json } from './codec';
+import {
+  CODE_ALPHABET, CREW_SIZE, IDLE_HANDS, isHeld, isTimely, keyOf, LEASE_TIME, mapNodes, MAX_PLAYERS, messageBytes, reportVitals, restoreVitals, ROOT, seaTime, serverMs, settled, SHOT_RING, shotId,
+  type NodeRef, type ShotReport,
+} from './schema';
+import { toJson, toTree, splitPath } from './tree';
+
+const NOW = 31_536_000.123;
+const SERVER = serverMs(NOW);
+const m = mapNodes('aB3dE9');
+/** Escreve, passa pelo banco e lê. */
+const stored = <T>(ref: NodeRef<T>, value: T): Json => toJson(toTree(ref.write(value)));
+const trip = <T>(ref: NodeRef<T>, value: T): T | null => ref.read(stored(ref, value));
+
+const course = changeDrift(changeTurn(changeSpeed(startVoyage({ x: 1234.5678, z: -4321.1234, heading: 12.345678 }, NOW - 60).course, 7.65432, NOW - 50), 0.0512345, NOW - 40), 0.21, -0.13, NOW - 30);
+const voyage = settled(m.voyage(0), { course, tick: Math.floor(NOW * 20), aground: null });
+const aground = { at: NOW - 3, seaward: 1.234, effort: { value: 2, rate: 0.5, since: NOW - 1 }, tide: null };
+const seating = { at: NOW - 3, from: { held: 0, lean: 0 }, to: { held: 1, lean: -0.069813 } };
+const shot: ShotReport = { seq: 21, t: NOW, position: { x: 1000.12, y: 4.51, z: -2000.45 }, velocity: { x: 60.12, y: 12.55, z: -30.43 }, item: { kind: 'bomb', litAt: NOW - 2 }, explodesAt: NOW + 6, from: 2, thrown: false, by: 11 };
+const berth = { crew: 'abcdefghijkl', ship: 'galleon', seats: [0, 1, 2, 3], harbor: 'porto-do-meio', reservedAt: SERVER } as const;
+const member = { nickname: 'Zé da Proa', place: 0, joinedAt: SERVER };
+
+const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: readonly unknown[]])[] = [
+  ['vagas', ROOT.slots, [{}, { aB3dE9: { version: 1, createdAt: SERVER, ships: { 0: berth, 1: berth } }, zzzzzz: { version: 2, createdAt: SERVER, ships: { 3: berth } } }]],
+  ['código', ROOT.code('ABC234'), ['abcdefghijkl']],
+  ['saída do cais', ROOT.leftAt('abcdefghijkl', 3), [SERVER]],
+  ['pedidos', ROOT.quota('u1'), [{ since: SERVER, requests: 3, wrongCodes: 0 }, { since: SERVER, requests: 9, wrongCodes: 2 }]],
+  ['tripulação', ROOT.crew('abcdefghijkl'), [{ code: 'ABC234', ship: 'sloop', captain: 'u1', createdAt: SERVER, members: { u1: member }, sailing: null }, { code: 'ABC234', ship: 'sloop', captain: 'u1', createdAt: SERVER, members: { u1: member, u2: { ...member, place: 1 } }, sailing: { map: 'aB3dE9', slot: 0 } }]],
+  ['presença', m.presence(11, 'c1'), [SERVER]],
+  ['mapa', m.info, [{ version: 1, seed: 4_294_967_295, createdAt: SERVER }]],
+  ['farol', m.beacon, [SERVER]],
+  ['jogador', m.player('u1'), [{ ship: 0, seat: 0, nickname: 'Maré_9', joinedAt: SERVER }]],
+  ['navio', m.ship(0), [{ ship: 'brigantine', crew: 'abcdefghijkl', harbor: 'porto-do-meio' }]],
+  ['saída', m.leftAt(0), [SERVER]],
+  ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
+  ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }]],
+  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }]],
+  ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
+  ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],
+  ['concessão', m.lease(0), [{ seat: 0, at: SERVER }]],
+  ['rota', m.voyage(0), [voyage, { ...voyage, aground, seat: seating }, { ...voyage, aground: { ...aground, tide: 630_720_002 } }]],
+  ['vela', m.sail(0, 0), [atRest(0), { value: 0.25, rate: -0.111111, since: NOW }]],
+  ['verga', m.yard(0, 2), [{ ...atRest(0), ideal: 0 }, { value: -0.5, rate: 0.2, since: NOW, ideal: 0.333333 }]],
+  ['timão', m.helm(0), [{ value: -1, rate: 0.416667, since: NOW }]],
+  ['âncora', m.anchor(0), [atRest(1)]],
+  ['estoque', m.stock(0, 'ball'), [0, 48]],
+  ['carnes', m.cooked(0), [[], [{ kind: 'fish', cooked: 6.5 }, { kind: 'pork', cooked: 1 }]]],
+  ['fogão', m.stove(0), [EMPTY_STOVE, { meat: { kind: 'chicken', cooked: 2 }, since: NOW }]],
+  ['carga do canhão', m.charge(0, 0), [{ load: null, fuseAt: null, firedAt: null }, { load: { ammo: { kind: 'ball', litAt: null }, since: NOW }, fuseAt: NOW + 1, firedAt: NOW - 20 }]],
+  ['mira', m.aim(0, 0), [{ yaw: IDLE_CANNON.yaw, pitch: IDLE_CANNON.pitch }, { yaw: { value: 0.12, dir: -1, since: NOW }, pitch: { value: -0.05, dir: 0, since: NOW } }]],
+  ['luminária', m.lamp(0, 0), [true, false]],
+  ['marcadores', m.markers(0), [[], [{ x: 0, z: 0 }, { x: -4999, z: 1234 }]]],
+  ['vista', m.view(0), [{ x: 0, z: 12.5, zoom: 8 }]],
+  ['posto', m.post(0, 'helm'), [0, 11]],
+];
+
+const JUNK: readonly unknown[] = [NaN, Infinity, 'x'.repeat(300), { a: { b: 1 } }, [[[]]], [null, 'z', {}], { __proto__: 1, 0: 'q' }, -1e12, () => 1];
+
+describe.each(SAMPLES)('esquema: %s', (_name, ref, values) => {
+  it('vai e volta pelo banco', () => {
+    for (const value of values) expect(trip(ref, value)).toEqual(value);
+  });
+  it('arredondar de novo não muda nada', () => {
+    for (const value of values) {
+      const once = settled(ref, value);
+      expect(settled(ref, once)).toEqual(once);
+    }
+  });
+  it('dado estranho vale como ausente, sem lançar erro', () => {
+    for (const junk of JUNK) expect([null, ref.read(null)]).toContainEqual(ref.read(junk));
+  });
+  it('só usa chaves que o RTDB aceita', () => {
+    expect(() => splitPath(ref.path)).not.toThrow();
+  });
+});
+
+describe('esquema', () => {
+  it('conhece todos os navios, itens e portos do jogo', () => {
+    expect(Object.keys(CREW_SIZE).sort()).toEqual(SHIPS.map(({ id }) => id).sort());
+    for (const { stores, id } of SHIPS as readonly any[]) {
+      const most = 2 * Math.max(stores.meat, stores.ball, stores.bomb);
+      for (const kind of ITEM_KINDS) expect(trip(m.stock(0, kind), most), id).toBe(most);
+    }
+    const harbors = ISLANDS.filter((island) => harborOf(island));
+    expect(harbors.length).toBeGreaterThanOrEqual(10);
+    for (const { id } of harbors) expect(trip(m.ship(0), { ship: 'sloop', crew: 'abcdefghijkl', harbor: id })?.harbor).toBe(id);
+  });
+
+  it('a rota lida leva o navio ao mesmo lugar, por uma hora', () => {
+    const read = trip(m.voyage(0), voyage)!;
+    for (const later of [0, 60, 600, 3600]) {
+      const [a, b] = [courseAt(course, NOW + later), courseAt(read.course, NOW + later)];
+      expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.05);
+    }
+  });
+
+  it('recusa rota mais rápida que a de qualquer navio, deriva demais e lugar fora do mundo', () => {
+    const { read, write } = m.voyage(0);
+    for (const change of [{ speed: 8.1 }, { fromSpeed: -1 }, { driftX: 1.6 }, { x: 10_001 }, { z: NaN }]) {
+      expect(read({ ...(write(voyage) as object), c: (write({ ...voyage, course: { ...course, ...change } }) as { c: Json }).c })).toBeNull();
+    }
+  });
+
+  it('recusa valores fora do limite', () => {
+    expect(m.stock(0, 'ball').read(-1)).toBeNull();
+    expect(m.stock(0, 'ball').read(1.5)).toBeNull();
+    expect(m.stock(0, 'ball').read(97)).toBeNull();
+    expect(m.post(0, 'table').read(MAX_PLAYERS)).toBeNull();
+    expect(m.sail(0, 0).read([1.2, 0, 0])).toBeNull();
+    expect(m.whereabouts(0).read(4)).toBeNull();
+    expect(m.whereabouts(0).read('U1')).toBeNull();
+    expect(m.markers(0).read(Array.from({ length: 9 }, () => [0, 0]))).toBeNull();
+    for (const bad of ['Zé', 'a'.repeat(17), 'a/b/c', '<b>x</b>']) expect(m.player('u').read({ n: 0, j: 0, k: bad, at: SERVER })).toBeNull();
+    expect(ROOT.crew('x').read({ c: 'ABC10O', s: 'sloop', k: 'u1', at: SERVER })).toBeNull();
+    expect(CODE_ALPHABET).not.toMatch(/[01OI]/);
+  });
+
+  it('a geração, a aparência e a roupa das próximas specs não atrapalham a leitura', () => {
+    expect(m.voyage(0).read({ ...(m.voyage(0).write(voyage) as object), g: 2, k: { t: 1 } })).not.toBeNull();
+    expect(m.ship(0).read({ k: 'sloop', t: 'abcdefghijkl', p: 'x', livery: [1, 2] })).not.toBeNull();
+    expect([m.damage(0), m.cargo('a'), m.quests(1), m.livery(2), m.outfit('u')]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1', 'm/aB3dE9/b/2/livery', 'm/aB3dE9/u/u/outfit']);
+    expect(m.find('papagaio-rei.gruta.1')).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
+    const finds = ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`));
+    expect(new Set(finds.map(keyOf)).size).toBe(finds.length);
+  });
+
+  it('cada nó tem o próprio caminho', () => {
+    const paths = SAMPLES.map(([, { path }]) => path);
+    expect(new Set(paths).size).toBe(paths.length);
+    const posts = [m.post(0, 'helm'), m.post(0, 'table'), m.post(0, 'gun0'), m.post(0, 'gun11'), m.post(1, 'helm')].map(({ path }) => path);
+    expect(new Set(posts).size).toBe(posts.length);
+  });
+
+  it('os tiros giram num anel, com identidade própria', () => {
+    expect(m.shot(3, SHOT_RING + 2).path).toBe(m.shot(3, 2).path);
+    expect(shotId(3, 18)).not.toBe(shotId(3, 2));
+  });
+
+  it('quem volta recupera a vida e a morte, sem o autor', () => {
+    const t = NOW + 5;
+    const hurtOnce = hurt(createVitals(), 30, 'splinters', NOW, '1-1');
+    expect(healthAt(restoreVitals(trip(m.vitals(0), reportVitals(hurtOnce, null))!), t)).toBe(70);
+    expect(restoreVitals(reportVitals(hurt(hurtOnce, 100, 'ball', NOW), 4)).death).toEqual({ t: NOW, cause: 'ball' });
+  });
+
+  it('carregar, mirar e acender um canhão cabem nos dois nós dele', () => {
+    const cannon = lightFuse(load(aim(IDLE_CANNON, 0.3, 1, -1, NOW), { kind: 'bomb', litAt: NOW }, NOW)!, NOW + 2)!;
+    expect({ ...trip(m.aim(0, 1), cannon), ...trip(m.charge(0, 1), cannon) }).toEqual(cannon);
+  });
+
+  it('puxar a adriça passa pela rede', () => {
+    for (const config of SHIPS) {
+      const { sails } = haulSail(createControls(config, 1), config.handling, 0, 1, 2, NOW);
+      expect(trip(m.sail(0, 0), sails[0])!.rate).toBeCloseTo(sails[0].rate, 6);
+    }
+  });
+
+  it('a concessão vence em 12 s pela hora do servidor', () => {
+    const lease = { seat: 2, at: SERVER };
+    expect(isHeld(lease, SERVER + LEASE_TIME - 1)).toBe(true);
+    expect(isHeld(lease, SERVER + LEASE_TIME)).toBe(false);
+    expect(isHeld(null, SERVER)).toBe(false);
+  });
+
+  it('descarta instante no futuro ou velho demais', () => {
+    expect(isTimely(NOW + 0.9, NOW)).toBe(true);
+    expect(isTimely(NOW + 1.1, NOW)).toBe(false);
+    expect(isTimely(NOW - 11, NOW, 12)).toBe(true);
+    expect(isTimely(NOW - 13, NOW, 12)).toBe(false);
+    expect(seaTime(serverMs(NOW))).toBeCloseTo(NOW, 3);
+  });
+
+  it('cada mensagem cabe na conta de tráfego da spec', () => {
+    const bytes = <T>(ref: NodeRef<T>, value: T): number => messageBytes(ref.path, ref.write(value));
+    const ball: ShotReport = { ...shot, item: { kind: 'ball', litAt: null }, explodesAt: null, by: null };
+    const health = { value: 61.23456, rate: -10, since: NOW };
+    expect(bytes(m.position(11, () => NOW), { t: NOW, ship: 0, posture: 'walk', x: 1, y: 2, z: 3, yaw: 0, pitch: 0, vx: 1, vy: 0, vz: 0 })).toBe(106);
+    expect(bytes(m.voyage(3), voyage)).toBeLessThanOrEqual(244);
+    expect(bytes(m.voyage(3), { ...voyage, aground: { ...aground, tide: 630_720_002 }, seat: seating })).toBeLessThanOrEqual(371);
+    expect(bytes(m.sail(3, 2), { value: 0.123456, rate: -0.111111, since: NOW })).toBeLessThanOrEqual(130);
+    expect(bytes(m.yard(3, 2), { value: -0.123456, rate: -0.111111, since: NOW, ideal: -0.654321 })).toBeLessThanOrEqual(130);
+    expect(bytes(m.shot(11, 15), ball)).toBeLessThanOrEqual(180);
+    expect(bytes(m.shot(11, 15), shot)).toBeLessThanOrEqual(205);
+    expect(bytes(m.hands(11), { work: { post: 'capstan', index: 11, dir: -1 }, dropAnchor: false, buckets: 0 })).toBeLessThanOrEqual(112);
+    expect(bytes(m.vitals(11), reportVitals({ ...createVitals(), health, breath: { value: 0, rate: -1, since: NOW }, under: true }, null))).toBeLessThanOrEqual(151);
+  });
+});

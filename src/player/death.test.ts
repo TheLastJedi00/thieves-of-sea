@@ -94,7 +94,7 @@ describe('o que cai das mãos', () => {
   const drop = (item: Parameters<Projectiles['launch']>[1], explodesAt: number | null) => {
     const flying = new Projectiles();
     const start = launchFrom(() => ({ x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0 }), { x: 0, y: 40, z: 0 }, { x: 0, y: 0, z: 0 }, 0, T);
-    flying.launch({ id: 'x', ammo: 'bomb', ...start, explodesAt }, item, 'mine', true);
+    flying.launch({ id: 'x-0', ammo: 'bomb', ...start, explodesAt }, item, { from: 'mine', crew: 'mine', by: 0, thrown: true });
     return flying.advance(T + 10, () => world)[0].impact;
   };
 

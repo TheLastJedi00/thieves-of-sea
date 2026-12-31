@@ -1,6 +1,8 @@
 import type { ActionState } from '../input/actions';
 import type { BodyInput, Step, Surroundings } from './body';
+import type { Blow } from './crossfire';
 import { holdCurrent, isBusy, stepReturn, type Return } from './current';
+import type { DamageCause } from './damage';
 import { wakesUp } from './death';
 import type { Body } from './frames';
 import type { HoldTask } from './hold-task';
@@ -8,7 +10,7 @@ import { LAVA_WATCH, lavaWithin } from './lava';
 import { stepVitals } from './life';
 import type { NavSpace } from './nav';
 import { STEP_TIME } from './player';
-import { createVitals, FULL_HEALTH, healthAt, settleVitals, type Vitals } from './vitals';
+import { createVitals, FULL_HEALTH, healthAt, hurtByShot, settleVitals, type Vitals } from './vitals';
 
 /** O que muda de lugar o corpo: acabou de morrer; acordou depois da morte; a corrente o trouxe de volta. */
 export type Fate = 'died' | 'woke' | 'returned';
@@ -23,6 +25,8 @@ export interface Moment {
   readonly land: NavSpace;
 }
 
+/** De que se morre por um tiro. */
+const SHOTS: readonly DamageCause[] = ['ball', 'splinters', 'bomb'];
 /** Tempo sem passos do corpo a partir do qual ele esteve parado, e não só entre dois quadros, em segundos. */
 const PAUSE = 0.1;
 
@@ -39,6 +43,8 @@ const postponed = (v: Vitals, seconds: number): Vitals => ({
 /** A vida do jogador de um quadro ao outro: o que o fere, a morte, a volta e a lava por perto. */
 export class Survival {
   vitals = createVitals();
+  /** Lugar de quem deu o tiro que o matou, enquanto ele está morto. */
+  killedBy: number | null = null;
   /** Espera da corrente de volta. */
   trip: Return | null = null;
   /** Segurando para se deixar levar. */
@@ -61,6 +67,15 @@ export class Survival {
     }
     this.last = t;
     this.vitals = stepVitals(this.vitals, step, around, t);
+  }
+
+  /** Um tiro ou uma explosão o atinge. */
+  struck(blow: Blow): void {
+    if (this.dead) return;
+    this.vitals = hurtByShot(this.vitals, blow);
+    // O tiro pode chegar depois de ele já ter morrido de outra coisa.
+    const { death } = this.vitals;
+    if (death && SHOTS.includes(death.cause)) this.killedBy = blow.by;
   }
 
   get dead(): boolean {
@@ -94,6 +109,7 @@ export class Survival {
       }
       if (!wakesUp(this.vitals, t)) return null;
       this.vitals = createVitals();
+      this.killedBy = null;
       this.mourned = false;
       return 'woke';
     }

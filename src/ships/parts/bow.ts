@@ -30,8 +30,16 @@ const stemDepth = (ctx: PartContext) => 0.18 + 0.12 * ctx.detailScale;
 
 /** Roda de proa curva, talhamar e beque, na linha de centro sob o gurupés. */
 export function buildBow(ctx: PartContext): void {
+  if (ctx.level === 'far') return buildBeakShadow(ctx);
   buildStem(ctx);
   buildCutwater(ctx);
+}
+
+/** O vulto do beque: um triângulo da roda, na água, ao bico do talhamar. */
+function buildBeakShadow({ shape, solid, config }: PartContext): void {
+  const { beak } = config.hull.bow;
+  const topY = shape.mainDeckY(1) - 0.1;
+  solid.tri(v3(0, 0, shape.zAt(1, 0)), v3(0, topY + 0.3, shape.zAt(1, topY) - beak), v3(0, topY + 0.6, shape.zAt(1, topY)), PAINTS.darkWood);
 }
 
 /**
@@ -53,7 +61,7 @@ function buildStem(ctx: PartContext): void {
   const depth = stemDepth(ctx);
   const keelY = -shape.keelDepth(1);
   const topY = shape.gunwaleY(1);
-  const stations = shape.stations();
+  const { stations } = ctx.hull;
   const last = stations[stations.length - 2];
 
   // Linha do casco (z, y), começando na quilha das últimas cavernas.
@@ -62,8 +70,10 @@ function buildStem(ctx: PartContext): void {
     const keel = shape.section(s)[0];
     line.push({ y: keel.y, z: keel.z, inner: v3(0, keel.y + KEEL_INSET, keel.z), depth: KEEL_HEIGHT });
   }
+  // De longe, o pé da roda está sempre dentro d'água.
+  const forefoot = ctx.level === 'full' ? FOREFOOT_SEGMENTS : 1;
   const heights = [
-    ...Array.from({ length: FOREFOOT_SEGMENTS }, (_, k) => lerp(keelY, 0, k / FOREFOOT_SEGMENTS)),
+    ...Array.from({ length: forefoot }, (_, k) => lerp(keelY, 0, k / forefoot)),
     ...Array.from({ length: STEM_SEGMENTS + 1 }, (_, k) => lerp(0, topY, k / STEM_SEGMENTS)),
     topY + STEM_HEAD,
   ];
@@ -120,7 +130,8 @@ function strip(ctx: PartContext, inner: Vector3[], outer: Vector3[], half: numbe
  */
 function buildCutwater(ctx: PartContext): void {
   const { shape, solid, config } = ctx;
-  const { beak, headRails } = config.hull.bow;
+  const { beak } = config.hull.bow;
+  const headRails = ctx.level === 'full' ? config.hull.bow.headRails : 1;
   const scale = ctx.detailScale;
   const lowY = -0.7 * shape.keelDepth(1);
   const topY = shape.mainDeckY(1) - 0.1;
