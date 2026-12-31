@@ -24,7 +24,7 @@ npm --prefix server test                 # testes da API
 npm --prefix server run dev:emulators    # API em localhost:3000, com os emuladores
 ```
 
-Ainda não há lint, deploy da API na Vercel nem workflow de deploy; atualize esta seção quando existirem.
+`node server/build-vercel.mjs` monta em `server/.vercel/output` o que a Vercel publica. Ainda não há lint; atualize esta seção quando existir.
 
 ## Arquitetura do front
 
@@ -120,5 +120,9 @@ Consequências:
 
 ## Deploy
 
-- Um workflow do GitHub Actions faz o deploy no Firebase (rules do Firestore e RTDB e, se for o caso, Hosting do front) usando secrets do repositório remoto no GitHub. Autentique com uma service account (JSON em secret), não com `firebase login:ci` token, que está obsoleto.
-- A API Express é publicada na Vercel separadamente.
+- `.github/workflows/verificacao.yml` confere cada PR (tipos, build, testes do front em 4 partes, regras e API nos emuladores), sem segredo algum.
+- `.github/workflows/deploy.yml` publica as regras e depois o Hosting: a branch `main` vai para o ambiente `producao` do GitHub, e a `teste`, para o `teste`. A conta de serviço fica no secret `FIREBASE_DEPLOY_ACCOUNT`, nunca em `firebase login:ci`, que está obsoleto. `firebase/deploy-config.mjs` confere a configuração: o que falta pula o deploy com um aviso; o que está errado o reprova.
+- A versão do `firebase-tools` é fixa e aparece nos dois workflows: mude as duas juntas.
+- **Cabeçalhos do Hosting** (`firebase.json`): a CSP vale só para a página. Endereço externo novo no jogo entra nela, ou o navegador o bloqueia só depois de publicado: `npm run dev` não a usa. O emulador do Hosting ignora os cabeçalhos com `source` no Windows.
+- A Vercel publica `server/` por conta própria: `main` em produção, as demais em prévia (`feat/` e `fix/` não). `build-vercel.mjs` entrega a função já pronta. Não crie `server/vercel.mjs`: a Vercel o lê como configuração.
+- O passo a passo de contas, segredos e variáveis está no `README.md`.

@@ -156,3 +156,12 @@ TDD, nos emuladores.
 - **O que as regras não garantem por inteiro**: a folga de 5 m vale a cada gravação da rota, e muitas seguidas somam folga; conexões não se contam; nada prova que o item de um canhão saiu do estoque.
 - **Para a fase 8**: conferir num projeto real o código HTTP da cota esgotada (a API espera 402 ou 423).
 - **Queda rara, sem causa achada**: neste computador, a suíte de `server/` às vezes morre com o código 3221226505 (`0xC0000409`), sem mensagem e sem teste reprovado. O `pool: 'threads'` a tornou mais rara, mas não a resolveu: 1 vez na junção e 2 em 14 com a máquina carregada. Isolada, foi em `app.test.ts`, logo ao carregar o Admin SDK. Suspeita, não provada: o Node 24.15.0 no Windows. Com o 24.24.0, nenhuma queda em 171 execuções, mas o 24.15.0 também só caiu 1 vez em 161 nas mesmas condições. Se acontecer, rodar de novo; teste **reprovado** nunca é isto. Conferir na verificação dos PRs, que roda em Linux.
+
+**Fase 8, concluída no que não depende de contas.** O passo a passo para criá-las está no `README.md`.
+
+- **Decisão**: a spec pedia o deploy no merge na `main` por ambiente, mas a Vercel só faz prévia fora da `main`, e a fase 9 testa no projeto real antes do merge. Por isso, a `main` publica em `producao`, e a branch `teste`, em `teste`: `git push origin HEAD:teste`.
+- **Achados ao montar com `vercel build`, sem login**: `src/ships/hull-shape.ts` usa o `three`, então a instalação inclui a raiz do repositório; e `server/vercel.mjs` é nome reservado. A função tem 2 MB.
+- `servicesFrom` dá erro sem `FIREBASE_SERVICE_ACCOUNT`: crie as variáveis antes da primeira publicação na Vercel.
+- **Para a fase 5**: ler `VITE_FIREBASE_CONFIG` (JSON) e `VITE_API_URL` (sem barra no fim). A CSP já libera o login do Google por **janela**, o RTDB e `*.vercel.app`. O emulador só vale no `npm run dev`, que não usa a CSP.
+- `firebase/emulators.mjs` agora sobe só contas, RTDB e Firestore: com o bloco `hosting`, o emulador dele subiria junto.
+- **Falta conferir com as contas**: prévia real na Vercel, permissões mínimas das contas de serviço, cabeçalhos no Hosting real, login do Google sob a CSP, e o código HTTP da cota esgotada. Os workflows só rodam de verdade depois de enviados ao GitHub.

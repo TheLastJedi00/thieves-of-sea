@@ -1,0 +1,90 @@
+# Publica as regras do Firebase e, depois, o jogo no Hosting:
+#   push na `main`  -> ambiente `producao`
+#   push na `teste` -> ambiente `teste`
+# A API fica com a Vercel, que segue as mesmas branches. O README diz o que criar em cada lugar.
+# Sem os segredos e as variáveis do ambiente, avisa e não publica nada.
+name: Deploy
+
+on:
+  push:
+    branches: [main, teste]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy por vez em cada ambiente. O que já começou termina, para nunca ficar pela metade.
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  # A mesma de `verificacao.yml`: mude as duas juntas.
+  FIREBASE_TOOLS: 15.22.4
+
+jobs:
+  deploy:
+    name: Regras e Hosting
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/teste'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref_name == 'main' && 'producao' || 'teste' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          # Sem cache: nada do que outra execução guardou entra no que se publica.
+          package-manager-cache: false
+
+      - name: Conferir a configuração
+        id: config
+        env:
+          FIREBASE_DEPLOY_ACCOUNT: ${{ secrets.FIREBASE_DEPLOY_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: node firebase/deploy-config.mjs
+
+      # Tudo o que pode falhar sem a conta vem antes de publicar qualquer coisa.
+      - name: Build
+        if: steps.config.outputs.ready == 'true'
+        env:
+          VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Instalar a CLI do Firebase
+        if: steps.config.outputs.ready == 'true'
+        run: npm install --global "firebase-tools@$FIREBASE_TOOLS"
+
+      - name: Guardar a credencial
+        if: steps.config.outputs.ready == 'true'
+        env:
+          FIREBASE_DEPLOY_ACCOUNT: ${{ secrets.FIREBASE_DEPLOY_ACCOUNT }}
+        run: (umask 077 && printf '%s' "$FIREBASE_DEPLOY_ACCOUNT" > "$RUNNER_TEMP/deploy-account.json")
+
+      - name: Publicar as regras
+        if: steps.config.outputs.ready == 'true'
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/deploy-account.json"
+          firebase deploy --non-interactive --project "$FIREBASE_PROJECT_ID" --only database,firestore
+
+      - name: Publicar o jogo
+        if: steps.config.outputs.ready == 'true'
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          MESSAGE: ${{ github.sha }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/deploy-account.json"
+          firebase deploy --non-interactive --project "$FIREBASE_PROJECT_ID" --only hosting --message "$MESSAGE"
+
+      - name: Apagar a credencial
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deploy-account.json"
