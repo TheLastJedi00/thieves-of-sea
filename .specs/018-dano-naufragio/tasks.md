@@ -2,7 +2,19 @@
 
 Cada fase vira uma branch `feat/<...>` e cada task vira um commit. No fim, as fases são mergeadas em `release/018-dano-naufragio`. A spec parte da `main` com as specs 012, 016 e 017 mergeadas.
 
-Ordem das branches: `feat/018-damage-core`, `feat/018-cargo` e `feat/018-breakable-rig` partem da base, **em paralelo**. `feat/018-flooding` e `feat/018-ramming` partem de `feat/018-damage-core`, **em paralelo**. `feat/018-repair` parte da junção de `feat/018-flooding` e `feat/018-breakable-rig`. `feat/018-shipwreck` parte da junção de `feat/018-repair`, `feat/018-ramming` e `feat/018-cargo`. `feat/018-network` parte de `feat/018-shipwreck`.
+Ordem das branches: `feat/018-damage-core`, `feat/018-cargo` e `feat/018-breakable-rig` partem da base, **em paralelo**. As vagas de furo (fase 1, task 3) são o primeiro commit de código da fase 1, porque a fase 2 as traz antes de escolher os lugares da carga. `feat/018-flooding` e `feat/018-ramming` partem de `feat/018-damage-core`, **em paralelo**. `feat/018-repair` parte da junção de `feat/018-flooding` e `feat/018-breakable-rig`. `feat/018-shipwreck` parte da junção de `feat/018-repair`, `feat/018-ramming` e `feat/018-cargo`. `feat/018-network` parte de `feat/018-shipwreck`.
+
+## Revisão antes de executar (2026-12-31)
+
+Spec conferida com a 012, a 016 e a 017 já na `main`:
+
+- **Triângulos**: a Chalupa tem 4.856 (a spec supunha 4.644 mais as escadas). Sobram 144 para os 100 previstos.
+- **Bundle**: a 017 fechou sem folga no começo. A 018 ganhou limite próprio: + 14 KiB no começo e + 12 no que vem depois.
+- **Tráfego**: os 33,7 MB por hora do pior caso já contam esta spec. A fase 8 mede de novo.
+- **Quem assume o navio** não refaz mais a rota, a não ser que ele tenha tocado o fundo (`takeOver`). A colisão entra na mesma regra.
+- **Identidade do tiro**: leva o instante do disparo, porque a sequência recomeça quando um lugar muda de dono.
+- **Vagas e lugares de carga**: as duas fases rodam em paralelo, mas uma depende da outra. As vagas vêm primeiro.
+- Confirmados no código: `Grounding` com `kind: 'ship'` e `other`, `Burden = 'cargo'`, `respawnPlace`, `hullProfile`, os nós `d` e `g` reservados, o canal livre de `PartPoses` e os 56 × 128 pixels livres da camada `tackle`.
 
 Nas fases 2 a 5 e 7, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Em `src/damage/`, `src/cargo/`, `src/items/`, `src/net/` e `firebase/`, os testes são escritos antes da implementação.
 

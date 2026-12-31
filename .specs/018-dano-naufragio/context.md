@@ -293,7 +293,7 @@ Nenhum responsável escreve a rota do outro navio, e nenhum espera a rede:
 2. A divergência só aparece quando uma ordem ainda está a caminho. Com 250 ms de atraso e as rampas de 4 s, são poucos centímetros.
 3. Cada um publica, com a rota, o último choque: `{ other, t, point, normal, speed }`. Quem recebe o choque de um navio com o qual não registrou contato até 1 s antes ou depois confere se os cascos estavam a até **2 m** naquele instante e, se sim, aplica a sua metade. Assim, um raspão visto por um só lado vale para os dois.
 4. O golpe tem a identidade `ram:<navios em ordem>:<passo>`. Choques do mesmo par a menos de 3 s contam como o mesmo, também depois de trocar o responsável.
-5. Navio sem responsável por alguns segundos continua na rota dele, e os outros param e se afastam. O novo responsável refaz os passos perdidos, com o choque.
+5. Navio sem responsável por alguns segundos continua na rota dele, e os outros param e se afastam. O novo responsável segue de onde os outros o viam (`takeOver`, 017) e só refaz os passos perdidos se nesse tempo ele tocou o fundo **ou outro navio**, com o choque. `layUp` também não o deixa dentro de outro casco.
 
 O dano pode diferir em um furo quando a força cai bem no limite de uma faixa. Isso não importa: cada `ShipDamage` tem um só escritor, e é ele que todos veem.
 
@@ -421,12 +421,12 @@ Ocupa as **duas mãos**: sem item, canhão, corda, timão nem mesa. É o modo `B
 - **Tiro**: todos simulam o `Shot` e mostram lascas na hora. Só o responsável pelo navio **atingido** transforma o impacto em `Blow`, com a identidade do `Shot`. O furo aparece nos outros quando chega.
 - **Colisão**: cada responsável aplica a sua metade, como descrito [acima](#dois-responsáveis-um-resultado). O último choque vai em `m/{m}/r/{n}`, com a rota.
 - Ele também decide encalhe, Tempestade e Águas Negras do próprio navio. A identidade é a origem mais o passo do relógio.
-- **Troca de responsável**: o novo refaz os impactos dos últimos 12 s pelo anel de tiros, e `recent` impede contar em dobro.
+- **Troca de responsável**: o novo refaz os impactos dos últimos 12 s pelo anel de tiros, e `recent` impede contar em dobro. A identidade do tiro leva também o instante do disparo: a sequência recomeça quando um lugar muda de dono.
 - **Pregar**: a tábua está no nó do jogador, e a mão diz o que ele prega. O responsável soma o trabalho e fecha o furo; ao ver o furo fechado, o jogador perde a tábua. Dois no mesmo furo: só o primeiro trabalha e gasta.
 - **Balde**: cada jogador publica o saldo de baldes que tirou, e o responsável desconta a diferença. Nenhum se perde se dois chegam juntos.
 - **Naufrágio**: sai de `sinksAt`. O responsável solta a carga e, na volta, grava dano novo, estoque, controles e rota com `life` + 1. É o único salto de rota que a regra aceita, e só num porto. A troca do estoque inteiro também só vale com `life` novo.
 - **Navio sem ninguém**: afunda se encher nos 30 s em que ainda existe. Depois disso, o tempo do porão para até alguém voltar. Se a vaga é liberada ou o capitão volta ao cais, a carga sobe à tona ali.
-- **Tráfego**: ≈ 260 bytes por mudança. Dois navios em combate, com uma mudança a cada 3 s cada um, somam ≈ 0,6 MB por hora de jogador, dentro do limite de 35 MB. A carga é desprezível.
+- **Tráfego**: ≈ 260 bytes por mudança. Dois navios em combate, com uma mudança a cada 3 s cada um, somam ≈ 0,6 MB por hora de jogador. A carga é desprezível. O pior caso da 017, de 33,7 MB dos 35, **já conta esse volume**: a fase de rede mede de novo e não pode passar dos 35.
 - **Fraude aceita**: um responsável alterado pode se negar a sofrer dano. Não há servidor de jogo, e isso não rende ouro.
 
 No modo sozinho, tudo funciona com o transporte local, e o navio de teste do painel sofre dano.
@@ -441,11 +441,12 @@ No modo sozinho, tudo funciona com o transporte local, e o navio de teste do pai
 ## Orçamentos
 
 - **Por navio**: os limites não mudam (5.000, 8.500 e 15.000 triângulos; 6 draw calls). Esta spec gasta até **100** triângulos na Chalupa, **180** no Bergantim e **240** no Galeão: 6 por vaga, ≈ 34 por mastro dividido, baldes no gancho e lascas.
-- **Aperto na Chalupa**: hoje ela tem 4.644, e a 016 usa até 240 nas escadas. Sobram 116, e esta spec gasta até 100. A primeira task de modelo confere a medida antes de acrescentar peças; o limite não sobe.
+- **Aperto na Chalupa**: medida depois da 017, ela tem 4.856, com as escadas da 016. Sobram **144**, e esta spec gasta até 100. O Bergantim tem 7.636, e o Galeão, 12.349: folgas de 864 e 2.651. A primeira task de modelo confere a medida antes de acrescentar peças; o limite não sobe.
 - **Quadro**: + **2** draw calls e + **3.000** triângulos, só quando há o que desenhar: a água do porão (até 128) e a carga à vista. A até 30 m, 16 volumes completos, de até 150 triângulos; além disso, 32 caixas simples.
 - **Desenho da carga**: uma malha só, refeita quando muda o conjunto à vista, com as posições numa textura, como `PartPoses`.
 - **Texturas**: nenhuma camada nova. Furo, remendo, rachadura, jorro, balde e tábua cabem na área livre da camada `tackle` (56 × 128 pixels). A 019 precisa das três camadas que restam no catálogo.
 - **Itens**: balde e tábua com até 120 triângulos.
+- **Bundle**, em KiB com gzip, contra a `main` depois da 017 (462,8 no começo, com o CSS): começo **+ 14**; o que se baixa depois, sozinho ou em rede, **+ 12**; o SDK e o transporte, nada. O limite da 017 já estava no fim, então esta spec tem o próprio. O que só existe depois de o navio aparecer (dano, carga e colisão da sessão) fica fora do começo, junto de `live-session.ts` ou num pedaço próprio.
 - **Colisão**: até 0,1 ms por passo de 1/20 s com quatro navios juntos, e nada com eles longe.
 - **Contas**: nível, vazão e naufrágio sem laço pelo tempo decorrido.
 - **Sem dependência nova.**
