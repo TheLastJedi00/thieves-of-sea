@@ -20,6 +20,11 @@ import { createVessel, floatVessel, placeOf, poseVessel, type Vessel } from './v
 
 const STATE = ['controls', 'voyage', 'gear', 'chart', 'posts'] as const satisfies readonly (keyof ShipState)[];
 
+/** Passa ao navio o que há de novo no estado dele. */
+function assign(ship: Vessel, state: ShipState, before?: ShipState): void {
+  for (const key of STATE) if (state[key] !== before?.[key]) Object.assign(ship, { [key === 'posts' ? 'manned' : key]: state[key] });
+}
+
 /**
  * Apronta, em passos, tudo o que um navio novo pede: as malhas de cada tipo e os programas da GPU. É para a espera antes
  * de entrar no mapa. O navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora.
@@ -70,9 +75,11 @@ export class Fleet {
 
   /**
    * Leva a frota ao que a sessão diz: cria e tira navios e troca o que mudou neles desde a última vez. O que o jogo
-   * mexe entre uma mudança e outra, como um pavio que chega ao fim, fica. O navio do jogador não muda aqui.
+   * mexe entre uma mudança e outra, como um pavio que chega ao fim, fica. O navio do jogador só se troca em `own`.
    */
   sync(states: readonly ShipState[]): void {
+    const mine = states.find(({ own }) => own);
+    if (this.own && mine?.slot === this.own.slot) assign(this.own, mine);
     const here = new Map(states.filter(({ own }) => !own).map((state) => [state.slot, state]));
     for (const slot of SHIP_SLOTS) {
       const state = here.get(slot);
@@ -83,7 +90,7 @@ export class Fleet {
       if (!state) continue;
       this.heard.set(slot, state);
       if (!ship || !before || before.ship !== state.ship) this.launch(state);
-      else for (const key of STATE) if (state[key] !== before[key]) Object.assign(ship, { [key === 'posts' ? 'manned' : key]: state[key] });
+      else assign(ship, state, before);
     }
   }
 

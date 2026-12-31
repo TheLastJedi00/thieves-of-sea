@@ -3,7 +3,7 @@ import { HOURS, type HourChoice } from '../atmosphere/day';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
-import type { MateState } from '../net/session';
+import type { MateState, ShipState } from '../net/session';
 import type { DamageCause } from '../player/damage';
 import type { SeaChoice } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
@@ -30,6 +30,10 @@ const OUTSIDE = [
 ] as const;
 
 export interface DevHooks {
+  /** Os navios de mentira. */
+  readonly ships: readonly ShipState[];
+  /** Põe pessoas de mentira a ajudar no que o jogador faz. Chamado a cada quadro. */
+  help(count: number): void;
   /** Leva o jogador a um ponto de partida do navio. */
   goTo(view: FirstPersonView): void;
   /** Leva o navio, parado, a outro lugar do mapa, ou à beira da tempestade mais próxima. */
@@ -105,7 +109,7 @@ function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
  */
 export class DevPanel {
   /** Pessoas que ajudam o jogador no posto em que ele trabalha. */
-  helpers = 0;
+  private helpers = 0;
   readonly orbit: OrbitCamera;
   readonly free: FreeCamera;
   /** Onde o navio estava no último quadro da câmera livre. */
@@ -230,6 +234,16 @@ export class DevPanel {
       hud.dev,
       '',
     );
+  }
+
+  /** Os navios de mentira. */
+  get ships(): readonly ShipState[] {
+    return this.hooks.ships;
+  }
+
+  /** Os ajudantes seguem as mãos do jogador, já como estão neste quadro. */
+  help(): void {
+    this.hooks.help(this.helpers);
   }
 
   /** Os jogadores simulados. */

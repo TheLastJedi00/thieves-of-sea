@@ -1,32 +1,65 @@
-import { MAX_MARKERS } from '../controls/chart-markers';
-import { handleChart, type ChartHands } from '../controls/chart-table';
-import { holdsBody, IDLE_OPERATOR, letGoPosts, operate, type Hands, type Operator } from '../controls/operator';
-import { advance } from '../controls/voyage';
-import { NO_ACTIONS, NO_CHOICE, NO_LOOK, NO_MOVE, type ActionStates, type InputActions } from '../input/actions';
-import { dropAll, EMPTY_GRIP, handleGear, letGoGun, type GearEvent, type Grip } from '../items/crew';
+import type { ChartHands } from '../controls/chart-table';
+import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
+import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
+import { askGear, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
 import { meatLabel } from '../items/galley';
+import { isMeat } from '../items/items';
+import { receive, usesHand, type GearOrder, type GearReply } from '../items/orders';
+import type { Hand, Post as ShipPost } from '../net/schema';
+import type { Session } from '../net/session';
 import type { HoldTask } from '../player/hold-task';
 import type { Post } from '../player/limits';
 import type { Target } from '../player/targets';
 import { heal } from '../player/vitals';
-import type { SailTrim } from '../sea/sail-trim';
 import { tendBeacon } from '../world/beacon-post';
 import type { Battle } from './battle';
 import type { InteractionHud } from './interaction-hud';
 import type { Lighthouse } from './lighthouse';
 import type { Seafarer } from './seafarer';
-import { fighting, placeOf, type Vessel } from './vessel';
+import { fighting, type Vessel } from './vessel';
 
-const RELEASE: ActionStates = { ...NO_ACTIONS, interact: { held: false, pressed: true } };
+/** Quanto se espera que o navio confirme um posto já concedido, em segundos. */
+const CONFIRMATION = 2;
 
-/** As mãos do jogador: o que ele segura, o posto que assumiu e o que isso faz ao navio dele. */
+/** O posto que este jogador assumiu. `sure`: o navio já o mostrou como dele. */
+interface Seated {
+  readonly post: ShipPost;
+  readonly since: number;
+  readonly sure: boolean;
+}
+
+/** O que chega às mãos neste quadro. `target` é o que está na mira, e `look`, o que move a mesa. */
+export interface DeckInput {
+  readonly target: Target | null;
+  readonly hands: ActionStates;
+  readonly input: InputActions;
+  readonly look: InputActions['look'];
+  readonly hungry: boolean;
+}
+
+/**
+ * As mãos do jogador: o que ele segura, o posto que assumiu e o que ele pede ao navio dele. Só a sessão muda o navio: o
+ * que as mãos dão sai delas na hora, e o que pegam chega com a resposta.
+ */
 export class Deckhand {
   grip: Grip = EMPTY_GRIP;
   operator: Operator = IDLE_OPERATOR;
   /** Disparou ou arremessou no quadro anterior. */
   fought = false;
+  /** Um canhão do navio disparou desde o último quadro. */
+  fired = false;
+  session: Session | null = null;
   /** Segurando para acender o farol. */
   private tending: HoldTask | null = null;
+  private seated: Seated | null = null;
+  /** O posto pedido, até a resposta. */
+  private asking: ShipPost | null = null;
+  /** Um pedido com a mão ainda sem resposta: até lá, ela não faz outro. */
+  private waiting = false;
+  /** O instante do último quadro. */
+  private now = 0;
+  /** Muda a cada navio: a resposta de um pedido ao anterior não vale. */
+  private stint = 0;
 
   constructor(
     private readonly player: Seafarer,
@@ -37,8 +70,11 @@ export class Deckhand {
 
   /** Mãos vazias, num navio novo. */
   reset(): void {
+    this.stint++;
     this.operator = IDLE_OPERATOR;
     this.grip = EMPTY_GRIP;
+    this.seated = this.asking = null;
+    this.waiting = false;
   }
 
   /** O que as mãos já fazem com o corpo. */
@@ -52,7 +88,14 @@ export class Deckhand {
     return this.tending ?? this.player.survival.pull ?? this.grip.eating;
   }
 
-  /** Mostra o que aconteceu nos baús, no fogão e nos canhões de `ship`. */
+  /** O que as mãos puxam ou giram. */
+  get hand(): Hand | null {
+    const { task } = this.operator;
+    const { mode, running } = this.player.body;
+    return task && mode === 'walk' && !running ? { post: task.kind, index: task.index, dir: task.dir } : null;
+  }
+
+  /** Mostra o que aconteceu nas mãos deste jogador ou nos canhões de `ship`. */
   react(ship: Vessel, event: GearEvent, now: number): void {
     const { player, battle } = this;
     if (event.kind === 'cannon') battle.fire(fighting(ship), event.gun, event.outcome, player.deck === ship ? player.room : null);
@@ -63,46 +106,135 @@ export class Deckhand {
     else if (event.kind === 'handBurst') battle.burstInHand(player.origin, player.deck && fighting(player.deck as Vessel), player.view.sight!, player.room, event.t);
   }
 
+  /** Larga tudo o que não está na mão: o trabalho e o posto, onde estão. */
+  letGo(): void {
+    const { seated, session, grip } = this;
+    if (grip.gun !== null) session?.aim(grip.gun, 0, 0);
+    // Um posto ainda pedido também se larga: a resposta já não o acha querido.
+    for (const post of [seated?.post, this.asking]) if (post) session?.leavePost(post);
+    session?.work(null);
+    this.seated = this.asking = null;
+    this.operator = IDLE_OPERATOR;
+    this.grip = { ...grip, menu: null, gun: null };
+  }
+
   /** Quem morre larga o posto onde ele está, e o item cai dali. */
   fallDead(own: Vessel, t: number): void {
-    ({ operator: this.operator, controls: own.controls } = letGoPosts(this.operator, own.controls, own.data.handling, own.data.masts.map(() => 0), t));
-    const left = dropAll(own.gear, this.grip, own.data.traverse, t);
-    ({ gear: own.gear, grip: this.grip } = left);
-    for (const event of left.events) this.react(own, event, t);
+    this.letGo();
+    const { item } = this.grip;
+    this.grip = EMPTY_GRIP;
+    if (item) this.react(own, { kind: 'dropped', item, t }, t);
   }
 
-  /** Larga tudo: o trabalho em curso para onde está. */
-  letGo(own: Vessel, t: number): void {
-    own.voyage = advance(own.voyage, own.controls, own.data, t).voyage;
-    ({ gear: own.gear, grip: this.grip } = letGoGun(own.gear, { ...this.grip, menu: null }, own.data.traverse, t));
-    this.operate(own, { target: null, actions: holdsBody(this.operator) ? RELEASE : NO_ACTIONS, move: NO_MOVE, look: NO_LOOK, choice: NO_CHOICE, people: 1 }, null, t, 0);
-  }
-
-  /** Baús, fogão, canhões e o que está na mão. */
-  handle(own: Vessel, { target, hands, input, hungry }: { target: Target | null; hands: ActionStates; input: InputActions; hungry: boolean }, t: number): void {
-    const { player } = this;
-    const { gun } = this.grip;
-    const { mode } = player.body;
-    const turn = handleGear(own.gear, this.grip, { target, actions: holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry }, own.data.traverse, t);
-    ({ gear: own.gear, grip: this.grip } = turn);
-    if (this.grip.gun !== null && this.grip.gun !== gun) player.view.stand(own.data.guns[this.grip.gun].post);
-    for (const event of turn.events) this.react(own, event, t);
-    this.fought = turn.events.some(({ kind }) => kind === 'thrown' || kind === 'cannon');
-  }
-
-  /** Passa ao navio o que as mãos fazem nos postos. A rota já foi levada até `t` com os controles antigos. */
-  operate(own: Vessel, hands: ChartHands & Pick<Hands, 'target'>, trims: readonly SailTrim[] | null, t: number, dt: number): void {
-    const was = this.operator;
-    const ideals = trims?.map(({ ideal }, i) => ideal / own.data.masts[i].swing);
-    ({ operator: this.operator, controls: own.controls } = operate(was, own.controls, own.data.handling, { ...hands, moveX: hands.move.x, ideals }, t));
-    if (this.operator.steering && !was.steering) this.player.view.stand(own.object.getObjectByName('helm')!.position);
-    const { chart, outcome } = handleChart(own.chart, was, this.operator, hands, placeOf(own, t), dt);
-    own.chart = chart;
-    if (outcome === 'full') this.interaction.announce(`Só cabem ${MAX_MARKERS} marcadores`, t);
+  /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */
+  update(own: Vessel, { target, hands, input, look, hungry }: DeckInput, t: number): void {
+    const { session } = this;
+    this.now = t;
+    if (!session) return;
+    this.confirm(own, t);
+    // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
+    const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);
+    this.handle(session, own, { target, hands, input, hungry }, t);
+    this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 });
   }
 
   /** O Farol do Norte, para quem está diante dele. */
   tend(target: Target | null, hands: ActionStates, t: number): void {
-    ({ task: this.tending, litAt: this.lighthouse.litAt } = tendBeacon(this.tending, this.lighthouse.litAt, this.grip.item ? 'item' : 'free', { target, ...hands.interact }, t));
+    const { litAt } = this.lighthouse;
+    const tended = tendBeacon(this.tending, litAt, this.grip.item ? 'item' : 'free', { target, ...hands.interact }, t);
+    this.tending = tended.task;
+    this.lighthouse.litAt = tended.litAt;
   }
+
+  /** Uma queda da rede leva os postos: quem já não o tem no navio o larga. */
+  private confirm({ manned }: Vessel, t: number): void {
+    const { seated } = this;
+    if (!seated) return;
+    if (manned[seated.post] === this.session!.seat) {
+      if (!seated.sure) this.seated = { ...seated, sure: true };
+    } else if (seated.sure || t >= seated.since + CONFIRMATION) this.letGo();
+  }
+
+  /** Baús, fogão, canhões, luminárias e o que está na mão. */
+  private handle(session: Session, own: Vessel, { target, hands, input, hungry }: Omit<DeckInput, 'look'>, t: number): void {
+    const { player, waiting } = this;
+    const { mode } = player.body;
+    const before = this.grip;
+    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry }, t);
+    const { gun } = asked.grip;
+    // O canhão só é de quem o navio disser.
+    this.grip = { ...asked.grip, gun: before.gun === null ? null : gun };
+    if (before.gun === null && gun !== null) this.take(`gun${gun}`, own);
+    if (asked.aim) session.aim(asked.aim.gun, asked.aim.yaw, asked.aim.pitch);
+    if (before.gun !== null && gun === null) this.leave();
+    for (const event of asked.events) this.react(own, event, t);
+    this.fought = asked.events.some(({ kind }) => kind === 'thrown') || this.fired;
+    this.fired = false;
+    if (asked.order) void this.order(session, own, asked.order);
+  }
+
+  private async order(session: Session, own: Vessel, order: GearOrder): Promise<void> {
+    const { stint } = this;
+    const hand = usesHand(order);
+    if (hand) this.waiting = true;
+    const reply = await session.order(order);
+    if (stint !== this.stint) return;
+    if (hand) this.waiting = false;
+    this.grip = receive(this.grip, order, reply);
+    const { player, now: t } = this;
+    if (!reply.done) {
+      const text = refusalOf(order, reply, session.ships.find((ship) => ship.own)?.gear ?? own.gear);
+      if (text) this.interaction.announce(text, t);
+    } else if (order.kind === 'takeRoast' && reply.item && isMeat(reply.item)) this.react(own, { kind: 'served', meat: reply.item }, t);
+    // Quem morreu à espera da resposta não fica com o item.
+    if (player.survival.dead && this.grip.item) this.fallDead(own, t);
+  }
+
+  /** Assume um posto, se ele estiver vago quando o pedido chegar. */
+  private take(post: ShipPost, own: Vessel): void {
+    const session = this.session!;
+    if (this.asking) return;
+    const { stint, player } = this;
+    this.asking = post;
+    void session.takePost(post).then((taken) => {
+      if (stint !== this.stint || this.asking !== post) return;
+      this.asking = null;
+      if (!taken) return this.interaction.announce(own.manned[post] === undefined || own.manned[post] === session.seat ? 'Não deu: tente de novo' : `${nameOf(session, own.manned[post])} já está aí`, this.now);
+      // Entre o pedido e a resposta, ele pode ter saído dali.
+      if (player.survival.dead || player.deck !== own || player.busy || (this.grip.item && !post.startsWith('gun'))) return session.leavePost(post);
+      this.seated = { post, since: this.now, sure: false };
+      if (post === 'helm' || post === 'table') this.operator = assume(post);
+      else this.grip = { ...this.grip, menu: null, gun: Number(post.slice(3)) };
+      if (post !== 'table') player.view.stand(post === 'helm' ? own.object.getObjectByName('helm')!.position : own.data.guns[this.grip.gun!].post);
+    });
+  }
+
+  private leave(): void {
+    if (this.seated) this.session!.leavePost(this.seated.post);
+    this.seated = null;
+  }
+
+  /** Cordas, cabrestante, timão, mesa e luminárias. */
+  private operate(session: Session, own: Vessel, hands: ChartHands & Pick<Hands, 'target'>): void {
+    const was = this.operator;
+    const asked = askPosts(was, { ...hands, moveX: hands.move.x });
+    this.operator = asked.operator;
+    if (holdsBody(was) && !holdsBody(this.operator)) this.leave();
+    if (asked.want) this.take(asked.want, own);
+    if (asked.lamp !== null) void this.order(session, own, { kind: 'lamp', lamp: asked.lamp });
+    session.work(this.hand);
+    if (asked.dropsAnchor) session.dropAnchor();
+  }
+}
+
+const nameOf = (session: Session, seat: number): string => session.mates.find((mate) => mate.seat === seat)?.nickname ?? 'Alguém';
+
+/** O que dizer de um pedido que não deu, ou `null` se não há o que dizer. */
+function refusalOf(order: GearOrder, { reason }: Extract<GearReply, { done: false }>, { stock }: Gear): string | null {
+  if (reason === 'lost') return 'item' in order && typeof order.item === 'object' ? 'A conexão caiu, e o item se perdeu' : 'A conexão caiu: tente de novo';
+  if (order.kind === 'lamp') return null;
+  // Sem rede, nada chegou ao navio, e o que se pedia continua lá.
+  if (order.kind === 'take') return stock.fresh[order.item] > 0 ? 'Não deu: tente de novo' : 'Acabou';
+  if (order.kind === 'takeCooked' || order.kind === 'takeRoast') return 'Alguém pegou antes';
+  return 'Não deu: alguém chegou antes';
 }

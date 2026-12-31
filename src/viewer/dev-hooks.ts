@@ -1,11 +1,11 @@
 import type { Object3D } from 'three';
 import { changeHour } from '../atmosphere/day';
 import { SEABED } from '../controls/grounding';
-import { advance, postpone, startVoyage } from '../controls/voyage';
+import { postpone, startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
-import { fillHands, restock } from '../items/crew';
+import { fillHands } from '../items/crew';
 import type { Archipelago } from '../islands/archipelago';
-import type { MateState, ShipState } from '../net/session';
+import type { MateState, Session, ShipState } from '../net/session';
 import { createBody, WORLD, type Body } from '../player/frames';
 import { EYE_HEIGHT } from '../player/player';
 import { FULL_HEALTH, heal, hurt } from '../player/vitals';
@@ -24,10 +24,10 @@ import type { DevHooks } from './dev-panel';
 import { prepareFleet, type Fleet } from './fleet';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
-import type { Lighthouse } from './lighthouse';
 import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
+import type { SoloBench } from './solo-bench';
 import { placeOf, primed, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
@@ -40,8 +40,12 @@ export interface Workings {
   readonly player: Seafarer;
   readonly deckhand: Deckhand;
   readonly battle: Battle;
-  readonly lighthouse: Lighthouse;
   readonly islands: Archipelago;
+  readonly session: () => Session | null;
+  /** O que muda por fora a viagem de quem está sozinho, ou `null` em rede. */
+  readonly solo: () => SoloBench | null;
+  /** Adianta a hora do aparelho, em milissegundos. */
+  readonly skip: (ms: number) => void;
   /** Compila os programas do que ainda vai aparecer. */
   readonly compile: (sample: Object3D) => void;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
@@ -49,7 +53,23 @@ export interface Workings {
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands, compile, watching }: Workings): DevHooks {
+export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, battle, islands, session, solo, skip, compile, watching }: Workings): DevHooks {
+  let known: SoloBench | null = null;
+  /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
+  const onBench = (work: (bench: SoloBench) => void): void => {
+    const bench = solo();
+    if (!bench) {
+      if (session()) crewHud.announce('Só no modo sozinho', clock.now());
+      return;
+    }
+    if (bench !== known) {
+      known = bench;
+      const { own } = fleet;
+      // O navio novo já tem as pessoas do anterior.
+      if (own && rehearsal.cast !== 'none') bench.man(rehearsal.mannedOn(own.config), {});
+    }
+    work(bench);
+  };
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
   let lit = true;
@@ -61,20 +81,26 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
   const showStranger = (): void => {
     if ((stranger || rehearsal.ships.length > 0) && !ready) for (const _ of prepareFleet(compile)) ready = true;
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
-    fleet.sync(stranger ? [stranger] : rehearsal.ships);
   };
   /** Leva o navio do jogador a `place`, com ele a bordo. */
-  const moveShip = (own: Vessel, place: ShipPlace, t: number): void => {
+  const moveShip = (own: Vessel, place: ShipPlace, t: number, speed = 0): void => onBench((bench) => {
     if (player.deck !== own) toHelm(player, own, t);
     battle.reset();
     islands.arrive();
-    own.voyage = startVoyage(place, t);
-  };
+    const voyage = startVoyage(place, t);
+    bench.sail({ ...voyage, course: { ...voyage.course, fromSpeed: speed, speed } });
+  });
   return {
+    get ships() {
+      return stranger ? [stranger] : rehearsal.ships;
+    },
+    help: (count) => {
+      if (solo()) onBench((bench) => bench.help(count, deckhand.hand));
+    },
     goTo: (view) => {
       const { own } = fleet;
       if (!own) return;
-      deckhand.letGo(own, clock.now());
+      deckhand.letGo();
       toHelm(player, own, clock.now(), view);
     },
     travel: (to) => {
@@ -89,12 +115,14 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
     changeHour: (id) => {
       skies.day = changeHour(skies.day, id, clock.now());
     },
-    advanceClock: (minutes) => {
-      const now = clock.now();
+    advanceClock: (minutes) => onBench((bench) => {
+      const { own } = fleet;
+      if (!own) return;
       battle.reset();
-      for (const ship of fleet.ships) ship.voyage = postpone(advance(ship.voyage, ship.controls, ship.data, now).voyage, minutes * 60);
-      clock.offsetMs += minutes * 60_000;
-    },
+      skip(minutes * 60_000);
+      for (const ship of fleet.others) ship.voyage = postpone(ship.voyage, minutes * 60);
+      bench.sail(postpone(own.voyage, minutes * 60));
+    }),
     testShip: (distance) => {
       stranger = null;
       showStranger();
@@ -112,7 +140,7 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
       const now = clock.now();
       if (id === 'full') stranger = null;
       rehearsal.stage(id, placeOf(own, now), now);
-      own.manned = rehearsal.mannedOn(own.config);
+      onBench((bench) => bench.man(rehearsal.mannedOn(own.config), own.manned));
       showStranger();
       for (const _ of prepareCrew(matesAt(now)));
     },
@@ -131,14 +159,12 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
       lit = on;
       showStranger();
     },
-    lightBeacon: (on) => {
-      lighthouse.litAt = on ? clock.now() : null;
-    },
+    lightBeacon: (on) => onBench((bench) => bench.light(on ? clock.now() : null)),
     strand: (where) => {
       const { own } = fleet;
       if (!own) return;
       const now = clock.now();
-      deckhand.letGo(own, now);
+      deckhand.letGo();
       const { x, z, heading } = placeOf(own, now);
       const { beam } = own.data;
       const swimmer = (away: number): Body => ({ ...createBody(WORLD.id, x + Math.cos(heading) * away, 0.25 - EYE_HEIGHT, z + Math.sin(heading) * away, -heading + Math.PI / 2), mode: 'swim', grounded: false });
@@ -150,9 +176,8 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
       const { own } = fleet;
       if (!own) return;
       const now = clock.now();
-      own.controls = { ...own.controls, sails: own.controls.sails.map(() => atRest(0)), anchor: atRest(0) };
-      moveShip(own, beforeShoal(placeOf(own, now), own.data.profile, SEABED), now);
-      own.voyage = { ...own.voyage, course: { ...own.voyage.course, fromSpeed: SHOAL_SPEED, speed: SHOAL_SPEED } };
+      onBench((bench) => bench.rig({ sails: own.controls.sails.map(() => atRest(0)), anchor: atRest(0) }));
+      moveShip(own, beforeShoal(placeOf(own, now), own.data.profile, SEABED), now, SHOAL_SPEED);
     },
     ail: (what) => {
       const { survival } = player;
@@ -168,20 +193,18 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
       hud.stats.setLine('depth', () => (probing && fleet.own ? probes.update(fleet.own.data.profile, placeOf(fleet.own, clock.now())) : ''));
     },
     boarded: (own) => {
-      own.manned = rehearsal.mannedOn(own.config);
       if (probing) probes.show(own.object, own.data.profile);
     },
     restock: () => {
       const { own } = fleet;
-      if (own) own.gear = restock(own.gear, own.data.stores);
+      if (own) onBench((bench) => bench.restock(own.data.stores));
     },
     shoot: (what) => {
       const { own } = fleet;
       const [other] = fleet.others;
       if (!own) return;
       const now = clock.now();
-      if (what === 'loaded') own.gear = primed(own.gear, () => true, null, now);
-      else if (what === 'volley') own.gear = primed(own.gear, () => true, { kind: 'ball', litAt: null }, now);
+      if (what !== 'other') onBench((bench) => bench.prime(own.gear.cannons, what === 'volley' ? { kind: 'ball', litAt: null } : null, now));
       else if (other) {
         // O bordo do navio de teste que está virado para o jogador.
         const side = Math.sign(other.object.worldToLocal(own.object.position.clone()).x);

@@ -18,7 +18,8 @@ import { adaptExposure } from './lighting/exposure';
 import { holdProgress } from './player/hold-task';
 import { canReturn, offersCurrent } from './player/current';
 import { CURRENT_PROMPT, ladderPrompt, withItem } from './player/prompts';
-import { hurtByShot } from './player/vitals';
+import { WORLD } from './player/frames';
+import { createVitals, hurtByShot } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
@@ -36,14 +37,13 @@ import { helmAt } from './controls/ship-controls';
 import { FREE_ROOM } from './controls/aground';
 import { freePlaceNear, SEABED } from './controls/grounding';
 import { Stranding } from './controls/stranding';
-import { advance } from './controls/voyage';
 import { Crew, prepareCrew } from './crew/crew';
 import { readConfig } from './lobby/config';
 import { invitedTo } from './lobby/invite';
 import type { GamePort } from './lobby/port';
 import { MAX_PLAYERS, SHIP_SLOTS, type ShipId } from './net/names';
-import type { ShipState } from './net/session';
-import { Boarding, inSlices, modelOf, once } from './viewer/boarding';
+import type { Resumed, Session, SessionEvent, ShipState } from './net/session';
+import { Boarding, bodyOf, inSlices, modelOf, once } from './viewer/boarding';
 import { SeaClock, systemTime } from './sea/clock';
 import { liveShare, seaWeather } from './sea/sea-state';
 import { waterHeight } from './sea/waves';
@@ -74,6 +74,7 @@ import { Volcanoes } from './viewer/volcanoes';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
+import type { SoloBench } from './viewer/solo-bench';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
 import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, splashing, toHelm, type Vessel } from './viewer/vessel';
@@ -130,7 +131,10 @@ hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medid
 const ocean = new Ocean();
 stage.scene.add(ocean);
 
-const clock = new SeaClock();
+/** Quanto o painel de desenvolvimento adiantou a hora do aparelho, em milissegundos. */
+let ahead = 0;
+const deviceNow = (): number => systemTime() + ahead;
+const clock = new SeaClock(deviceNow);
 const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
 const cliffSpray = new CliffSpray(spray, clock.now());
@@ -172,12 +176,36 @@ function setAfloat(ships: readonly Vessel[]): void {
   ocean.setShips(ships.map(({ object, data: { length, beam, cutout } }) => ({ object, length, beam, cutout })));
 }
 
+/** O que o painel de desenvolvimento muda por fora na viagem de quem está sozinho. */
+let solo: SoloBench | null = null;
 const glow = new LampGlow();
 stage.scene.add(glow);
+/** O que acontece na viagem e se mostra uma vez. As idas e vindas das pessoas, a entrada as anuncia. */
+function hear(event: SessionEvent): void {
+  const { own } = fleet;
+  if (!own) return;
+  if (event.kind === 'grounding') {
+    if (player.deck === own) battle.jolt(event.shock.strength, event.shock.t);
+  }
+}
+
+/** A viagem, em rede ou sozinho: dela vêm os navios e as pessoas, e a ela vão o corpo e os pedidos deste jogador. */
+const boarding = new Boarding(clock, () => ({
+  body: player.body,
+  ship: fleet.ships.find((ship) => ship === player.deck)?.slot ?? null,
+  vitals: player.survival.vitals,
+  // Fase 7: quem publicou o tiro que o derrubou.
+  killedBy: null,
+  item: deckhand.grip.item,
+}), hear);
+
 const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
     ? new DevPanel(stage, hud, devHooks({
-        hud, crewHud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands,
+        hud, crewHud, clock, skies, fleet, player, deckhand, battle, islands,
+        session: () => boarding.session,
+        solo: () => solo,
+        skip: (ms) => (ahead += ms),
         compile: (sample) => stage.renderer.compile(sample, stage.camera, stage.scene),
         watching: (view) => {
           input.enabled = view !== 'orbit';
@@ -185,15 +213,6 @@ const dev =
         },
       }))
     : null;
-
-/** A viagem em rede. Por enquanto ela só recebe o corpo do jogador: navios, pessoas e postos dela chegam na próxima fase. */
-const boarding = new Boarding(clock, () => ({
-  body: player.body,
-  ship: player.deck && player.deck === fleet.own ? fleet.own.slot : null,
-  vitals: player.survival.vitals,
-  killedBy: null,
-  item: deckhand.grip.item,
-}));
 
 let lastFrame = performance.now();
 stage.onUpdate((dt) => {
@@ -203,11 +222,10 @@ stage.onUpdate((dt) => {
   const frame = performance.now();
   quality.frame((frame - lastFrame) / 1000);
   lastFrame = frame;
+  const { session } = boarding;
+  fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
   const own = fleet.own!;
   const { object: ship, data } = own;
-  const passage = advance(own.voyage, own.controls, data, now);
-  own.voyage = passage.voyage;
-  if (player.deck === own) for (const { strength, t } of passage.groundings) battle.jolt(strength, t);
   floatVessel(own, now);
   submersion.release(stage.camera);
   fleet.float(now);
@@ -217,7 +235,7 @@ stage.onUpdate((dt) => {
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
   const decks = fleet.ships;
-  const mates = dev?.mates(now) ?? [];
+  const mates = [...(session?.mates ?? []), ...(dev?.mates(now) ?? [])];
   /** O que as mãos pedem aos postos. */
   let hands: ActionStates = NO_ACTIONS;
   if (dev?.outside) dev.update(dt, ship, read, (x, z) => waterAt(x, z, now), terrainAt);
@@ -261,10 +279,10 @@ stage.onUpdate((dt) => {
   const aimed = feet && player.target;
   const { mode } = player.body;
   const hungry = player.survival.hungry(now);
-  // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
-  const post = workTarget(deckhand.grip, target);
-  deckhand.handle(own, { target: aimed, hands, input: actions, hungry }, now);
-  for (const ship of fleet.others) {
+  deckhand.update(own, { target: aimed, hands, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry }, now);
+  dev?.help();
+  // Os navios de mentira do painel não têm quem os leve; os do mapa disparam pelo responsável de cada um.
+  if (session?.status === 'alone') for (const ship of fleet.others) {
     const settled = settleGear(ship.gear, EMPTY_GRIP, now);
     ship.gear = settled.gear;
     for (const event of settled.events) deckhand.react(ship, event, now);
@@ -272,7 +290,6 @@ stage.onUpdate((dt) => {
   battle.victim = player.victim(own.frame.id, now);
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), fleet.worldOf, items!.fuseTip);
   const trims = trimsAt(own.controls, data.masts, placeOf(own, now), now);
-  deckhand.operate(own, { ...actions, actions: hands, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), target: post, people: 1 + (dev?.helpers ?? 0) }, trims, now, dt);
   const { survival } = player;
   const drifting = feet !== null && !aimed && offersCurrent(player.body, own.frame, now);
   survival.hold(drifting, hands.interact, now);
@@ -355,42 +372,68 @@ stage.onUpdate((dt) => {
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
 stage.onBeforeRender(() => stage.lighting.rays.prepare(stage.renderer, stage.scene, stage.camera));
 
-/** Lugar no mapa e estado do próximo navio do jogador, quando é a sessão que os diz. */
-let berth: ShipState | null = null;
-const shipSelector = hud.createSelector(
-  'Navio',
-  SHIPS.map(({ id, name }) => ({ id, label: name })),
-  (id) => {
-    const config = SHIPS.find((s) => s.id === id)!;
-    const object = buildShip(config);
-    const data = object.userData as ShipUserData;
-    const now = clock.now();
-    const before = fleet.own;
-    // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
-    const place = before ? freePlaceNear(SEABED, data.profile, placeOf(before, now), FREE_ROOM) : START;
-    const state = berth ? { controls: berth.controls, voyage: berth.voyage, gear: berth.gear, chart: berth.chart, manned: berth.posts } : freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now);
-    const own = createVessel(object, config, berth?.slot ?? 0, false, state, () => skies.sea);
-    fleet.own = own;
-    deckhand.reset();
-    readingCamera.reset();
-    input.release();
-    data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now));
-    floatVessel(own, now);
-    showcase.show(object, config.name);
-    items?.dispose();
-    items = new ItemView(data.parts.lamps.uniforms);
-    object.add(items);
-    chartView?.dispose();
-    chartView = new ChartView(data.parts.lamps.uniforms, object.getObjectByName('map_table')!.position);
-    object.add(chartView);
-    setAfloat(fleet.afloat);
-    stage.lighting.follow(object);
-    rain.setShip({ object, cover: data.cover });
-    sheltering = own;
-    toHelm(player, own, now);
-    dev?.setShip(own);
-  },
-);
+/** Põe o jogador no timão de um navio deste tipo: o da sessão, com o estado que ela dá, ou um parado, perto do de antes. */
+function takeShip(id: string, berth: ShipState | null): Vessel {
+  const config = SHIPS.find((s) => s.id === id)!;
+  const object = buildShip(config);
+  const data = object.userData as ShipUserData;
+  const now = clock.now();
+  const before = fleet.own;
+  // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
+  const place = before ? freePlaceNear(SEABED, data.profile, placeOf(before, now), FREE_ROOM) : START;
+  const state = berth ? { controls: berth.controls, voyage: berth.voyage, gear: berth.gear, chart: berth.chart, manned: berth.posts } : freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now);
+  const own = createVessel(object, config, berth?.slot ?? 0, false, state, () => skies.sea);
+  fleet.own = own;
+  deckhand.reset();
+  readingCamera.reset();
+  input.release();
+  data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now));
+  floatVessel(own, now);
+  showcase.show(object, config.name);
+  items?.dispose();
+  items = new ItemView(data.parts.lamps.uniforms);
+  object.add(items);
+  chartView?.dispose();
+  chartView = new ChartView(data.parts.lamps.uniforms, object.getObjectByName('map_table')!.position);
+  object.add(chartView);
+  setAfloat(fleet.afloat);
+  stage.lighting.follow(object);
+  rain.setShip({ object, cover: data.cover });
+  sheltering = own;
+  toHelm(player, own, now);
+  dev?.setShip(own);
+  return own;
+}
+
+/** Troca de viagem: as mãos passam a pedir a esta. */
+function follow(session: Session): void {
+  boarding.join(session);
+  deckhand.session = session;
+}
+
+function leaveVoyage(): boolean {
+  deckhand.session = null;
+  solo = null;
+  return boarding.leave();
+}
+
+/** Zarpa sozinho num navio destes, na mesma sessão do jogo em rede. O navio já aparece parado enquanto ela se abre. */
+async function sailAlone(id: string): Promise<void> {
+  leaveVoyage();
+  const own = takeShip(id, null);
+  // Fica fora do começo, que só desenha o navio parado.
+  const { LocalServer, openSolo } = await import('./net/local-transport');
+  const server = new LocalServer(deviceNow);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED }, server);
+  // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
+  if (fleet.own !== own || boarding.session) return session.close();
+  follow(session);
+  if (!import.meta.env.DEV) return;
+  const { SoloBench } = await import('./viewer/solo-bench');
+  if (boarding.session === session) solo = new SoloBench(server);
+}
+
+const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => void sailAlone(id));
 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
@@ -399,14 +442,20 @@ if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocea
 
 stage.start();
 
-/** Põe o jogador num navio deste tipo, com o estado que a sessão deu a ele, ou num novo. */
-const takeShip = (ship: ShipId, state: ShipState | null): void => {
-  berth = state;
-  shipSelector.select(ship);
-  berth = null;
-};
+/** Quem volta a uma viagem reaparece onde estava, com o que tinha na mão. O navio de outra tripulação pode já não estar lá. */
+function resume(own: Vessel, { place, item, vitals }: Resumed): void {
+  const now = clock.now();
+  player.survival.vitals = vitals ?? createVitals();
+  deckhand.grip = { ...EMPTY_GRIP, item };
+  if (!place || vitals?.death) return;
+  const ship = place.ship === null ? null : fleet.at(place.ship);
+  if (place.ship !== null && !ship) return;
+  ship?.object.updateMatrixWorld(true);
+  player.place(bodyOf(place, ship?.frame.id ?? WORLD.id), [own, ...fleet.others], now);
+}
+
 const port: GamePort = {
-  deviceNow: systemTime,
+  deviceNow,
   modelOf,
   seabed: SEABED,
   prepare: once(async () => {
@@ -415,25 +464,30 @@ const port: GamePort = {
     await inSlices(prepareCrew(people));
   }),
   preview: (ship) => {
-    if (fleet.own?.config.id !== ship) takeShip(ship, null);
+    if (fleet.own?.config.id !== ship) shipSelector.select(ship);
   },
   board: (session) => {
-    boarding.join(session);
+    leaveVoyage();
+    follow(session);
     battle.reset();
-    const own = session.ships.find((ship) => ship.own)!;
     islands.arrive();
-    takeShip(own.ship, own);
+    const { ships, resumed } = session;
+    const berth = ships.find((ship) => ship.own)!;
+    const own = takeShip(berth.ship, berth);
+    fleet.sync(ships);
+    resume(own, resumed);
     shipSelector.visible = false;
   },
   ashore: () => {
-    if (!boarding.leave()) return;
+    if (!leaveVoyage()) return;
     shipSelector.visible = true;
     battle.reset();
     islands.arrive();
     // O navio da viagem ficou com a tripulação: aqui recomeça um igual, no ponto de partida.
-    const ship = fleet.own!.config.id as ShipId;
+    const { id } = fleet.own!.config;
     fleet.own = null;
-    takeShip(ship, null);
+    player.survival.vitals = createVitals();
+    shipSelector.select(id);
   },
   pause: (paused) => {
     input.enabled = !paused;
