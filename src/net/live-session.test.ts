@@ -68,7 +68,7 @@ describe('sessão', () => {
     expect(await fleet.wait(b.session.order({ kind: 'light', gun: 0 }))).toEqual({ done: true, item: null });
     await fleet.run(FUSE_TIME * 1000 + 1000);
     expect([a, b, near, far].map((it) => it.seen('shot').length)).toEqual([1, 1, 1, 0]);
-    const world: World = { waterAt: () => 0, groundAt: () => null, hullAt: () => null };
+    const world: World = { waterAt: () => 0, groundAt: () => null, strikeAt: () => null };
     const landing = ({ shot }: { shot: ShotReport }) => {
       const flight = launch({ ...shot, id: 'x', ammo: 'ball' });
       return advanceFlight(flight, shot.t + 12, world).impact;

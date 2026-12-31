@@ -8,6 +8,7 @@ import { hullSolid } from './hull-solid';
 import { insideHull, touchesShip } from './hits';
 import { roomAt, shipNav, windowRoom } from './nav';
 import { rainCover } from './rain-cover';
+import { rigTargets } from './rig-targets';
 import { bakeLampZones } from './lamp-zones';
 import { shipStations } from './stations';
 import { buildGroundTackle } from './parts/anchor';
@@ -123,6 +124,7 @@ function createModel(config: ShipConfig): ShipModel {
       stores: config.stores,
       hit: (point) => insideHull(shape, point),
       touch: (point) => touchesShip(shape, nav, point),
+      rig: rigTargets(config, shape),
       stations: shipStations(config, shape, ctx.layout),
       ladders: ctx.layout.ladders,
     },

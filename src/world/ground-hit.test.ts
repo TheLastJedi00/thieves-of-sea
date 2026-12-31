@@ -14,7 +14,7 @@ const land = landWith([SAMPLE]);
 const solids = solidsOf(relief, land, SAMPLE_SOLIDS);
 const { clearanceAt } = shoreOf([SAMPLE], relief, land);
 const groundAt = groundHitOf(land, solids, clearanceAt);
-const world: World = { waterAt: () => 0, hullAt: () => null, groundAt };
+const world: World = { waterAt: () => 0, strikeAt: () => null, groundAt };
 
 const at = (dx: number, y: number, dz: number): Vec3 => ({ x: SAMPLE.x + dx, y, z: SAMPLE.z + dz });
 const shoot = (position: Vec3, velocity: Vec3, explodesAt: number | null = null): Shot => ({ id: 'a', ammo: 'ball', t: 100, position, velocity, explodesAt });
@@ -57,7 +57,7 @@ describe('balas em terra', () => {
 
   it('o casco à frente do terreno é atingido primeiro', () => {
     const shot = shoot(at(0, 3, 100), { x: 3, y: 9, z: -69 });
-    const hull: World = { ...world, hullAt: (p) => (p.z < SAMPLE.z + 80 ? 'outro' : null) };
+    const hull: World = { ...world, strikeAt: (_, p) => (p.z < SAMPLE.z + 80 ? { ship: 'outro', part: 'hull', index: 0, point: p, toward: 1 } : null) };
     expect(advanceFlight(launch(shot), 200, hull).impact).toMatchObject({ kind: 'hull', ship: 'outro', soil: null });
   });
 
