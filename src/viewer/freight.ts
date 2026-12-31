@@ -160,7 +160,7 @@ export class Freight {
     const ladders = deck ? deck.data.ladders : player.fixtures.ladders;
     const out = body.mode === 'ladder' ? (ladders.find(({ id }) => id === body.ladder)?.out ?? null) : null;
     const space = decks.find((one) => one === deck)?.object.matrixWorld ?? new Matrix4();
-    return { eye, space, yaw: body.yaw, pitch: body.pitch, mode: body.mode, out };
+    return { eye, space, ashore: deck === null, yaw: body.yaw, pitch: body.pitch, mode: body.mode, out };
   }
 
   /** Leva `matrix` de onde o volume estava até onde ele fica, quando ele muda de lugar. */

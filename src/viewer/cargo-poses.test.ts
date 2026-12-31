@@ -8,7 +8,7 @@ const T = 31_400_000;
 const EYE = { x: 4000, y: 5, z: -3000 };
 const calm = (): number => 0;
 const at = (m: Matrix4): Vector3 => new Vector3().setFromMatrixPosition(m);
-const carrier = (extra: Partial<Carrier> = {}): Carrier => ({ eye: EYE, space: new Matrix4(), yaw: 0, pitch: 0, mode: 'walk', out: null, ...extra });
+const carrier = (extra: Partial<Carrier> = {}): Carrier => ({ eye: EYE, space: new Matrix4(), ashore: true, yaw: 0, pitch: 0, mode: 'walk', out: null, ...extra });
 
 describe('o volume de quem o leva', () => {
   it('andando, fica à frente e abaixo dos olhos, sem tapar a mira nem tocar o chão, mesmo olhando para baixo', () => {
@@ -24,6 +24,12 @@ describe('o volume de quem o leva', () => {
   it('a bordo, acompanha o rumo e o balanço', () => {
     const p = at(carriedPose(carrier({ space: new Matrix4().makeRotationY(Math.PI) }), calm, T));
     expect(p.z).toBeGreaterThan(EYE.z + CARGO_SIZE.z / 2);
+  });
+
+  it('com a água pelo peito, já boia; no porão, abaixo da linha d\'água, não', () => {
+    const deep = (): number => EYE.y - 0.4;
+    expect(at(carriedPose(carrier(), deep, T)).y).toBeCloseTo(deep() - DRAUGHT);
+    expect(at(carriedPose(carrier({ ashore: false }), deep, T)).y).toBeLessThan(EYE.y - 1);
   });
 
   it('nadando, boia à frente; na escada, fica de lado e para fora do costado', () => {

@@ -19,7 +19,7 @@ const PUSHED = 1.1;
 /** Na escada, ao lado de quem sobe, por fora do costado, e abaixo dos olhos. */
 const BESIDE = { aside: 0.62, out: 0.2, down: 0.95 };
 /** Ondas mais longe que isto não inclinam o que boia, em metros. */
-const TILT_REACH = 60;
+const TILT_REACH = 25;
 const SPAN = 0.4;
 
 /** Quem leva um volume. As rotações são as do espaço em que está. */
@@ -28,6 +28,8 @@ export interface Carrier {
   readonly eye: Readonly<Vec3>;
   /** O espaço dele no mundo: um navio, ou a identidade. */
   readonly space: Matrix4;
+  /** Fora de qualquer navio: com a água alta, o volume já boia nos braços. */
+  readonly ashore: boolean;
   readonly yaw: number;
   readonly pitch: number;
   readonly mode: BodyMode;
@@ -35,7 +37,7 @@ export interface Carrier {
   readonly out: Readonly<Vec3> | null;
 }
 
-export function carriedPose({ eye, space, yaw, pitch, mode, out }: Carrier, waterAt: WaterAt, t: number): Matrix4 {
+export function carriedPose({ eye, space, ashore, yaw, pitch, mode, out }: Carrier, waterAt: WaterAt, t: number): Matrix4 {
   const at = new Vector3(eye.x, eye.y, eye.z);
   const turn = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(space));
   if (mode === 'swim' || mode === 'dive') {
@@ -51,7 +53,9 @@ export function carriedPose({ eye, space, yaw, pitch, mode, out }: Carrier, wate
   turn.multiply(new Quaternion().setFromAxisAngle(UP, yaw));
   const offset = IN_ARMS.clone();
   offset.y -= LOWERED * smoothstep(0.3, 0.9, -pitch);
-  return new Matrix4().compose(at.add(offset.applyQuaternion(turn)), turn, ONE);
+  at.add(offset.applyQuaternion(turn));
+  if (ashore) at.y = Math.max(at.y, waterAt(at.x, at.z, t) - DRAUGHT);
+  return new Matrix4().compose(at, turn, ONE);
 }
 
 /** Boiando em (x, z), inclinado como a onda. */
