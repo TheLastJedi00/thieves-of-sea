@@ -201,7 +201,7 @@ export class Deckhand {
     void session.takePost(post).then((taken) => {
       if (stint !== this.stint || this.asking !== post) return;
       this.asking = null;
-      if (!taken) return this.interaction.announce(own.manned[post] === undefined || own.manned[post] === session.seat ? 'Não deu: tente de novo' : `${nameOf(session, own.manned[post])} já está aí`, this.now);
+      if (!taken) return this.interaction.announce(session.status === 'reconnecting' ? 'A conexão caiu: tente de novo' : `${holderOf(session, post)} já está aí`, this.now);
       // Entre o pedido e a resposta, ele pode ter saído dali.
       if (player.survival.dead || player.deck !== own || player.busy || (this.grip.item && !post.startsWith('gun'))) return session.leavePost(post);
       this.seated = { post, since: this.now, sure: false };
@@ -236,7 +236,11 @@ export class Deckhand {
   }
 }
 
-const nameOf = (session: Session, seat: number): string => session.mates.find((mate) => mate.seat === seat)?.nickname ?? 'Alguém';
+/** O nome de quem está no posto. A recusa pode chegar antes de se saber quem é. */
+function holderOf({ ships, mates }: Session, post: ShipPost): string {
+  const seat = ships.find((ship) => ship.own)?.posts[post];
+  return mates.find((mate) => mate.seat === seat)?.nickname ?? 'Alguém';
+}
 
 /** O que dizer de um pedido que não deu, ou `null` se não há o que dizer. */
 function refusalOf(order: GearOrder, { reason }: Extract<GearReply, { done: false }>, { stock }: Gear): string | null {
