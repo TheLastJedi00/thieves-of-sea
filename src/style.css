@@ -692,3 +692,55 @@ body {
     filter: brightness(1.35);
   }
 }
+
+/* Nomes dos outros jogadores e avisos do que lhes aconteceu. */
+.crew-hud {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.name-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 40vw;
+  overflow: hidden;
+  padding: 1px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.7);
+}
+
+.name-tag[hidden] {
+  display: none;
+}
+
+.name-tag.crewmate {
+  color: var(--ink);
+  background: rgba(239, 226, 196, 0.85);
+}
+
+.notices {
+  position: absolute;
+  right: calc(var(--safe-right) + 12px);
+  top: calc(var(--safe-top) + 72px);
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+  max-width: min(320px, 60vw);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.notices p {
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.85);
+  border-left: 3px solid #d9622a;
+}

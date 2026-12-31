@@ -1,4 +1,4 @@
-import type { Object3D, Scene } from 'three';
+import type { Object3D, Scene, Vector3 } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import { hullSight } from '../atmosphere/sight';
 import type { Airborne } from '../combat/projectiles';
@@ -7,6 +7,7 @@ import { EMPTY_STOVE } from '../items/galley';
 import type { ShipSlot } from '../net/position';
 import type { ShipState } from '../net/session';
 import { SHIP_SLOTS } from '../net/schema';
+import type { Vec3 } from '../player/nav';
 import type { SeaState } from '../sea/sea-state';
 import { waterHeight } from '../sea/waves';
 import { SHIPS, buildShip } from '../ships';
@@ -124,6 +125,11 @@ export class Fleet {
     },
     groundAt: groundHit,
   });
+
+  /** Se um casco corta a vista neste ponto. `within`: o navio em que estão os dois, que não os separa. */
+  hides(point: Vec3, within: Vessel | null, t: number): boolean {
+    return this.ships.some((ship) => ship !== within && ship.object.position.distanceTo(point as Vector3) < ship.data.length && ship.data.hit(toShip(ship.frame.poseAt(t), point)));
+  }
 
   private launch(state: ShipState): void {
     const config = SHIPS.find(({ id }) => id === state.ship)!;

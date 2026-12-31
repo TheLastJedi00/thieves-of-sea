@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
@@ -46,7 +47,9 @@ import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
 import { Crew } from './crew/crew';
+import { clearLine, namesFor } from './crew/names';
 import type { MateState } from './net/session';
+import { CrewHud } from './viewer/crew-hud';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import { DevPanel } from './viewer/dev-panel';
@@ -72,6 +75,7 @@ import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf,
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { beaconPrompt, FIXTURES } from './world/beacon-post';
+import { groundHit } from './world/ground-hit';
 import { terrainAt } from './world/land';
 import { START } from './world/start';
 
@@ -84,6 +88,7 @@ const readingCamera = new ReadingCamera(stage.camera);
 stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
 const vitalsHud = new VitalsHud(app);
+const crewHud = new CrewHud(app);
 const interaction = new InteractionHud(app);
 const touch = new TouchControls(stage.canvas, undefined, safeInsets);
 const input = new Input([new KeyboardMouse(stage.canvas), touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
@@ -141,6 +146,7 @@ const fleet = new Fleet(stage.scene, () => skies.sea, (ship) => {
 /** Os outros jogadores. */
 const crew = new Crew();
 stage.scene.add(crew);
+const gaze = new Vector3();
 const shade = new Shade();
 const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
@@ -299,6 +305,13 @@ stage.onUpdate((dt) => {
   }
   interaction.update(now);
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
+
+  const boat = decks.find((ship) => ship === deck) ?? null;
+  const names = namesFor(crew.people, { crew: own.slot, eye, look: stage.camera.getWorldDirection(gaze), ship: boat?.slot ?? null, room }, (from, to, { mate }) => {
+    const within = boat && mate.place?.ship === boat.slot ? boat : null;
+    return clearLine(from, to, (a, b) => groundHit(a, b) !== null || fleet.hides(b, within, now));
+  });
+  crewHud.update(names, stage.camera, now);
 
   fleet.show(atmosphere, eye, deck, dt);
   setAfloat(fleet.afloat);
