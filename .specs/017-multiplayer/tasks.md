@@ -177,3 +177,14 @@ TDD, nos emuladores.
 - **Bundle**, em KiB com gzip: começo + 12,8 (limite 15), com a tela de entrada; rede, 88,6 (limite 90), dos quais uns 70 são do SDK. **A folga da rede é de 1,4**: o que a fase 6 usar só em rede precisa caber nela, ou o limite muda.
 - **Disputa da concessão, resolvida**: `firebase/session.test.ts` falhou 1 vez em 4 com a máquina carregada. Reproduzido: quem pede a concessão de 1 a 5 ms depois de outro, antes de saber que perdeu, tem recusado o registro "ao cair", e só ele. Nunca houve dois responsáveis. O teste agora aceita essa recusa, e nenhuma outra.
 - **Falta conferir**: celular de verdade, leitor de tela, `navigator.share` e o login do Google fora do emulador.
+
+**Fase 6, concluída.** O jogo na tela é sempre uma sessão, em rede ou sozinho, e só ela muda o navio.
+
+- **Quadro** (`main.ts`): `boarding.update()`, depois `fleet.sync(session.ships)`, também com o próprio navio, e `mates`. As mãos pedem por `Deckhand.session`: um pedido da mão por vez, e o que o navio já não confirma se larga.
+- `openSolo` se baixa logo depois do começo; o navio já aparece parado, e nada do SDK vem junto. O `DevPanel` mexe na viagem de quem está sozinho por `SoloBench`, direto no banco local. Em rede, viagem, baús e farol do painel não valem.
+- **Para a fase 7**: `hear(event)`, em `main.ts`. Só os tiros de canhão deste jogador viram projétil, por `battle.shoot(navio, id, tiro)`, que já leva a identidade. Faltam ali os tiros dos outros, `crew.threw` e `died`; `killedBy`, em `boarding`, ainda é `null`; e `Deckhand.react` ainda arremessa só na própria tela, sem `session.throwItem`.
+- **Encalhe de velas abertas**: já era assim. No mesmo raso, por 240 s, a `main` e a sessão tocam o fundo 53 vezes na Chalupa e 46 no Galeão; no Bergantim, 48 e 47. Fica para uma decisão de jogo. O tremor do toque só chega ao responsável.
+- **Bundle**, em KiB com gzip: rede, 89,0 (limite 90); começo, + 13,9 pela conta da fase 5, que parte do fim da fase 4. **Contra a `main`, são + 31,7, acima dos 15**: a frota e os corpos da fase 4 não estavam naquela conta. Mais 20,1 da sessão sozinha, baixados depois do começo.
+- **Quadro** com 4 navios e 12 pessoas, o máximo do mapa: + 24.100 triângulos e + 6 draw calls no Baixo, + 19.600 e + 9 no Médio e no Alto. A sessão, no Node: mediana de 0,18 ms por quadro no responsável, com 1% acima de 1,1 ms. Tráfego com os 12 juntos: 22 MB por hora.
+- **Rede ruim** (`?dev`): 300 ms, variação de 100 ms e 5% retidas por 1 s, ou queda forçada, na conexão de verdade (`viewer/rough-network.ts`).
+- **Falta conferir**: celular de verdade.
