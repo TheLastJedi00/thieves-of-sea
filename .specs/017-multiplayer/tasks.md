@@ -175,5 +175,5 @@ TDD, nos emuladores.
 - O código fica no endereço (`/?t=`) enquanto se está na tripulação, e recarregar volta a ela.
 - Na entrada sem configuração, só o modo sozinho. `npm run dev` abre direto nele, a não ser com `?t=`.
 - **Bundle**, em KiB com gzip: começo + 12,8 (limite 15), com a tela de entrada; rede, 88,6 (limite 90), dos quais uns 70 são do SDK. **A folga da rede é de 1,4**: o que a fase 6 usar só em rede precisa caber nela, ou o limite muda.
-- **Oscila com a máquina carregada**: em `firebase/session.test.ts`, duas conexões podem disputar a concessão, e a regra nega, como deve, a limpeza de quem perdeu; o teste acusa essa recusa. Falhou 1 vez em 4, junto com a suíte da raiz.
+- **Disputa da concessão, resolvida**: `firebase/session.test.ts` falhou 1 vez em 4 com a máquina carregada. Reproduzido: quem pede a concessão de 1 a 5 ms depois de outro, antes de saber que perdeu, tem recusado o registro "ao cair", e só ele. Nunca houve dois responsáveis. O teste agora aceita essa recusa, e nenhuma outra.
 - **Falta conferir**: celular de verdade, leitor de tela, `navigator.share` e o login do Google fora do emulador.

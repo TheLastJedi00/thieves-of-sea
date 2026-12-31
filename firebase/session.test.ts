@@ -78,8 +78,12 @@ afterAll(async () => {
   await wait(200);
 });
 
-/** O que se recusou, fora a queda registrada para o timão que já era de outra: a disputa perdida. */
-const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refusals.map((it) => `${uid}: ${it}`)).filter((it) => it !== `ana: ao cair, ${m.post(0, 'helm').path}`);
+/**
+ * O que se recusou, fora as disputas perdidas: quem pede o timão ou a concessão logo depois de outro tem recusado o
+ * registro da queda, porque o lugar já é do outro. A gravação e a transação nunca entram aqui.
+ */
+const LOST_RACES = [m.post(0, 'helm').path, m.lease(0).path].map((path) => `ao cair, ${path}`);
+const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refusals.filter((it) => !LOST_RACES.includes(it)).map((it) => `${uid}: ${it}`));
 
 it('viagem, controles, mãos, itens, canhões, mesa e farol: as regras aceitam tudo o que a sessão grava', async () => {
   const [ana, bia, caio] = sailors;
