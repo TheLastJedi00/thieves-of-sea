@@ -3,16 +3,18 @@ import { toShip } from '../combat/flight';
 import { Crew, prepareCrew, type CrewFrame } from '../crew/crew';
 import { clearLine, namesFor } from '../crew/names';
 import { MAX_PLAYERS, SHIP_SLOTS } from '../net/names';
+import type { MateState, SessionEvent } from '../net/session';
 import type { Vec3 } from '../player/nav';
 import type { SeaState } from '../sea/sea-state';
 import { SHIPS } from '../ships';
 import { buildForeignShip } from '../ships/ship-levels';
 import { prepareModels } from '../ships/ship-outline';
 import { groundHit } from '../world/ground-hit';
+import type { Battle } from './battle';
 import { CrewHud } from './crew-hud';
 import type { Fleet } from './fleet';
 import { Strangers } from './strangers';
-import type { Vessel } from './vessel';
+import { fighting, shipKey, type Vessel } from './vessel';
 
 /** De onde se leem os nomes. `ship`: o navio em que se está. */
 export interface Outlook {
@@ -32,7 +34,7 @@ export class Company {
   private sample: Object3D | null = null;
   private readonly look = new Vector3();
 
-  constructor(private readonly fleet: Fleet, scene: Scene, sea: () => SeaState, onLeave: (ship: Vessel) => void) {
+  constructor(private readonly fleet: Fleet, private readonly battle: Battle, scene: Scene, sea: () => SeaState, onLeave: (ship: Vessel) => void) {
     scene.add(this.crew);
     fleet.strangers = new Strangers(scene, sea, onLeave);
   }
@@ -50,6 +52,18 @@ export class Company {
     compile(sample);
     this.sample = sample;
     yield* prepareCrew(SHIP_SLOTS.flatMap((ship) => Array.from({ length: MAX_PLAYERS }, (_, seat) => ({ ship, seat }))));
+  }
+
+  /** Um tiro ou arremesso de outra pessoa. */
+  hear({ id, seat, shot }: Extract<SessionEvent, { kind: 'shot' }>, mates: readonly MateState[]): void {
+    const { crew, fleet, battle } = this;
+    const by = shot.by ?? seat;
+    const ship = shot.from === null ? null : fleet.at(shot.from);
+    if (!shot.thrown) return ship ? battle.shoot(fighting(ship), id, shot, by) : undefined;
+    const home = mates.find((mate) => mate.seat === seat)?.ship ?? shot.from;
+    crew.threw(seat, shot.t);
+    const room = crew.people.find(({ mate }) => mate.seat === seat)?.room ?? null;
+    battle.toss(id, shot, { crew: home === null ? null : shipKey(home), by }, ship && fighting(ship), room);
   }
 
   update(frame: Omit<CrewFrame, 'shipAt'>): void {

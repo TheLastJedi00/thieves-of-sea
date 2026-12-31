@@ -1,0 +1,132 @@
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { atmosphereAt } from '../atmosphere/atmosphere';
+import { shownDay, steadyHour } from '../atmosphere/day';
+import { FUSE_TIME, LOAD_TIME } from '../combat/cannon';
+import { MAX_FLIGHT, type Impact } from '../combat/flight';
+import { freshItem, type Item } from '../items/items';
+import { Fleet as Net, OPEN, type Sailor } from '../net/test-fleet';
+import type { SessionEvent } from '../net/session';
+import { Spray } from '../ocean/spray';
+import { LIVE_SEA } from '../sea/sea-state';
+import { buildShip, SHIPS } from '../ships';
+import { Battle } from './battle';
+import { Company } from './company';
+import { Fleet } from './fleet';
+import { createVessel, fighting, floatVessel, type Vessel } from './vessel';
+
+vi.mock('./crew-hud', () => ({ CrewHud: class {} }));
+
+const noon = (t: number) => atmosphereAt(shownDay(steadyHour('noon'), t), { coast: 1, open: 0, storm: 0 }, 0, 0);
+
+/** A tela de um jogador, sem WebGL, com o combate que ela mostra. */
+class Screen {
+  readonly fleet = new Fleet(() => LIVE_SEA);
+  readonly camera = new PerspectiveCamera();
+  readonly battle: Battle;
+  readonly company: Company;
+  readonly impacts = new Map<string, Impact>();
+
+  /** `every`: um quadro a cada tantos passos da rede. */
+  constructor(readonly sailor: Sailor, readonly every: number) {
+    const { slot, ship, posts: manned, controls, voyage, gear, chart } = sailor.shipOf();
+    const config = SHIPS.find(({ id }) => id === ship)!;
+    this.fleet.own = createVessel(buildShip(config), config, slot, false, { controls, voyage, gear, chart, manned }, () => LIVE_SEA);
+    const scene = new Scene();
+    this.battle = new Battle(scene, new Spray(sailor.t), sailor.t);
+    this.company = new Company(this.fleet, this.battle, scene, () => LIVE_SEA, () => {});
+    sailor.session.onEvent((event) => this.hear(event));
+    const { projectiles } = this.battle;
+    const advance = projectiles.advance.bind(projectiles);
+    projectiles.advance = (t, world) => {
+      const landings = advance(t, world);
+      for (const { shot, impact } of landings) this.impacts.set(shot.id, impact);
+      return landings;
+    };
+  }
+
+  get own(): Vessel {
+    return this.fleet.own!;
+  }
+
+  private hear(event: SessionEvent): void {
+    if (event.kind !== 'shot') return;
+    const { session } = this.sailor;
+    if (event.seat === session.seat) this.battle.shoot(fighting(this.own), event.id, event.shot, event.shot.by ?? event.seat);
+    else this.company.hear(event, session.mates);
+  }
+
+  frame(): void {
+    const { sailor: { session, t }, fleet, battle, company, camera } = this;
+    fleet.sync(session.ships);
+    floatVessel(this.own, t);
+    fleet.float(t);
+    camera.position.copy(this.own.object.position).add(new Vector3(0, 6, 0));
+    battle.update(t, camera, noon(t), fighting(this.own), fleet.ships.map(fighting), fleet.worldOf, null);
+    company.update({ mates: session.mates, shaded: null, ladders: [], eye: camera.position, atmosphere: noon(t), t, dt: 0.02 * this.every });
+  }
+
+  /** Arremessa do meio do próprio navio, para o alto e para `x`. */
+  throw(item: Item, x = 6): string {
+    const { session, t } = this.sailor;
+    const { x: px, y: py, z: pz } = this.own.object.position;
+    const { id, shot } = session.throwItem({ t, position: { x: px, y: py + 6, z: pz }, velocity: { x, y: 5, z: 0 }, item, explodesAt: null, from: this.own.slot, thrown: true });
+    this.battle.toss(id, shot, { crew: this.own.frame.id, by: session.seat }, fighting(this.own), null);
+    return id;
+  }
+}
+
+describe('o mesmo combate em três telas', () => {
+  let net: Net;
+  let screens: Screen[];
+  const play = async (ms: number): Promise<void> => {
+    for (let i = 0; i < ms / 20; i++) {
+      for (const screen of screens) if (i % screen.every === 0) screen.frame();
+      await net.run(20, 20);
+    }
+  };
+  beforeAll(async () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    // Uma rede boa, uma ruim e uma péssima, cada uma com a sua taxa de quadros.
+    net = await new Net([{ ship: 'sloop', crew: 2, place: OPEN }, { ship: 'brigantine', crew: 1, place: { ...OPEN, x: OPEN.x + 70 } }]).open((seat) => [{ delay: 20 }, { delay: 150, jitter: 50, holdRate: 0.05, holdTime: 1000 }, { delay: 300 }][seat] ?? {});
+    await net.run(3000);
+    screens = net.sailors.map((sailor, i) => new Screen(sailor, [1, 3, 5][i]));
+    await play(1000);
+  }, 60_000);
+  afterAll(() => vi.unstubAllGlobals());
+
+  const agree = (id: string): Impact => {
+    const [first, ...rest] = screens.map(({ impacts }) => impacts.get(id));
+    expect(first, id).toBeDefined();
+    for (const impact of rest) {
+      expect({ kind: impact?.kind, ship: impact?.ship, explodes: impact?.explodes }).toEqual({ kind: first!.kind, ship: first!.ship, explodes: first!.explodes });
+      expect(impact!.t).toBeCloseTo(first!.t, 2);
+      for (const key of ['x', 'y', 'z'] as const) expect(Math.abs(impact!.position[key] - first!.position[key]), `${key} de ${id}`).toBeLessThan(0.1);
+    }
+    return first!;
+  };
+
+  it('o tiro de canhão tem um só impacto, e um só autor: quem estava no canhão, e não quem publicou', async () => {
+    const [, gunner] = net.sailors;
+    // Os canhões ímpares da Chalupa olham para um bordo, e o Bergantim está a estibordo.
+    const { guns } = screens[1].own.data;
+    const gun = guns.findIndex(({ side }) => side > 0);
+    expect(await net.wait(gunner.session.takePost(`gun${gun}` as 'gun0'))).toBe(true);
+    await net.wait(gunner.session.order({ kind: 'load', gun, item: freshItem('ball') }));
+    await play(LOAD_TIME * 1000 + 500);
+    const heard = screens[2].sailor.seen('shot').length;
+    await net.wait(gunner.session.order({ kind: 'light', gun }));
+    await play(FUSE_TIME * 1000 + MAX_FLIGHT * 1000);
+    const [shot] = screens[2].sailor.seen('shot').slice(heard);
+    expect([shot.seat, shot.shot.by]).toEqual([0, 1]);
+    expect(agree(shot.id).kind).toMatch(/hull|water/);
+  }, 60_000);
+
+  it('o arremesso também, e quem o fez é visto fazê-lo', async () => {
+    const threw = vi.spyOn(screens[2].company.crew, 'threw');
+    const id = screens[0].throw(freshItem('pork'), 12);
+    await play(4000);
+    agree(id);
+    expect(threw).toHaveBeenCalledWith(0, expect.any(Number));
+  });
+});

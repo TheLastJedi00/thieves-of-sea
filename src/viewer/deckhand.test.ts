@@ -1,6 +1,6 @@
 import type { Object3D } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { FUSE_TIME, LOAD_TIME } from '../combat/cannon';
+import { BOMB_FUSE, FUSE_TIME, LOAD_TIME } from '../combat/cannon';
 import { workAt } from '../controls/work';
 import { NO_ACTIONS, NO_INPUT, NO_LOOK, type InputActions } from '../input/actions';
 import { EMPTY_GRIP } from '../items/crew';
@@ -11,6 +11,7 @@ import { Fleet as Net, type Sailor } from '../net/test-fleet';
 import { LIVE_SEA } from '../sea/sea-state';
 import { buildShip, SHIPS } from '../ships';
 import type { StationKind } from '../player/targeting';
+import { WORLD } from '../player/frames';
 import type { Target } from '../player/targets';
 import type { Battle } from './battle';
 import { Deckhand } from './deckhand';
@@ -37,12 +38,12 @@ class Mate {
   readonly said: string[] = [];
   readonly deckhand: Deckhand;
   readonly player;
-  readonly battle = { drop: vi.fn(), toss: vi.fn(), burstInHand: vi.fn(), fire: vi.fn() };
+  readonly battle = { toss: vi.fn(), fire: vi.fn() };
   readonly tower = { litAt: null as number | null };
 
   constructor(readonly sailor: Sailor) {
     this.own = createVessel(object, config, 0, false, stateOf(sailor.shipOf()), () => LIVE_SEA);
-    this.player = { body: sailor.body, deck: this.own, room: null, busy: false, origin: {}, survival: { dead: false, pull: null }, view: { stand: vi.fn(), sight: { eye: { x: 0, y: 0, z: 0 } } } };
+    this.player = { body: sailor.body, deck: this.own as Vessel | null, room: null, busy: false, origin: WORLD, survival: { dead: false, pull: null }, view: { stand: vi.fn(), sight: { eye: { x: 0, y: 1.6, z: 0 }, look: { x: 0, y: 0, z: -1 } } } };
     this.deckhand = new Deckhand(this.player as unknown as Seafarer, this.battle as unknown as Battle, { announce: (text: string) => this.said.push(text) } as unknown as InteractionHud, this.tower as Lighthouse);
     this.deckhand.session = sailor.session;
   }
@@ -195,9 +196,35 @@ describe('mãos na sessão', () => {
     mate.frame('foodChest', 0, NO_ACTIONS, taking(0));
     mate.player.survival.dead = true;
     mate.deckhand.fallDead(mate.own, mate.sailor.t);
-    expect(mate.battle.drop).not.toHaveBeenCalled();
+    expect(mate.battle.toss).not.toHaveBeenCalled();
     await run(1000);
     expect(mate.deckhand.grip).toEqual(EMPTY_GRIP);
-    expect(mate.battle.drop).toHaveBeenCalledTimes(1);
+    expect(mate.battle.toss).toHaveBeenCalledTimes(1);
+  });
+  it('o arremesso voa aqui com o valor e a identidade que os outros recebem, e o item some da mão no mesmo envio', async () => {
+    const { mates: [mate, other], run } = await crew();
+    mate.frame('ammoChest', 0, E);
+    mate.frame('ammoChest', 0, NO_ACTIONS, taking(0));
+    await run(500);
+    const { item } = mate.deckhand.grip;
+    expect(item).not.toBeNull();
+    mate.player.deck = null;
+    mate.frame(null, 0, Q);
+    expect(mate.deckhand.grip.item).toBeNull();
+    await run(500);
+    const [[id, shot, source]] = mate.battle.toss.mock.calls;
+    expect(source).toEqual({ crew: 'ship-0', by: 0 });
+    expect(shot).toMatchObject({ item, from: null, thrown: true, explodesAt: null });
+    expect(other.sailor.seen('shot')).toEqual([{ kind: 'shot', id, seat: 0, shot }]);
+  });
+
+  it('a bomba que acaba na mão sai como um arremesso que explode ali', async () => {
+    const { mates: [mate, other], run } = await crew();
+    mate.deckhand.grip = { ...EMPTY_GRIP, item: { kind: 'bomb', litAt: mate.sailor.t - BOMB_FUSE - 0.01 } };
+    mate.frame();
+    await run(500);
+    const [{ shot }] = other.sailor.seen('shot');
+    expect(shot.explodesAt).toBe(shot.t);
+    expect(mate.battle.toss).toHaveBeenCalledTimes(1);
   });
 });

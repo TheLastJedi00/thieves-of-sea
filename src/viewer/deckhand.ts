@@ -1,10 +1,12 @@
+import { fuseEnd } from '../combat/cannon';
+import { dropped, inHand, tossed } from '../combat/toss';
 import { MAX_MARKERS } from '../controls/chart-markers';
 import { askChart, type ChartHands } from '../controls/chart-table';
 import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
 import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
 import { askGear, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
 import { meatLabel } from '../items/galley';
-import { isMeat } from '../items/items';
+import { isMeat, type Item } from '../items/items';
 import { receive, usesHand, type GearOrder, type GearReply } from '../items/orders';
 import type { Hand, Post as ShipPost } from '../net/schema';
 import type { Session } from '../net/session';
@@ -101,10 +103,19 @@ export class Deckhand {
     const { player, battle } = this;
     if (event.kind === 'cannon') battle.fire(fighting(ship), event.gun, event.outcome, player.deck === ship ? player.room : null);
     else if (event.kind === 'served') this.interaction.announce(`${meatLabel(event.meat)}!`, now);
-    else if (event.kind === 'thrown') battle.toss(player.origin, event.item, player.view.sight!, event.t);
-    else if (event.kind === 'dropped') battle.drop(player.origin, event.item, player.view.sight!.eye, event.t);
+    else if (event.kind === 'thrown') this.toss(ship, event.item, tossed(player.origin, player.view.sight!, event.t));
+    else if (event.kind === 'dropped') this.toss(ship, event.item, dropped(player.origin, player.view.sight!, event.t));
     else if (event.kind === 'eaten') player.survival.vitals = heal(player.survival.vitals, event.amount, event.t);
-    else if (event.kind === 'handBurst') battle.burstInHand(player.origin, player.deck && fighting(player.deck as Vessel), player.view.sight!, player.room, event.t);
+    else if (event.kind === 'handBurst') this.toss(ship, { kind: 'bomb', litAt: null }, inHand(player.origin, player.view.sight!, event.t), event.t);
+  }
+
+  /** O que sai da mão, de onde o jogador estiver: voa aqui como todos o veem. */
+  private toss(own: Vessel, item: Item, start: ReturnType<typeof tossed>, explodesAt = fuseEnd(item)): void {
+    const { session, battle, player } = this;
+    if (!session) return;
+    const deck = player.deck as Vessel | null;
+    const { id, shot } = session.throwItem({ ...start, item, explodesAt, from: deck?.slot ?? null, thrown: true });
+    battle.toss(id, shot, { crew: own.frame.id, by: session.seat }, deck && fighting(deck), player.room);
   }
 
   /** Larga tudo o que não está na mão: o trabalho e o posto, onde estão. */

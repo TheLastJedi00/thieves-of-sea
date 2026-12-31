@@ -150,7 +150,7 @@ let company: Company | null = null;
 const gather = once(async () => {
   const { Company } = await import('./viewer/company');
   // Se o navio em que o jogador está some, ele volta ao timão do dele.
-  company = new Company(fleet, stage.scene, () => skies.sea, (ship) => {
+  company = new Company(fleet, battle, stage.scene, () => skies.sea, (ship) => {
     if (player.deck === ship && fleet.own) toHelm(player, fleet.own, clock.now());
   });
   vitalsHud.root.after(company.hud.root);
@@ -190,10 +190,12 @@ function hear(event: SessionEvent): void {
     const ship = fleet.at(event.slot);
     if (ship) battle.burst(fighting(ship), event.gun, event.t, player.deck === ship ? player.room : null);
   } else if (event.kind === 'shot') {
-    if (event.shot.from === own.slot) deckhand.fired = true;
-    // Fase 7: aqui entram os tiros e arremessos dos outros (`crew.threw`), e em `died`, os avisos.
-    const ship = event.seat === boarding.session?.seat && event.shot.from !== null ? fleet.at(event.shot.from) : null;
-    if (ship) battle.shoot(fighting(ship), event.id, event.shot);
+    const { id, seat, shot } = event;
+    const { session } = boarding;
+    if (shot.from === own.slot && !shot.thrown) deckhand.fired = true;
+    // O que este jogador publica como responsável sai do navio dele; o arremesso já voa desde a mão.
+    if (seat === session?.seat) battle.shoot(fighting(own), id, shot, shot.by ?? seat);
+    else company?.hear(event, session?.mates ?? []);
   }
 }
 

@@ -126,7 +126,7 @@ export interface Session {
   moveChart(view: Chart['view']): void;
   toggleMarker(view: NonNullable<Chart['view']>): Promise<'placed' | 'removed' | 'full' | 'lost'>;
   /** Publica um arremesso e devolve o que todos vão ver, com a identidade: é esse que voa aqui. */
-  throwItem(shot: Omit<ShotReport, 'seq'>): { readonly id: string; readonly shot: ShotReport };
+  throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport };
   /** Falso se já estava aceso. */
   lightBeacon(): Promise<boolean>;
   /** Encerra. O lugar no navio continua guardado. */

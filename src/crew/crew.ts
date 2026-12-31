@@ -70,7 +70,7 @@ export interface Person {
   /** Alto da cabeça e pés, no mundo. */
   readonly top: Vector3;
   readonly feet: Vector3;
-  readonly room: string | null;
+  readonly room: Parameters<typeof zoneOf>[0];
   readonly distance: number;
   /** Quanto dele se vê, de 0 a 1. */
   readonly sight: number;

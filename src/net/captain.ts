@@ -1,4 +1,4 @@
-import { aimOf, BOMB_FUSE, IDLE_CANNON, settle } from '../combat/cannon';
+import { aimOf, fuseEnd, IDLE_CANNON, settle } from '../combat/cannon';
 import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
 import type { Grounding, Seabed } from '../controls/grounding';
 import { trimsAt } from '../controls/sailing';
@@ -7,7 +7,7 @@ import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
 import { resume } from './route';
-import { settled, type Hands, type MapNodes, type NodeRef, type ShotReport } from './schema';
+import { settled, type Hands, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
 import type { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import type { Changes } from './transport';
@@ -40,6 +40,8 @@ export class Captain {
   private echo: Voyage | null = null;
   private since = 0;
   private publishedAt = -Infinity;
+  /** O último a assumir cada canhão: o tiro é dele, mesmo que já o tenha largado com o pavio aceso. */
+  private gunners: (number | undefined)[] = [];
   /** A rota mudou e ainda não se publicou. */
   private due = false;
 
@@ -66,6 +68,7 @@ export class Captain {
     this.echo = voyage;
     this.since = t;
     this.publishedAt = -Infinity;
+    this.gunners = [];
     ship.rigging.reset();
   }
 
@@ -130,7 +133,9 @@ export class Captain {
   private fire(t: number): void {
     const { ship, nodes, wire } = this;
     const { slot, model, frame } = ship;
-    ship.parts.gear.cannons.forEach((cannon, gun) => {
+    const { gear, posts } = ship.parts;
+    gear.cannons.forEach((cannon, gun) => {
+      this.gunners[gun] = posts[`gun${gun}` as Post] ?? this.gunners[gun];
       const { outcome, cannon: after } = settle(cannon, t);
       if (!outcome) return;
       const { kind, t: at, ammo } = outcome;
@@ -139,7 +144,7 @@ export class Captain {
       if (kind === 'burst') return void wire.write({ [charge.path]: charge.write(after) });
       const { position, direction } = model.muzzle(gun, aimOf(cannon, model.traverse, at));
       const start = launchFrom((when) => frame.poseAt(when), position, direction, MUZZLE_SPEED, at);
-      const { changes, tell } = this.options.shoot({ ...start, item: ammo, explodesAt: ammo.litAt === null ? null : ammo.litAt + BOMB_FUSE, from: slot, thrown: false });
+      const { changes, tell } = this.options.shoot({ ...start, item: ammo, explodesAt: fuseEnd(ammo), from: slot, thrown: false, by: this.gunners[gun] ?? null });
       void wire.write({ [charge.path]: charge.write(after), ...changes });
       tell();
     });

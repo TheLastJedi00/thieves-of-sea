@@ -1,4 +1,4 @@
-import type { AimAxis, Cannon } from '../combat/cannon';
+import { fuseEnd, type AimAxis, type Cannon } from '../combat/cannon';
 import { MAX_AIRBORNE } from '../combat/projectiles';
 import type { Shot } from '../combat/flight';
 import type { Aground } from '../controls/aground';
@@ -132,6 +132,8 @@ export interface ShotReport extends Omit<Shot, 'id' | 'ammo'> {
   /** Navio de onde saiu, ou `null` do mundo. */
   readonly from: ShipSlot | null;
   readonly thrown: boolean;
+  /** Lugar de quem atirou, se não é quem publica: o tiro de canhão sai pelo responsável do navio. */
+  readonly by: number | null;
 }
 export const SHOT_RING = MAX_AIRBORNE;
 export const shotId = (seat: number, seq: number): string => `${seat}-${seq}`;
@@ -139,9 +141,10 @@ export const shotId = (seat: number, seq: number): string => `${seat}-${seq}`;
 const spot = num(-WORLD_LIMIT, WORLD_LIMIT, 2);
 const velocity = num(-200, 200, 2);
 const shot: Codec<ShotReport> = as(
-  fields({ q: int(0, 1e9), f: tuple(time, spot, spot, spot, velocity, velocity, velocity), i: item, e: nullable(time), n: nullable(slot), h: nullable(bool) }),
-  ({ q, f: [t, x, y, z, vx, vy, vz], i, e, n, h }) => ({ seq: q, t, position: { x, y, z }, velocity: { x: vx, y: vy, z: vz }, item: i, explodesAt: e, from: n, thrown: h ?? false }),
-  ({ seq, t, position: p, velocity: v, item: i, explodesAt, from, thrown }) => ({ q: seq, f: [t, p.x, p.y, p.z, v.x, v.y, v.z] as const, i, e: explodesAt, n: from, h: thrown || null }),
+  fields({ q: int(0, 1e9), f: tuple(time, spot, spot, spot, velocity, velocity, velocity), i: item, e: nullable(time), n: nullable(slot), h: nullable(bool), b: nullable(seat) }),
+  // O fim do pavio só vai se não for o do item.
+  ({ q, f: [t, x, y, z, vx, vy, vz], i, e, n, h, b }) => ({ seq: q, t, position: { x, y, z }, velocity: { x: vx, y: vy, z: vz }, item: i, explodesAt: e ?? fuseEnd(i), from: n, thrown: h ?? false, by: b }),
+  ({ seq, t, position: p, velocity: v, item: i, explodesAt, from, thrown, by }) => ({ q: seq, f: [t, p.x, p.y, p.z, v.x, v.y, v.z] as const, i, e: explodesAt === fuseEnd(i) ? null : explodesAt, n: from, h: thrown || null, b: by }),
 );
 
 /** Onde o jogador está, para quem decide o que escutar: num navio ou num quadrante. */

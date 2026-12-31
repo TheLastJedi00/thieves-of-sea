@@ -1,4 +1,4 @@
-import type { Ammo } from '../items/items';
+import { isMeat, type Ammo, type Item } from '../items/items';
 
 /** Canhão de um navio: mira, carga, pavio e recuo. Lógica pura, com instantes no lugar de valores por quadro. */
 
@@ -13,6 +13,8 @@ export const LOAD_TIME = 1;
 export const FUSE_TIME = 1.5;
 /** Segundos do pavio da bomba, desde que é aceso. */
 export const BOMB_FUSE = 8;
+/** Quando a bomba explode, ou `null` se não está acesa ou não é uma. */
+export const fuseEnd = (item: Item): number | null => (isMeat(item) || item.litAt === null ? null : item.litAt + BOMB_FUSE);
 /** Recuo: distância, tempo até o fim do coice e tempo total até voltar. */
 export const RECOIL = { distance: 0.4, kick: 0.12, time: 2 } as const;
 

@@ -1,23 +1,27 @@
 import { Vector3, type Camera, type Object3D, type Scene } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
-import { BOMB_FUSE, FUSE_TIME, LOAD_TIME, type Outcome } from '../combat/cannon';
-import { launchFrom, MUZZLE_SPEED, toShip, turnToShip, type Shot, type World } from '../combat/flight';
-import { Projectiles, type Airborne, type Landing } from '../combat/projectiles';
+import { FUSE_TIME, fuseEnd, LOAD_TIME, type Outcome } from '../combat/cannon';
+import { launchFrom, MUZZLE_SPEED, toShip, turnToShip, type World } from '../combat/flight';
+import { Projectiles, type Airborne, type Landing, type Source } from '../combat/projectiles';
 import { Effects } from '../effects/effects';
 import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
 import { settleShocks, shakeAt, shockFrom, type Shock } from '../effects/shake';
 import type { Gear } from '../items/crew';
 import { donenessOf, roasting } from '../items/galley';
 import { isLit, isMeat, type Item } from '../items/items';
+import type { ShotReport } from '../net/schema';
 import type { Spray } from '../ocean/spray';
-import { shotHarms } from '../player/crossfire';
-import { blastHarm, type ShotHarm, type Victim } from '../player/damage';
+import { shotHarms, type Blow } from '../player/crossfire';
+import { blastHarm, type Victim } from '../player/damage';
+import { WORLD } from '../player/frames';
 import type { Vec3 } from '../player/nav';
 import type { ShipPose } from '../sea/ship-motion';
 import type { ShipUserData } from '../ships/build-ship';
 import { barrelAxis, BREECH, MUZZLE, muzzleOf } from '../ships/cannon-geometry';
 import type { RoomId } from '../ships/layout';
 import { groundHit } from '../world/ground-hit';
+import { MAX_SHOTS } from './item-view';
+import { shipKey } from './vessel';
 
 /** Um navio, como o combate o vê. */
 export interface FightingShip {
@@ -28,14 +32,9 @@ export interface FightingShip {
   poseAt(t: number): ShipPose;
 }
 
-/** De onde sai um arremesso: um navio ou, com a pose parada na origem, o mundo. */
-export type Origin = Pick<FightingShip, 'key' | 'poseAt'>;
-
 /** De onde sai o que voa, e o quê. */
-type Flown = Pick<Shot, 't' | 'position' | 'velocity'> & { readonly item: Item };
+type Flown = Pick<ShotReport, 't' | 'position' | 'velocity' | 'item'>;
 
-/** Rapidez de um arremesso, em m/s. */
-const THROW_SPEED = 9;
 /** Duração do clarão que ilumina o navio, em segundos. */
 const FLASH_TIME = 0.15;
 /** Emissões por segundo. */
@@ -51,7 +50,7 @@ export class Battle {
   readonly effects: Effects;
   /** Quem pode se ferir, posto a cada quadro, e o que o feriu desde a última leitura. */
   victim: Victim | null = null;
-  private harms: ShotHarm[] = [];
+  private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
   private flashes = new Map<string, { spot: { room: RoomId | null; position: Vector3 }; until: number }>();
   private last: number;
@@ -75,6 +74,8 @@ export class Battle {
       const { position } = barrelAxis(ship.data.guns[i], ship.data.parts.gunPose(ship.gear.cannons[i], t), along);
       shots.push({ position: ship.object.localToWorld(position), spin: 0, item: load.ammo });
     });
+    // Só se desenham alguns: os mais próximos.
+    if (shots.length > MAX_SHOTS) shots.sort((a, b) => this.distance(a.position) - this.distance(b.position)).splice(MAX_SHOTS);
     return shots;
   }
 
@@ -85,10 +86,10 @@ export class Battle {
     this.shoot(ship, `${ship.key}-${this.count++}`, { ...launchFrom((at) => ship.poseAt(at), position, direction, MUZZLE_SPEED, t), item: ammo });
   }
 
-  /** Um tiro de canhão de `ship`: o voo e o clarão na boca. `id` é o dele em todo cliente. */
-  shoot(ship: FightingShip, id: string, { item, ...start }: Flown): void {
-    const { position, velocity, t } = start;
-    this.launch(ship, id, item, start, false);
+  /** Um tiro de canhão de `ship`: o voo e o clarão na boca. `id` é o dele em todo cliente, e `by`, quem atirou. */
+  shoot(ship: FightingShip, id: string, shot: Flown, by: number | null = null): void {
+    const { position, velocity, t } = shot;
+    this.fly(id, shot, { from: ship.key, crew: ship.key, by, thrown: false });
     const pose = ship.poseAt(t);
     const muzzle = toShip(pose, position);
     // A bala leva a velocidade do navio na boca do canhão: sem ela, sobra o rumo do cano.
@@ -109,34 +110,26 @@ export class Battle {
     const { position, direction } = muzzleOf(data.guns[gun], data.parts.gunPose(ship.gear.cannons[gun], t));
     const place = launchFrom((at) => ship.poseAt(at), position, direction, 0, t);
     this.explode(place.position, place.velocity, t, 'cabum', ship, room);
-    this.blast(`${ship.key}-burst-${gun}`, place.position, ship, data.roomAt(data.guns[gun].post), t);
+    this.blast(`${ship.key}-burst-${gun}-${t}`, place.position, ship, data.roomAt(data.guns[gun].post), t, null);
   }
 
-  /** Arremessa um item na direção do olhar. */
-  toss(ship: Origin, item: Item, { eye, look }: { eye: Vec3; look: Vec3 }, t: number): void {
-    const from = { x: eye.x + look.x * 0.4, y: eye.y - 0.15 + look.y * 0.4, z: eye.z + look.z * 0.4 };
-    this.launch(ship, `${ship.key}-${this.count++}`, item, launchFrom((at) => ship.poseAt(at), from, look, THROW_SPEED, t), true);
-  }
-
-  /** Um item que cai da mão de quem morreu, sem impulso. */
-  drop(ship: Origin, item: Item, eye: Vec3, t: number): void {
-    this.launch(ship, `${ship.key}-${this.count++}`, item, launchFrom((at) => ship.poseAt(at), { ...eye, y: eye.y - 0.4 }, { x: 0, y: -1, z: 0 }, 0, t), true);
-  }
-
-  /** A bomba acabou o pavio na mão. `ship` é o navio em que se está, se houver. */
-  burstInHand(from: Origin, ship: FightingShip | null, { eye, look }: { eye: Vec3; look: Vec3 }, room: RoomId | null, t: number): void {
-    const at = { x: eye.x + look.x * 0.9, y: eye.y - 0.1 + look.y * 0.9, z: eye.z + look.z * 0.9 };
-    const { position, velocity } = launchFrom((when) => from.poseAt(when), at, look, 0, t);
+  /**
+   * Um arremesso, deste jogador ou de outro. O que explode ao sair não voa: é a bomba que acabou o pavio na mão, e fere
+   * a todos. `ship` e `room`: onde está quem o fez.
+   */
+  toss(id: string, shot: ShotReport, source: Source, ship: FightingShip | null, room: RoomId | null): void {
+    const { t, position, velocity, explodesAt, from } = shot;
+    if (explodesAt === null || explodesAt > t) return this.fly(id, shot, { ...source, from: from === null ? WORLD.id : shipKey(from), thrown: true });
     this.explode(position, velocity, t, ship ? 'cabum' : 'bum', ship, room);
-    this.blast('hand', position, ship, room, t);
+    this.blast(id, position, ship, room, t, source.by);
   }
 
-  private blast(shot: string, position: Vec3, ship: FightingShip | null, room: RoomId | null, t: number): void {
-    if (this.victim) this.harms.push(blastHarm(`${shot}-${t}`, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit));
+  private blast(shot: string, position: Vec3, ship: FightingShip | null, room: RoomId | null, t: number, by: number | null): void {
+    if (this.victim) this.harms.push({ ...blastHarm(shot, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit), by });
   }
 
   /** O que feriu `victim` desde a última chamada. */
-  takeHarms(): readonly ShotHarm[] {
+  takeHarms(): readonly Blow[] {
     const { harms } = this;
     this.harms = [];
     return harms;
@@ -240,9 +233,8 @@ export class Battle {
     for (let k = Math.max(Math.floor(this.last * rate) + 1, to - MAX_TICKS); k <= to; k++) emit(k / rate);
   }
 
-  private launch(ship: Origin, id: string, item: Item, { t, position, velocity }: ReturnType<typeof launchFrom>, thrown: boolean): void {
-    const explodesAt = !isMeat(item) && item.litAt !== null ? item.litAt + BOMB_FUSE : null;
-    this.projectiles.launch({ id, ammo: isMeat(item) ? 'ball' : item.kind, t, position, velocity, explodesAt }, item, ship.key, thrown);
+  private fly(id: string, { item, t, position, velocity }: Flown, from: Omit<Airborne, 'flight' | 'item'>): void {
+    this.projectiles.launch({ id, ammo: isMeat(item) ? 'ball' : item.kind, t, position, velocity, explodesAt: fuseEnd(item) }, item, from);
   }
 
   /** O fim de um voo. */
