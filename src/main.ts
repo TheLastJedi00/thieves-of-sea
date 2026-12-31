@@ -442,7 +442,10 @@ async function sailAlone(id: string): Promise<void> {
   if (boarding.session === session) solo = new SoloBench(server);
 }
 
-const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => void sailAlone(id));
+const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {
+  // Uma versão nova publicada no meio do jogo pode ter levado o que falta baixar.
+  sailAlone(id).catch(() => crewHud.announce('Não deu para zarpar: recarregue a página', clock.now()));
+});
 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
