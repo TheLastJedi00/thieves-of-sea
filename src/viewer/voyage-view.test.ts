@@ -12,7 +12,7 @@ import { WorldFixtures } from '../world/fixtures';
 import { toWorld } from '../combat/flight';
 import { Fleet } from './fleet';
 import { Seafarer } from './seafarer';
-import { createVessel, floatVessel, type Vessel } from './vessel';
+import { createVessel, floatVessel, placeOf, type Vessel } from './vessel';
 
 /** O que a tela de um jogador faz com a sessão dele, sem WebGL: a frota, os outros e o próprio corpo. */
 class Screen {
@@ -69,6 +69,29 @@ describe('a mesma viagem em duas telas', () => {
     await net.run(2000);
     screens = net.sailors.map((sailor) => new Screen(sailor));
   }, 60_000);
+
+  it('todos veem os dois navios no mesmo lugar, na mesma água', async () => {
+    net.sailors[0].session.work({ post: 'sail', index: 0, dir: 1 });
+    await net.run(6000);
+    screens.forEach((screen) => screen.sync());
+    const { t } = net.sailors[0];
+    for (const slot of [0, 1] as const) {
+      const [first, ...rest] = screens.map(({ fleet }) => fleet.at(slot)!.frame.poseAt(t));
+      for (const pose of rest) for (const key of ['x', 'y', 'z', 'heading', 'pitch', 'roll'] as const) expect(pose[key], `${key} do navio ${slot}`).toBeCloseTo(first[key], 1);
+    }
+    expect(Math.hypot(placeOf(screens[2].fleet.at(0)!, t).x - OPEN.x, placeOf(screens[2].fleet.at(0)!, t).z - OPEN.z)).toBeGreaterThan(3);
+    net.sailors[0].session.work(null);
+  });
+
+  it('o navio de outra tripulação só oferece as escadas e apaga as luzes que ela apagar', async () => {
+    const theirs = () => screens[0].fleet.at(1)!;
+    expect(theirs().posts.foreign).toBe(true);
+    expect(theirs().controls.lamps[0]).toBe(true);
+    expect(await net.wait(net.sailors[2].session.order({ kind: 'lamp', lamp: 0 }))).toMatchObject({ done: true });
+    await net.run(500);
+    screens[0].sync();
+    expect(theirs().controls.lamps[0]).toBe(false);
+  });
 
   it('quem salta ao mar passa do navio à água sem salto, na tela dele e na dos outros', async () => {
     const [jumper, crewmate, stranger] = screens;
