@@ -105,4 +105,22 @@ describe('MeshBuilder', () => {
       expect(n.dot(radial)).toBeCloseTo(1);
     }
   });
+
+  it('a meia tampa cobre a ponta do cilindro com menos da metade dos triângulos', () => {
+    const [whole, half] = [1, 2].map((capStep) => {
+      const b = new MeshBuilder();
+      b.cylinder(v3(0, 0, 0), v3(0, 1, 0), 1, 1, 12, red, 'to', { capStep });
+      return b;
+    });
+    expect(whole.triangleCount - 24).toBe(10);
+    expect(half.triangleCount - 24).toBe(4);
+    const position = attr(half, 'position');
+    const area = Array.from({ length: 4 }, (_, k) => {
+      const [p, q, r] = [0, 1, 2].map((i) => new Vector3().fromBufferAttribute(position, 72 + k * 3 + i));
+      return q.sub(p).cross(r.sub(p)).y / 2;
+    });
+    // Hexágono inscrito, todo voltado para cima.
+    expect(Math.min(...area)).toBeGreaterThan(0);
+    expect(area.reduce((sum, a) => sum + a, 0)).toBeCloseTo(1.5 * Math.sqrt(3));
+  });
 });

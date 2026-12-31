@@ -11,6 +11,8 @@ import { JIB_PART, yardsPart, type PartContext } from './context';
 const MAIN_SPAR_SEGMENTS = 12;
 /** Lados das vergas menores (joanetes e gáveas). */
 const SPAR_SEGMENTS = 8;
+/** Topes a que ninguém chega: meia tampa. */
+const ALOFT = { capStep: 2 } as const;
 /** Afinamento do mastro até o tope. */
 const MAST_TAPER = 0.55;
 /** Velas redondas a partir desta largura usam a grade mais fina. */
@@ -119,7 +121,7 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const levels = ctx.level === 'full' ? [foot, ...decks.sort((a, b) => a - b), head] : [base - 0.3, head];
   const radiusAt = (y: number) => mast.radius * MathUtils.lerp(1, MAST_TAPER, (y - foot) / (head - foot));
   for (let k = 0; k < levels.length - 1; k++) {
-    ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to');
+    ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to', ALOFT);
   }
 
   buildTop(ctx, frame);
@@ -238,7 +240,7 @@ function buildGaffSail(ctx: PartContext, { index, part, mast, base, z }: MastFra
   const r = sparRadius(ctx);
   ctx.part(part, (b) => {
     b.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
-    b.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
+    b.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to', ALOFT);
   });
   ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.1, 0, 0), paint: PAINTS.canvas, furl: 'head', roll: rollRadius(ctx), edges: 'boomed' });
   // Escotas: da amurada à retranca, junto ao mastro. Mais para ré, cruzariam a visão do timoneiro.
@@ -275,7 +277,7 @@ function buildBowsprit(ctx: PartContext): Vector3 {
   const tip = stem.clone().addScaledVector(axis, length);
   const root = stem.clone().addScaledVector(axis, (stem.z - shape.z(BOWSPRIT_HEEL_S)) / Math.cos(rad));
   const radius = 0.12 + 0.08 * ctx.detailScale;
-  ctx.solid.cylinder(root, tip, radius, radius * 0.5, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
+  ctx.solid.cylinder(root, tip, radius, radius * 0.5, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to', ALOFT);
   // Sob um castelo de proa, o pé do gurupés não aparece.
   if (!shape.underCastle(BOWSPRIT_HEEL_S)) {
     const deck = shape.mainDeckY(BOWSPRIT_HEEL_S);

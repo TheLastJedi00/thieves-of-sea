@@ -59,6 +59,12 @@ export function planarBasis(normal: Vector3, tangent: Vector3, bitangent: Vector
   bitangent.crossVectors(normal, tangent);
 }
 
+/** Ajustes de um cilindro. */
+export interface CylinderOptions {
+  /** Tampas com um vértice a cada tantos: as que quase ninguém vê ficam com menos triângulos. */
+  readonly capStep?: number;
+}
+
 interface Frame {
   matrix: Matrix4;
   normalMatrix: Matrix3;
@@ -194,7 +200,7 @@ export class MeshBuilder {
    * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
    * 2 triângulos por segmento, mais tampas planas opcionais (as duas, ou só a de uma ponta).
    */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, sides: number, paint: Paint, caps: boolean | 'from' | 'to' = false): void {
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, sides: number, paint: Paint, caps: boolean | 'from' | 'to' = false, { capStep = 1 }: CylinderOptions = {}): void {
     const segments = Math.min(sides, this.maxSides);
     const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
@@ -238,9 +244,10 @@ export class MeshBuilder {
     };
     const cap = (ring: Vector3[], radius: number, order: number[]) =>
       this.tri(ring[order[0]], ring[order[1]], ring[order[2]], paint, { uvs: order.map((i) => capUv(i, radius)) });
-    for (let i = 1; i < segments - 1; i++) {
-      if (caps === true || caps === 'from') cap(bottom, radiusFrom, [0, i + 1, i]);
-      if (caps === true || caps === 'to') cap(top, radiusTo, [0, i, i + 1]);
+    const step = segments > 3 * capStep ? capStep : 1;
+    for (let i = step; i < segments - step; i += step) {
+      if (caps === true || caps === 'from') cap(bottom, radiusFrom, [0, i + step, i]);
+      if (caps === true || caps === 'to') cap(top, radiusTo, [0, i, i + step]);
     }
   }
 
