@@ -38,6 +38,9 @@ const NETWORKS: Readonly<Record<string, { readonly label: string; readonly weath
   rough: { label: '300 ms e perda', weather: { delay: 300, jitter: 100, loss: 0.05 } },
 };
 
+/** O que se quebra só na aparência. */
+export type Wreck = 'crack' | 'fell' | 'raise' | 'yards' | 'helm' | 'mend';
+
 export interface DevHooks {
   /** O que a sessão em rede já baixou, ou `null` sozinho. */
   readonly traffic: TrafficReport | null;
@@ -81,6 +84,8 @@ export interface DevHooks {
   showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
   shoot(what: 'loaded' | 'volley' | 'other'): void;
+  /** Quebra ou conserta o mastreamento e o timão do navio do jogador e do de teste, só na aparência. `mast`: o de `fell`. */
+  wreck(what: Wreck, mast: number): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;
   /** Pinta cada nível de detalhe do terreno de uma cor. */
@@ -255,6 +260,23 @@ export class DevPanel {
       'Itens',
       [{ id: 'restock', label: 'Repor baús' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
       (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Mastros e timão',
+      [
+        { id: 'crack', label: 'Rachar mastros' },
+        ...[0, 1, 2].map((i) => ({ id: `fell-${i}`, label: `Derrubar mastro ${i + 1}` })),
+        { id: 'raise', label: 'Erguer mastros' },
+        { id: 'yards', label: 'Quebrar vergas' },
+        { id: 'helm', label: 'Quebrar timão' },
+        { id: 'mend', label: 'Navio inteiro' },
+      ],
+      (id) => {
+        const [what, mast] = id.split('-');
+        if (what) hooks.wreck(what as Wreck, Number(mast ?? 0));
+      },
       hud.dev,
       '',
     );

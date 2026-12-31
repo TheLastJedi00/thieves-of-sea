@@ -13,6 +13,7 @@ import type { SeaClock } from '../sea/clock';
 import { changeSea } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { beaconStand } from '../world/beacon-post';
+import { intactRig, SOUND_MAST, type MastLook } from '../ships/mast-fall';
 import { stormPlace } from '../world/destinations';
 import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
 import { deathNotice } from '../crew/notices';
@@ -78,6 +79,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   let lit = true;
   const rehearsal = new Rehearsal();
   const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
+  let side: 1 | -1 = -1;
   const probes = new HullProbes();
   let probing = false;
   /** Baixa e monta os outros, de uma vez. Até lá, os de mentira não aparecem. */
@@ -221,6 +223,21 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
         const side = Math.sign(other.object.worldToLocal(own.object.position.clone()).x);
         const gun = other.data.guns.findIndex((gun) => gun.side === side);
         other.gear = primed(other.gear, (i) => i === gun, { kind: 'ball', litAt: null }, now);
+      }
+    },
+    wreck: (what, mast) => {
+      const now = clock.now();
+      for (const ship of fleet.ships) {
+        const before = ship.damage ?? intactRig(ship.config.masts.length);
+        const masts = before.masts.map((state, i): MastLook => {
+          if (what === 'crack') return { ...state, hits: 1 };
+          if (what === 'yards') return { ...state, yard: true };
+          // Cada queda vai para o outro bordo.
+          if (what === 'fell' && i === mast) return { hits: 2, fell: { at: now, side: (side = side === 1 ? -1 : 1) }, raisedAt: null, yard: false };
+          if (what === 'raise' && state.fell) return { ...SOUND_MAST, raisedAt: now };
+          return state;
+        });
+        ship.damage = what === 'mend' ? null : { masts, helm: { broken: what === 'helm' || before.helm.broken } };
       }
     },
     give: (kind) => {

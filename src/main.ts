@@ -395,7 +395,7 @@ function takeShip(id: string, berth: ShipState | null): Vessel {
   deckhand.reset();
   readingCamera.reset();
   input.release();
-  data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now));
+  data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now), own.damage);
   floatVessel(own, now);
   showcase.show(object, config.name);
   items?.dispose();

@@ -10,6 +10,7 @@ import type { ShipState } from '../net/session';
 import type { SplashingShip } from '../ocean/hull-spray';
 import type { SeaState } from '../sea/sea-state';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
+import type { RigLook } from '../ships/mast-fall';
 import type { Mooring } from '../ships/parts/anchor';
 import { SLAM_ANCHORS } from '../ships/parts/slam-points';
 import type { ShipConfig } from '../ships/types';
@@ -29,6 +30,8 @@ export interface VesselState {
   chart: Chart;
   /** Quem assumiu cada posto. */
   manned: ShipState['posts'];
+  /** Mastros, vergas e timão quebrados, ou nada num navio inteiro. */
+  damage?: RigLook | null;
 }
 
 /** Um navio com o que se passa nele. */
@@ -76,12 +79,12 @@ export function floatVessel({ object, frame }: Vessel, t: number): void {
 /** Põe velas, timão, âncora, luminárias e canhões como estão em `t`. */
 export function poseVessel(ship: Vessel, t: number): void {
   const { parts } = ship.data;
-  parts.pose(ship.controls, placeOf(ship, t), t, mooringOf(ship, t));
+  parts.pose(ship.controls, placeOf(ship, t), t, mooringOf(ship, t), ship.damage);
   parts.poseGuns(ship.gear.cannons, t);
 }
 
 /** O navio, como o combate o vê. */
-export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, poseAt: ship.frame.poseAt });
+export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, damage: ship.damage, poseAt: ship.frame.poseAt });
 
 /** O navio, como a detecção de impactos o vê. */
 export function splashing({ object, frame, voyage, data: { length, beam, motion } }: Vessel): SplashingShip {
