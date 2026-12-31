@@ -91,6 +91,10 @@ export function devHooks({ hud, crewHud, clock, skies, fleet, player, deckhand, 
     bench.sail({ ...voyage, course: { ...voyage.course, fromSpeed: speed, speed } });
   });
   return {
+    get traffic() {
+      const current = session();
+      return current && current.status !== 'alone' ? current.traffic : null;
+    },
     get ships() {
       return stranger ? [stranger] : rehearsal.ships;
     },
