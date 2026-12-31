@@ -115,12 +115,13 @@ describe('mesmo mar', () => {
 
 describe('navio sem ninguém', () => {
   /** Dois a bordo, e dois observadores em navios próximos, com redes diferentes. */
-  const abandoned = async () => {
+  const abandoned = async (busy: (last: Sailor, fleet: Fleet) => Promise<unknown> = async () => undefined) => {
     const watchers = [150, -150].map((dx) => ({ ship: 'sloop' as const, crew: 1, place: { ...OPEN, x: OPEN.x + dx } }));
     const fleet = await sailing(2, (seat) => ({ delay: 50 + 30 * seat }), watchers);
     const [a, b, ...seers] = fleet.sailors;
     a.session.close();
     await fleet.run(5000);
+    await busy(b, fleet);
     b.session.close();
     return { fleet, a, seers, left: seaTime(fleet.server.now) };
   };
@@ -164,6 +165,21 @@ describe('navio sem ninguém', () => {
     await fleet.run(15_000);
     expect(speedOf(a)).toBeGreaterThan(0.5);
     expect(sees(seers[0])).toBe(true);
+  });
+
+  it('abandonado em curva, com a vela a recolher, volta onde os outros o viram sumir', async () => {
+    const { fleet, a, seers } = await abandoned(async ({ session }, fleet) => {
+      session.work({ post: 'helm', index: 0, dir: 1 });
+      await fleet.run(2000);
+      session.work({ post: 'sail', index: 0, dir: -1 });
+      await fleet.run(500);
+    });
+    await fleet.run(29_500);
+    const last = placeOf(seers[0]);
+    await fleet.run(60_000, 1000);
+    await fleet.wait(a.open({ delay: 60 }));
+    await fleet.run(3000);
+    for (const sailor of [a, ...seers]) expect(gap(placeOf(sailor), last)).toBeLessThan(6);
   });
 
   it('quem volta antes de ele sumir o encontra navegando', async () => {
