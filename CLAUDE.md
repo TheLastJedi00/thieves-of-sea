@@ -14,7 +14,17 @@ npx vitest run src/ships/ships.test.ts   # um único arquivo de teste
 npx vitest run -t "orçamento"            # testes cujo nome contém o texto
 ```
 
-Ainda não há lint, API na Vercel, Firebase nem workflow de deploy; atualize esta seção quando existirem.
+Backend (regras do Firebase em `firebase/`, API Express em `server/`), sempre nos emuladores, com o projeto `demo-thieves`. Pede o `firebase-tools` global e Java 25, que o script procura também nos IDEs:
+
+```bash
+npm run test:rules                       # regras do RTDB e do Firestore
+npm run rules                            # gera firebase/database.rules.json a partir de src/net/schema.ts
+npm --prefix server ci                   # dependências da API, à parte
+npm --prefix server test                 # testes da API
+npm --prefix server run dev:emulators    # API em localhost:3000, com os emuladores
+```
+
+Ainda não há lint, deploy da API na Vercel nem workflow de deploy; atualize esta seção quando existirem.
 
 ## Arquitetura do front
 
