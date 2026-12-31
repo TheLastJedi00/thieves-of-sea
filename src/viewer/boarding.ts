@@ -1,12 +1,5 @@
-import { createBody, type Body } from '../player/frames';
-import type { Sample } from '../net/position';
-import type { ShipId } from '../net/schema';
 import type { SelfReport, Session, SessionEvent } from '../net/session';
-import type { ShipModel } from '../net/ship-model';
 import type { SeaClock } from '../sea/clock';
-import { buildShip, SHIPS } from '../ships';
-import type { ShipUserData } from '../ships/build-ship';
-import { sessionModel } from '../ships/session-model';
 
 /** Com a aba escondida não há quadros, e a sessão ainda precisa andar para acabar na hora, em milissegundos. */
 const HIDDEN_BEAT = 10_000;
@@ -58,20 +51,6 @@ export class Boarding {
     this.beat = session && page.hidden ? setInterval(() => this.update(), HIDDEN_BEAT) : null;
     session?.hide(page.hidden);
   }
-}
-
-/** O corpo de quem volta, no lugar da última posição publicada. Quem estava numa escada a solta. */
-export function bodyOf({ posture, x, y, z, yaw, pitch }: Sample, frame: string): Body {
-  const mode = posture === 'swim' || posture === 'dive' || posture === 'air' ? posture : posture === 'ladder' ? 'air' : 'walk';
-  return { ...createBody(frame, x, y, z, yaw), pitch, mode, grounded: mode === 'walk' };
-}
-
-const models = new Map<ShipId, ShipModel>();
-/** Cada tipo de navio como a sessão o vê, medido uma vez. */
-export function modelOf(ship: ShipId): ShipModel {
-  let model = models.get(ship);
-  if (!model) models.set(ship, (model = sessionModel(buildShip(SHIPS.find(({ id }) => id === ship)!).userData as ShipUserData)));
-  return model;
 }
 
 /** Faz os passos com a tela viva entre eles. */

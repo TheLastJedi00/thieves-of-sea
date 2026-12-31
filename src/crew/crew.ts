@@ -14,8 +14,9 @@ import type { ShipUserData } from '../ships/build-ship';
 import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
 import { zoneOf } from '../ships/lamp-zones';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
+import { createCrowdMaterial } from '../textures/crowd-material';
 import { FOLK } from '../textures/folk-art';
-import { createPosedDepthMaterial, createSurfaceMaterial, type LampUniforms } from '../textures/surface-material';
+import { createPosedDepthMaterial, type LampUniforms } from '../textures/surface-material';
 import { repaint } from '../textures/surface-textures';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
@@ -158,7 +159,7 @@ export class Crew extends Mesh<BufferGeometry> {
 
   constructor() {
     const poses = new PartPoses(Array.from({ length: MAX_PEOPLE }, (_, row) => [...BODY_PARTS, 'item'].map((part) => partOf(row, part))).flat());
-    super(new BufferGeometry(), createSurfaceMaterial({ poses: poses.texture, crowd: true }));
+    super(new BufferGeometry(), createCrowdMaterial(poses.texture));
     this.customDepthMaterial = createPosedDepthMaterial(poses.texture);
     this.poses = poses;
     this.name = 'crew';

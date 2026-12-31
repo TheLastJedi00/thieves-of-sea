@@ -12,6 +12,7 @@ import { buildForeignShip } from '../ships/ship-levels';
 import { prepareModels } from '../ships/ship-outline';
 import { groundHit } from '../world/ground-hit';
 import type { Battle } from './battle';
+import { bodyOf, modelOf } from './berth';
 import { CrewHud } from './crew-hud';
 import type { Fleet } from './fleet';
 import { Strangers } from './strangers';
@@ -32,6 +33,8 @@ export interface Outlook {
 export class Company {
   readonly crew = new Crew();
   readonly hud = new CrewHud();
+  readonly modelOf = modelOf;
+  readonly bodyOf = bodyOf;
   private sample: Object3D | null = null;
   private readonly look = new Vector3();
 

@@ -41,7 +41,7 @@ import { invitedTo } from './lobby/invite';
 import type { GamePort } from './lobby/port';
 import type { ShipId } from './net/names';
 import type { Resumed, Session, SessionEvent, ShipState } from './net/session';
-import { Boarding, bodyOf, inSlices, modelOf, once } from './viewer/boarding';
+import { Boarding, inSlices, once } from './viewer/boarding';
 import { SeaClock, systemTime } from './sea/clock';
 import { liveShare, seaWeather } from './sea/sea-state';
 import { waterHeight } from './sea/waves';
@@ -429,7 +429,7 @@ async function sailAlone(id: string): Promise<void> {
   leaveVoyage();
   const own = takeShip(id, null);
   // Fica fora do começo, que só desenha o navio parado.
-  const { LocalServer, openSolo } = await import('./net/local-transport');
+  const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
   const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
@@ -461,12 +461,12 @@ function resume(own: Vessel, { place, item, vitals }: Resumed): void {
   const ship = place.ship === null ? null : fleet.at(place.ship);
   if (place.ship !== null && !ship) return;
   ship?.object.updateMatrixWorld(true);
-  player.place(bodyOf(place, ship?.frame.id ?? WORLD.id), [own, ...fleet.others], now);
+  player.place(company!.bodyOf(place, ship?.frame.id ?? WORLD.id), [own, ...fleet.others], now);
 }
 
 const port: GamePort = {
   deviceNow,
-  modelOf,
+  modelOf: (ship) => company!.modelOf(ship),
   seabed: SEABED,
   prepare: once(async () => {
     const company = await gather();

@@ -4,7 +4,8 @@ import { CREW_SIZE, type ShipId } from '../net/schema';
 import type { SelfReport, Session } from '../net/session';
 import { SeaClock } from '../sea/clock';
 import type { Posture } from '../net/position';
-import { Boarding, bodyOf, modelOf, once } from './boarding';
+import { bodyOf, modelOf } from './berth';
+import { Boarding, once } from './boarding';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
