@@ -6,15 +6,11 @@ export interface NetConfig {
   readonly api: string;
 }
 
-interface Env {
-  /** O objeto de configuração do app Web, em JSON. */
-  readonly VITE_FIREBASE_CONFIG?: string;
-  readonly VITE_API_URL?: string;
-}
-
-/** `null` se falta algo ou se não se entende: o jogo em rede fica indisponível, e o resto funciona. */
-export function readConfig({ VITE_FIREBASE_CONFIG, VITE_API_URL }: Env): NetConfig | null {
-  if (!VITE_FIREBASE_CONFIG || !VITE_API_URL) return null;
+/**
+ * `VITE_FIREBASE_CONFIG`, o objeto de configuração do app da Web em JSON, e `VITE_API_URL`, o endereço da API. `null` se falta algo ou se não se entende: o jogo em rede fica indisponível, e o resto funciona.
+ */
+export function readConfig({ VITE_FIREBASE_CONFIG, VITE_API_URL }: Readonly<Record<string, unknown>>): NetConfig | null {
+  if (typeof VITE_FIREBASE_CONFIG !== 'string' || typeof VITE_API_URL !== 'string') return null;
   try {
     const firebase = JSON.parse(VITE_FIREBASE_CONFIG) as Partial<NetConfig['firebase']>;
     const { projectId, databaseURL, apiKey } = firebase;

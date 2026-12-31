@@ -37,7 +37,14 @@ import { FREE_ROOM } from './controls/aground';
 import { freePlaceNear, SEABED } from './controls/grounding';
 import { Stranding } from './controls/stranding';
 import { advance } from './controls/voyage';
-import { SeaClock } from './sea/clock';
+import { Crew, prepareCrew } from './crew/crew';
+import { readConfig } from './lobby/config';
+import { invitedTo } from './lobby/invite';
+import type { GamePort } from './lobby/port';
+import { MAX_PLAYERS, SHIP_SLOTS, type ShipId } from './net/names';
+import type { ShipState } from './net/session';
+import { Boarding, inSlices, modelOf, once } from './viewer/boarding';
+import { SeaClock, systemTime } from './sea/clock';
 import { liveShare, seaWeather } from './sea/sea-state';
 import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
@@ -46,7 +53,6 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
-import { Crew } from './crew/crew';
 import { clearLine, namesFor } from './crew/names';
 import { CrewHud } from './viewer/crew-hud';
 import { Battle } from './viewer/battle';
@@ -55,7 +61,7 @@ import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
 import { devHooks } from './viewer/dev-hooks';
-import { Fleet } from './viewer/fleet';
+import { Fleet, prepareFleet } from './viewer/fleet';
 import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
@@ -180,8 +186,18 @@ const dev =
       }))
     : null;
 
+/** A viagem em rede. Por enquanto ela só recebe o corpo do jogador: navios, pessoas e postos dela chegam na próxima fase. */
+const boarding = new Boarding(clock, () => ({
+  body: player.body,
+  ship: player.deck && player.deck === fleet.own ? fleet.own.slot : null,
+  vitals: player.survival.vitals,
+  killedBy: null,
+  item: deckhand.grip.item,
+}));
+
 let lastFrame = performance.now();
 stage.onUpdate((dt) => {
+  boarding.update();
   const now = clock.now();
   // Tempo real do quadro: o `dt` do palco é limitado e esconderia a lentidão.
   const frame = performance.now();
@@ -339,7 +355,9 @@ stage.onUpdate((dt) => {
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
 stage.onBeforeRender(() => stage.lighting.rays.prepare(stage.renderer, stage.scene, stage.camera));
 
-hud.createSelector(
+/** Lugar no mapa e estado do próximo navio do jogador, quando é a sessão que os diz. */
+let berth: ShipState | null = null;
+const shipSelector = hud.createSelector(
   'Navio',
   SHIPS.map(({ id, name }) => ({ id, label: name })),
   (id) => {
@@ -350,12 +368,13 @@ hud.createSelector(
     const before = fleet.own;
     // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
     const place = before ? freePlaceNear(SEABED, data.profile, placeOf(before, now), FREE_ROOM) : START;
-    const own = createVessel(object, config, 0, false, freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now), () => skies.sea);
+    const state = berth ? { controls: berth.controls, voyage: berth.voyage, gear: berth.gear, chart: berth.chart, manned: berth.posts } : freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now);
+    const own = createVessel(object, config, berth?.slot ?? 0, false, state, () => skies.sea);
     fleet.own = own;
     deckhand.reset();
     readingCamera.reset();
     input.release();
-    data.parts.pose(own.controls, place, now, mooringOf(own, now));
+    data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now));
     floatVessel(own, now);
     showcase.show(object, config.name);
     items?.dispose();
@@ -379,3 +398,49 @@ hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as Qu
 if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, crew, deckhand, skies, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
 
 stage.start();
+
+/** Põe o jogador num navio deste tipo, com o estado que a sessão deu a ele, ou num novo. */
+const takeShip = (ship: ShipId, state: ShipState | null): void => {
+  berth = state;
+  shipSelector.select(ship);
+  berth = null;
+};
+const port: GamePort = {
+  deviceNow: systemTime,
+  modelOf,
+  seabed: SEABED,
+  prepare: once(async () => {
+    const people = SHIP_SLOTS.flatMap((ship) => Array.from({ length: MAX_PLAYERS }, (_, seat) => ({ ship, seat })));
+    await inSlices(prepareFleet((sample) => stage.renderer.compile(sample, stage.camera, stage.scene)));
+    await inSlices(prepareCrew(people));
+  }),
+  preview: (ship) => {
+    if (fleet.own?.config.id !== ship) takeShip(ship, null);
+  },
+  board: (session) => {
+    boarding.join(session);
+    battle.reset();
+    const own = session.ships.find((ship) => ship.own)!;
+    islands.arrive();
+    takeShip(own.ship, own);
+    shipSelector.visible = false;
+  },
+  ashore: () => {
+    if (!boarding.leave()) return;
+    shipSelector.visible = true;
+    battle.reset();
+    islands.arrive();
+    // O navio da viagem ficou com a tripulação: aqui recomeça um igual, no ponto de partida.
+    const ship = fleet.own!.config.id as ShipId;
+    fleet.own = null;
+    takeShip(ship, null);
+  },
+  pause: (paused) => {
+    input.enabled = !paused;
+  },
+  announce: (text) => crewHud.announce(text, clock.now()),
+};
+
+const config = readConfig(import.meta.env);
+// Em desenvolvimento, sem a configuração da rede, o jogo abre direto no modo sozinho.
+if (!import.meta.env.DEV || config || invitedTo(location.search) !== null) void import('./lobby').then(({ openLobby }) => openLobby(app, port, config));

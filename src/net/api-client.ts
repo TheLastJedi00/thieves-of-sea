@@ -1,13 +1,6 @@
-import { VERSION_HEADER, type ApiError, type ApiErrorCode, type CrewReply, type ProfileReply } from './api';
+import { VERSION_HEADER, type ApiError, type CrewReply, type ProfileReply } from './api';
+import { CallError, OFFLINE } from './call-error';
 import { SCHEMA_VERSION, type ShipId } from './schema';
-
-/** Um pedido que não deu certo, com o que mostrar a quem joga. `offline`: nem chegou à API. */
-export class CallError extends Error {
-  constructor(readonly code: ApiErrorCode | 'offline', message: string, readonly retryAfter?: number) {
-    super(message);
-  }
-}
-export const OFFLINE = 'Sem conexão com o jogo. Confira a internet e tente de novo.';
 
 /** Novas tentativas de um pedido que a API não pôde atender na hora, e quanto se espera por uma resposta. */
 const RETRIES = 3;

@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import { connectDatabaseEmulator, getDatabase } from 'firebase/database';
 import type { Accounts, Rival } from './accounts';
-import { CallError, OFFLINE } from './api-client';
+import { CallError, OFFLINE } from './call-error';
 import { FirebaseTransport } from './firebase-transport';
 import type { Transport } from './transport';
 

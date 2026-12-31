@@ -15,6 +15,7 @@ import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/v
 import { SEA_EPOCH } from '../sea/clock';
 import type { ShipCourse } from '../sea/ship-motion';
 import { as, bool, dictionary, fields, int, list, nullable, num, oneOf, text, tuple, type Codec, type Json } from './codec';
+import { CODE_PATTERN, CREW_SIZE, MAX_MAPS, MAX_PLAYERS, MAX_SHIPS, NICKNAME_PATTERN, SHIP_SLOTS, type ShipId } from './names';
 import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlot } from './position';
 
 /**
@@ -25,16 +26,11 @@ import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlo
  * (`settled`), para fazer a mesma conta que os outros.
  */
 
+export * from './names';
+
 /** Sobe a cada mudança que uma versão antiga não entende: mapas de versões diferentes não se misturam. */
 export const SCHEMA_VERSION = 1;
 
-export const MAX_SHIPS = 4;
-export const MAX_PLAYERS = 12;
-export const MAX_MAPS = 10;
-export const SHIP_SLOTS: readonly ShipSlot[] = [0, 1, 2, 3];
-/** Tipos de navio e quantos cabem em cada um. */
-export const CREW_SIZE = { sloop: 2, brigantine: 3, galleon: 4 } as const;
-export type ShipId = keyof typeof CREW_SIZE;
 const SHIP_IDS = Object.keys(CREW_SIZE) as ShipId[];
 /** A maior tripulação. */
 const MAX_CREW = Math.max(...Object.values(CREW_SIZE));
@@ -55,13 +51,9 @@ const MAX_STOCK = 96;
 const MAX_COOKED = 40;
 
 // Nomes.
-/** Sem os que se confundem: 0, O, 1 e I. */
-export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const CODE_PATTERN = new RegExp(`^[${CODE_ALPHABET}]{6}$`);
 export const MAP_ID_PATTERN = /^[A-Za-z0-9]{6}$/;
 export const CREW_ID_PATTERN = /^[A-Za-z0-9]{12}$/;
 export const UID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
-export const NICKNAME_PATTERN = /^[\p{L}\p{M}\p{N} _-]{3,16}$/u;
 const HARBOR_PATTERN = /^[a-z0-9-]{1,40}$/;
 
 // Peças comuns.
