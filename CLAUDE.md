@@ -22,6 +22,8 @@ npm run rules                            # gera firebase/database.rules.json a p
 npm --prefix server ci                   # dependências da API, à parte
 npm --prefix server test                 # testes da API
 npm --prefix server run dev:emulators    # API em localhost:3000, com os emuladores
+npm run dev:net                          # jogo em rede inteiro: emuladores, API e jogo em localhost:4200
+npm run dev:net -- --port 4300           # o mesmo, com o jogo noutra porta
 ```
 
 `node server/build-vercel.mjs` monta em `server/.vercel/output` o que a Vercel publica. Ainda não há lint; atualize esta seção quando existir.
