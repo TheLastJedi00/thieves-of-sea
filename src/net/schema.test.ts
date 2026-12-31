@@ -29,12 +29,13 @@ const voyage = settled(m.voyage(0), { course, tick: Math.floor(NOW * 20), agroun
 const aground = { at: NOW - 3, seaward: 1.234, effort: { value: 2, rate: 0.5, since: NOW - 1 }, tide: null };
 const seating = { at: NOW - 3, from: { held: 0, lean: 0 }, to: { held: 1, lean: -0.069813 } };
 const shot: ShotReport = { seq: 21, t: NOW, position: { x: 1000.12, y: 4.51, z: -2000.45 }, velocity: { x: 60.12, y: 12.55, z: -30.43 }, item: { kind: 'bomb', litAt: NOW - 2 }, explodesAt: NOW + 6, from: 2, thrown: false };
-const berth = { crew: 'abcdefghijkl', ship: 'galleon', seats: [0, 1, 2, 3], reservedAt: SERVER } as const;
+const berth = { crew: 'abcdefghijkl', ship: 'galleon', seats: [0, 1, 2, 3], harbor: 'porto-do-meio', reservedAt: SERVER } as const;
 const member = { nickname: 'Zé da Proa', place: 0, joinedAt: SERVER };
 
 const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: readonly unknown[]])[] = [
   ['vagas', ROOT.slots, [{}, { aB3dE9: { version: 1, createdAt: SERVER, ships: { 0: berth, 1: berth } }, zzzzzz: { version: 2, createdAt: SERVER, ships: { 3: berth } } }]],
   ['código', ROOT.code('ABC234'), ['abcdefghijkl']],
+  ['saída do cais', ROOT.leftAt('abcdefghijkl', 3), [SERVER]],
   ['pedidos', ROOT.quota('u1'), [{ since: SERVER, requests: 3, wrongCodes: 0 }, { since: SERVER, requests: 9, wrongCodes: 2 }]],
   ['tripulação', ROOT.crew('abcdefghijkl'), [{ code: 'ABC234', ship: 'sloop', captain: 'u1', createdAt: SERVER, members: { u1: member }, sailing: null }, { code: 'ABC234', ship: 'sloop', captain: 'u1', createdAt: SERVER, members: { u1: member, u2: { ...member, place: 1 } }, sailing: { map: 'aB3dE9', slot: 0 } }]],
   ['presença', m.presence(11, 'c1'), [SERVER]],

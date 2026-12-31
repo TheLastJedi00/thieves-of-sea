@@ -117,7 +117,7 @@ const hands: Codec<Hands> = as(
   ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets || null }),
 );
 
-const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
+export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
 /** A vida de um jogador, como os outros a veem. */
 export interface VitalsReport extends Pick<Vitals, 'health' | 'breath' | 'under' | 'burning'> {
   /** `by`: lugar de quem o derrubou, ou `null`. */
@@ -226,6 +226,8 @@ export interface Berth {
   readonly ship: ShipId;
   /** Lugares de jogador, de 0 a 11, que são dele. */
   readonly seats: readonly number[];
+  /** O posto em que nasce: dois que zarpam ao mesmo tempo não escolhem o mesmo. */
+  readonly harbor: string;
   readonly reservedAt: number;
 }
 export interface MapSlots {
@@ -234,9 +236,9 @@ export interface MapSlots {
   readonly ships: Readonly<Record<string, Berth>>;
 }
 const berth: Codec<Berth> = as(
-  fields({ t: text(CREW_ID_PATTERN), k: oneOf(SHIP_IDS), j: list(seat, MAX_CREW), at: serverTime }),
-  ({ t, k, j, at }) => ({ crew: t, ship: k, seats: j, reservedAt: at }),
-  ({ crew, ship, seats, reservedAt }) => ({ t: crew, k: ship, j: seats, at: reservedAt }),
+  fields({ t: text(CREW_ID_PATTERN), k: oneOf(SHIP_IDS), j: list(seat, MAX_CREW), p: text(HARBOR_PATTERN), at: serverTime }),
+  ({ t, k, j, p, at }) => ({ crew: t, ship: k, seats: j, harbor: p, reservedAt: at }),
+  ({ crew, ship, seats, harbor, reservedAt }) => ({ t: crew, k: ship, j: seats, p: harbor, at: reservedAt }),
 );
 const version = int(1, 1e6);
 const mapSlots: Codec<MapSlots> = as(
@@ -356,6 +358,8 @@ export const ROOT = {
   crew: (id: string) => node(`t/${id}`, crew),
   /** Presença no cais; a do mapa é `mapNodes(m).presence`. */
   presence: (crew: string, place: number, connection: string) => presence(crew, place, connection),
+  /** A última saída de um lugar no cais: quem cai a grava em `onDisconnect`. A do mapa é `mapNodes(m).leftAt`. */
+  leftAt: (crew: string, place: number) => node(`off/${crew}/${place}`, serverTime),
 } as const;
 
 /** Os nós de um mapa. `n` é o navio, e `j`, o lugar do jogador. */

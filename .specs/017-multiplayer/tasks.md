@@ -142,3 +142,16 @@ TDD, nos emuladores.
 - Sozinho, contra a 016, no mesmo roteiro de 160 s: desvio de até 0,7 m, pelo arredondamento da rede.
 - **Para as regras (fase 3)**: permitir a chave `_t` da presença, a primeira gravação do estoque com o nó ausente e `onDisconnect` só sobre o que é próprio. `firedAt` só muda pelo responsável, e a mira, por quem está no canhão.
 - **Para a fase 6**: uma ordem com a mão por vez; conferir os postos depois de uma queda; com a aba oculta, chamar `update` ao menos uma vez por minuto. Comparar com o jogo atual o navio encalhado de velas abertas, que se solta e toca o fundo várias vezes.
+
+**Fase 3, concluída.** As regras ficam em `firebase/` e a API em `server/`. O que as próximas fases usam:
+
+- **Comandos**: `npm run test:rules` (regras) e `npm --prefix server test` (API) sobem os emuladores, que têm portas fixas: um de cada vez. `npm --prefix server run dev:emulators` deixa a API em `localhost:3000` com eles, e `run measure` mede a CPU. `node firebase/emulators.mjs "<comando>"` acha o Java 25 e serve ao `dev:net`. Pede o `firebase-tools` instalado.
+- **Regras**: `firebase/database.rules.json` é **gerado** de `firebase/rules.ts`, que lê `schema.ts`. Mudou o esquema? `npm run rules`, e um teste acusa quem esquecer.
+- **Variáveis da API**: `FIREBASE_SERVICE_ACCOUNT` (JSON), `FIREBASE_DATABASE_URL` e `ALLOWED_ORIGINS` (separadas por vírgula; `localhost:4200` já entra).
+- **Contrato**: `src/net/api.ts` tem pedidos, respostas e códigos de erro. As rotas de criar, entrar, trocar e zarpar pedem `x-game-version`, com `SCHEMA_VERSION`; aceita-se também a versão anterior. `busy` se repete depois de `retryAfter`.
+- **Para a fase 5**: `firebase/client.ts` é um transporte com o SDK, já aceito pelas regras. No cais, o cliente grava `ROOT.presence` e registra em `onDisconnect` a saída (`ROOT.leftAt`): sem ela, a hora de entrada conta como saída, e o capitão perde o posto cedo. Em `keep`, a conta que **fica** vai no `Authorization`, e a outra, em `drop`.
+- **Zarpar** grava a primeira viagem, no posto escolhido, e só então marca a tripulação como no mar. O posto vai na reserva, para dois navios juntos não escolherem o mesmo.
+- O **Firestore** também vai por REST: carregar o cliente do Admin SDK gastava sozinho 0,3 s de CPU.
+- **CPU ao acordar**, nos emuladores, com o Node incluído: de 171 a 265 ms em estado, perfil e criar; **312 a 327 ms em entrar, zarpar e sair, acima da meta de 300**. Na Vercel, falta somar a conferência da assinatura e o token de acesso.
+- **O que as regras não garantem por inteiro**: a folga de 5 m vale a cada gravação da rota, e muitas seguidas somam folga; conexões não se contam; nada prova que o item de um canhão saiu do estoque.
+- **Para a fase 8**: conferir num projeto real o código HTTP da cota esgotada (a API espera 402 ou 423).
