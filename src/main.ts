@@ -472,7 +472,7 @@ const port: GamePort = {
   prepare: once(async () => {
     const company = await gather();
     // As malhas que falharem se fazem quando alguém chegar.
-    await inSlices(company.prepare(stage, ocean.passes)).catch(() => undefined);
+    await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);
   }),
   preview: (ship) => {
     if (fleet.own?.config.id !== ship) shipSelector.select(ship);

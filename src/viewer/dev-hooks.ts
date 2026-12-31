@@ -83,7 +83,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   /** Baixa e monta os outros, de uma vez. Até lá, os de mentira não aparecem. */
   const ready = async (): Promise<Company> => {
     const company = await gather();
-    for (const _ of company.prepare(stage, passes));
+    for (const _ of company.prepare(stage, passes, islands.terrain));
     return company;
   };
   const showStranger = (): void => {
