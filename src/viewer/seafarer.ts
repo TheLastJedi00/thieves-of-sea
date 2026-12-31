@@ -62,6 +62,8 @@ export interface Turn {
   /** Se disparou ou arremessou desde o último quadro. */
   readonly fought: boolean;
   readonly waterAt: WaterAt;
+  /** O navio dele naufragou e ainda não voltou. */
+  readonly adrift?: boolean;
 }
 
 /**
@@ -132,7 +134,7 @@ export class Seafarer {
    * Leva o corpo e a vida até `t`. Devolve o que ele tocou, as ações que sobram para os postos (nenhuma se ele largou
    * o trabalho) e se morreu, acordou ou foi trazido de volta: nos dois últimos, já está na sala do capitão.
    */
-  update({ t, dt, read, look, post, burden, loads, own, decks, fought, waterAt }: Turn): { readonly contacts: readonly Contact[]; readonly actions: ActionStates; readonly fate: Fate | null } {
+  update({ t, dt, read, look, post, burden, loads, own, decks, fought, waterAt, adrift }: Turn): { readonly contacts: readonly Contact[]; readonly actions: ActionStates; readonly fate: Fate | null } {
     const { survival } = this;
     const { dead } = survival;
     const { x: moveX, y: moveY } = read.move;
@@ -143,7 +145,7 @@ export class Seafarer {
     const around = { land: landSpace(), waterAt, hosts: decks.map(({ host }) => host), ladders: this.fixtures.ladders };
     const asked = dead ? LIMP : post === 'held' ? input : { ...input, use };
     const contacts = this.view.update({ t, dt, look: dead ? NO_LOOK : look, around, input: asked, each: (step, at) => survival.step(step, around, at) });
-    const fate = survival.update({ body: this.body, input: asked, away: this.body.frame !== own.frame.id, fought, land: around.land }, t);
+    const fate = survival.update({ body: this.body, input: asked, away: this.body.frame !== own.frame.id, fought, land: around.land, adrift }, t);
     if (fate === 'died' && this.body.mode === 'ladder') this.view.place(goesLimp(this.body), t);
     else if (fate === 'woke' || fate === 'returned') this.place(berthOf(own), decks, t);
     this.locate(decks);

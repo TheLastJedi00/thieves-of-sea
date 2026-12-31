@@ -77,6 +77,7 @@ import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
 import type { SoloBench } from './viewer/solo-bench';
 import type { Repairs } from './viewer/repairs';
+import type { Shipwreck } from './viewer/shipwreck';
 import type { SoloDamage } from './viewer/solo-damage';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
@@ -192,6 +193,7 @@ let flooding: Flooding | null = null;
 let wounds: SoloDamage | null = null;
 /** Os consertos nas mãos deste jogador. */
 let repairs: Repairs | null = null;
+let shipwreck: Shipwreck | null = null;
 const glow = new LampGlow();
 stage.scene.add(glow);
 /** O que acontece na viagem e se mostra uma vez. As idas e vindas das pessoas, a entrada as anuncia. */
@@ -266,13 +268,16 @@ stage.onUpdate((dt) => {
   floatVessel(own, now);
   submersion.release(stage.camera);
   fleet.float(now);
+  shipwreck?.update(own, fleet.ships, now);
+  /** O navio do jogador naufragou e ainda não voltou. */
+  const adrift = now >= sinksAt(own);
 
   touch.pinching = deckhand.operator.reading;
   const read = input.read();
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
-  // Com o convés na água, um navio só ainda é de quem está nele.
-  const decks = fleet.ships.filter((ship) => now < (ship.flood?.awashAt ?? Infinity) || ship === player.deck);
+  // Num navio que mergulha, só está quem ainda não saiu.
+  const decks = fleet.ships.filter((ship) => now < (ship.flood?.leaveAt ?? Infinity) || ship === player.deck);
   const mates = [...(session?.mates ?? []), ...(dev?.mates(now) ?? [])];
   /** O que as mãos pedem aos postos. */
   let hands: ActionStates = NO_ACTIONS;
@@ -282,7 +287,7 @@ stage.onUpdate((dt) => {
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
     const loads = freight?.look(decks, (x, z, t) => waterAt(x, z, t), now);
-    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: freight?.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt });
+    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: freight?.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt, adrift });
     hands = turn.actions;
     if (turn.fate === 'died') deckhand.fallDead(own, now);
     else if (turn.fate === 'returned') deckhand.grip = EMPTY_GRIP;
@@ -343,7 +348,7 @@ stage.onUpdate((dt) => {
   }
   const trims = trimsAt(own.controls, data.masts, placeOf(own, now), now);
   const { survival } = player;
-  const drifting = feet !== null && !aimed && offersCurrent(player.body, own.frame, now);
+  const drifting = feet !== null && !adrift && !aimed && offersCurrent(player.body, own.frame, now);
   survival.hold(drifting, hands.interact, now);
   if (feet && survival.vitals.burning) battle.scorch(feet, now);
   for (const harm of battle.takeHarms()) survival.struck(harm);
@@ -381,7 +386,7 @@ stage.onUpdate((dt) => {
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
   interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : prompt);
   vitalsHud.update(survival, now);
-  homeward.hidden = !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
+  homeward.hidden = adrift || !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
   const holding = deckhand.mending?.progress ?? deckhand.holding;
   interaction.showProgress(holding && holdProgress(holding, now));
   interaction.showMotion(!feet || survival.dead || holdsBody(operator) || grip.gun !== null ? null : player.pad, laden);
@@ -467,7 +472,7 @@ function follow(session: Session): void {
 function leaveVoyage(): boolean {
   deckhand.session = null;
   repairs?.dispose();
-  solo = wounds = flooding = repairs = null;
+  solo = wounds = flooding = repairs = shipwreck = null;
   freight?.dispose();
   freight = null;
   return boarding.leave();
@@ -495,7 +500,7 @@ async function sailAlone(id: string): Promise<void> {
   follow(session);
   await haul(session);
   if (!import.meta.env.DEV) return;
-  const [{ SoloBench }, { SoloDamage }, { Flooding }, { Repairs }, { BilgeGauge }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./viewer/repairs'), import('./viewer/bilge-gauge'), import('./items/galley')]);
+  const [{ SoloBench }, { SoloDamage }, { Flooding }, { Repairs }, { BilgeGauge }, { Shipwreck }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./viewer/repairs'), import('./viewer/bilge-gauge'), import('./viewer/shipwreck'), import('./items/galley')]);
   if (boarding.session !== session) return;
   const bench = (solo = new SoloBench(server));
   wounds = new SoloDamage(own, (slot) => fleet.at(slot), (t) => {
@@ -503,6 +508,7 @@ async function sailAlone(id: string): Promise<void> {
     if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
   });
   flooding = new Flooding(wounds, ocean.ripples);
+  shipwreck = new Shipwreck({ player, deckhand, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
   repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls), jolt: (strength) => battle.jolt(strength, clock.now()) });
 }
 

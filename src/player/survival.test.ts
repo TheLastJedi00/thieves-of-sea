@@ -4,15 +4,15 @@ import { BodySim, type BodyInput, type Surroundings } from './body';
 import { CURRENT_HOLD, CURRENT_WAIT } from './current';
 import { RESPAWN_TIME } from './death';
 import { createBody } from './frames';
-import { Survival, type Fate } from './survival';
+import { Survival, type Fate, type Moment } from './survival';
 import { breathAt, burn, FULL_BREATH, FULL_HEALTH, healthAt, hurt } from './vitals';
 
 const NOW = 31_400_000;
 const STILL: BodyInput = { moveX: 0, moveY: 0 };
-const moment = { body: createBody('world', 1500, 0, 1500, 0), input: STILL, away: true, fought: false, land: landSpace() };
+const moment: Moment = { body: createBody('world', 1500, 0, 1500, 0), input: STILL, away: true, fought: false, land: landSpace() };
 
 /** Instantes em que algo aconteceu, contados de `NOW`, a `fps` quadros por segundo. */
-function play(survival: Survival, seconds: number, fps = 60, change: (s: number) => Partial<typeof moment> = () => ({})): [Fate, number][] {
+function play(survival: Survival, seconds: number, fps = 60, change: (s: number) => Partial<Moment> = () => ({})): [Fate, number][] {
   const fates: [Fate, number][] = [];
   for (let i = 1; i <= seconds * fps; i++) {
     const fate = survival.update({ ...moment, ...change(i / fps) }, NOW + i / fps);
@@ -50,6 +50,16 @@ describe('a vida de um quadro ao outro', () => {
     burnt.vitals = burn(burnt.vitals, true, NOW - 10);
     burnt.struck(ball(4));
     expect([burnt.vitals.death?.cause, burnt.killedBy]).toEqual(['lava', null]);
+  });
+
+  it('com o navio afundado, quem morreu e quem a corrente leva esperam ele voltar', () => {
+    const adrift = (s: number) => ({ adrift: s < 20 });
+    const dead = new Survival();
+    dead.vitals = hurt(dead.vitals, 200, 'drown', NOW);
+    expect(play(dead, 25, 60, adrift)).toEqual([['died', 1 / 60], ['woke', expect.closeTo(20, 1)]]);
+    const swept = new Survival();
+    swept.ask(NOW);
+    expect(play(swept, 25, 60, adrift)).toEqual([['returned', expect.closeTo(20, 1)]]);
   });
 
   it('a corrente traz de volta em 10 s com a mesma vida, e mover-se, lutar ou chegar antes a cancela', () => {

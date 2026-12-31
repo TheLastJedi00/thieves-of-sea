@@ -6,7 +6,7 @@ import type { DamagedHull } from './hull';
 
 /**
  * Segundos desde o porão cheio. `leave`: quem está num cômodo sai ao convés. `awash`: o convés mergulha. `tilted`: o navio
- * chega à inclinação toda, e quem ainda estava seco na ponta alta cai na água. `gone`: não se vê mais. `back`: volta.
+ * chega à inclinação toda. `gone`: não se vê mais. `back`: volta.
  */
 export const STAGES = { leave: 6, awash: 8, tilted: 12, gone: 20, back: 30 } as const;
 

@@ -20,7 +20,7 @@ describe.each(HULLS)('Naufrágio: $name', ({ hull, config, shape }) => {
   it('navio que não enche não naufraga', () => {
     expect(wreckOf(intact(hull, T), hull)).toBeNull();
     const flood = floodOf(intact(hull, T), hull, 0);
-    expect([flood.sinksAt, flood.awashAt, flood.goneAt]).toEqual([Infinity, Infinity, Infinity]);
+    expect([flood.sinksAt, flood.leaveAt, flood.goneAt]).toEqual([Infinity, Infinity, Infinity]);
     expect(flood.carry(LEVEL, T + 1e6)).toEqual(LEVEL);
   });
 
@@ -29,7 +29,7 @@ describe.each(HULLS)('Naufrágio: $name', ({ hull, config, shape }) => {
     const flood = floodOf(damage, hull, 0);
     expect(wreckOf(damage, hull)!.at).toBe(sinksAt(damage, hull));
     expect(flood.sinksAt).toBe(sinksAt(damage, hull));
-    expect(flood.awashAt).toBe(flood.sinksAt + STAGES.awash);
+    expect(flood.leaveAt).toBe(flood.sinksAt + STAGES.leave);
     expect(flood.goneAt).toBe(flood.sinksAt + STAGES.gone);
   });
 
