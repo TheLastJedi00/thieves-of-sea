@@ -22,9 +22,9 @@ export class RulesBench {
 
   private constructor(readonly name: string) {}
 
-  static async open(name: string): Promise<RulesBench> {
+  static async open(name: string, rules = RULES): Promise<RulesBench> {
     const bench = new RulesBench(name);
-    const response = await fetch(bench.url('.settings/rules'), { method: 'PUT', headers: OWNER, body: RULES });
+    const response = await fetch(bench.url('.settings/rules'), { method: 'PUT', headers: OWNER, body: rules });
     if (!response.ok) throw new Error(`Regras inválidas: ${await response.text()}`);
     return bench;
   }

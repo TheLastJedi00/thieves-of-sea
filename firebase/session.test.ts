@@ -79,7 +79,7 @@ afterAll(async () => {
 });
 
 /** O que se recusou, fora a queda registrada para o timão que já era de outra: a disputa perdida. */
-const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refused.map((it) => `${uid}: ${it}`)).filter((it) => it !== `ana: ao cair, ${m.post(0, 'helm').path}`);
+const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refusals.map((it) => `${uid}: ${it}`)).filter((it) => it !== `ana: ao cair, ${m.post(0, 'helm').path}`);
 
 it('viagem, controles, mãos, itens, canhões, mesa e farol: as regras aceitam tudo o que a sessão grava', async () => {
   const [ana, bia, caio] = sailors;
