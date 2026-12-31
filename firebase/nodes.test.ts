@@ -1,0 +1,380 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LIMITS, LEASE_TIME, mapNodes, ROOT, SCHEMA_VERSION, seaTime, serverMs, type NodeRef } from '../src/net/schema';
+import type { ShipSlot } from '../src/net/position';
+import type { Json } from '../src/net/codec';
+import { startVoyage } from '../src/controls/voyage';
+import { IDLE_CANNON } from '../src/combat/cannon';
+import { nextDawn } from '../src/atmosphere/day';
+import { SHIPS } from '../src/ships';
+import { fullStock } from '../src/items/items';
+import { SERVER_TIME, type Changes } from '../src/net/transport';
+import { RulesBench } from './bench';
+
+/**
+ * Cada nó, com o que as regras deixam e o que recusam. No mapa há uma chalupa (vaga 0) com `ana` e `bia`, e um
+ * bergantim (vaga 1) com `caio`. `ana` é a responsável pela chalupa. `eva` não é de lugar nenhum.
+ */
+const MAP = 'aB3dE9';
+const [CREW, FOES] = ['crew00000000', 'crew00000001'];
+const m = mapNodes(MAP);
+const [OWN, FOE]: ShipSlot[] = [0, 1];
+const PLACE = { x: 100, z: -200, heading: 1 };
+
+let bench: RulesBench;
+beforeAll(async () => {
+  bench = await RulesBench.open('nos');
+});
+afterAll(() => bench.clear());
+
+const now = (): number => seaTime(Date.now());
+const set = <T>(node: NodeRef<T>, value: T): Changes => ({ [node.path]: node.write(value) });
+const voyageAt = (place: Partial<typeof PLACE>, t: number, course: object = {}): Json => {
+  const { course: base, ...rest } = startVoyage({ ...PLACE, ...place }, t);
+  return m.voyage(OWN).write({ ...rest, course: { ...base, ...course } });
+};
+const put = (...changes: Changes[]): Promise<void> => bench.put(Object.assign({}, ...changes));
+const allowed = async (uid: string | null, changes: Changes, why = Object.keys(changes).join()): Promise<void> => expect(await bench.writes(uid, changes), `${uid} deveria gravar ${why}: ${JSON.stringify(changes)}`).toBe(true);
+const denied = async (uid: string | null, changes: Changes, why = Object.keys(changes).join()): Promise<void> => expect(await bench.writes(uid, changes), `${uid} não deveria gravar ${why}: ${JSON.stringify(changes)}`).toBe(false);
+/** Recusa cada valor bruto de um nó. */
+const rejects = async (uid: string, path: string, values: readonly Json[]): Promise<void> => {
+  for (const value of values) await denied(uid, { [path]: value });
+};
+
+beforeEach(async () => {
+  await bench.clear();
+  const at = Date.now();
+  const player = (ship: ShipSlot, seat: number) => ({ ship, seat, nickname: `Marujo ${seat}`, joinedAt: at });
+  const member = (place: number) => ({ nickname: `Marujo ${place}`, place, joinedAt: at });
+  await put(
+    set(m.info, { version: SCHEMA_VERSION, seed: 7, createdAt: at }),
+    set(m.player('ana'), player(OWN, 0)), set(m.player('bia'), player(OWN, 1)), set(m.player('caio'), player(FOE, 2)),
+    set(m.ship(OWN), { ship: 'sloop', crew: CREW, harbor: 'porto-do-meio' }), set(m.ship(FOE), { ship: 'brigantine', crew: FOES, harbor: 'porto-do-meio' }),
+    set(ROOT.crew(CREW), { code: 'ABCDEF', ship: 'sloop', captain: 'ana', createdAt: at, members: { ana: member(0), bia: member(1) }, sailing: { map: MAP, slot: OWN } }),
+    set(ROOT.crew(FOES), { code: 'GHJKLM', ship: 'brigantine', captain: 'caio', createdAt: at, members: { caio: member(0) }, sailing: { map: MAP, slot: FOE } }),
+    set(ROOT.code('ABCDEF'), CREW),
+    { [m.voyage(OWN).path]: voyageAt({}, now() - 10) },
+    set(m.lease(OWN), { seat: 0, at }), set(m.lease(FOE), { seat: 2, at }),
+  );
+});
+
+describe('leitura', () => {
+  it('o mapa, a tripulação e a presença são só de quem é de lá', async () => {
+    const ways: [string, string[]][] = [[`m/${MAP}`, ['ana', 'bia', 'caio']], [`on/${MAP}`, ['ana', 'bia', 'caio']], [`t/${CREW}`, ['ana', 'bia']], [`on/${CREW}`, ['ana', 'bia']], [`off/${CREW}`, ['ana', 'bia']]];
+    for (const [path, readers] of ways) {
+      for (const uid of ['ana', 'bia', 'caio', 'eva', null]) expect(await bench.reads(uid, path), `${uid} lê ${path}`).toBe(uid !== null && readers.includes(uid));
+    }
+  });
+
+  it('ninguém lista mapas, tripulações ou códigos, nem lê o que é da API', async () => {
+    for (const path of ['', 'm', 't', 'on', 'off', 'codes', 'codes/ABCDEF', 'slots', `slots/${MAP}`, 'limits', 'limits/ana']) expect(await bench.reads('ana', path), path).toBe(false);
+  });
+});
+
+describe('só a API escreve', () => {
+  it('vagas, códigos, contagens, tripulação, mapa, jogadores e navios', async () => {
+    const at = Date.now();
+    const changes: Changes[] = [
+      set(ROOT.slots, {}), { slots: { x: 1 } }, set(ROOT.code('NPQRST'), CREW), set(ROOT.quota('ana'), { since: at, requests: 0, wrongCodes: 0 }),
+      { [`t/${CREW}/k`]: 'bia' }, { [`t/${CREW}/u/eva`]: { k: 'Eva', j: 1, at } }, { [`t/${CREW}`]: null }, { 't/crew00000009': { c: 'NPQRST' } },
+      set(m.info, { version: SCHEMA_VERSION, seed: 8, createdAt: at }), { [`m/${MAP}/a/seed`]: 1 },
+      set(m.player('ana'), { ship: FOE, seat: 3, nickname: 'Ana', joinedAt: at }), { [`m/${MAP}/u/ana/k`]: 'Outro' }, { [`m/${MAP}/u/ana`]: null }, { [`m/${MAP}/u/ana/outfit`]: 'capa' },
+      { [`m/${MAP}/b/0/k`]: 'galleon' }, { [m.livery(OWN)]: 'azul' }, { [`m/${MAP}`]: null }, { [`m/${MAP}/z`]: 1 },
+    ];
+    for (const it of changes) await denied('ana', it);
+  });
+
+  it('o que é da 018 e da 019 continua fechado', async () => {
+    for (const path of [m.damage(OWN), m.cargo('c1'), m.find('ilha.gruta.1'), m.quests(OWN)]) await denied('ana', { [path]: 1 });
+  });
+});
+
+describe('o que cada um diz de si', () => {
+  const t = now();
+  const shot = (seq: number, over: object = {}) => ({ seq, t, position: { x: 1, y: 2, z: 3 }, velocity: { x: 10, y: 2, z: 0 }, item: { kind: 'bomb' as const, litAt: t }, explodesAt: t + 8, from: OWN, thrown: true, ...over });
+  const work = { value: 100, rate: 0, since: t };
+  /** Caminho, valores que passam e valores brutos que não passam. */
+  const cases: [string, (j: number) => NodeRef<any>, readonly unknown[], readonly Json[]][] = [
+    ['posição', (j) => m.position(j, now), [{ t, ship: null, posture: 'swim', x: 5000, y: -3, z: -6000, yaw: 1, pitch: 0.2, vx: 1, vy: 0, vz: -2 }], ['A'.repeat(23), 'A'.repeat(25), `${'A'.repeat(23)}*`, 7, { a: 1 }]],
+    ['lugar', (j) => m.whereabouts(j), [0, 3, 'A1', 'T20', 'J10'], [4, -1, 1.5, 'U1', 'A0', 'A21', 'a1', true]],
+    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }],
+      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { a: 'sim' }, { n: -1 }, { a: true, z: 1 }, 'w']],
+    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }], [['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
+    ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: work, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: work, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
+      [{ h: [101, 0, t], b: [100, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [100, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [100, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [100, 0, t], x: 1 }]],
+    ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false })],
+      [{ q: 1, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 201, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], n: 4 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], z: 1 }]],
+  ];
+  it.each(cases)('%s: só no próprio nó, e só no formato', async (_, node, good, bad) => {
+    for (const value of good) await allowed('bia', set(node(1), value));
+    await denied('ana', set(node(1), good[0]));
+    await denied('caio', set(node(1), good[0]));
+    await denied('eva', set(node(1), good[0]));
+    await denied(null, set(node(1), good[0]));
+    await rejects('bia', node(1).path, bad);
+    await allowed('bia', { [node(1).path]: null });
+  });
+
+  it('o anel de tiros tem 16 lugares, e cada tiro, o seu', async () => {
+    await allowed('ana', { ...set(m.shot(0, 15), shot(15)), ...set(m.shot(0, 16), shot(16)) });
+    await denied('ana', { [`${m.shots(0)}/16`]: m.shot(0, 16).write(shot(16)) });
+    await denied('ana', { [`${m.shots(0)}/3`]: m.shot(0, 4).write(shot(4)) });
+  });
+
+  it('a última saída é a hora do servidor, no mapa e no cais', async () => {
+    for (const own of [m.leftAt(0).path, ROOT.leftAt(CREW, 0).path]) {
+      await allowed('ana', { [own]: SERVER_TIME });
+      await denied('ana', { [own]: Date.now() - 60_000 });
+      await denied('ana', { [own]: null });
+      await denied('bia', { [own]: SERVER_TIME });
+      await denied('eva', { [own]: SERVER_TIME });
+    }
+  });
+
+  it('a presença é própria, com a hora do servidor, também a que mede o relógio', async () => {
+    for (const node of [m.presence(0, 'aba-1'), m.clock(0, 'aba-1'), ROOT.presence(CREW, 0, 'aba-1')]) {
+      await allowed('ana', { [node.path]: SERVER_TIME });
+      await allowed('ana', { [node.path]: null });
+      await denied('ana', { [node.path]: Date.now() + 5000 });
+      await denied('ana', { [node.path]: true });
+      await denied('bia', { [node.path]: SERVER_TIME });
+      await denied('eva', { [node.path]: SERVER_TIME });
+    }
+    await denied('caio', { [ROOT.presence(CREW, 0, 'x').path]: SERVER_TIME });
+    await denied('ana', { [`on/${MAP}/0/${'x'.repeat(65)}`]: SERVER_TIME });
+    await denied('ana', { [`on/${MAP}/0/aba/dentro`]: SERVER_TIME });
+  });
+});
+
+describe('responsável', () => {
+  const lease = (seat: number): Changes => ({ [m.lease(OWN).path]: { j: seat, t: SERVER_TIME } });
+
+  it('no prazo, só ele renova ou deixa o lugar', async () => {
+    await allowed('ana', lease(0));
+    await denied('bia', lease(1));
+    await denied('bia', lease(0));
+    await denied('ana', lease(1));
+    await denied('bia', { [m.lease(OWN).path]: null });
+    await denied('ana', { [m.lease(OWN).path]: { j: 0, t: Date.now() + 60_000 } });
+    await denied('ana', { [m.lease(OWN).path]: { j: 0, t: SERVER_TIME, x: 1 } });
+    await allowed('ana', { [m.lease(OWN).path]: null });
+    await allowed('bia', lease(1));
+    await denied('ana', lease(0));
+  });
+
+  it('vencido o prazo, outro da tripulação o assume, e ninguém de fora', async () => {
+    await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME + 1500 }));
+    await denied('bia', lease(1));
+    await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME - 10 }));
+    await denied('caio', lease(2));
+    await denied('eva', lease(0));
+    await allowed('bia', lease(1));
+  });
+
+  const sail = { value: 0.5, rate: 0.1, since: now() };
+  const controls: [string, NodeRef<any>, unknown, readonly Json[]][] = [
+    ['vela', m.sail(OWN, 0), sail, [[1.1, 0, 0], [0.5, 0], [0.5, 0, 0, 0], 1]],
+    ['verga', m.yard(OWN, 0), { ...sail, ideal: -0.5 }, [[0.5, 0, 0], [0.5, 0, 0, 2]]],
+    ['timão', m.helm(OWN), { ...sail, value: -1 }, [[-1.1, 0, 0], ['x', 0, 0]]],
+    ['âncora', m.anchor(OWN), sail, [[-0.1, 0, 0]]],
+  ];
+  it.each(controls)('%s: só o responsável, no prazo', async (_, node, value, bad) => {
+    await allowed('ana', set(node, value));
+    await denied('bia', set(node, value));
+    await denied('caio', set(node, value));
+    await rejects('ana', node.path, bad);
+    await denied('ana', { [node.path]: null });
+    await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME - 10 }));
+    await denied('ana', set(node, value));
+  });
+
+  it('a rota: só o responsável, no prazo, no próprio navio', async () => {
+    const next = { [m.voyage(OWN).path]: voyageAt({ x: 130 }, now()) };
+    await allowed('ana', next);
+    await denied('bia', next);
+    await denied('caio', next);
+    await denied('ana', { [m.voyage(FOE).path]: voyageAt({}, now()) });
+    await denied('ana', { [m.voyage(OWN).path]: null });
+    await denied('ana', { [`${m.voyage(OWN).path}/c/3`]: null });
+    await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME - 10 }));
+    await denied('ana', { [m.voyage(OWN).path]: voyageAt({}, now()) });
+  });
+
+  it('a rota sem a primeira, que é da API, não se grava', async () => {
+    await put({ [m.voyage(OWN).path]: null });
+    await denied('ana', { [m.voyage(OWN).path]: voyageAt({}, now()) });
+  });
+
+  it('a rota: marcha, deriva, mundo e salto dentro dos limites', async () => {
+    const { path } = m.voyage(OWN);
+    const t = now();
+    const ok = (value: Json) => allowed('ana', { [path]: value });
+    const no = (value: Json) => denied('ana', { [path]: value });
+    await put({ [path]: voyageAt({}, t - 10) });
+    // Desde a última passaram 10 s: até 95 m, com 5 de folga.
+    await no(voyageAt({ x: PLACE.x + 101 }, t));
+    await no(voyageAt({ x: PLACE.x + 75, z: PLACE.z - 75 }, t));
+    await no(voyageAt({}, t, { speed: 8.1 }));
+    await no(voyageAt({}, t, { fromSpeed: 8.1 }));
+    await no(voyageAt({}, t, { speed: -0.1 }));
+    await no(voyageAt({}, t, { driftX: 1.6 }));
+    await no(voyageAt({}, t, { driftX: 1.2, driftZ: -1.2 }));
+    // Instante no futuro, ou antes da última.
+    await no(voyageAt({}, t + 60));
+    await no(voyageAt({}, t - 11));
+    await ok(voyageAt({ x: PLACE.x + 98 }, t, { speed: 8, driftX: -1.5 }));
+    await ok(voyageAt({ x: PLACE.x + 98 }, t, { speed: 7.7, turn: 0.1 }));
+    await no(voyageAt({ x: PLACE.x + 98 + 6 }, t));
+    // À beira do mundo.
+    await put({ [path]: voyageAt({ x: 9998 }, t - 10) });
+    await no(voyageAt({ x: 10_001 }, t));
+    await ok(voyageAt({ x: 9999 }, t));
+  });
+
+  it('a rota com encalhe e casco assentado, e nenhum campo a mais', async () => {
+    const { path, write } = m.voyage(OWN);
+    const t = now();
+    const voyage = { ...startVoyage(PLACE, t), aground: { at: t, seaward: 2, effort: { value: 3, rate: 1, since: t }, tide: null }, seat: { at: t, from: { held: 0, lean: 0 }, to: { held: 1, lean: -0.5 } } };
+    const raw = write(voyage) as Record<string, Json>;
+    await allowed('ana', { [path]: raw });
+    await allowed('ana', { [path]: write({ ...voyage, aground: { ...voyage.aground, tide: 12 } }) });
+    await denied('ana', { [path]: { ...raw, k: 1 } });
+    await denied('ana', { [path]: { ...raw, a: { t } } });
+    await denied('ana', { [path]: { ...raw, p: 0.5 } });
+    await denied('ana', { [path]: { ...raw, s: [t, [0, 0], [2, 0]] } });
+    await denied('ana', { [path]: { ...raw, c: [...(raw.c as Json[]), 1] } });
+  });
+});
+
+describe('o que a tripulação muda', () => {
+  it.each(SHIPS.map((ship) => ({ id: ship.id as 'sloop' | 'brigantine' | 'galleon', stores: ship.stores })))('estoque ($id): de 1 em 1, do cheio, de zero ao dobro do básico', async ({ id, stores }) => {
+    await put(set(m.ship(OWN), { ship: id, crew: CREW, harbor: 'porto-do-meio' }));
+    for (const kind of LIMITS.itemKinds) {
+      const { path } = m.stock(OWN, kind);
+      const full = fullStock(stores).fresh[kind];
+      // Nó ausente é estoque cheio.
+      await denied('bia', { [path]: full - 2 }, `${path} de cheio`);
+      await denied('bia', { [path]: full });
+      await allowed('bia', { [path]: full - 1 });
+      await denied('bia', { [path]: null });
+      await denied('bia', { [path]: full + 1 });
+      await denied('caio', { [path]: full });
+      await denied('eva', { [path]: full });
+      await allowed('ana', { [path]: full });
+      await put({ [path]: 0 });
+      await rejects('bia', path, [-1, 0.5, '1', { a: 1 }]);
+      await put({ [path]: 2 * full });
+      await denied('bia', { [path]: 2 * full + 1 });
+      await allowed('bia', { [path]: 2 * full - 1 });
+    }
+    await denied('bia', { [`m/${MAP}/e/0/s/ouro`]: 1 });
+  });
+
+  it('carnes assadas: uma por vez, até 40', async () => {
+    const { path, write } = m.cooked(OWN);
+    const meats = (count: number) => write(Array.from({ length: count }, (_, i) => ({ kind: 'pork' as const, cooked: i + 1 })));
+    await denied('bia', { [path]: meats(2) });
+    await allowed('bia', { [path]: meats(1) });
+    await allowed('bia', { [path]: meats(2) });
+    await denied('bia', { [path]: meats(4) });
+    await denied('caio', { [path]: meats(1) });
+    await denied('bia', { [path]: null });
+    await allowed('bia', { [path]: meats(1) });
+    await rejects('bia', path, [[['ball', 1]], [['pork', -1]], [['pork', 1, 2]], { a: ['pork', 1] }, 'x']);
+    await allowed('bia', { [path]: null });
+    await put({ [path]: meats(40) });
+    await denied('bia', { [path]: meats(41) });
+    await denied('bia', { [path]: meats(38) });
+    await allowed('bia', { [path]: meats(39) });
+  });
+
+  it('fogão, luminárias e marcadores: só a tripulação, e só no formato', async () => {
+    const t = now();
+    const cases: [NodeRef<any>, unknown, readonly Json[]][] = [
+      [m.stove(OWN), { meat: { kind: 'fish', cooked: 0 }, since: t }, [{ m: ['ball', 0], t }, { m: ['fish', 0], t, x: 1 }, { m: ['fish', 0], t: 'x' }]],
+      [m.lamp(OWN, 2), false, ['x', 1]],
+      [m.markers(OWN), Array.from({ length: 8 }, (_, i) => ({ x: i * 100, z: -i })), [Array.from({ length: 9 }, () => [0, 0]), [[0, 10_001]], [[0.5, 0]], [[0]]]],
+    ];
+    for (const [node, value, bad] of cases) {
+      await allowed('bia', set(node, value));
+      await denied('caio', set(node, value));
+      await denied('eva', set(node, value));
+      await rejects('bia', node.path, bad);
+    }
+    await denied('bia', { [`m/${MAP}/e/0/l/100`]: true });
+    await denied('bia', { [`m/${MAP}/e/0/z`]: true });
+  });
+
+  it('postos: só vago, só no próprio nome, e só quem o tem o deixa', async () => {
+    for (const post of ['helm', 'table', 'gun0', 'gun11'] as const) {
+      const { path } = m.post(OWN, post);
+      await denied('bia', { [path]: 0 });
+      await denied('caio', { [path]: 2 });
+      await allowed('bia', { [path]: 1 });
+      await denied('ana', { [path]: 0 });
+      await denied('ana', { [path]: null });
+      await allowed('bia', { [path]: 1 });
+      await allowed('bia', { [path]: null });
+      await allowed('ana', { [path]: null });
+      await allowed('ana', { [path]: 0 });
+    }
+    await denied('ana', { [`m/${MAP}/e/0/p/c12`]: 0 });
+    await denied('ana', { [`m/${MAP}/e/0/p/x`]: 0 });
+  });
+
+  it('a vista da mesa é de quem a assumiu, e a mira, de quem está no canhão', async () => {
+    const t = now();
+    const aim = { yaw: { value: 0.2, dir: 1 as const, since: t }, pitch: { value: 0, dir: 0 as const, since: t } };
+    const cases: [NodeRef<any>, NodeRef<number>, unknown, readonly Json[]][] = [
+      [m.view(OWN), m.post(OWN, 'table'), { x: 10.5, z: -3, zoom: 4 }, [[0, 0, 3], [0, 10_001, 1], [0, 0]]],
+      [m.aim(OWN, 1), m.post(OWN, 'gun1'), aim, [[[0, 2, t], [0, 0, t]], [[0, 1, t]], [[3, 1, t], [0, 0, t]]]],
+    ];
+    for (const [node, post, value, bad] of cases) {
+      await denied('bia', set(node, value));
+      await allowed('bia', set(post, 1));
+      await allowed('bia', set(node, value));
+      await denied('ana', set(node, value));
+      await denied('caio', set(node, value));
+      await rejects('bia', node.path, bad);
+    }
+    // Deixar a mesa leva a vista junto; quem chega depois de uma queda também a limpa.
+    await denied('ana', { [m.view(OWN).path]: null });
+    await allowed('bia', { [m.view(OWN).path]: null, [m.post(OWN, 'table').path]: null });
+    await allowed('ana', { [m.view(OWN).path]: null });
+  });
+
+  it('canhão: a tripulação carrega e acende, e só o responsável dispara', async () => {
+    const t = now();
+    const charge = m.charge(OWN, 0);
+    const loaded = { ...IDLE_CANNON, load: { ammo: { kind: 'ball' as const, litAt: null }, since: t } };
+    await allowed('bia', set(charge, loaded));
+    await allowed('bia', set(charge, { ...loaded, fuseAt: t }));
+    await denied('caio', set(charge, loaded));
+    await denied('bia', set(charge, { ...IDLE_CANNON, firedAt: t }));
+    await allowed('ana', set(charge, { ...IDLE_CANNON, firedAt: t }));
+    await allowed('bia', set(charge, { ...loaded, load: { ammo: { kind: 'bomb', litAt: t }, since: t }, firedAt: t }));
+    await denied('bia', set(charge, loaded), 'apagar o último tiro');
+    await rejects('bia', charge.path, [{ l: [['pork', 1], t], t }, { l: [['ball']], t }, { t, x: 1 }, 1]);
+    await denied('bia', set(m.charge(OWN, 12), loaded));
+  });
+});
+
+describe('farol', () => {
+  it('qualquer jogador do mapa o acende, com a hora do servidor, só se apagado', async () => {
+    const { path } = m.beacon;
+    await denied('eva', { [path]: SERVER_TIME });
+    await denied('caio', { [path]: Date.now() - 1000 });
+    await denied('caio', { [path]: 'x' });
+    await allowed('caio', { [path]: SERVER_TIME });
+    await denied('ana', { [path]: SERVER_TIME });
+    await denied('ana', { [path]: null });
+    // O de antes do último amanhecer já se apagou.
+    const DAY = 24 * 60;
+    const dawn = nextDawn(now()) - DAY;
+    await put({ [path]: Math.round(serverMs(dawn - 2)) });
+    await allowed('ana', { [path]: SERVER_TIME });
+    if (now() < dawn + DAY - 10) {
+      await put({ [path]: Math.round(serverMs(dawn + 0.01)) });
+      await denied('ana', { [path]: SERVER_TIME });
+    }
+  });
+});
