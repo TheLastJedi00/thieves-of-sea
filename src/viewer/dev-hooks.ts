@@ -1,3 +1,4 @@
+import type { Object3D } from 'three';
 import { changeHour } from '../atmosphere/day';
 import { SEABED } from '../controls/grounding';
 import { advance, postpone, startVoyage } from '../controls/voyage';
@@ -20,7 +21,7 @@ import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
 import type { Battle } from './battle';
 import type { Deckhand } from './deckhand';
 import type { DevHooks } from './dev-panel';
-import type { Fleet } from './fleet';
+import { prepareFleet, type Fleet } from './fleet';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
 import type { Lighthouse } from './lighthouse';
@@ -39,6 +40,8 @@ export interface Workings {
   readonly battle: Battle;
   readonly lighthouse: Lighthouse;
   readonly islands: Archipelago;
+  /** Compila os programas do que ainda vai aparecer. */
+  readonly compile: (sample: Object3D) => void;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   readonly watching: DevHooks['watching'];
 }
@@ -50,13 +53,15 @@ function strangerAt(place: ShipPlace, t: number): ShipState {
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands, watching }: Workings): DevHooks {
+export function devHooks({ hud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands, compile, watching }: Workings): DevHooks {
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
   let lit = true;
+  let ready = false;
   const probes = new HullProbes();
   let probing = false;
   const showStranger = (): void => {
+    if (stranger && !ready) for (const _ of prepareFleet(compile)) ready = true;
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
     fleet.sync(stranger ? [stranger] : []);
   };

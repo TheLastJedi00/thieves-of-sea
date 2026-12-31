@@ -162,6 +162,7 @@ const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
     ? new DevPanel(stage, hud, devHooks({
         hud, clock, skies, fleet, player, deckhand, battle, lighthouse, islands,
+        compile: (sample) => stage.renderer.compile(sample, stage.camera, stage.scene),
         watching: (view) => {
           input.enabled = view !== 'orbit';
           interaction.visible = vitalsHud.visible = view === null;
@@ -291,7 +292,7 @@ stage.onUpdate((dt) => {
   interaction.update(now);
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
 
-  fleet.show(atmosphere, eye, dt);
+  fleet.show(atmosphere, eye, deck, dt);
   setAfloat(fleet.afloat);
   cliffSpray.update(eye, sea, now);
   // Encalhado, o casco não bate nas ondas.

@@ -8,9 +8,9 @@ import type { ShipUserData } from './build-ship';
 import { FURLED_ATTRIBUTE } from './parts/context';
 import { PART_ATTRIBUTE } from './part-poses';
 import { SAIL_BULGE_ATTRIBUTE } from './sail-shape';
-import { LEVEL_REACH } from './ship-level';
+import { chooseLevels, LEVEL_REACH, LEVEL_SLACK, type SeenShip, type ShipLevel } from './ship-level';
 import { LEVEL_FADE } from './ship-levels';
-import { outlineOf, shipModel } from './ship-model';
+import { outlineOf, prepareModels, shipModel } from './ship-model';
 import type { ShipConfig } from './types';
 
 const BUDGET = { mid: 2500, far: 400 } as const;
@@ -132,6 +132,46 @@ describe('modelos divididos', () => {
     const [here, there] = [a, b].map((ship) => ship.getObjectByName('helm')!);
     expect(here).not.toBe(there);
     expect(there.userData.direction).toBeInstanceOf(Vector3);
+  });
+
+  it('a preparação anda em passos e deixa tudo pronto', () => {
+    expect([...prepareModels(SHIPS)]).toHaveLength(SHIPS.length * 3);
+    const started = performance.now();
+    buildShip(SHIPS[2], { foreign: true });
+    expect(performance.now() - started, 'ms para um navio que chega').toBeLessThan(30);
+  });
+});
+
+describe('nível de cada navio', () => {
+  const ship = (distance: number, level: ShipLevel | null = null, aboard = false): SeenShip => ({ distance, level, aboard });
+
+  it('segue a distância', () => {
+    expect(chooseLevels([ship(100), ship(300), ship(900)])).toEqual(['full', 'mid', 'far']);
+    expect(chooseLevels([])).toEqual([]);
+  });
+
+  it('só um navio é inteiro: o mais próximo', () => {
+    expect(chooseLevels([ship(90), ship(40), ship(60)])).toEqual(['mid', 'full', 'mid']);
+  });
+
+  it('ou aquele em que o jogador está, mesmo com outro ao lado', () => {
+    expect(chooseLevels([ship(10, 'full'), ship(25, 'mid', true)])).toEqual(['mid', 'full']);
+  });
+
+  it('tem folga na volta: na beira do limite, não troca a cada quadro', () => {
+    const edge = LEVEL_REACH.full * (1 + (LEVEL_SLACK - 1) / 2);
+    expect(chooseLevels([ship(edge, 'full')])).toEqual(['full']);
+    expect(chooseLevels([ship(edge, 'mid')])).toEqual(['mid']);
+    expect(chooseLevels([ship(LEVEL_REACH.full * LEVEL_SLACK + 1, 'full')])).toEqual(['mid']);
+    const verge = LEVEL_REACH.mid * (1 + (LEVEL_SLACK - 1) / 2);
+    expect(chooseLevels([ship(verge, 'mid')])).toEqual(['mid']);
+    expect(chooseLevels([ship(verge, 'far')])).toEqual(['far']);
+    expect(chooseLevels([ship(LEVEL_REACH.mid * LEVEL_SLACK + 1, 'mid')])).toEqual(['far']);
+  });
+
+  it('o inteiro só cede a vez a um bem mais perto', () => {
+    expect(chooseLevels([ship(50, 'full'), ship(47, 'mid')])).toEqual(['full', 'mid']);
+    expect(chooseLevels([ship(50, 'full'), ship(40, 'mid')])).toEqual(['mid', 'full']);
   });
 });
 
