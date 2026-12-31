@@ -71,7 +71,11 @@ beforeAll(async () => {
   seats.forEach(([uid, seat, ship]) => (changes[m.player(uid).path] = m.player(uid).write({ ship, seat, nickname: `Marujo ${seat}`, joinedAt: at + seat })));
   await bench.put(changes);
   for (const seat of seats) sailors.push(new Sailor(...seat));
-  await Promise.all(sailors.map((it) => it.open()));
+  // A Ana chega antes: se a Bia abrisse sem a ver a bordo, o navio seria dela, e com razão.
+  const [ana, ...others] = sailors;
+  await ana.open();
+  await until('a primeira a bordo responsável', () => ana.session.responsible);
+  await Promise.all(others.map((it) => it.open()));
 });
 afterAll(async () => {
   for (const it of sailors) it.close();
