@@ -410,6 +410,15 @@ div.lobby-dock:not(.lobby) {
     gap: 10px;
   }
 
+  /* Zarpar e sair continuam à mão enquanto o resto rola. */
+  .lobby-dock .lobby-sheet > .lobby-row:last-child {
+    position: sticky;
+    bottom: calc(var(--safe-bottom) * -1 - 16px);
+    padding: 6px 0;
+    background: var(--parchment);
+    border-top: var(--edge);
+  }
+
   .lobby-name .pixels {
     width: calc(var(--w) * 2px) !important;
   }
