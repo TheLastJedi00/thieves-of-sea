@@ -240,7 +240,7 @@
 }
 
 .lobby-sea:not(.lobby-open),
-.lobby-solo {
+.lobby.lobby-solo {
   overflow: hidden;
   background: none;
 }

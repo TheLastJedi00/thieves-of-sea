@@ -1,5 +1,6 @@
 import { type ShipControls } from '../controls/ship-controls';
-import { VOYAGE_TICK, type Voyage } from '../controls/voyage';
+import { SEABED, type Seabed } from '../controls/grounding';
+import { advance, VOYAGE_TICK, type SailingShip, type Voyage } from '../controls/voyage';
 import { changeDrift, courseAt, type ShipCourse } from '../sea/ship-motion';
 import { wrapAngle } from '../sea/wind';
 
@@ -12,6 +13,17 @@ import { wrapAngle } from '../sea/wind';
 export function resume(voyage: Voyage, { sails, yards, helm, anchor }: ShipControls, t: number): Voyage {
   const ordered = Math.max(...[...sails, ...yards, helm, anchor].map(({ since }) => since).filter((since) => since <= t));
   return { ...voyage, tick: Math.max(voyage.tick, Math.floor(ordered / VOYAGE_TICK)) };
+}
+
+/**
+ * A viagem de quem pega o navio depois de um tempo sem ninguém a levá-lo. Os outros o viram seguir a última rota
+ * publicada, mesmo com o timão ainda a girar: continua dali, para não saltar. Se nesse tempo ele tocou o fundo, a rota
+ * se refaz passo a passo, com o toque.
+ */
+export function takeOver(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED): Voyage {
+  const from = resume(voyage, controls, t);
+  if (voyage.aground || advance(from, controls, ship, t, seabed).voyage.aground || seabed.contactAt(ship.profile, courseAt(voyage.course, t))) return from;
+  return { ...from, tick: Math.max(from.tick, Math.floor(t / VOYAGE_TICK)) };
 }
 
 /** Tempo em que a diferença entre a rota antiga e a nova se desfaz, em segundos. */

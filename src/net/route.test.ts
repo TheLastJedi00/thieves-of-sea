@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createControls, haulSail, steer, type ShipControls } from '../controls/ship-controls';
+import { seabedOf } from '../controls/grounding';
 import { advance, startVoyage, type SailingShip, type Voyage } from '../controls/voyage';
 import { changeSpeed, courseAt, type ShipCourse } from '../sea/ship-motion';
 import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
-import { CourseView, resume } from './route';
+import { CourseView, resume, takeOver } from './route';
 import { mapNodes, settled } from './schema';
 
 const NOW = 31_536_000;
@@ -47,6 +48,19 @@ describe('retomada da rota', () => {
     }
     expect(Math.hypot(courseAt(voyage.course, NOW + 60).x, courseAt(voyage.course, NOW + 60).z - 400)).toBeGreaterThan(50);
     expect(worst).toBeLessThan(0.05);
+  });
+
+  it('sem ninguém a levá-lo, segue de onde se via; se tocou o fundo nesse tempo, a rota se refaz com o toque', () => {
+    const start = startVoyage({ x: 0, z: 0, heading: 0 }, NOW);
+    const voyage = { ...start, course: { ...start.course, fromSpeed: 5, speed: 5 } };
+    const open = createControls(config, 0);
+    const controls: ShipControls = { ...open, sails: open.sails.map(() => ({ value: 1, rate: 0, since: NOW })), helm: { value: 0, rate: 0.4, since: NOW }, anchor: { value: 0, rate: 0, since: NOW } };
+    const sea = (depth: (z: number) => number) => seabedOf({ terrainAt: (_, z) => -depth(z), obstaclesNear: () => [], clearanceAt: () => 0 });
+    const deep = takeOver(voyage, controls, ship, NOW + 10, sea(() => 50));
+    expect(away(deep.course, voyage.course, NOW + 10)).toBe(0);
+    expect(advance(deep, controls, ship, NOW + 10, sea(() => 50)).voyage).toEqual(deep);
+    const bar = sea((z) => (z < -20 ? 0 : 50));
+    expect(advance(takeOver(voyage, controls, ship, NOW + 10, bar), controls, ship, NOW + 10, bar).voyage.aground).not.toBeNull();
   });
 });
 

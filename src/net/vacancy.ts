@@ -1,4 +1,4 @@
-import type { Seabed } from '../controls/grounding';
+import { SEABED, type Seabed } from '../controls/grounding';
 import { anchorAt, helmAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { advance, postpone, startVoyage, VOYAGE_TICK, type SailingShip, type Voyage } from '../controls/voyage';
 import { courseAt } from '../sea/ship-motion';
@@ -30,11 +30,14 @@ export function vanishTime(seats: readonly number[], presences: Presences, exits
 export const isLaidUp = (voyage: Voyage, vanishedAt: number): boolean => voyage.tick * VOYAGE_TICK <= vanishedAt;
 
 /** O navio como se encontra ao voltar em `t`: onde sumiu, parado, com as velas recolhidas e nenhum trabalho em curso. */
-export function layUp(voyage: Voyage, controls: ShipControls, ship: SailingShip, vanishedAt: number, t: number, seabed?: Seabed): { readonly voyage: Voyage; readonly controls: ShipControls } {
+export function layUp(voyage: Voyage, controls: ShipControls, ship: SailingShip, vanishedAt: number, t: number, seabed: Seabed = SEABED): { readonly voyage: Voyage; readonly controls: ShipControls } {
   const last = advance(resume(voyage, controls, vanishedAt), controls, ship, vanishedAt, seabed).voyage;
+  // Sem ninguém para refazer a rota, os outros o viram seguir a última publicada até ali: vale o que viram, se cabe um navio.
+  const seen = courseAt(voyage.course, vanishedAt);
+  const place = seabed.contactAt(ship.profile, seen) ? courseAt(last.course, vanishedAt) : seen;
   const still = (value: number) => ({ value, rate: 0, since: t });
   return {
-    voyage: last.aground ? postpone(last, t - vanishedAt) : startVoyage(courseAt(last.course, vanishedAt), t),
+    voyage: last.aground ? postpone(last, t - vanishedAt) : startVoyage(place, t),
     controls: {
       ...controls,
       sails: controls.sails.map(() => still(0)),

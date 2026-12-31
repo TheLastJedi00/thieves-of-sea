@@ -96,10 +96,9 @@ body {
   box-shadow: 1px 1px 0 var(--ink);
 }
 
-
 .stats {
   pointer-events: none;
-  white-space: pre;
+  white-space: pre-wrap;
   font-size: 12px;
   line-height: 1.5;
   padding: 6px 10px;
@@ -170,23 +169,6 @@ body {
 
   .hud-open ~ .interaction {
     visibility: hidden;
-  }
-}
-
-@media (max-height: 420px) {
-  .hud {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-
-  .hud-top,
-  .hud-bottom {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  .hud-bottom {
-    align-self: flex-end;
   }
 }
 
@@ -568,7 +550,37 @@ body {
   }
 }
 
+/* Celular deitado. Opções: os botões à esquerda, uma linha por seletor, e o painel à direita, abaixo do botão da entrada. */
 @media (max-height: 420px) {
+  .hud-open {
+    display: grid;
+    grid-template-columns: auto max-content minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .hud-open .hud-bottom {
+    display: contents;
+  }
+
+  .hud-open .hud-top,
+  .hud-open .selector {
+    grid-column: 2;
+  }
+
+  .hud-open .selector button {
+    flex: auto;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .stats {
+    grid-area: 1 / 3 / span 4;
+    align-self: start;
+    margin-top: 52px;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
   .helm-gauge,
   .gun-gauge {
     bottom: calc(var(--safe-bottom) + 12px);

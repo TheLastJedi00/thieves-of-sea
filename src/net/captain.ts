@@ -6,8 +6,8 @@ import type { ShipControls } from '../controls/ship-controls';
 import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
-import { resume } from './route';
-import { settled, type Hands, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
+import { resume, takeOver } from './route';
+import { LEASE_TIME, settled, type Hands, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
 import type { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import type { Changes } from './transport';
@@ -20,6 +20,8 @@ const LATE_FUSE = 2;
 const REFRESH_TIME = 60;
 /** Intervalo mínimo entre dois degraus de velocidade publicados, em segundos: o erro dos outros até lá é de centímetros. */
 const STEP_INTERVAL = 1;
+/** Página parada há mais que isto, em segundos: os outros já viram o navio seguir a rota publicada. */
+const STALL_TIME = 1;
 
 /** A posição das vergas de cada mastro em que o vento pega melhor as velas. */
 export const idealsOf = (controls: ShipControls, { masts }: ShipModel, place: ShipPlace, t: number): number[] =>
@@ -40,6 +42,7 @@ export class Captain {
   private echo: Voyage | null = null;
   private since = 0;
   private publishedAt = -Infinity;
+  private ranAt = 0;
   /** O último a assumir cada canhão: o tiro é dele, mesmo que já o tenha largado com o pavio aceso. */
   private gunners: (number | undefined)[] = [];
   /** A rota mudou e ainda não se publicou. */
@@ -64,9 +67,9 @@ export class Captain {
       this.voyage = rest.voyage;
       // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
       void this.wire.write(this.changesOf(controls, rest.controls));
-    } else this.voyage = resume(voyage, controls, t);
+    } else this.voyage = takeOver(voyage, controls, ship.model, t, this.options.seabed);
     this.echo = voyage;
-    this.since = t;
+    this.since = this.ranAt = t;
     this.publishedAt = -Infinity;
     this.gunners = [];
     ship.rigging.reset();
@@ -81,6 +84,8 @@ export class Captain {
     const { slot, model } = ship;
     // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
     if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
+    else if (ship.voyage.value && t > this.ranAt + STALL_TIME && t < this.ranAt + LEASE_TIME / 1000) this.voyage = takeOver(ship.voyage.value, ship.parts.controls, model, t, this.options.seabed);
+    this.ranAt = t;
     const was = this.voyage!;
     const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed);
     this.voyage = voyage;

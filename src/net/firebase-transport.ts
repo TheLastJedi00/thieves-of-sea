@@ -1,4 +1,4 @@
-import { get, goOffline, onDisconnect, onValue, ref, runTransaction, update, type Database } from 'firebase/database';
+import { get, goOffline, goOnline, onDisconnect, onValue, ref, runTransaction, update, type Database } from 'firebase/database';
 import type { Json } from './codec';
 import { DeniedError, LostError, type Changes, type LinkStatus, type Transacted, type Transport, type Unsubscribe } from './transport';
 
@@ -17,8 +17,14 @@ export class FirebaseTransport implements Transport {
   private readonly lost = new Set<(error: Error) => void>();
   private readonly waiting = new Set<(error: Error) => void>();
 
-  constructor(protected readonly db: Database, private readonly release: () => void = () => {}) {
+  /** `page`: a janela. O navegador guarda congelada, com a conexão aberta, a página que se deixa por outra. */
+  constructor(protected readonly db: Database, private readonly release: () => void = () => {}, page?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>) {
+    const [leave, back] = [() => goOffline(db), () => goOnline(db)];
+    page?.addEventListener('pagehide', leave);
+    page?.addEventListener('pageshow', back);
     this.stops = [
+      () => page?.removeEventListener('pagehide', leave),
+      () => page?.removeEventListener('pageshow', back),
       onValue(ref(db, '.info/serverTimeOffset'), (it) => (this.serverOffset = it.val() as number)),
       onValue(ref(db, '.info/connected'), (it) => {
         if (it.val()) this.setStatus('online');

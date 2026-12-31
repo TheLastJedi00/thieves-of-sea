@@ -47,9 +47,10 @@ export class Company {
 
   /**
    * Apronta, em passos, tudo o que quem chega pede: as malhas de cada navio e de cada pessoa e os programas da GPU. O
-   * navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora.
+   * navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora. `ground` é o
+   * terreno, com as peças: no menu ainda não se viu ilha alguma.
    */
-  *prepare({ renderer, scene, camera }: Stage, { submerged }: WaterPasses): Generator<unknown> {
+  *prepare({ renderer, scene, camera }: Stage, { submerged }: WaterPasses, ground: Object3D): Generator<unknown> {
     if (this.sample) return;
     // Para a tela e para os alvos da água, que pedem outros programas. Não bloqueia: a promessa espera a GPU.
     const compile = (sample: Object3D): Promise<unknown> => {
@@ -59,6 +60,7 @@ export class Company {
       renderer.setRenderTarget(null);
       return Promise.all([shown, auxiliary]);
     };
+    yield compile(ground);
     yield* prepareModels(SHIPS);
     const sample = buildForeignShip(SHIPS[0]);
     // Só o que está visível é compilado.

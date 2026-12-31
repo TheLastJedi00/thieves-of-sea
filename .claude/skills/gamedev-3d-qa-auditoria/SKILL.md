@@ -92,9 +92,11 @@ Toda alteração significativa de modelo 3D deve passar por 6 categorias de test
   - triângulos: Chalupa ≤ 5.000, Bergantim ≤ 8.500, Galeão ≤ 15.000;
   - draw calls: ≤ 6 por navio (5 fora dos cômodos);
   - texturas (cor + normal + mipmaps): ≤ 4 MiB no total;
-  - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 512, água ≤ 1 MiB; mapa da mesa ≤ 256 KiB e 1 draw call; quadro
+  - mar (`src/ocean/*.test.ts`): malha ≤ 26.000 triângulos, jatos ≤ 768, água ≤ 1 MiB; mapa da mesa ≤ 256 KiB e 1 draw call; quadro
     completo por nível, conferido no painel: Baixo ≤ 81.000 triângulos e ≤ 17 draw calls, Médio ≤ 96.000
     e ≤ 21, Alto ≤ 111.000 e ≤ 26, com itens, projéteis e efeitos.
+  - outros navios e jogadores, com o mapa cheio (`?dev`, **Gente simulada**): mais 25.000, 40.000 e 60.000 triângulos e 10
+    draw calls.
 
 ### F. Vãos e Circulação
 - **Vãos reais** (`openings.test.ts`): um raio pelo centro e pelos cantos de cada porta, passagem e
@@ -148,7 +150,11 @@ Ao verificar no Chrome (`localhost:4200`), siga esta sequência nos **três navi
    - Sombras sem tremor com o navio navegando na Tempestade; portas e velas projetam sombra.
    - Leia o console: um shader que não compila só apaga uma peça ou uma sombra, sem parar o jogo.
    - `viewer.clock.offsetMs += 9000` pula a transição de 8 s.
-5. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
+5. **Outras tripulações** (**Gente simulada** no `?dev`, ou `npm run dev:net` com duas janelas de perfis separados):
+   - Navio alheio a 100, 400, 1.000 e 2.000 m, de dia e à noite, sem estalo nem quadro travado na troca de nível.
+   - Posturas no timão, nas cordas, no canhão, na escada e na água; mãos nos postos, e ninguém dentro de peça alguma.
+   - Uma janela escondida não desenha: meça e fotografe cada uma com a aba à frente.
+6. **Mobile (DevTools emulação celular, 100% e 75% de escala)**:
    - Conferir FPS estável, nitidez dos pixels sem cintilação excessiva de longe
      (mipmaps funcionando) e painel de estatísticas dentro dos limites.
 

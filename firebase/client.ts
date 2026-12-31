@@ -10,11 +10,11 @@ export class TestClient extends FirebaseTransport {
   readonly refusals: string[] = [];
   readonly written: Changes[] = [];
 
-  constructor(bench: Pick<RulesBench, 'host' | 'port' | 'name'>, readonly uid: string) {
+  constructor(bench: Pick<RulesBench, 'host' | 'port' | 'name'>, readonly uid: string, page?: EventTarget) {
     const app = initializeApp({ projectId: 'demo-thieves', databaseURL: `http://${bench.host}:${bench.port}?ns=${bench.name}` }, `${uid}-${Math.random()}`);
     const db = getDatabase(app);
     connectDatabaseEmulator(db, bench.host, bench.port, { mockUserToken: { sub: uid } });
-    super(db, () => void deleteApp(app));
+    super(db, () => void deleteApp(app), page);
   }
 
   override write(changes: Changes): Promise<void> {
