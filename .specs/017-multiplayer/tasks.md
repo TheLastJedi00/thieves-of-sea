@@ -188,3 +188,14 @@ TDD, nos emuladores.
 - **Quadro** com 4 navios e 12 pessoas, o máximo do mapa: + 24.100 triângulos e + 6 draw calls no Baixo, + 19.600 e + 9 no Médio e no Alto. A sessão, no Node: mediana de 0,18 ms por quadro no responsável, com 1% acima de 1,1 ms. Tráfego com os 12 juntos: 22 MB por hora.
 - **Rede ruim** (`?dev`): 300 ms, variação de 100 ms e 5% retidas por 1 s, ou queda forçada, na conexão de verdade (`viewer/rough-network.ts`).
 - **Falta conferir**: celular de verdade.
+
+**Fase 7, concluída.** Tiro, arremesso, dano e morte são os mesmos em todas as telas.
+
+- **Tiros**: todo arremesso, item largado e bomba na mão passa por `session.throwItem`, e voa em cada tela com os mesmos valores arredondados. O tiro de canhão é publicado pelo responsável, e o campo opcional `b` diz quem estava no canhão. O limite de 16 no ar é por jogador, e só os 16 mais próximos se desenham.
+- **Bomba que acaba o pavio na mão**: um arremesso com `explodesAt` no próprio instante. Ela, e a que estoura no canhão, ferem a todos, também a própria tripulação (016). A do canhão não tem autor.
+- **Dano**: só a vítima o conta, uma vez por tiro. Um tiro que chega tarde fere por onde já passou, até 2 s depois (`LATE_HARM`).
+- **Morte**: `Survival.killedBy` guarda o autor, e `Company.mourn` avisa as duas tripulações. A vida se escuta até 1.000 m, e não 300, para quem derruba de longe também saber.
+- **Bundle**, em KiB com gzip: começo, + 15,0 contra a `main` (eram + 32,5 pela mesma conta), sem folga; rede, 89,1 (limite 90). Depois do começo, sozinho baixa 20,8; em rede, 110,4, com os 17,4 de `viewer/company.ts`.
+- **Tráfego** do pior caso: 33,7 MB por hora (limite 35).
+- **Para depois**: a primeira ilha à vista ainda trava o quadro enquanto o shader do terreno compila (1,4 a 1,7 s no Chrome sem cache), o que já vinha da 013.
+- **Falta conferir**: celular de verdade.

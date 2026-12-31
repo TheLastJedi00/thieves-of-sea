@@ -229,8 +229,8 @@ O cliente só escuta o que pode perceber, com folga de 15% para não ligar e des
 | Rota, lugar dos jogadores e presença | O mapa todo |
 | Farol, achados e carga | O mapa todo |
 | Velas e vergas | 2.400 m, até onde o casco aparece de dia (012) |
-| Tiros, luminárias, timão, âncora e dano (018) | 1.000 m. O dano do próprio navio, sempre |
-| Posição, item, mãos, vida e canhões | 300 m |
+| Tiros, vida, luminárias, timão, âncora e dano (018) | 1.000 m. O dano do próprio navio, sempre |
+| Posição, item, mãos e canhões | 300 m |
 | Estoque, fogão, postos, marcadores, missões e responsável | Só a tripulação. O fogão também, a até 60 m, pela fumaça |
 
 ## Conta de tráfego

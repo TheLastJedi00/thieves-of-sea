@@ -1,4 +1,3 @@
-import type { Object3D } from 'three';
 import { changeHour } from '../atmosphere/day';
 import { SEABED } from '../controls/grounding';
 import { postpone, startVoyage } from '../controls/voyage';
@@ -6,6 +5,7 @@ import { atRest } from '../controls/work';
 import { fillHands } from '../items/crew';
 import type { Archipelago } from '../islands/archipelago';
 import type { MateState, Session, ShipState } from '../net/session';
+import type { WaterPasses } from '../ocean/water-passes';
 import { createBody, WORLD, type Body } from '../player/frames';
 import { EYE_HEIGHT } from '../player/player';
 import { FULL_HEALTH, heal, hurt } from '../player/vitals';
@@ -28,6 +28,7 @@ import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
 import type { SoloBench } from './solo-bench';
+import type { Stage } from './stage';
 import { placeOf, primed, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
@@ -48,14 +49,14 @@ export interface Workings {
   readonly solo: () => SoloBench | null;
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
-  /** Compila os programas do que ainda vai aparecer. */
-  readonly compile: (sample: Object3D) => unknown;
+  readonly stage: Stage;
+  readonly passes: WaterPasses;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   readonly watching: DevHooks['watching'];
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, skip, compile, watching }: Workings): DevHooks {
+export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, skip, stage, passes, watching }: Workings): DevHooks {
   let known: SoloBench | null = null;
   /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
   const onBench = (work: (bench: SoloBench) => void): void => {
@@ -82,7 +83,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   /** Baixa e monta os outros, de uma vez. Até lá, os de mentira não aparecem. */
   const ready = async (): Promise<Company> => {
     const company = await gather();
-    for (const _ of company.prepare(compile));
+    for (const _ of company.prepare(stage, passes));
     return company;
   };
   const showStranger = (): void => {

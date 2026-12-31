@@ -50,7 +50,7 @@ export class WaterPasses {
   mirrorHeight = 0;
   /** Centro da malha do mar: as matrizes da água partem dele, para a GPU só ver coordenadas pequenas. */
   readonly center = new Vector3();
-  private readonly submerged = createTarget(true);
+  readonly submerged = createTarget(true);
   private readonly mirror = createTarget(false);
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly size = new Vector2();
@@ -112,15 +112,6 @@ export class WaterPasses {
     renderer.setRenderTarget(null);
     renderer.setClearColor(this.clearColor, clearAlpha);
     scene.background = background;
-  }
-
-  /** Compila `sample` para a tela e para os alvos daqui, que pedem outros programas. Não bloqueia: a promessa espera a GPU. */
-  async compile(renderer: WebGLRenderer, sample: Object3D, scene: Scene, camera: PerspectiveCamera): Promise<void> {
-    const shown = renderer.compileAsync(sample, camera, scene);
-    renderer.setRenderTarget(this.submerged);
-    const auxiliary = renderer.compileAsync(sample, camera, scene);
-    renderer.setRenderTarget(null);
-    await Promise.all([shown, auxiliary]);
   }
 
   private toWorld = (): Matrix4 => new Matrix4().makeTranslation(this.center);

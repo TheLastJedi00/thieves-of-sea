@@ -5,6 +5,7 @@ import { clearLine, namesFor } from '../crew/names';
 import { deathNotice } from '../crew/notices';
 import { MAX_PLAYERS, SHIP_SLOTS } from '../net/names';
 import type { MateState, Session, SessionEvent } from '../net/session';
+import type { WaterPasses } from '../ocean/water-passes';
 import type { Vec3 } from '../player/nav';
 import type { SeaState } from '../sea/sea-state';
 import { SHIPS } from '../ships';
@@ -15,6 +16,7 @@ import type { Battle } from './battle';
 import { bodyOf, modelOf } from './berth';
 import { CrewHud } from './crew-hud';
 import type { Fleet } from './fleet';
+import type { Stage } from './stage';
 import { Strangers } from './strangers';
 import { fighting, shipKey, type Vessel } from './vessel';
 
@@ -47,8 +49,16 @@ export class Company {
    * Apronta, em passos, tudo o que quem chega pede: as malhas de cada navio e de cada pessoa e os programas da GPU. O
    * navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora.
    */
-  *prepare(compile: (sample: Object3D) => unknown): Generator<unknown> {
+  *prepare({ renderer, scene, camera }: Stage, { submerged }: WaterPasses): Generator<unknown> {
     if (this.sample) return;
+    // Para a tela e para os alvos da água, que pedem outros programas. Não bloqueia: a promessa espera a GPU.
+    const compile = (sample: Object3D): Promise<unknown> => {
+      const shown = renderer.compileAsync(sample, camera, scene);
+      renderer.setRenderTarget(submerged);
+      const auxiliary = renderer.compileAsync(sample, camera, scene);
+      renderer.setRenderTarget(null);
+      return Promise.all([shown, auxiliary]);
+    };
     yield* prepareModels(SHIPS);
     const sample = buildForeignShip(SHIPS[0]);
     // Só o que está visível é compilado.
