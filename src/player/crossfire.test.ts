@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Shot, World } from '../combat/flight';
 import { Projectiles } from '../combat/projectiles';
-import { shotHarms, type Blow } from './crossfire';
+import { LATE_HARM, shotHarms, type Blow } from './crossfire';
+import { createVitals, FULL_HEALTH, healthAt, hurtByShot } from './vitals';
 import { damageFrom, type Victim } from './damage';
 
 const NOW = 31_400_000;
@@ -49,5 +50,35 @@ describe('no meio do fogo', () => {
     const landings = projectiles.advance(NOW + 1, () => wall);
     expect(landings).toHaveLength(1);
     expect(shotHarms({ flights, landings, from: NOW, to: NOW + 1 }, victim, () => null, () => null).map(damageFrom).filter((d) => d > 0)).toEqual([]);
+  });
+  it('quem conta é a tripulação de quem atirou, e não o lugar de onde o tiro saiu', () => {
+    const real = (blows: Blow[]) => blows.filter((blow) => damageFrom(blow) > 0);
+    // A própria, a bordo do navio inimigo; a outra, em terra.
+    expect(volley(shot('1-0', 1, 'bomb'), 'other', 60, true, 'sloop')).toEqual([]);
+    expect(real(volley(shot('4-0', 1, 'bomb'), 'world', 60, true, 'other'))).toMatchObject([{ kind: 'bomb', by: 7 }]);
+  });
+
+  it('nenhuma bala passa entre dois passos: fere igual em qualquer fase do voo', () => {
+    for (let phase = 0; phase < 1.2; phase += 0.07) {
+      const near = shot('4-1', 0.8);
+      const [blow] = volley({ ...near, position: { ...near.position, x: near.position.x - phase } }, 'other', 37);
+      expect([damageFrom(blow), blow.by], `fase ${phase}`).toEqual([70, 7]);
+    }
+  });
+
+  it('o tiro que chega tarde fere por onde já passou, uma vez só, a não ser que já faça muito tempo', () => {
+    const late = (delay: number) => {
+      const projectiles = new Projectiles();
+      projectiles.launch(shot('4-2', 0.5), { kind: 'ball', litAt: null }, { from: 'other', crew: 'other', by: 4, thrown: false });
+      let vitals = createVitals();
+      // Os quadros de antes da chegada não o conhecem.
+      for (let last = NOW + delay - 0.05; last < NOW + delay + 1; last += 0.05) {
+        const { flights } = projectiles;
+        for (const blow of shotHarms({ flights, landings: projectiles.advance(last + 0.05, () => SEA), from: last, to: last + 0.05 }, victim, () => null, () => null)) vitals = hurtByShot(vitals, blow);
+      }
+      return healthAt(vitals, NOW + 10);
+    };
+    for (const delay of [0.05, 0.3, 1]) expect(late(delay), `${delay} s`).toBe(FULL_HEALTH - 70);
+    expect(late(LATE_HARM + 1)).toBe(FULL_HEALTH);
   });
 });

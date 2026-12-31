@@ -3,13 +3,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { atmosphereAt } from '../atmosphere/atmosphere';
 import { shownDay, steadyHour } from '../atmosphere/day';
 import { FUSE_TIME, LOAD_TIME } from '../combat/cannon';
-import { MAX_FLIGHT, type Impact } from '../combat/flight';
+import { flightAt, launchFrom, MAX_FLIGHT, MUZZLE_SPEED, type Impact } from '../combat/flight';
 import { freshItem, type Item } from '../items/items';
 import { Fleet as Net, OPEN, type Sailor } from '../net/test-fleet';
 import type { SessionEvent } from '../net/session';
 import { Spray } from '../ocean/spray';
+import { damageFrom, type Victim } from '../player/damage';
+import { createVitals, FULL_HEALTH, healthAt, hurtByShot, type Vitals } from '../player/vitals';
 import { LIVE_SEA } from '../sea/sea-state';
 import { buildShip, SHIPS } from '../ships';
+import { muzzleOf } from '../ships/cannon-geometry';
 import { Battle } from './battle';
 import { Company } from './company';
 import { Fleet } from './fleet';
@@ -128,5 +131,49 @@ describe('o mesmo combate em três telas', () => {
     await play(4000);
     agree(id);
     expect(threw).toHaveBeenCalledWith(0, expect.any(Number));
+  });
+  /** Põe alguém da tela `who` a `ahead` metros da boca de um canhão da tela 2, dispara, e devolve o que ele sofreu. */
+  const under = async (who: number, ahead: number, place: Victim['place']): Promise<Vitals> => {
+    const [, , gunner] = screens;
+    const screen = screens[who];
+    const { t, session } = gunner.sailor;
+    const gun = 0;
+    const { position, direction } = muzzleOf(gunner.own.data.guns[gun], gunner.own.data.parts.gunPose(gunner.own.gear.cannons[gun], t));
+    const start = launchFrom((at) => gunner.own.frame.poseAt(at), position, direction, MUZZLE_SPEED, t);
+    const at = flightAt({ ...start }, t + ahead / MUZZLE_SPEED);
+    screen.battle.takeHarms();
+    screen.battle.victim = { crew: screen.own.frame.id, feet: { ...at, y: at.y - 1 }, place };
+    // Publicado como o responsável o faria.
+    const { id, shot } = session.throwItem({ ...start, item: freshItem('ball'), explodesAt: null, from: gunner.own.slot, thrown: false });
+    gunner.battle.shoot(fighting(gunner.own), id, shot, session.seat);
+    let vitals = createVitals();
+    for (let i = 0; i < 40; i++) {
+      await play(100);
+      for (const blow of screen.battle.takeHarms()) vitals = hurtByShot(vitals, blow);
+    }
+    screen.battle.victim = null;
+    return vitals;
+  };
+
+  it('a bala de outra tripulação tira 70, uma vez, com rede boa ou ruim, no convés, na água e em terra', async () => {
+    for (const [who, place] of [[0, { ship: 'ship-0', room: null }], [1, { ship: null, room: null }]] as const) {
+      const vitals = await under(who, 12, place);
+      expect(healthAt(vitals, screens[who].sailor.t), `tela ${who}`).toBe(FULL_HEALTH - 70);
+      expect(vitals.shots).toHaveLength(1);
+    }
+  });
+
+  it('a da própria tripulação não fere, e a bomba que estoura na mão fere a todos', async () => {
+    expect(healthAt(await under(2, 12, { ship: 'ship-1', room: null }), screens[2].sailor.t)).toBe(FULL_HEALTH);
+    const [holder, crewmate] = screens;
+    const { t, session } = holder.sailor;
+    const { x, y, z } = holder.own.object.position;
+    crewmate.battle.takeHarms();
+    crewmate.battle.victim = { crew: 'ship-0', feet: { x: x + 1, y: y + 4, z }, place: { ship: 'ship-0', room: null } };
+    session.throwItem({ t, position: { x, y: y + 5, z }, velocity: { x: 0, y: 0, z: 0 }, item: { kind: 'bomb', litAt: null }, explodesAt: t, from: 0, thrown: true });
+    await play(1500);
+    const [blow] = crewmate.battle.takeHarms();
+    expect([damageFrom(blow), blow.by]).toEqual([80, 0]);
+    expect(crewmate.battle.projectiles.count).toBe(0);
   });
 });

@@ -11,7 +11,7 @@ import { donenessOf, roasting } from '../items/galley';
 import { isLit, isMeat, type Item } from '../items/items';
 import type { ShotReport } from '../net/schema';
 import type { Spray } from '../ocean/spray';
-import { shotHarms, type Blow } from '../player/crossfire';
+import { LATE_HARM, shotHarms, type Blow } from '../player/crossfire';
 import { blastHarm, type Victim } from '../player/damage';
 import { WORLD } from '../player/frames';
 import type { Vec3 } from '../player/nav';
@@ -125,7 +125,7 @@ export class Battle {
   }
 
   private blast(shot: string, position: Vec3, ship: FightingShip | null, room: RoomId | null, t: number, by: number | null): void {
-    if (this.victim) this.harms.push({ ...blastHarm(shot, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit), by });
+    if (this.victim && t >= this.last - LATE_HARM) this.harms.push({ ...blastHarm(shot, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit), by });
   }
 
   /** O que feriu `victim` desde a última chamada. */
