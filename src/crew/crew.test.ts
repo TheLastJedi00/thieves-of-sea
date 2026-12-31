@@ -8,7 +8,8 @@ import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
 import { createVessel, freshState, type Vessel } from '../viewer/vessel';
 import { LIVE_SEA } from '../sea/sea-state';
-import { Crew, DETAIL_REACH, lampAt, type CrewFrame } from './crew';
+import { Crew, DETAIL_REACH, type CrewFrame } from './crew';
+import { lampAt } from '../ships/lamp-at';
 
 const T = 5000;
 const DAY = { night: 0, fogEnd: 5000 };
