@@ -40,6 +40,7 @@ import { readConfig } from './lobby/config';
 import { invitedTo } from './lobby/invite';
 import type { GamePort } from './lobby/port';
 import type { ShipId } from './net/names';
+import type { ShipSlot } from './net/position';
 import type { Resumed, Session, SessionEvent, ShipState } from './net/session';
 import { Boarding, inSlices, once } from './viewer/boarding';
 import { SeaClock, systemTime } from './sea/clock';
@@ -189,7 +190,9 @@ function hear(event: SessionEvent): void {
     const aboard = player.deck === own;
     if (shock.kind !== 'ship') return void (aboard && battle.jolt(shock.strength, shock.t));
     battle.ram(fighting(own), shock, aboard);
-    if (aboard && shock.jolt! >= 1) interaction.announce('Batemos noutro navio!', clock.now(), 3);
+    if (!aboard || shock.jolt! < 1) return;
+    const name = fleet.at(Number(shock.other) as ShipSlot)?.data.name;
+    interaction.announce(name ? `Batemos ${name === 'Chalupa' ? 'na' : 'no'} ${name}!` : 'Batemos noutro navio!', clock.now(), 3);
   } else if (event.kind === 'burst') {
     const ship = fleet.at(event.slot);
     if (ship) battle.burst(fighting(ship), event.gun, event.t, player.deck === ship ? player.room : null);
