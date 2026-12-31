@@ -129,11 +129,11 @@ export class InteractionHud {
     if (share !== null) this.progress.style.transform = `scaleX(${share.toFixed(3)})`;
   }
 
-  /** Botões de saltar e mergulhar, que só existem no toque. */
-  showMotion(pad: MotionPad): void {
+  /** Botões de saltar e mergulhar, que só existem no toque. `laden`: quem leva carga não mergulha. */
+  showMotion(pad: MotionPad, laden = false): void {
     const { jump, dive } = this.buttons;
     jump.hidden = pad === null;
-    dive.hidden = pad !== 'water';
+    dive.hidden = pad !== 'water' || laden;
     const label = pad === 'water' ? 'Subir' : 'Saltar';
     if (jump.textContent !== label) jump.textContent = label;
   }

@@ -353,7 +353,7 @@ stage.onUpdate((dt) => {
   homeward.hidden = !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
   const { holding } = deckhand;
   interaction.showProgress(holding && holdProgress(holding, now));
-  interaction.showMotion(!feet || survival.dead || holdsBody(operator) || grip.gun !== null ? null : player.pad);
+  interaction.showMotion(!feet || survival.dead || holdsBody(operator) || grip.gun !== null ? null : player.pad, laden);
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
