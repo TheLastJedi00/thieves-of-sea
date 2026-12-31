@@ -193,6 +193,18 @@ it('sem a rede configurada, o convite explica e oferece ir sozinho', () => {
   expect([player.kind, player.address.code]).toEqual(['solo', null]);
 });
 
+it('o primeiro apelido dado na tela da conta também é confirmado', async () => {
+  const world = new World();
+  const ana = new Player(world, 'Ana', { nickname: null });
+  ana.lobby.openAccount();
+  await world.run();
+  ana.lobby.rename('x');
+  expect([ana.kind, ana.error]).toEqual(['account', expect.stringContaining('3 a 16')]);
+  ana.lobby.rename('Ana do Mar');
+  await world.run();
+  expect(ana.lobby.screen).toMatchObject({ kind: 'account', done: 'Apelido guardado.' });
+});
+
 it('o primeiro acesso pede o apelido, repete se ele é recusado e segue para o que se queria', async () => {
   const world = new World();
   const ana = new Player(world, 'Ana', { nickname: null });

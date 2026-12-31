@@ -191,16 +191,16 @@ export class Lobby {
   rename(raw: string): void {
     const nickname = raw.normalize('NFC').replace(/ +/g, ' ').trim();
     const { retry } = this;
-    const first = !this.profile?.nickname;
+    const asked = this.screen.kind === 'nickname';
     const back = (error: string): void => {
-      if (!first) return this.showAccount({ typed: nickname, error });
+      if (!asked) return this.showAccount({ typed: nickname, error });
       this.show({ kind: 'nickname', typed: nickname, error });
       this.retry = retry;
     };
     if (!NICKNAME_PATTERN.test(nickname)) return back(BAD_NICKNAME);
     this.attempt('Anotando o apelido…', (api) => api.rename(nickname), (profile) => {
       this.remember(profile);
-      if (first && retry) return retry();
+      if (asked && retry) return retry();
       this.showAccount({ done: 'Apelido guardado.' });
     }, back);
   }

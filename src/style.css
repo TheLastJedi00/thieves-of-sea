@@ -98,7 +98,6 @@ body {
 
 .stats {
   pointer-events: none;
-  max-width: 100%;
   white-space: pre-wrap;
   font-size: 12px;
   line-height: 1.5;
