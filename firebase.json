@@ -1,6 +1,6 @@
 {
   "database": { "rules": "firebase/database.rules.json" },
-  "firestore": { "location": "us-central1", "rules": "firebase/firestore.rules", "indexes": "firebase/firestore.indexes.json" },
+  "firestore": { "location": "nam5", "rules": "firebase/firestore.rules", "indexes": "firebase/firestore.indexes.json" },
   "hosting": {
     "public": "dist",
     "headers": [

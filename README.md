@@ -66,7 +66,7 @@ Nos exemplos, troque `meu-jogo` pelo nome que escolher.
 
 1. Abra o [console do Firebase](https://console.firebase.google.com) e crie o projeto. Fique no plano **Spark**, o gratuito. O Google Analytics não é preciso.
 2. **Realtime Database > Criar banco de dados**. Local: **Estados Unidos (us-central1)**. Comece no **modo bloqueado**.
-3. **Firestore Database > Criar banco de dados**. Edição **Standard**, id `(default)`, local **us-central1**. Comece no **modo de produção**. O local não pode ser mudado depois.
+3. **Firestore Database > Criar banco de dados**. Edição **Standard**, id `(default)`, local **nam5 (United States)**. Comece no **modo de produção**. O local não pode ser mudado depois.
 4. **Authentication > Método de login**: ative **Anônimo** e **Google**.
 5. **Hosting > Começar**: avance até o fim, sem rodar os comandos que ele mostra.
 6. **Configurações do projeto > Geral > Seus apps**: crie um app da **Web**. Guarde o `firebaseConfig` que aparece: ele vai no passo 5. Se faltar o `databaseURL`, copie-o do topo da página do Realtime Database.

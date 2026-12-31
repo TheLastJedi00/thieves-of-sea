@@ -404,7 +404,7 @@ Regras e API aceitam a versão anterior do front durante a troca.
 
 ### O que o usuário precisa criar à mão
 
-1. Um projeto no Firebase, no plano Spark (já criado: `gamethievesofsea`), com RTDB em `us-central1`, Firestore em `us-central1`, Hosting, e login **Anônimo** e **Google**.
+1. Um projeto no Firebase, no plano Spark (já criado: `gamethievesofsea`), com RTDB em `us-central1`, Firestore em `nam5` (multirregião dos EUA, que inclui `us-central1`), Hosting, e login **Anônimo** e **Google**.
 2. Duas contas de serviço: **deploy** (só regras e Hosting) e **API** (só RTDB, Firestore e contas).
 3. Um projeto na Vercel ligado ao repositório, com pasta raiz `server`, permitindo arquivos de fora dela.
 4. **Secret no GitHub**, no ambiente `producao`: `FIREBASE_DEPLOY_ACCOUNT` (JSON da conta de deploy).
