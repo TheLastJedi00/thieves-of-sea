@@ -18,7 +18,7 @@ import { holdProgress } from './player/hold-task';
 import { canReturn, offersCurrent } from './player/current';
 import { CURRENT_PROMPT, ladderPrompt, withItem } from './player/prompts';
 import { WORLD } from './player/frames';
-import { createVitals, hurtByShot } from './player/vitals';
+import { createVitals } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
@@ -196,6 +196,8 @@ function hear(event: SessionEvent): void {
     // O que este jogador publica como responsável sai do navio dele; o arremesso já voa desde a mão.
     if (seat === session?.seat) battle.shoot(fighting(own), id, shot, shot.by ?? seat);
     else company?.hear(event, session?.mates ?? []);
+  } else if (event.kind === 'died') {
+    if (boarding.session?.status !== 'alone') company?.mourn(event, boarding.session!, clock.now());
   }
 }
 
@@ -204,8 +206,7 @@ const boarding = new Boarding(clock, () => ({
   body: player.body,
   ship: fleet.ships.find((ship) => ship === player.deck)?.slot ?? null,
   vitals: player.survival.vitals,
-  // Fase 7: quem publicou o tiro que o derrubou.
-  killedBy: null,
+  killedBy: player.survival.killedBy,
   item: deckhand.grip.item,
 }), hear);
 
@@ -305,7 +306,7 @@ stage.onUpdate((dt) => {
   const drifting = feet !== null && !aimed && offersCurrent(player.body, own.frame, now);
   survival.hold(drifting, hands.interact, now);
   if (feet && survival.vitals.burning) battle.scorch(feet, now);
-  for (const harm of battle.takeHarms()) survival.vitals = hurtByShot(survival.vitals, harm);
+  for (const harm of battle.takeHarms()) survival.struck(harm);
   deckhand.tend(aimed, hands, now);
   const { grip, operator } = deckhand;
   data.parts.highlight(target);

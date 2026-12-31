@@ -8,8 +8,8 @@ import { freshItem, type Item } from '../items/items';
 import { Fleet as Net, OPEN, type Sailor } from '../net/test-fleet';
 import type { SessionEvent } from '../net/session';
 import { Spray } from '../ocean/spray';
-import { damageFrom, type Victim } from '../player/damage';
-import { createVitals, FULL_HEALTH, healthAt, hurtByShot, type Vitals } from '../player/vitals';
+import { damageFrom, type DamageCause, type Victim } from '../player/damage';
+import { createVitals, FULL_HEALTH, healthAt, hurt, hurtByShot, type Vitals } from '../player/vitals';
 import { LIVE_SEA } from '../sea/sea-state';
 import { buildShip, SHIPS } from '../ships';
 import { muzzleOf } from '../ships/cannon-geometry';
@@ -18,7 +18,7 @@ import { Company } from './company';
 import { Fleet } from './fleet';
 import { createVessel, fighting, floatVessel, type Vessel } from './vessel';
 
-vi.mock('./crew-hud', () => ({ CrewHud: class {} }));
+vi.mock('./crew-hud', () => ({ CrewHud: class { announce = vi.fn(); } }));
 
 const noon = (t: number) => atmosphereAt(shownDay(steadyHour('noon'), t), { coast: 1, open: 0, storm: 0 }, 0, 0);
 
@@ -53,8 +53,9 @@ class Screen {
   }
 
   private hear(event: SessionEvent): void {
-    if (event.kind !== 'shot') return;
     const { session } = this.sailor;
+    if (event.kind === 'died') this.company.mourn(event, session, this.sailor.t);
+    if (event.kind !== 'shot') return;
     if (event.seat === session.seat) this.battle.shoot(fighting(this.own), event.id, event.shot, event.shot.by ?? event.seat);
     else this.company.hear(event, session.mates);
   }
@@ -176,4 +177,27 @@ describe('o mesmo combate em três telas', () => {
     expect([damageFrom(blow), blow.by]).toEqual([80, 0]);
     expect(crewmate.battle.projectiles.count).toBe(0);
   });
+  it('cada morte se conta uma vez, com a causa e o autor, à tripulação de quem caiu e à de quem o derrubou', async () => {
+    const told = async (seat: number, cause: DamageCause, by: number | null) => {
+      const { sailor } = screens[seat];
+      for (const { company } of screens) vi.mocked(company.hud.announce).mockClear();
+      sailor.vitals = hurt(createVitals(), FULL_HEALTH, cause, sailor.t);
+      sailor.killedBy = by;
+      await play(1500);
+      const lines = screens.map(({ company }) => vi.mocked(company.hud.announce).mock.calls.map(([text]) => text));
+      // Os outros o veem caído, e de pé quando volta.
+      const seen = () => screens[(seat + 1) % 3].sailor.session.mates.find((mate) => mate.seat === seat)!;
+      expect([seen().place?.posture, seen().vitals?.death?.cause]).toEqual(['down', cause]);
+      sailor.vitals = createVitals();
+      sailor.killedBy = null;
+      await play(1500);
+      expect([seen().place?.posture, seen().vitals?.death]).toEqual(['walk', null]);
+      return lines;
+    };
+    const [ana, , rui] = net.sailors.map(({ session, seat }) => screens[(seat + 1) % 3].sailor.session.mates.find((mate) => mate.seat === session.seat)!.nickname);
+    expect(await told(0, 'ball', 2)).toEqual([[`Você foi derrubado por ${rui}`], [`${ana} foi derrubado por ${rui}`], [`${ana} foi derrubado por você`]]);
+    expect(await told(0, 'fall', null)).toEqual([['Você caiu do alto'], [`${ana} caiu do alto`], []]);
+    expect(await told(0, 'lava', null)).toEqual([['Você caiu na lava'], [`${ana} caiu na lava`], []]);
+    expect(await told(2, 'drown', null)).toEqual([[], [], ['Você se afogou']]);
+  }, 60_000);
 });

@@ -195,6 +195,17 @@ describe('interesse na sessão', () => {
   });
 });
 
+it('a morte chega até onde o tiro alcança: quem derruba de longe também sabe', async () => {
+  const fleet = await new Fleet([{ ship: 'sloop', crew: 1, place: OPEN }, { ship: 'sloop', crew: 1, place: at(700) }, { ship: 'sloop', crew: 1, place: at(1700) }]).open();
+  const [victim, gunner, far] = fleet.sailors;
+  await fleet.run(1000);
+  victim.vitals = hurt(victim.vitals, 200, 'ball', victim.t);
+  victim.killedBy = gunner.seat;
+  await fleet.run(1000);
+  expect([gunner, far].map((sailor) => sailor.seen('died').map(({ death }) => death.by))).toEqual([[gunner.seat], []]);
+  expect(gunner.session.mates.find(({ seat }) => seat === victim.seat)).toMatchObject({ place: null, item: null });
+});
+
 describe('conexão', () => {
   const pair = async (network: Partial<Network> = { delay: 60 }) => {
     const fleet = await new Fleet([{ ship: 'sloop', crew: 2, place: OPEN }]).open(() => network);

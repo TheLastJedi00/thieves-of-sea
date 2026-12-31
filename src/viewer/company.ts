@@ -2,8 +2,9 @@ import { Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'thre
 import { toShip } from '../combat/flight';
 import { Crew, prepareCrew, type CrewFrame } from '../crew/crew';
 import { clearLine, namesFor } from '../crew/names';
+import { deathNotice } from '../crew/notices';
 import { MAX_PLAYERS, SHIP_SLOTS } from '../net/names';
-import type { MateState, SessionEvent } from '../net/session';
+import type { MateState, Session, SessionEvent } from '../net/session';
 import type { Vec3 } from '../player/nav';
 import type { SeaState } from '../sea/sea-state';
 import { SHIPS } from '../ships';
@@ -64,6 +65,16 @@ export class Company {
     crew.threw(seat, shot.t);
     const room = crew.people.find(({ mate }) => mate.seat === seat)?.room ?? null;
     battle.toss(id, shot, { crew: home === null ? null : shipKey(home), by }, ship && fighting(ship), room);
+  }
+
+  /** Uma morte, para a tripulação de quem caiu e para a de quem o derrubou. */
+  mourn(event: Extract<SessionEvent, { kind: 'died' }>, { seat: own, slot, mates }: Pick<Session, 'seat' | 'slot' | 'mates'>, t: number): void {
+    const text = deathNotice(event, (seat) => {
+      if (seat === own) return { name: '', ship: slot, self: true };
+      const mate = mates.find((mate) => mate.seat === seat);
+      return mate ? { name: mate.nickname, ship: mate.ship, self: false } : null;
+    }, slot);
+    if (text) this.hud.announce(text, t);
   }
 
   update(frame: Omit<CrewFrame, 'shipAt'>): void {
