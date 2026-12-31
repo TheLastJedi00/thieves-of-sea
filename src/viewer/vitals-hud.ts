@@ -24,6 +24,8 @@ function write(element: HTMLElement, text: string): void {
 /** Barras de vida e fôlego, bordas de dano e de lava, a tela da morte e a espera da corrente. */
 export class VitalsHud {
   readonly root = document.createElement('div');
+  /** As barras, uma sob a outra: o indicador do porão entra no fim. */
+  readonly bars: HTMLElement;
   private readonly health: Bar;
   private readonly breath: Bar;
   private readonly lost: HTMLElement;
@@ -41,7 +43,7 @@ export class VitalsHud {
     container.append(this.root);
     this.orange = div('edge edge-lava', this.root);
     this.red = div('edge edge-hurt', this.root);
-    const bars = div('vital-bars', this.root);
+    const bars = (this.bars = div('vital-bars', this.root));
     const bar = (name: string, label: string): Bar => {
       const root = div(`vital-bar ${name}`, bars);
       root.setAttribute('role', 'meter');

@@ -308,7 +308,7 @@ function titleOf(gear: Gear, target: Target, item: Item | null, t: number, douse
     case 'ammoChest':
       return held ? `Caixa de munição · ${held}` : 'Caixa de munição';
     case 'stove':
-      return doused ? 'Fogão · apagado pela água' : gear.stove.meat ? 'Fogão · assando' : 'Fogão · vazio';
+      return doused ? 'Fogão · apagado' : gear.stove.meat ? 'Fogão · assando' : 'Fogão · vazio';
     case 'planks':
       return `Tábuas · ${gear.stock.fresh.plank}`;
     case 'bucketHook':

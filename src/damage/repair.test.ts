@@ -4,9 +4,9 @@ import type { Station } from '../player/targeting';
 import { hullOf } from '../viewer/flooding';
 import { shipModel } from '../ships/ship-model';
 import { BALANCE, FALL_TIME } from './balance';
-import { bail, intact, sinksAt, strike, waterAt, type Blow, type ShipDamage } from './damage';
+import { bail, intact, levelAt, sinksAt, strike, waterAt, type Blow, type ShipDamage } from './damage';
 import type { DamagedHull } from './hull';
-import { handOf, jobAt, jobOf, mendTogether, noticesOf, progressOf, sailRoom, stationsOf, type Job, type Mender } from './repair';
+import { bilgeLabel, handOf, isFilling, jobAt, jobOf, mendTogether, noticesOf, progressOf, sailRoom, stationsOf, type Job, type Mender } from './repair';
 
 const T = 31_400_000;
 const blow = (over: Partial<Blow>): Blow => ({ id: `b${JSON.stringify(over)}`, source: 'ball', t: T, holes: [], masts: [], yards: [], helm: false, side: 1, ...over });
@@ -142,7 +142,7 @@ describe.each(['sloop', 'brigantine', 'galleon'] as const)('consertos: %s', (id)
     const now = stationsOf(stations, hurt, hull);
     expect(now.find(({ kind }) => kind === 'hole')).toMatchObject({ index: 1, room: 'hold', broken: 'Furo no costado' });
     expect(now.find(({ kind }) => kind === 'helm')!.broken).toBe('Timão quebrado');
-    expect(now.find(({ kind }) => kind === 'stump')).toMatchObject({ index: 0, broken: `Mastro caído · 0 de ${mastPlanks} tábuas` });
+    expect(now.find(({ kind }) => kind === 'stump')).toMatchObject({ index: 0, broken: `Mastro caído · 0/${mastPlanks}` });
     expect(now.some(({ kind, index }) => kind === 'sail' && index === 0)).toBe(false);
     expect(now.filter(({ kind, idle }) => kind === 'brace' && idle).map(({ index }) => index)).toEqual([0, 1]);
     expect(sailRoom(hurt, T + 1)[0]).toBe(1);
@@ -157,6 +157,33 @@ describe.each(['sloop', 'brigantine', 'galleon'] as const)('consertos: %s', (id)
     expect(jobOf(fallen, handOf({ kind: 'mast', mast: 0 }))).toEqual({ kind: 'stump', mast: 0 });
     expect(jobOf(hurt, { post: 'sail', index: 0, dir: 1 })).toBeNull();
     expect(jobOf(hurt, { post: 'yard', index: 9, dir: 1 })).toBeNull();
+  });
+
+  it('o indicador diz o nível e os furos, e some com o porão seco e inteiro', () => {
+    const whole = intact(hull, T);
+    expect(bilgeLabel(whole, hull, T)).toBeNull();
+    const wet = bail(whole, hull, -hull.capacity * 0.324, T);
+    expect(bilgeLabel(wet, hull, T)).toBe('Porão 32%');
+    expect(bilgeLabel(bail(whole, hull, -0.01, T), hull, T)).toBe('Porão 1%');
+    expect(bilgeLabel(strike(whole, blow({ holes: [0] }), hull), hull, T)).toBe('Porão 0% · 1 furo');
+    expect(bilgeLabel(strike(wet, blow({ holes: [0, 1] }), hull), hull, T)).toBe('Porão 32% · 2 furos');
+  });
+
+  it('o porão enche uma vez por subida, e só com furo aberto', () => {
+    const holed = strike(intact(hull, T), blow({ holes: [0, 1] }), hull);
+    let filling = false;
+    const said: number[] = [];
+    for (let t = T; levelAt(holed, hull, t) < 0.6; t++) {
+      const next = isFilling(filling, holed, hull, t);
+      if (next && !filling) said.push(levelAt(holed, hull, t));
+      filling = next;
+    }
+    expect(said).toHaveLength(1);
+    expect(said[0]).toBeGreaterThanOrEqual(0.25);
+    expect(said[0]).toBeLessThan(0.3);
+    const at = (level: number) => bail(holed, hull, -level * hull.capacity, T);
+    expect([isFilling(true, at(0.2), hull, T), isFilling(true, at(0.1), hull, T), isFilling(false, at(0.2), hull, T)]).toEqual([true, false, false]);
+    expect(isFilling(false, bail(intact(hull, T), hull, -hull.capacity / 2, T), hull, T)).toBe(false);
   });
 
   it('avisa o que mudou, uma vez', () => {

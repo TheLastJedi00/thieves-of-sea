@@ -3,7 +3,7 @@ import { atRest } from '../controls/work';
 import type { Hand } from '../net/schema';
 import type { Station } from '../player/targeting';
 import { BROKEN_YARD, FALL_TIME, MAST_PLANK_TIME, RIG_TIME } from './balance';
-import { isSunk, patch, settle, type MastDamage, type ShipDamage } from './damage';
+import { isSunk, levelAt, patch, settle, type MastDamage, type ShipDamage } from './damage';
 import type { DamagedHull } from './hull';
 
 /**
@@ -149,11 +149,26 @@ export function stationsOf(stations: readonly Station[], { holes, masts, helm }:
       if (kind === 'brace' && masts[index >> 1].fell) return { ...station, broken: 'Mastro caído', idle: true };
       if (kind !== 'sail') return station;
       const { fell, planks, hits, yard } = masts[index];
-      if (fell) return { ...station, kind: 'stump', broken: `Mastro caído · ${planks} de ${mastPlanks} tábuas` };
+      if (fell) return { ...station, kind: 'stump', broken: `Mastro caído · ${planks}/${mastPlanks}` };
       return hits > 0 ? { ...station, broken: 'Mastro rachado' } : yard ? { ...station, broken: 'Verga quebrada' } : station;
     }),
     ...holes.map(({ slot }): Station => ({ kind: 'hole', index: slot, position: slots[slot].position, room: 'hold', broken: 'Furo no costado' })),
   ];
+}
+
+/** O indicador do porão: o nível e os furos abertos, ou `null` com ele seco e inteiro. */
+export function bilgeLabel(damage: ShipDamage, hull: DamagedHull, t: number): string | null {
+  const level = levelAt(damage, hull, t);
+  const { length } = damage.holes;
+  if (level === 0 && length === 0) return null;
+  // Um resto de água não se arredonda para nada.
+  const percent = level > 0 ? Math.max(Math.round(level * 100), 1) : 0;
+  return `Porão ${percent}%${length > 0 ? ` · ${length} ${length > 1 ? 'furos' : 'furo'}` : ''}`;
+}
+
+/** Se o porão enche: passa de um quarto com furo aberto, e só deixa de encher bem abaixo dele. `was`: já enchia. */
+export function isFilling(was: boolean, damage: ShipDamage, hull: DamagedHull, t: number): boolean {
+  return damage.holes.length > 0 && levelAt(damage, hull, t) >= (was ? 0.15 : 0.25);
 }
 
 /** O que dizer à tripulação do que se quebrou de `before` para cá. Conserto não é aviso. */

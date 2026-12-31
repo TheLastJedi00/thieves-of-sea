@@ -1,0 +1,11 @@
+/* O indicador do porão, sob a vida e o fôlego. O nível vem em texto; a cor só o reforça. */
+.bilge-gauge {
+  padding: 3px 10px;
+  white-space: nowrap;
+  background: rgba(42, 29, 20, 0.78);
+  border-left: 4px solid #6fc3d8;
+}
+
+.bilge-gauge.filling {
+  border-left-color: #d8483a;
+}

@@ -6,7 +6,7 @@ import type { Prompt } from '../controls/operator';
 import { BROKEN_YARD } from '../damage/balance';
 import { DIP_TIME, reaches, whereFalls } from '../damage/bucket';
 import type { ShipDamage } from '../damage/damage';
-import { handOf, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
+import { bilgeLabel, handOf, isFilling, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
 import type { ActionStates } from '../input/actions';
 import { targetState } from '../items/crew';
 import type { Bucket } from '../items/items';
@@ -14,6 +14,7 @@ import { mainDeed, sideDeed } from '../items/rules';
 import type { Spray } from '../ocean/spray';
 import type { Seafarer } from './seafarer';
 import type { Station } from '../player/targeting';
+import type { BilgeGauge } from './bilge-gauge';
 import type { Deckhand } from './deckhand';
 import { floorOf, hullOf } from './flooding';
 import type { DamageDesk } from './solo-damage';
@@ -29,6 +30,7 @@ export interface RepairFrame {
 
 /** O que os consertos pedem ao jogo. */
 export interface RepairPort {
+  readonly gauge: Pick<BilgeGauge, 'show' | 'dispose'>;
   announce(text: string, seconds: number): void;
   /** Os controles do navio do jogador mudam: o dano não deixa as velas tão abertas. */
   rig(controls: ShipControls): void;
@@ -43,6 +45,7 @@ export interface RepairPort {
 export class Repairs {
   private job: Job | null = null;
   private seen: ShipDamage | null = null;
+  private filling = false;
 
   /** O balde que se enche, e desde quando. */
   private dipping: { readonly bucket: Bucket; readonly startedAt: number } | null = null;
@@ -77,7 +80,12 @@ export class Repairs {
     if (!now) return;
     const lowered = lowerSails(own.controls, { sails: sailRoom(now, t) }, t);
     if (lowered !== own.controls) this.port.rig(lowered);
-    this.report(own, now);
+    this.report(own, now, t);
+  }
+
+  dispose(): void {
+    this.port.gauge.dispose();
+    this.deckhand.mending = null;
   }
 
   /** O que as mãos pregam: começa com um toque diante do que está quebrado, com uma tábua, e segue enquanto se segura. */
@@ -123,11 +131,16 @@ export class Repairs {
     if (!aboard && impact.kind === 'water') spray.plunge({ origin: new Vector3(x, y, z), strength: 0.1, seed: seed + 1, time: impact.t });
   }
 
-  private report(own: Vessel, now: ShipDamage): void {
-    const before = this.seen;
+  /** Os avisos do que se quebrou e, para quem está a bordo, o indicador do porão. */
+  private report(own: Vessel, now: ShipDamage, t: number): void {
+    const { player, seen: before, filling } = this;
+    const hull = hullOf(own.config);
+    const label = player.deck?.frame === own.frame ? bilgeLabel(now, hull, t) : null;
+    this.filling = isFilling(filling, now, hull, t);
+    this.port.gauge.show(label, this.filling);
     this.seen = now;
-    if (now === before) return;
-    const notices = noticesOf(before, now, hullOf(own.config));
+    const notices = now === before ? [] : noticesOf(before, now, hull);
+    if (this.filling && !filling) notices.push('O porão está enchendo');
     if (notices.length > 0) this.port.announce(notices.join(' · '), 3);
   }
 
@@ -138,7 +151,7 @@ export class Repairs {
     const { kind, broken } = target;
     const { item } = this.deckhand.grip;
     if (item?.kind === 'plank') return jobAt(damage, target, t) ? prompt : { title: 'O mastro está caindo' };
-    if (kind === 'hole') return { ...prompt, title: item ? broken : `${broken} · traga uma tábua` };
+    if (kind === 'hole' && !item) return { ...prompt, title: 'Furo · traga uma tábua' };
     if (kind === 'stump' || item) return prompt;
     // Na adriça, o estado da vela já se vê; com a verga quebrada, ela não abre além da metade.
     const { interact, ...rest } = prompt;

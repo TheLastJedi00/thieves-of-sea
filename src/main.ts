@@ -455,6 +455,7 @@ function follow(session: Session): void {
 
 function leaveVoyage(): boolean {
   deckhand.session = null;
+  repairs?.dispose();
   solo = wounds = flooding = repairs = null;
   freight?.dispose();
   freight = null;
@@ -483,7 +484,7 @@ async function sailAlone(id: string): Promise<void> {
   follow(session);
   await haul(session);
   if (!import.meta.env.DEV) return;
-  const [{ SoloBench }, { SoloDamage }, { Flooding }, { Repairs }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./viewer/repairs'), import('./items/galley')]);
+  const [{ SoloBench }, { SoloDamage }, { Flooding }, { Repairs }, { BilgeGauge }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./viewer/repairs'), import('./viewer/bilge-gauge'), import('./items/galley')]);
   if (boarding.session !== session) return;
   const bench = (solo = new SoloBench(server));
   wounds = new SoloDamage(own, (slot) => fleet.at(slot), (t) => {
@@ -491,7 +492,7 @@ async function sailAlone(id: string): Promise<void> {
     if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
   });
   flooding = new Flooding(wounds, ocean.ripples);
-  repairs = new Repairs(wounds, deckhand, player, spray, { worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls) });
+  repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls) });
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {

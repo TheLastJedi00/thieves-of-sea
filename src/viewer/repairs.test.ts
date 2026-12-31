@@ -49,11 +49,12 @@ function aboard() {
     origin: { key: own.frame.id, poseAt: own.frame.poseAt }, view: { sight: { eye: { x: 0, y: floor + 1.7, z: 0 }, look: { x: 0, y: -1, z: 0 } } },
   };
   const spray = { pour: vi.fn(), plunge: vi.fn() };
-  const repairs = new Repairs(wounds, hands as unknown as Deckhand, player as unknown as Seafarer, spray as unknown as Spray, { worldOf: fleet.worldOf, announce: (text) => said.push(text), rig: (controls) => (own.controls = controls) });
+  const gauge = { show: vi.fn(), dispose: vi.fn() };
+  const repairs = new Repairs(wounds, hands as unknown as Deckhand, player as unknown as Seafarer, spray as unknown as Spray, { gauge, worldOf: fleet.worldOf, announce: (text) => said.push(text), rig: (controls) => (own.controls = controls) });
   let t = T;
   const targetOf = (kind: StationKind | null, index = 0) => (kind && own.posts.stations.find((station) => station.kind === kind && station.index === index)) || null;
   return {
-    own, player, floor, spray, wounds, said, hands, repairs, targetOf,
+    own, player, gauge, floor, spray, wounds, said, hands, repairs, targetOf,
     get t() { return t; },
     give: (kind: ItemKind | null) => (hands.grip = { ...EMPTY_GRIP, item: kind && freshItem(kind) }),
     /** Um quadro com as mãos neste posto. */
@@ -114,7 +115,7 @@ describe('consertos nas mãos', () => {
     it.run(6, 'hole', HOLD);
     expect(it.own.damage && it.wounds.damageOf(0)!.holes).toHaveLength(1);
     const target = it.targetOf('hole');
-    expect(it.repairs.prompt({ title: 'Furo no costado' }, target, it.own, it.t)!.title).toBe('Furo no costado · traga uma tábua');
+    expect(it.repairs.prompt({ title: 'Furo no costado' }, target, it.own, it.t)!.title).toBe('Furo · traga uma tábua');
   });
 
   it('o mastro caído leva a vela, e volta com ela recolhida', () => {
@@ -160,6 +161,23 @@ describe('consertos nas mãos', () => {
     it.run(4.1, 'stump', HOLD);
     expect(it.hands.grip.item).toBeNull();
     expect(it.wounds.damageOf(0)!.masts[0].planks).toBe(1);
+  });
+});
+
+describe('avisos do porão', () => {
+  it('o indicador é de quem está a bordo, e o porão que enche avisa uma vez', () => {
+    const it = aboard();
+    it.run(0.1);
+    expect(it.gauge.show).not.toHaveBeenCalled();
+    it.wounds.hurt(it.own, { holes: [0, 1, 2, 3] }, T);
+    it.run(0.1);
+    expect(it.gauge.show).toHaveBeenLastCalledWith('Porão 1% · 4 furos', false);
+    it.run(20);
+    expect(it.gauge.show).toHaveBeenLastCalledWith(expect.stringMatching(/^Porão \d+% · 4 furos$/), true);
+    expect(it.said.filter((text) => text === 'O porão está enchendo')).toHaveLength(1);
+    it.player.deck = null;
+    it.frame();
+    expect(it.gauge.show).toHaveBeenLastCalledWith(null, true);
   });
 });
 
