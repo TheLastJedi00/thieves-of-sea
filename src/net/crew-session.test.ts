@@ -62,6 +62,47 @@ describe('troca de responsável', () => {
     expect(gap(placeOf(b), placeOf(c, b.t))).toBeLessThan(0.5);
   });
 
+  /** Maior passo de 50 ms do navio, visto por `sailor`, em `ms`. */
+  const worstStep = async (fleet: Fleet, sailor: Sailor, ms: number): Promise<number> => {
+    let before = placeOf(sailor);
+    let worst = 0;
+    await fleet.run(ms, 50, () => {
+      const here = placeOf(sailor);
+      worst = Math.max(worst, gap(before, here));
+      before = here;
+      return false;
+    });
+    return worst;
+  };
+  const turning = async () => {
+    const fleet = await sailing(3, () => ({ delay: 80, noticeTime: 60_000 }));
+    fleet.sailors[0].session.work({ post: 'helm', index: 0, dir: 1 });
+    await fleet.run(700);
+    return fleet;
+  };
+
+  it('quem cai a meio de uma guinada deixa o navio onde os outros o veem', async () => {
+    const fleet = await turning();
+    const [a, b, c] = fleet.sailors;
+    a.link.drop();
+    // A marcha dá de 5 a 7 cm por passo; o resto seria correção.
+    expect(await worstStep(fleet, c, 16_000)).toBeLessThan(0.1);
+    expect([b, c].filter(({ session }) => session.responsible)).toHaveLength(1);
+    // O timão ficou a girar: quem assume segue a guinada dali.
+    expect(gap(placeOf(b), placeOf(c, b.t))).toBeLessThan(0.5);
+  });
+
+  it('a página do responsável que para por 8 s numa guinada também', async () => {
+    const fleet = await turning();
+    const [a, , c] = fleet.sailors;
+    a.awake = false;
+    const still = await worstStep(fleet, c, 8000);
+    a.awake = true;
+    expect(Math.max(still, await worstStep(fleet, c, 5000))).toBeLessThan(0.1);
+    expect(a.session.responsible).toBe(true);
+    expect(gap(placeOf(a), placeOf(c, a.t))).toBeLessThan(0.5);
+  });
+
   it('a ordem de soltar a âncora não se perde', async () => {
     const fleet = await sailing(2, () => ({ delay: 80, noticeTime: 60_000 }));
     const [a, b] = fleet.sailors;
