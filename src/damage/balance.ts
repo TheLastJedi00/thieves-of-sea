@@ -47,6 +47,8 @@ export const BOMB_HITS = 2;
 
 /** Velocidades, em m/s, a partir das quais um choque abre um furo e dois; e o descanso entre dois golpes, em segundos. */
 export const GROUND = { obstacle: [2, 4.5], bottom: [4.5, Infinity], rest: 10 } as const;
+/** Num choque entre navios: pancadas, em m/s, a partir das quais se abrem um, dois e três furos; a que quebra mastro e vergas, e o alcance dela ao longo do casco; e o descanso de cada par, em segundos. */
+export const RAM = { holes: [1, 2.5, 4], rig: 2.5, reach: 4, rest: 3 } as const;
 /** Parte de Tempestade no clima do lugar, força da batida, descanso e quantos furos dela ficam abertos. */
 export const STORM = { share: 0.5, strength: 0.5, rest: 45, holes: 3 } as const;
 /** Segundos entre dois golpes das Águas Negras, e a parte da faixa em que são dois furos. */

@@ -1,3 +1,4 @@
+import type { Company } from '../controls/alongside';
 import type { Seabed } from '../controls/grounding';
 import { createControls, moor } from '../controls/ship-controls';
 import { startVoyage } from '../controls/voyage';
@@ -52,6 +53,8 @@ export interface SoloOptions {
   readonly seabed?: Seabed;
   /** Quando a água no porão apagou o fogão. */
   fireOutAt?(): number;
+  /** Os outros navios que o próprio pode tocar: só os de mentira, do painel de desenvolvimento. */
+  company?(): Company | undefined;
 }
 
 /** O jogo sozinho: a mesma sessão, com um jogador e nenhuma conexão. `server`: o banco dela, para quem ainda vai mexer nele por fora. */

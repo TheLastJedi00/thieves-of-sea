@@ -8,14 +8,17 @@ import type { MateState, ShipState } from '../net/session';
 import type { TrafficReport } from '../net/traffic';
 import type { DamageCause } from '../player/damage';
 import type { SeaChoice } from '../sea/sea-state';
+import type { ShipId } from '../net/names';
 import type { ShipPlace } from '../sea/ship-motion';
 import { SEA_STATES } from '../sea/waves';
 import { DESTINATION_GROUPS } from '../world/destinations';
+import type { Company } from '../controls/alongside';
 import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
 import type { CargoLay } from './dev-cargo';
+import type { Approach, RivalOrder } from './dev-rival';
 import type { Cast } from './rehearsal';
 import { FAIR, RoughNetwork, type Weather } from './rough-network';
 import type { Stage } from './stage';
@@ -62,6 +65,14 @@ export interface DevHooks {
   advanceClock(minutes: number): void;
   /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
   testShip(distance: number | null): void;
+  /** Lança um navio contra o do jogador, ou o tira com `null`; muda de que lado vem; e o conduz. */
+  rival(ship: ShipId | null): void;
+  approach(from: Approach): void;
+  order(order: RivalOrder): void;
+  /** Leva os navios de mentira até `t`. */
+  sail(t: number): void;
+  /** Os navios de mentira em que o do jogador pode bater. */
+  readonly company: Company | undefined;
   /** Escolhe os jogadores e navios simulados. */
   cast(id: Cast): void;
   /** Os jogadores simulados, como estão em `t`. */
@@ -236,6 +247,27 @@ export class DevPanel {
       '',
     );
     hud.createSelector(
+      'Rival',
+      [{ id: '', label: 'Sem rival' }, { id: 'sloop', label: 'Rival: Chalupa' }, { id: 'brigantine', label: 'Rival: Bergantim' }, { id: 'galleon', label: 'Rival: Galeão' }],
+      (id) => hooks.rival((id || null) as ShipId | null),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'De onde vem o rival',
+      [{ id: 'side', label: 'No costado' }, { id: 'head', label: 'De proa' }, { id: 'graze', label: 'Raspando' }],
+      (id) => hooks.approach(id as Approach),
+      hud.dev,
+      'side',
+    );
+    hud.createSelector(
+      'Conduzir o rival',
+      ([['sail', 'velas abertas'], ['furl', 'velas recolhidas'], ['port', 'bombordo'], ['midships', 'leme ao meio'], ['starboard', 'estibordo'], ['anchor', 'fundear'], ['weigh', 'subir âncora']] as const).map(([id, label]) => ({ id, label: `Rival: ${label}` })),
+      (id) => id && hooks.order(id as RivalOrder),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
       'Luzes do navio de teste',
       [{ id: 'on', label: 'Luzes' }, { id: 'off', label: 'Apagado' }],
       (id) => hooks.testLights(id === 'on'),
@@ -337,6 +369,16 @@ export class DevPanel {
   /** Os navios de mentira. */
   get ships(): readonly ShipState[] {
     return this.hooks.ships;
+  }
+
+  /** Leva os navios de mentira até `t`. */
+  sail(t: number): void {
+    this.hooks.sail(t);
+  }
+
+  /** Os navios de mentira em que o do jogador pode bater. */
+  get company(): Company | undefined {
+    return this.hooks.company;
   }
 
   /** Os ajudantes seguem as mãos do jogador, já como estão neste quadro. */

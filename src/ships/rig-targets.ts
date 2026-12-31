@@ -75,16 +75,24 @@ interface Capsule extends RigPart {
   readonly radius: number;
 }
 
-function capsulesOf({ masts, helm }: RigTargets, { angle, isDown }: RigState): Capsule[] {
-  const list = masts.flatMap(({ z, radius, y0, y1, yard }, index): Capsule[] => {
-    const down = isDown?.(index) ?? false;
-    const mast: Capsule = { part: 'mast', index, a: { x: 0, y: y0, z }, b: { x: 0, y: down ? y0 + STUMP_HEIGHT : y1, z }, radius };
-    if (down) return [mast];
+/** A verga mais baixa ou a retranca de cada mastro de pé, no ângulo do momento. */
+export function yardsAt({ masts }: RigTargets, { angle, isDown }: RigState): (RigPart & Pick<Capsule, 'a' | 'b' | 'radius'>)[] {
+  return masts.flatMap(({ z, yard }, index) => {
+    if (isDown?.(index)) return [];
     const turn = angle(index) * yard.turn;
     const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
     const turned = ({ x, y, z: at }: Vec3): Vec3 => ({ x: x * cos + (at - z) * sin, y, z: z + (at - z) * cos - x * sin });
-    return [mast, { part: 'yard', index, a: turned(yard.a), b: turned(yard.b), radius: yard.radius }];
+    return [{ part: 'yard', index, a: turned(yard.a), b: turned(yard.b), radius: yard.radius }];
   });
+}
+
+function capsulesOf(targets: RigTargets, state: RigState): Capsule[] {
+  const { masts, helm } = targets;
+  const yards = yardsAt(targets, state);
+  const list = masts.flatMap(({ z, radius, y0, y1 }, index): Capsule[] => [
+    { part: 'mast', index, a: { x: 0, y: y0, z }, b: { x: 0, y: state.isDown?.(index) ? y0 + STUMP_HEIGHT : y1, z }, radius },
+    ...yards.filter((yard) => yard.index === index),
+  ]);
   return [...list, { part: 'helm', index: 0, a: helm, b: helm, radius: WHEEL_REACH }];
 }
 

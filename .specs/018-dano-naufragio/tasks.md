@@ -285,3 +285,41 @@ Para a fase 8:
 - Os baldes nas mãos dos outros vêm do nó de cada jogador, que já aceita `plank` e `bucket`. Um cliente antigo não conhece esses itens nem `plank` no estoque: suba `SCHEMA_VERSION`.
 
 **`?dev`**: o grupo **Itens** dá tábua e balde e repõe as tábuas; **Mastros e timão** agora muda o dano de verdade, no navio do jogador e no de teste; **Ajudantes** também pregam; e o navio de teste se quebra com tiros.
+
+### Fase 6: colisão entre navios (concluída)
+
+No jogo publicado ainda não há choque: `Captain` só conhece outros navios se receber `company`, e hoje só o `?dev` o passa. O que fica pronto:
+
+- **Forma**: `hullProfile` ganhou `plan` (polígono convexo de até 24 pontos, `ships/hull-plan.ts`) e `bulk` (comprimento × boca × calado). `damage/ramming.ts` tem `apart` (folga e normal entre dois cascos), `touchPoint` e `reaches`.
+- **Rota**: `advance(..., wounds?, company?)`, com `companyOf(id, outros)` de `controls/alongside.ts`. A conta fica ali, e não em `src/damage/`, porque é parte da rota. A `Company` leva as próprias funções, para o começo do jogo não baixar a colisão.
+- **`voyage.touches`**: um registro por navio tocado, ausente quando não há nenhum, com o último choque em `shock`. Fica por 4 s.
+- **`Grounding`** com `kind: 'ship'`: `other`, `jolt` (a pancada da tabela, em m/s) e `berth` (onde o outro estava, no espaço deste). `strength` é `jolt / 7`.
+- **Golpe**: `ramBlow(hull, damage, rig, shock, me, plan, truce)`, em `damage/sources.ts`. `plan` e `truce` são do **outro** navio; a trégua deste sai do próprio `damage`.
+- **Rede**: `takeOver` e `layUp` aceitam `company`, e as opções da sessão têm `company()`.
+- **`?dev`**: seletores Rival, De onde vem o rival e Conduzir o rival (`viewer/dev-rival.ts`). O rival não recebe dano: ninguém ainda transforma choques em golpes.
+
+Para a fase 7: quem está afundando sai de `company.others`, e `truce` vem de `truceUntil`.
+
+Para a fase 8:
+
+- Dar `company()` à sessão com as rotas publicadas dos outros, e passá-la também a `layUp`, de navio sem ninguém.
+- Publicar o último choque com a rota: o codec hoje descarta `touches`, e `Captain` só os guarda para si. Sem isso, o raspão visto por um só lado não chega ao outro. Quem lê já está pronto.
+- Passar as avarias (`wounds`) à rota e aplicar `ramBlow` em cada choque.
+
+Decisões:
+
+- Encostado, a velocidade ao longo do casco é constante entre ordens, e a rampa anda uma vez por segundo cheio: a rota não muda a cada passo, e não há o que publicar a cada passo.
+- Enquanto o choque do outro não chega, a rota dele é prevista por até 1,5 s, com a mesma conta. O choque relatado segue a regra da spec (1 s e 2 m) e só é aceito com até 3 s de idade, limite que ela não dava.
+- O contato termina com 1 m de folga, e o empurrão, com 0,5 m.
+- As lascas saltam da borda para cima: a meio costado, ficavam escondidas entre os cascos.
+- Mesmas rotas dão metades idênticas. Com ordens ainda não vistas, a aresta da normal pode ser a vizinha, e a diferença chegou a 0,47 m/s num dos casos. O teste aceita até 0,6, o que pode mudar um furo no limite de uma faixa, como a spec prevê.
+- Encostado de frente com as velas abertas não há choque novo em 60 s. Quem contorna a popa do outro, depois de mais de 1 m de folga, pode dar outro de cerca de 1 m/s, com pancada abaixo de 1 e sem dano. A spec dizia abaixo de 0,5 m/s sempre.
+- Três furos na Chalupa deixam 61,4 s, e não 62: é a fórmula da água.
+
+Medidas:
+
+- **Nunca presos**: 1.000 encontros em cada um dos 6 pares, com parado, ancorado, encalhado e terra ao lado. Todos se soltam; o mais demorado, Chalupa e Galeão, em 286 s, contando as manobras. Maior sobreposição, 0,004 m. Os 6 arquivos levam 79 s com 3 processos.
+- **Custo**: 0,026 ms por passo com três navios encostados num quarto, para 0,1 de teto; 0,0014 ms sozinho.
+- **Tabela de dano**: os cinco casos conferem, sem mudar constante.
+- **Atraso de 250 ms**: nenhuma sobreposição e até 0,51 m/s de diferença entre as metades. Na rede em memória, a menor folga foi de 0,16 m.
+- **Bundle**: começo + 0,97 KiB sobre a fase 1 (462,92 de JS e 2,60 de CSS), e + 2,76 sobre a `main`.

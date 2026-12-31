@@ -1,3 +1,4 @@
+import type { Company } from '../controls/alongside';
 import { type ShipControls } from '../controls/ship-controls';
 import { SEABED, type Seabed } from '../controls/grounding';
 import { advance, VOYAGE_TICK, type SailingShip, type Voyage } from '../controls/voyage';
@@ -17,12 +18,13 @@ export function resume(voyage: Voyage, { sails, yards, helm, anchor }: ShipContr
 
 /**
  * A viagem de quem pega o navio depois de um tempo sem ninguém a levá-lo. Os outros o viram seguir a última rota
- * publicada, mesmo com o timão ainda a girar: continua dali, para não saltar. Se nesse tempo ele tocou o fundo, a rota
- * se refaz passo a passo, com o toque.
+ * publicada, mesmo com o timão ainda a girar: continua dali, para não saltar. Se nesse tempo ele tocou o fundo ou outro
+ * navio (`company`), a rota se refaz passo a passo, com o toque.
  */
-export function takeOver(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED): Voyage {
+export function takeOver(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED, company?: Company): Voyage {
   const from = resume(voyage, controls, t);
-  if (voyage.aground || advance(from, controls, ship, t, seabed).voyage.aground || seabed.contactAt(ship.profile, courseAt(voyage.course, t))) return from;
+  const { voyage: { aground, touches }, groundings } = advance(from, controls, ship, t, seabed, undefined, company);
+  if (voyage.aground || voyage.touches || aground || touches || groundings.some(({ kind }) => kind === 'ship') || seabed.contactAt(ship.profile, courseAt(voyage.course, t))) return from;
   return { ...from, tick: Math.max(from.tick, Math.floor(t / VOYAGE_TICK)) };
 }
 

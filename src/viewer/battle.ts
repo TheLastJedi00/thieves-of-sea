@@ -3,6 +3,7 @@ import type { Atmosphere } from '../atmosphere/atmosphere';
 import { FUSE_TIME, fuseEnd, LOAD_TIME, type Outcome } from '../combat/cannon';
 import { launchFrom, MUZZLE_SPEED, toShip, turnToShip, type World } from '../combat/flight';
 import { Projectiles, type Airborne, type Landing, type Source } from '../combat/projectiles';
+import type { Grounding } from '../controls/grounding';
 import { Effects } from '../effects/effects';
 import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
 import { settleShocks, shakeAt, shockFrom, type Shock } from '../effects/shake';
@@ -44,6 +45,10 @@ const FLASH_TIME = 0.15;
 /** Emissões por segundo. */
 const RATES = { fuse: 40, trail: 30, steam: 7, burnt: 14, scorch: 16 } as const;
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+/** Tremor de um toque de leve, e a pancada, em m/s, a partir da qual saltam lascas: a do primeiro furo. */
+const LEAST_JOLT = 0.08;
+const SPLINTERS = 1;
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Depois de uma pausa, só as emissões mais recentes importam. */
 const MAX_TICKS = 6;
 const seedOf = (t: number, salt = 0): number => (Math.floor(t * 1000) + salt * 7919) % 2 ** 31;
@@ -190,6 +195,15 @@ export class Battle {
   /** Uma batida do casco em que se está. `strength` de 0 a 1. */
   jolt(strength: number, t: number): void {
     this.shocks = [...this.shocks, { t, strength }];
+  }
+
+  /** O casco de `ship` bate noutro: a câmera de quem está nele treme conforme a pancada, e as lascas saltam do ponto do toque. */
+  ram(ship: FightingShip, { t, point, jolt = 0, strength }: Grounding, aboard: boolean): void {
+    if (aboard) this.jolt(Math.max(strength, LEAST_JOLT), t);
+    if (jolt < SPLINTERS) return;
+    // Da borda e para cima: entre os dois cascos, é o único lado livre.
+    const { position } = this.moving(ship, { ...point, y: ship.data.profile.top }, t);
+    this.effects.emit(splinters({ position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) }, UP));
   }
 
   /** Some com tudo o que voa, brilha ou treme: o navio foi para outro lugar do mapa. */

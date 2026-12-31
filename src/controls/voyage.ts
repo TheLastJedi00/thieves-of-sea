@@ -3,6 +3,7 @@ import { changeDrift, changeSpeed, changeTurn, courseAt, haltAt, isTurning, topS
 import { velocityTo, windHeading } from '../sea/wind';
 import type { HullProfile } from '../ships/hull-profile';
 import type { MastConfig, ShipConfig } from '../ships/types';
+import type { Ask, Company, Touch } from './alongside';
 import { isStill, runAground, struggle, type Aground } from './aground';
 import { settle, type Seat } from './seat';
 import { SEABED, shockOf, type Grounding, type Seabed } from './grounding';
@@ -25,6 +26,8 @@ export interface Voyage {
   readonly aground: Aground | null;
   /** O casco se assentando no fundo ou se soltando dele. Só do balanço: a rota não o lê. */
   readonly seat?: Seat;
+  /** O contato com os outros navios, se há algum. */
+  readonly touches?: readonly Touch[];
 }
 
 /** A rota levada adiante e os choques do caminho, em ordem. */
@@ -46,7 +49,7 @@ export const startVoyage = ({ x, z, heading }: ShipPlace, t: number): Voyage => 
 });
 
 /** A mesma viagem, contada `seconds` mais tarde: adianta o relógio sem mover o navio (painel de desenvolvimento). */
-export const postpone = ({ course, tick, aground, seat }: Voyage, seconds: number): Voyage => {
+export const postpone = ({ course, tick, aground, seat, touches }: Voyage, seconds: number): Voyage => {
   const { startedAt, speedAt = startedAt, turnAt = startedAt } = course;
   const ticks = Math.round(seconds * TICKS);
   return {
@@ -54,21 +57,28 @@ export const postpone = ({ course, tick, aground, seat }: Voyage, seconds: numbe
     tick: tick + ticks,
     aground: aground && { ...aground, at: aground.at + seconds, effort: { ...aground.effort, since: aground.effort.since + seconds }, tide: aground.tide && aground.tide + ticks },
     ...(seat ? { seat: { ...seat, at: seat.at + seconds } } : {}),
+    ...(touches
+      ? { touches: touches.map((it) => ({ ...it, tick: it.tick + ticks, over: it.over && it.over + ticks, shock: it.shock && { ...it.shock, t: it.shock.t + seconds }, guess: null })) }
+      : {}),
   };
 };
 
 /** Rumo para onde o vento vai, em degraus. */
 const steppedWind = ({ x, z }: ShipPlace, t: number): number => Math.round(windHeading(windAt(x, z, t)) / DRIFT_STEP) * DRIFT_STEP;
 
-/** A rota com o que os controles e o vento pedem em `t`: âncora, velas e timão, e a deriva. */
-function obey(course: ShipCourse, controls: ShipControls, { handling, motion, masts }: SailingShip, { terrainAt }: Seabed, t: number, wounds?: Wounds): ShipCourse {
+/** O que os controles e o vento pedem à rota em `t`: âncora, velas e timão, e a deriva. */
+function askOf(course: ShipCourse, controls: ShipControls, { handling, motion, masts }: SailingShip, { terrainAt }: Seabed, t: number, wounds?: Wounds): Ask {
   const place = courseAt(course, t);
   const grip = anchorGrip(controls, -terrainAt(place.x, place.z), t);
   const drive = driveAt(controls, handling, yieldsAt(controls, masts, place, t), t, grip, wounds);
   const drift = grip === 'hold' ? { x: 0, z: 0 } : velocityTo(steppedWind(place, t), DRIFT_SPEED);
+  return { speed: drive.speed * motion.speed, turn: drive.turn, drift };
+}
+
+function obey(course: ShipCourse, { speed, turn, drift }: Ask, t: number): ShipCourse {
   let next = course;
-  if (drive.speed * motion.speed !== next.speed) next = changeSpeed(next, drive.speed * motion.speed, t);
-  if (drive.turn !== (next.turn ?? 0)) next = changeTurn(next, drive.turn, t);
+  if (speed !== next.speed) next = changeSpeed(next, speed, t);
+  if (turn !== (next.turn ?? 0)) next = changeTurn(next, turn, t);
   if (drift.x !== (next.driftX ?? 0) || drift.z !== (next.driftZ ?? 0)) next = changeDrift(next, drift.x, drift.z, t);
   return next;
 }
@@ -80,57 +90,83 @@ function obey(course: ShipCourse, controls: ShipControls, { handling, motion, ma
  * ou a cada segundo cheio: a regra não olha os quadros, então os degraus de velocidade caem no mesmo
  * instante em todo cliente. O contato é visto um passo adiante: o casco para no último lugar livre, e ninguém chega
  * a vê-lo dentro da terra. O dano (`wounds`) vale como os controles: leve a rota até a mudança dele com o de antes. A água
- * que sobe no porão é ouvida a cada segundo cheio.
+ * que sobe no porão é ouvida a cada segundo cheio. `company` são os outros navios, com as rotas que se conhecem deles: os
+ * que estão longe não mudam nada, nem custam.
  */
-export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED, wounds?: Wounds): Passage {
+export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED, wounds?: Wounds, company?: Company): Passage {
   const last = Math.floor(t / VOYAGE_TICK);
   if (last <= voyage.tick) return { voyage, groundings: [] };
   const { profile } = ship;
   const groundings: Grounding[] = [];
+  const isStirred = (n: number): boolean => n % TICKS === 0 || movedSince(controls, (n - 1) * VOYAGE_TICK) || (wounds !== undefined && wounds.since >= (n - 1) * VOYAGE_TICK);
   let { course, aground, seat } = voyage;
+  let touches = company && voyage.touches;
   /** Metros que o navio ainda anda, para qualquer lado, sem tocar em nada. */
   let room = 0;
-  for (let tick = voyage.tick + 1; tick <= last; tick++) {
+  /** O próximo passo em que outro navio pode estar ao alcance. */
+  let watch = company && (company.others.length > 0 || touches) ? voyage.tick + 1 : Infinity;
+  let tick = voyage.tick + 1;
+  /** Um passo só com o vento, os controles e o fundo. Avança `tick` pelos passos em que nada acontece. */
+  const sail = (): void => {
     const time = tick * VOYAGE_TICK;
     const before = (tick - 1) * VOYAGE_TICK;
     /** Passos até o próximo segundo cheio: até lá, os controles só trocam entre duas chamadas. */
-    const quiet = TICKS - 1 - (tick % TICKS);
-    let stirred = tick % TICKS === 0 || movedSince(controls, before) || (wounds !== undefined && wounds.since >= before);
+    const quiet = Math.max(0, Math.min(TICKS - 1 - (tick % TICKS), watch - tick - 1));
+    let stirred = isStirred(tick);
     if (aground) {
-      ({ course, aground } = struggle({ course, aground }, controls, ship, seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind, wounds }));
+      ({ course, aground } = struggle({ course, aground }, controls, ship, watch <= tick ? company!.fenced(seabed, profile, courseAt(course, time), company!, touches ?? [], time) : seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind, wounds }));
       if (aground) {
         if (!stirred && aground.effort.rate === 0 && isStill(course, time)) tick += quiet;
-        continue;
+        return;
       }
       seat = settle(seat, null, courseAt(course, time).heading, time);
       stirred = true;
     }
 
     const due = stirred || isTurning(course, before);
-    if (due) course = obey(course, controls, ship, seabed, time, wounds);
+    if (due && !touches?.some(({ near }) => near)) course = obey(course, askOf(course, controls, ship, seabed, time, wounds), time);
     if (isStill(course, time)) {
       if (!due) tick += quiet;
-      continue;
+      return;
     }
     const step = topSpeed(course, time) * VOYAGE_TICK;
     if (room <= step) room = seabed.roomAround(profile, courseAt(course, time));
     if (room > step) {
       room -= step;
-      if (due) continue;
+      if (due) return;
       const skipped = Math.min(quiet, Math.ceil(room / step) - 1);
       tick += skipped;
       room -= skipped * step;
-      continue;
+      return;
     }
     const ahead = courseAt(course, time + VOYAGE_TICK);
     const contact = seabed.contactAt(profile, ahead);
-    if (!contact) continue;
+    if (!contact) return;
     const shock = shockOf(course, ahead, contact, time);
     if (shock) groundings.push(shock);
     const { x, z } = velocityAt(course, time);
     course = haltAt(course, time);
     aground = runAground(seabed, profile, courseAt(course, time), contact, x === 0 && z === 0 ? null : Math.atan2(x, -z), time);
     seat = settle(seat, aground, courseAt(course, time).heading, time);
+  };
+  for (; tick <= last; tick++) {
+    sail();
+    if (watch > tick) continue;
+    const time = tick * VOYAGE_TICK;
+    const steering = {
+      controls,
+      profile,
+      cruise: ship.motion.speed,
+      stirred: isStirred(tick),
+      ask: (from: ShipCourse) => askOf(from, controls, ship, seabed, time, wounds),
+      obey: (from: ShipCourse, ask: Ask) => obey(from, ask, time),
+    };
+    const was = course;
+    const met = company!.meet({ course, tick, aground, ...(touches ? { touches } : {}) }, company!, seabed, steering, tick);
+    ({ course, watch } = met);
+    touches = met.touches.length > 0 ? met.touches : undefined;
+    groundings.push(...met.groundings);
+    if (course !== was) room = 0;
   }
-  return { voyage: { course, tick: last, aground, ...(seat ? { seat } : {}) }, groundings };
+  return { voyage: { course, tick: last, aground, ...(seat ? { seat } : {}), ...(touches ? { touches } : {}) }, groundings };
 }

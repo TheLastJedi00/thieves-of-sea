@@ -4,10 +4,12 @@ import type { Grounding } from '../controls/grounding';
 import { VOYAGE_TICK } from '../controls/voyage';
 import type { Vec3 } from '../player/nav';
 import type { Slam, SlamShip } from '../sea/slam';
-import { rigAround, type RigPart, type RigState, type RigTargets } from '../ships/rig-targets';
-import { BLACK, BOMB_REACH, GROUND, STORM } from './balance';
+import type { HullPlan } from '../ships/hull-plan';
+import { rigAround, yardsAt, type RigPart, type RigState, type RigTargets } from '../ships/rig-targets';
+import { BLACK, BOMB_REACH, GROUND, RAM, STORM } from './balance';
 import type { Blow, BlowSource, ShipDamage } from './damage';
-import { canPierce, freeSlots, sideOf, slotsAlong, slotsAround, slotsHit, type DamagedHull } from './hull';
+import { reaches } from './ramming';
+import { canPierce, freeSlots, sideOf, slotsAlong, slotsAround, isSolidAt, slotsHit, type DamagedHull } from './hull';
 
 /**
  * De cada coisa que atinge um navio, o golpe que ela dá, ou `null`. Quem chama é o responsável por ele, com o dano de
@@ -70,6 +72,37 @@ export function groundBlow(hull: DamagedHull, damage: ShipDamage, { t, kind, poi
   // No eixo, o bordo de onde veio a pancada.
   const side = Math.abs(point.x) > 1e-6 ? sideOf(point.x) : sideOf(-normal.x);
   return orNull({ ...NOTHING, id: blowKey('ground', tickOf(t)), source: 'ground', t, holes: slotsAlong(hull, damage, side, true, point.z).slice(0, count) });
+}
+
+/** Um par de navios, na mesma ordem dos dois lados. */
+export const pairOf = (a: string, b: string): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+/**
+ * A metade deste navio num choque com outro, o de planta `plan`. `me`: como este se chama. `truce`: o outro está em trégua, e
+ * não causa dano; a deste, `strike` já conhece. Quem bate com uma ponta maciça leva um furo a menos.
+ */
+export function ramBlow(hull: DamagedHull, damage: ShipDamage, rig: Rigged, { t, kind, other, point, normal, jolt = 0, berth }: Grounding, me: string, plan: HullPlan, truce = false): Blow | null {
+  if (kind !== 'ship' || !other || truce) return null;
+  const pair = pairOf(me, other);
+  // A folga desfaz o arredondamento do passo.
+  if (t - lastBlow(damage, 'ram', pair) < RAM.rest - VOYAGE_TICK / 2) return null;
+  const side = Math.abs(point.x) > 1e-3 ? sideOf(point.x) : sideOf(-normal.x);
+  const count = Math.max(0, RAM.holes.filter((least) => jolt >= least).length - (isSolidAt(hull, point) ? 1 : 0));
+  const breaks = jolt >= RAM.rig;
+  const [mast] = rig.targets.masts
+    .map(({ z }, index) => ({ index, away: Math.abs(z - point.z) }))
+    .filter(({ away }) => breaks && away <= RAM.reach)
+    .sort((a, b) => a.away - b.away);
+  return orNull({
+    ...NOTHING,
+    id: blowKey('ram', tickOf(t), pair),
+    source: 'ram',
+    t,
+    holes: slotsAlong(hull, damage, side, true, point.z).slice(0, count),
+    masts: mast ? [mast.index] : [],
+    yards: breaks && berth ? yardsAt(rig.targets, rig.state).filter(({ a, b }) => reaches({ plan, place: berth }, a, b)).map(({ index }) => index) : [],
+    side: side > 0 ? -1 : 1,
+  });
 }
 
 /** As batidas do casco num passo do relógio. `storm`: parte de Tempestade no clima do lugar (`weatherAt(...).mix.storm`). */
