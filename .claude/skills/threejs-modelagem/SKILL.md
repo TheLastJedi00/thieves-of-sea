@@ -132,6 +132,12 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   da luminária). As folgas são testadas em `interior.test.ts`. O mapa sobre o tampo (`viewer/chart-view.ts`) tem
   textura e densidade próprias, fora do catálogo.
 - **Vista de longe**: a câmera vai a 6.000 m com o perto em 0,1 m. A 2 km, superfícies a menos de 2,5 m uma da outra brigam.
+- **Navio alheio de longe**: `ship-outline.ts` refaz a silhueta numa malha só, `mid` (até 2.500 triângulos) e `far` (até
+  400), com as mesmas peças móveis. Peça que muda a silhueta (mastro, vela, castelo, canhão) entra também ali, com os
+  nomes de peça do navio inteiro; rode `ship-levels.test.ts`.
+- **Pessoas** (`src/crew/`): dez peças rígidas, até 350 triângulos de perto e 120 de longe, postas por `pose.ts`. Postura ou
+  item novo precisa se reconhecer a 30 m.
+- **Material que só aparece numa viagem em rede**: compile-o na espera antes do mapa (`Company.prepare`), ou trava o quadro.
 - **Convés ou telhado novo**: precisa entrar em `rainCover` (`src/ships/rain-cover.ts`), ou chove embaixo dele.
 - **Material novo**: passe por `applyAtmosphere()`, ou ele fica sem névoa e fora do céu da hora.
 - Mantenha interiores no mesmo builder `solid` (sem draw call extra) e com os mesmos cuidados de

@@ -197,5 +197,43 @@ TDD, nos emuladores.
 - **Morte**: `Survival.killedBy` guarda o autor, e `Company.mourn` avisa as duas tripulações. A vida se escuta até 1.000 m, e não 300, para quem derruba de longe também saber.
 - **Bundle**, em KiB com gzip: começo, + 15,0 contra a `main` (eram + 32,5 pela mesma conta), sem folga; rede, 89,1 (limite 90). Depois do começo, sozinho baixa 20,8; em rede, 110,4, com os 17,4 de `viewer/company.ts`.
 - **Tráfego** do pior caso: 33,7 MB por hora (limite 35).
-- **Para depois**: a primeira ilha à vista ainda trava o quadro enquanto o shader do terreno compila (1,4 a 1,7 s no Chrome sem cache), o que já vinha da 013.
+- **Para depois**: a primeira ilha à vista ainda trava o quadro enquanto o shader do terreno compila (1,4 a 1,7 s no Chrome sem cache), o que já vinha da 013. Reduzido na fase 9.
 - **Falta conferir**: celular de verdade.
+
+**Fase 9.** A 017 foi para a `main` (PR #18) antes do fim desta fase: as tasks 1, 2 e 4, com as correções que elas pediram, vão num PR à parte. A 5 é do projeto real.
+
+- **Simulação** (`npm --prefix server run simulate`, uns 4 min, fora da suíte comum): 4 tripulações, 12 pessoas e 30 min de jogo nos emuladores, com as regras, 60 ms de atraso, retenções de 1 s e relógios até 5 s errados. Acelera-se o relógio dos dois lados: a hora das regras e a dos clientes é a mesma, e só anda 100 ms depois de tudo o que se enviou ter resposta. Os prazos (12 s, 30 s, 10 min) valem em segundos de jogo; o que não se mede assim é a latência de verdade.
+- **O que ela achou, já corrigido**: o navio abandonado em curva voltava a até 29 m de onde sumiu (`layUp`); e quem assumia depois de uns 10 s, com o timão a girar, refazia a rota desse tempo, e o navio saltava até 31 m para todos (`takeOver`). O que sobra, de até 8 m, é o navio que tocou o fundo sem ninguém no comando: os outros o viam atravessar o raso, e ele volta para fora dele em 0,5 s.
+- **O que o Chrome achou, já corrigido**: a página trocada por outra na mesma aba ficava congelada com a conexão aberta, e o navio dela nunca esvaziava; o primeiro apelido dado na tela da conta não era confirmado; **Opções** saía da tela no celular deitado; o modo sozinho em retrato ficava escurecido; faltava o ícone.
+- **Entrada no mapa**: a trava do terreno caiu de 1,7 a 2,5 s para 0,2 a 0,7 s, com `Company.prepare` a compilá-lo na espera.
+- **Quadro com o mapa cheio, contra a 016**: com a Chalupa no porto, ao meio-dia, em 1280 × 720 no desktop. Sem ninguém, os números são os mesmos da 016. Os 4 navios e 12 pessoas são simulados pelo `?dev`, e a tela se prende em 120 FPS.
+
+  | Nível | 016 e 017, sem ninguém | 017, 4 navios e 12 pessoas | A mais (limite) |
+  |---|---|---|---|
+  | Baixo | 48,4 mil, 15 chamadas, GPU 3,8 a 5,3 ms | 66,8 mil, 23, 5,2 ms, 120 FPS | 18,4 mil (25), 8 chamadas (10) |
+  | Médio | 53,4 mil, 18, 5,0 ms | 73,1 mil, 27, 4,8 ms, 120 FPS | 19,7 mil (40), 9 |
+  | Alto | 53,4 mil, 18, 4,6 ms | 73,1 mil, 27, 4,8 ms, 120 FPS | 19,7 mil (60), 9 |
+- **Bundle**, em KiB com gzip: começo, + 15,0, sem folga; rede, 89,3 de 90.
+- **Defeito do emulador do RTDB** (4.11.2): gravações simultâneas às vezes o fazem derrubar todas as conexões (`NullPointerException` em `database-debug.log`). A simulação entrega as mensagens uma a uma por isso.
+- **Tiro atrasado**: com 300 ms e retenções, a vítima compara a bala com onde está o convés dela agora. De seis balas, uma, que chegou 1,7 s tarde, não a feriu.
+- **Ids de tiro** (`lugar-número`) recomeçam quando um lugar muda de dono: em tese, quem foi ferido pelo mesmo id há pouco ignoraria um tiro. Não se viu acontecer.
+
+**Critérios de aceite**
+
+| Critério | Situação |
+|---|---|
+| Tripulação, Contas (Google nos dois caminhos), Sozinho sem rede | Passou no Chrome, com um celular emulado |
+| Vagas, Lotação, Disputa, Regras | Passou nos testes; disputas também na simulação e no Chrome |
+| Mesmo mar | Passou: 0,00 m com a rota estável, relógio a até 50 ms |
+| Cordas | Um, dois e bordos opostos no Chrome; três, só por teste |
+| Troca de responsável | **Não por inteiro**: prazo cumprido (até 13,1 s) e 99,998% dos passos abaixo de 0,5 m, mas em algumas sementes da simulação um salto isolado chegou a 0,9 m (0,43 m na última rodada) |
+| Navio vazio | Passou: 30,1 s, e volta a 0,85 m com as velas recolhidas |
+| Movimento, Farol, Combate (também à noite, na Tempestade e em terra) | Passou |
+| Rede ruim | Passou, com a ressalva do tiro atrasado |
+| Aparência | Navio reconhecível a 1.000 m e visível a 2.000 m. **Quadros acima de 50 ms**: ainda há um de 0,2 a 0,7 s na entrada do mapa |
+| Tráfego | Na simulação, de 11 a 17 MB por hora com o mapa cheio e combate sem parar; pior caso, 33,7 de 35. **Falta o console do projeto** |
+| Orçamentos, Regressão, Segredos, suítes | Passou |
+| Projeto real | **Falta**: 30 min com dois aparelhos em redes diferentes, latência e login do Google sob a CSP |
+| Celular | Só um teste, abaixo; os outros níveis, aparelhos e o jogo em rede continuam sem verificação |
+
+**Primeiro teste em celular de verdade**, feito pelo usuário com o jogo no ar: S25 FE a 60 FPS no Alto, com 100% e 1,50×, Chalupa em mar aberto à noite, sozinho, 50,3 mil triângulos e 19 draw calls, com pouco aquecimento.
