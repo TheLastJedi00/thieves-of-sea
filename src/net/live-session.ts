@@ -26,6 +26,7 @@ import {
 import type { EndReason, MateState, Resumed, SelfReport, Session, SessionEvent, SessionStatus, ShipState } from './session';
 import { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
+import { vanishTime } from './vacancy';
 import { metered, TrafficMeter, type TrafficReport } from './traffic';
 import { SERVER_TIME, type Changes, type Transport, type Unsubscribe } from './transport';
 import { Topic, Wire } from './wire';
@@ -42,6 +43,8 @@ const DROP_PATIENCE = 20;
 const CHART_INTERVAL = 0.5;
 const PLACE_INTERVAL = 1;
 const MEND_INTERVAL = 1;
+/** Folga entre duas notícias do mesmo acontecimento, em segundos. */
+const NEWS_TIME = 1;
 
 export interface SessionOptions {
   readonly transport: Transport;
@@ -122,6 +125,10 @@ class LiveSession implements Session {
   private readonly own: ShipLink;
   private readonly links = new Map<ShipSlot, ShipLink>();
   private readonly crew = new Map<number, MateLink>();
+  /** Última saída de cada jogador, também a própria. */
+  private readonly exits = new Map<number, Topic<number>>();
+  /** Quando se viu cada navio ficar sem ninguém. */
+  private readonly emptyAt = new Map<ShipSlot, number>();
   private readonly players: Topic<Readonly<Record<string, Player>>>;
   private readonly presences: Topic<Presences>;
   private readonly beacon: Topic<number>;
@@ -142,6 +149,7 @@ class LiveSession implements Session {
   private activeAt: number;
   private warned = false;
   private started = false;
+  private vacanciesKnown = false;
 
   private t = 0;
   private gaze = { yaw: 0, pitch: 0 };
@@ -197,7 +205,7 @@ class LiveSession implements Session {
     const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands];
     for (const topic of topics) topic.listen(true);
     await Promise.all(topics.map((it) => it.ready));
-    await Promise.all([...this.links.values(), ...this.crew.values()].map((it) => it.ready()));
+    await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
     this.stops.push(this.transport.onStatus((status) => this.hearLink(status === 'online')));
     if (this.transport.status !== 'online') this.hearLink(false);
     this.started = true;
@@ -218,7 +226,7 @@ class LiveSession implements Session {
   }
 
   get ships(): readonly ShipState[] {
-    return [...this.links.values()].map((link) => (link.own ? { ...link.state, posts: this.posts, chart: this.chart, lease: this.lease.lease } : link.state));
+    return [...this.links.values()].filter(({ gone }) => !gone).map((link) => (link.own ? { ...link.state, posts: this.posts, chart: this.chart, lease: this.lease.lease } : link.state));
   }
 
   get mates(): readonly MateState[] {
@@ -243,7 +251,10 @@ class LiveSession implements Session {
     this.clock.poll();
     this.wire.settle();
     this.letGo(self);
-    if (!this.alone) this.lease.update(this.turn());
+    if (!this.alone) {
+      this.checkVacancies();
+      this.lease.update(this.turn());
+    }
     if (this.responsible) {
       if (!this.captain.voyage) this.captain.take(t);
       this.captain.run(t, this.allHands());
@@ -458,6 +469,7 @@ class LiveSession implements Session {
     this.captain.leave();
     this.lease.close();
     for (const link of [...this.links.values(), ...this.crew.values()]) link.close();
+    for (const exit of this.exits.values()) exit.listen(false);
     for (const topic of [this.presences, this.players, this.beacon, this.ownHands, ...this.berths]) topic.listen(false);
     this.transport.close();
     this.emit({ kind: 'status', status: 'ended' });
@@ -474,6 +486,7 @@ class LiveSession implements Session {
     const link = new ShipLink(this.wire, this.nodes, slot, info, this.options.modelOf(info.ship), {
       own: slot === this.slot,
       sea: this.options.sea ?? (() => LIVE_SEA),
+      seabed: this.options.seabed,
       burst: (gun, t, ammo) => {
         if (t >= this.wire.now() - MAX_FLIGHT) this.emit({ kind: 'burst', slot, gun, t, ammo });
       },
@@ -522,7 +535,37 @@ class LiveSession implements Session {
       this.crew.set(seat, new MateLink(this.wire, this.nodes, player, { crewmate: player.ship === this.slot, away: !this.started, emit: (event) => this.emit(event) }));
       this.emit({ kind: 'joined', seat, nickname: player.nickname });
     }
+    const seats = new Set([this.seat, ...here.keys()]);
+    for (const [seat, exit] of this.exits) {
+      if (seats.has(seat)) continue;
+      exit.listen(false);
+      this.exits.delete(seat);
+    }
+    for (const seat of seats) {
+      if (this.exits.has(seat)) continue;
+      const exit = new Topic(this.wire, this.nodes.leftAt(seat));
+      this.exits.set(seat, exit);
+      exit.listen(true);
+    }
     this.muster();
+  }
+
+  /** Que navios estão sem ninguém, e quais já sumiram. */
+  private checkVacancies(): void {
+    const [players, presences] = [this.players.value, this.presences.value];
+    if (!players || !presences) return;
+    const { t } = this;
+    for (const link of this.links.values()) {
+      const { slot } = link;
+      const seats = Object.values(players).filter(({ ship }) => ship === slot).map(({ seat }) => seat);
+      link.vanishedAt = seats.length === 0 ? null : vanishTime(seats, presences, (seat) => this.exits.get(seat)?.value ?? null);
+      const empty = !seats.some((seat) => presences.has(seat));
+      if (!empty) this.emptyAt.delete(slot);
+      else if (!this.emptyAt.has(slot)) this.emptyAt.set(slot, this.vacanciesKnown ? t : -Infinity);
+      // A notícia da saída e a da hora dela chegam separadas.
+      link.gone = empty && link.vanishedAt !== null && t >= link.vanishedAt && t >= this.emptyAt.get(slot)! + NEWS_TIME;
+    }
+    this.vacanciesKnown = true;
   }
 
   /** Quem está presente mudou. */
@@ -591,7 +634,7 @@ class LiveSession implements Session {
       const { x, z } = link.placeAt(t);
       return Math.hypot(x - here.x, z - here.z);
     };
-    for (const link of this.links.values()) link.approach(toShip(link.slot));
+    for (const link of this.links.values()) link.approach(link.gone ? Infinity : toShip(link.slot));
     for (const mate of this.crew.values()) {
       const base = toShip(mate.player.ship);
       const where = mate.whereabouts.value ?? mate.player.ship;

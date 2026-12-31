@@ -1,5 +1,6 @@
 import { IDLE_CANNON, settle, type Cannon } from '../combat/cannon';
 import { EMPTY_CHART, type Chart } from '../controls/chart-table';
+import type { Seabed } from '../controls/grounding';
 import { createControls, moor, type ShipControls } from '../controls/ship-controls';
 import { startVoyage, type Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
@@ -20,6 +21,7 @@ import { CourseView } from './route';
 import { type MapNodes, type NodeRef, type Post, type ShipInfo } from './schema';
 import type { ShipState } from './session';
 import type { ShipModel } from './ship-model';
+import { isLaidUp, layUp } from './vacancy';
 import { Topic, type TopicOptions, type Wire } from './wire';
 
 /** O navio parado no porto em que nasceu. */
@@ -31,6 +33,7 @@ function harborPlace(harbor: string): ShipPlace {
 export interface ShipLinkOptions {
   readonly own: boolean;
   readonly sea: () => SeaState;
+  readonly seabed?: Seabed;
   /** Uma bomba explodiu dentro de um canhão. */
   burst(gun: number, t: number, ammo: Ammo): void;
 }
@@ -60,8 +63,13 @@ export class ShipLink {
   private readonly crewOnly: readonly Topic<any>[];
   private readonly heard: Partial<Record<Range, boolean>> = {};
   private known: { readonly version: number; readonly controls: ShipControls; readonly gear: Gear; readonly chart: Chart; readonly posts: ShipState['posts'] } | null = null;
-  private readonly route = new CourseView();
+  private route = new CourseView();
   readonly rigging = new Rigging();
+  /** Desde quando está sem ninguém, a ponto de sumir, ou `null`; e se já sumiu. */
+  vanishedAt: number | null = null;
+  gone = false;
+  private laidUp: { readonly version: number; readonly at: number; readonly rest: ReturnType<typeof layUp> } | null = null;
+  private readonly seabed: Seabed | undefined;
   /** Rota e controles como se mostram, já sem saltos. */
   private shown: Pick<ShipState, 'voyage' | 'controls'>;
 
@@ -71,9 +79,10 @@ export class ShipLink {
     readonly slot: ShipSlot,
     readonly info: ShipInfo,
     readonly model: ShipModel,
-    { own, sea, burst }: ShipLinkOptions,
+    { own, sea, seabed, burst }: ShipLinkOptions,
   ) {
     this.own = own;
+    this.seabed = seabed;
     const place = harborPlace(info.harbor);
     this.start = {
       slot, ship: info.ship, own,
@@ -175,7 +184,27 @@ export class ShipLink {
   }
 
   /** Leva o que se mostra até `t`. `voyage` e `controls`: os de quem é o responsável, ou os do banco. */
-  show(t: number, voyage = this.official, controls = this.parts.controls): void {
+  show(t: number, voyage?: Voyage): void {
+    if (this.gone) {
+      // Quando voltar, aparece onde estiver, sem deslizar até lá.
+      this.route = new CourseView();
+      this.rigging.reset();
+      return;
+    }
+    const rest = voyage ? null : this.asleep(t);
+    this.reveal(t, voyage ?? rest?.voyage ?? this.official, rest?.controls ?? this.parts.controls);
+  }
+
+  /** Se alguém voltou depois de o navio sumir e ninguém o pôs ainda em marcha: o que se encontra. */
+  private asleep(t: number): ReturnType<typeof layUp> | null {
+    const { vanishedAt: at, official } = this;
+    if (at === null || t < at || !isLaidUp(official, at)) return null;
+    const { version } = this.wire;
+    if (this.laidUp?.at !== at || this.laidUp.version !== version) this.laidUp = { version, at, rest: layUp(official, this.parts.controls, this.model, at, at, this.seabed) };
+    return this.laidUp.rest;
+  }
+
+  private reveal(t: number, voyage: Voyage, controls: ShipControls): void {
     this.shown = { voyage: this.route.show(voyage, t), controls: this.rigging.view(controls, t) };
   }
 

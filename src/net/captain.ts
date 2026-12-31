@@ -7,10 +7,11 @@ import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
 import { resume } from './route';
-import { settled, type Hands, type MapNodes, type ShotReport } from './schema';
+import { settled, type Hands, type MapNodes, type NodeRef, type ShotReport } from './schema';
 import type { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import type { Changes } from './transport';
+import { isLaidUp, layUp } from './vacancy';
 import type { Wire } from './wire';
 
 /** Pavio vencido há mais que isto antes de se assumir o navio, em segundos: o canhão se esvazia sem tiro. */
@@ -43,10 +44,19 @@ export class Captain {
     private readonly options: CaptainOptions,
   ) {}
 
-  /** Assume o navio em `t`, a partir só do que está no banco. */
+  /** Assume o navio em `t`, a partir só do que está no banco. Se ele tinha sumido sem ninguém, acorda-o onde sumiu. */
   take(t: number): void {
     const { ship } = this;
-    this.voyage = ship.voyage.value ? resume(ship.voyage.value, ship.parts.controls, t) : startVoyage(courseAt(ship.official.course, t), t);
+    const { vanishedAt } = ship;
+    const { controls } = ship.parts;
+    const voyage = ship.voyage.value;
+    if (!voyage) this.voyage = startVoyage(courseAt(ship.official.course, t), t);
+    else if (vanishedAt !== null && t > vanishedAt && isLaidUp(voyage, vanishedAt)) {
+      const rest = layUp(voyage, controls, ship.model, vanishedAt, t, this.options.seabed);
+      this.voyage = rest.voyage;
+      // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
+      void this.wire.write(this.changesOf(controls, rest.controls));
+    } else this.voyage = resume(voyage, controls, t);
     this.since = t;
     this.publishedAt = -Infinity;
     ship.rigging.reset();
@@ -78,15 +88,24 @@ export class Captain {
     this.fire(t);
     const { controls } = ship.parts;
     const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(this.voyage.course, t), t), t);
-    if (next !== controls) {
-      next.sails.forEach((work, i) => work !== controls.sails[i] && (changes[nodes.sail(slot, i).path] = nodes.sail(slot, i).write(work)));
-      next.yards.forEach((yard, i) => yard !== controls.yards[i] && (changes[nodes.yard(slot, i).path] = nodes.yard(slot, i).write(yard)));
-      if (next.helm !== controls.helm) changes[nodes.helm(slot).path] = nodes.helm(slot).write(next.helm);
-      if (next.anchor !== controls.anchor) changes[nodes.anchor(slot).path] = nodes.anchor(slot).write(next.anchor);
-    }
+    Object.assign(changes, this.changesOf(controls, next));
     void this.wire.write(changes).then((done) => {
       if (!done) this.publishedAt = -Infinity;
     });
+  }
+
+  /** O que mudou nos controles, por nó. */
+  private changesOf(was: ShipControls, now: ShipControls): Changes {
+    const { nodes, ship: { slot } } = this;
+    const changes: Record<string, Changes[string]> = {};
+    const put = <T>(node: NodeRef<T>, before: T, after: T): void => {
+      if (after !== before) changes[node.path] = node.write(after);
+    };
+    now.sails.forEach((work, i) => put(nodes.sail(slot, i), was.sails[i], work));
+    now.yards.forEach((yard, i) => put(nodes.yard(slot, i), was.yards[i], yard));
+    put(nodes.helm(slot), was.helm, now.helm);
+    put(nodes.anchor(slot), was.anchor, now.anchor);
+    return changes;
   }
 
   /** Dispara o que tem o pavio no fim. */
