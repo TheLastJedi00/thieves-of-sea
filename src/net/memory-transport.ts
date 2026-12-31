@@ -76,7 +76,7 @@ export class MemoryServer {
   /** Grava como a API, sem passar pelas regras. */
   put(changes: Changes): void {
     check(changes);
-    this.commit(apply(this.tree, changes, this.now));
+    this.commit(apply(this.tree, changes, this.now), Object.keys(changes));
   }
 
   get connections(): number {
@@ -128,7 +128,7 @@ export class MemoryServer {
       const keys = splitPath(path);
       if (!this.guard({ client, path, before: toJson(treeAt(this.tree, keys)), after: toJson(treeAt(next, keys)), now: this.now })) return false;
     }
-    this.commit(next);
+    this.commit(next, Object.keys(changes));
     return true;
   }
 
@@ -136,12 +136,13 @@ export class MemoryServer {
     return treeAt(this.tree, keys);
   }
 
-  private commit(next: Tree): void {
+  private commit(next: Tree, changed: readonly string[]): void {
     const before = this.tree;
     this.tree = next;
+    const roots = changed.map(splitPath);
     for (const link of this.links) {
-      for (const path of link.watching) {
-        const keys = splitPath(path);
+      for (const [path, keys] of link.watching) {
+        if (!roots.some((root) => overlaps(root, keys))) continue;
         const value = treeAt(next, keys);
         if (!sameTree(treeAt(before, keys), value)) link.tell(path, value);
       }
@@ -151,7 +152,7 @@ export class MemoryServer {
 
 /** Uma conexão, vista do servidor. Cada queda acaba com uma, e cada volta abre outra. */
 class Link {
-  readonly watching = new Set<string>();
+  readonly watching = new Map<string, readonly string[]>();
   readonly parting = new Map<string, Json>();
   /** Falso quando o cliente a perdeu: o que ainda estava a caminho não chega. */
   alive = true;
@@ -409,7 +410,7 @@ export class MemoryTransport implements Transport {
     const { link } = this;
     if (this.status !== 'online' || !link) return;
     link.send('up', () => {
-      link.watching.add(path);
+      link.watching.set(path, splitPath(path));
       link.tell(path, this.server.treeOf(splitPath(path)));
     });
   }

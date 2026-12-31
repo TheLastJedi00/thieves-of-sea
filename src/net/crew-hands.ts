@@ -20,6 +20,10 @@ const withWorks = (controls: ShipControls, works: readonly (Work | Yard)[]): Shi
   return { ...controls, sails: works.slice(0, length), yards: works.slice(length, 2 * length) as Yard[], helm: works[2 * length], anchor: works[2 * length + 1] };
 };
 
+/** Folga do arredondamento na rede, do ritmo e da posição. */
+const SAME_RATE = 1e-5;
+const UNSEEN = 1e-3;
+
 /**
  * Os controles com o que as mãos de `t` pedem; os mesmos, se nada muda. Lados opostos se anulam. `ideals`: a posição
  * de cada mastro em que o vento pega melhor as velas. A ordem de soltar a âncora espera quem está no cabrestante.
@@ -36,7 +40,9 @@ export function workTogether(controls: ShipControls, handling: HandlingConfig, h
   const dropping = heaving <= 0 && hands.some((it) => it.dropAnchor) && !isDropped(next, t);
   next = dropping ? dropAnchor(next, t) : raiseAnchor(next, handling, Math.max(heaving, 0), t);
   const before = worksOf(controls);
-  return worksOf(next).every((work, i) => work === before[i]) ? controls : next;
+  // O ritmo publicado foi arredondado: a diferença não é ordem nova.
+  const works = worksOf(next).map((work, i) => (Math.abs(work.rate - before[i].rate) <= SAME_RATE ? before[i] : work));
+  return works.every((work, i) => work === before[i]) ? controls : withWorks(controls, works);
 }
 
 /** Se a âncora já desce ou já está no fundo do cabo: a ordem de a soltar foi cumprida. */
@@ -45,8 +51,6 @@ export const isDropped = (controls: ShipControls, t: number): boolean => control
 /** Tempo em que a diferença para o valor oficial se desfaz, e quanto se espera por ele, em segundos. */
 const SETTLE_TIME = 0.3;
 const PATIENCE = 2;
-/** Folga do arredondamento do ritmo na rede. */
-const SAME_RATE = 1e-5;
 
 /** O que se vê de um trabalho: o valor que vale e a diferença para o que se via, que se desfaz. */
 interface Shown {
@@ -84,7 +88,8 @@ export class Rigging {
     this.shown = works.map((work, i) => {
       const last = this.shown[i];
       if (last?.work === work) return last;
-      return { work, spec: specs[i], gap: last ? shownAt(last, t) - workAt(work, specs[i], t) : 0, since: t };
+      const gap = last ? shownAt(last, t) - workAt(work, specs[i], t) : 0;
+      return { work, spec: specs[i], gap: Math.abs(gap) < UNSEEN ? 0 : gap, since: t };
     });
     if (this.shown.every(({ gap, since }) => gap === 0 || t >= since + SETTLE_TIME)) return works.every((work, i) => work === worksOf(official)[i]) ? official : withWorks(official, works);
     return withWorks(official, this.shown.map((it) => (it.gap === 0 || t >= it.since + SETTLE_TIME ? it.work : { ...it.work, value: shownAt(it, t), since: t })));

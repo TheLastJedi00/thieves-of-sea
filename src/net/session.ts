@@ -1,14 +1,16 @@
 import type { Chart } from '../controls/chart-table';
+import type { Grounding } from '../controls/grounding';
 import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import type { Gear } from '../items/crew';
-import type { Item } from '../items/items';
+import type { Ammo, Item } from '../items/items';
 import type { GearOrder, GearReply } from '../items/orders';
 import type { Body } from '../player/frames';
 import type { Vitals } from '../player/vitals';
 import type { LitAt } from '../world/lighthouse';
 import type { Sample, ShipSlot } from './position';
 import type { Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
+import type { TrafficReport } from './traffic';
 import type { Unsubscribe } from './transport';
 
 /**
@@ -56,6 +58,10 @@ export interface MateState {
 /** O que aconteceu e se mostra uma vez. */
 export type SessionEvent =
   | { readonly kind: 'shot'; readonly id: string; readonly seat: number; readonly shot: ShotReport }
+  /** A bomba acesa explodiu dentro do canhão, sem tiro. */
+  | { readonly kind: 'burst'; readonly slot: ShipSlot; readonly gun: number; readonly t: number; readonly ammo: Ammo }
+  /** O próprio navio tocou o fundo. Só o responsável o vê. */
+  | { readonly kind: 'grounding'; readonly shock: Grounding }
   | { readonly kind: 'joined' | 'left' | 'dropped' | 'returned'; readonly seat: number; readonly nickname: string }
   /** `by`: quem o derrubou, se alguém. */
   | { readonly kind: 'died'; readonly seat: number; readonly death: NonNullable<VitalsReport['death']> }
@@ -75,23 +81,38 @@ export interface SelfReport {
   readonly item: Item | null;
 }
 
+/** O que havia de quem volta: cada parte é nula se não há. Quem estava a bordo reaparece em `place`. */
+export interface Resumed {
+  readonly place: Sample | null;
+  readonly item: Item | null;
+  readonly vitals: Vitals | null;
+}
+
 export interface Session {
   readonly status: SessionStatus;
   readonly seat: number;
   readonly slot: ShipSlot;
   /** Correção do relógio do mar, em milissegundos: vai para `SeaClock.offsetMs`. */
   readonly clockOffset: number;
+  readonly resumed: Resumed;
+  /** O que se baixou, para o painel de desenvolvimento. */
+  readonly traffic: TrafficReport;
   /** Se este jogador é o responsável pelo navio agora: só então os encalhes e os pavios dele são daqui. */
   readonly responsible: boolean;
 
   /** Leva a sessão até `t`, no relógio do mar: rota, mãos, concessão, interpolação e envios. */
   update(t: number, self: SelfReport): void;
+  /** A aba foi escondida ou voltou. Escondida, chame `update` ao menos uma vez por minuto: 5 min depois, a sessão acaba. */
+  hide(hidden: boolean): void;
   readonly ships: readonly ShipState[];
   readonly mates: readonly MateState[];
   readonly lighthouse: LitAt;
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe;
 
-  /** Começa a puxar ou girar, ou larga com `null`. O efeito aparece na hora. */
+  /**
+   * Começa a puxar ou girar, ou larga com `null`. O efeito aparece na hora. Quem corre, salta ou morre larga sozinho, e
+   * uma queda da rede larga também os postos: quem chama confere `posts`.
+   */
   work(hand: Hand | null): void;
   dropAnchor(): void;
   /** Assume um posto: falso se já é de alguém. */

@@ -16,6 +16,8 @@ export class GearDesk {
   private readonly full: Readonly<Record<ItemKind, number>>;
   /** Postos que este jogador quer ter. */
   private readonly wanted = new Set<Post>();
+  /** Os que uma queda levou, e que o servidor pode ainda dar por ocupados. */
+  private lapsed: readonly Post[] = [];
 
   constructor(
     private readonly transport: Transport,
@@ -130,7 +132,14 @@ export class GearDesk {
 
   /** A conexão caiu, e os postos foram com ela. */
   dropPosts(): void {
+    this.lapsed = [...this.lapsed, ...this.wanted];
     this.wanted.clear();
+  }
+
+  /** A conexão voltou: os postos de antes ficam vagos sem esperar que o servidor note a queda. */
+  clearLapsed(): void {
+    for (const post of this.lapsed) if (!this.wanted.has(post)) this.clear(post);
+    this.lapsed = [];
   }
 
   private clear(post: Post): void {
