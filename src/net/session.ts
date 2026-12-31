@@ -2,7 +2,8 @@ import type { Chart } from '../controls/chart-table';
 import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import type { Gear } from '../items/crew';
-import type { ChestKind, Item, ItemKind } from '../items/items';
+import type { Item } from '../items/items';
+import type { GearOrder, GearReply } from '../items/orders';
 import type { Body } from '../player/frames';
 import type { Vitals } from '../player/vitals';
 import type { LitAt } from '../world/lighthouse';
@@ -52,23 +53,6 @@ export interface MateState {
   readonly vitals: VitalsReport | null;
 }
 
-/** Pedidos sobre baús, fogão, canhões e luminárias do próprio navio. Cada um é uma transação. */
-export type GearOrder =
-  | { readonly kind: 'take'; readonly item: ItemKind }
-  | { readonly kind: 'takeCooked'; readonly index: number }
-  | { readonly kind: 'store'; readonly item: Item; readonly chest: ChestKind }
-  | { readonly kind: 'cook'; readonly item: Item }
-  | { readonly kind: 'takeRoast' }
-  | { readonly kind: 'load'; readonly gun: number; readonly item: Item }
-  | { readonly kind: 'light'; readonly gun: number }
-  | { readonly kind: 'lamp'; readonly lamp: number };
-
-/**
- * O que veio para a mão, ou por que não deu. `gone`: outro pegou antes; `busy`: o destino foi ocupado; `lost`: a rede
- * caiu no meio. Em `busy`, o item volta à mão; em `lost`, ele se perde, e nunca se duplica.
- */
-export type GearReply = { readonly done: true; readonly item: Item | null } | { readonly done: false; readonly reason: 'gone' | 'busy' | 'lost' };
-
 /** O que aconteceu e se mostra uma vez. */
 export type SessionEvent =
   | { readonly kind: 'shot'; readonly id: string; readonly seat: number; readonly shot: ShotReport }
@@ -113,6 +97,7 @@ export interface Session {
   /** Assume um posto: falso se já é de alguém. */
   takePost(post: Post): Promise<boolean>;
   leavePost(post: Post): void;
+  /** Pede algo aos baús, ao fogão, aos canhões ou às luminárias do próprio navio. Cada pedido é uma transação. */
   order(order: GearOrder): Promise<GearReply>;
   /** Move a mira do canhão assumido. */
   aim(gun: number, yaw: -1 | 0 | 1, pitch: -1 | 0 | 1): void;
