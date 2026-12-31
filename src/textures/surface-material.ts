@@ -39,6 +39,8 @@ export interface SurfaceMaterialOptions {
   mixed?: boolean;
   /** Luminárias do navio. */
   lamps?: LampUniforms;
+  /** Gente: cada peça traz a sua luz de luminária e o quanto aparece (`PartPoses.shine`). Precisa de `poses`. */
+  crowd?: boolean;
   /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
   translucency?: number;
 }
@@ -240,15 +242,15 @@ export function poseMaterial<M extends Material>(material: M, poses: Texture, ki
   return material;
 }
 
-/** Que parte dos blocos aparece, no pontilhado: de 0 a 1 = inteiro. */
-const FRAGMENT_DITHER = /* glsl */ `
+/** Que parte dos blocos aparece, no pontilhado: entre `low` e `high`, de 0 a 1. */
+const dither = (low: string, high: string): string => /* glsl */ `
 {
   ivec2 cell = ivec2(gl_FragCoord.xy / 2.0) & 3;
   int m = cell.x ^ cell.y;
   // Matriz de Bayer 4 × 4.
   int order = ((m & 1) << 3) | ((cell.y & 1) << 2) | (m & 2) | ((cell.y & 2) >> 1);
   float turn = (float(order) + 0.5) / 16.0;
-  if (turn > shipSight.y || turn <= shipSight.x) discard;
+  if (turn > ${high} || turn <= ${low}) discard;
 }
 `;
 
@@ -263,7 +265,7 @@ export function ditherMaterial<M extends Material>(material: M, sight: { readonl
     compile.call(material, shader, renderer);
     shader.uniforms.shipSight = sight;
     shader.fragmentShader = inject(shader.fragmentShader, 'common', 'uniform vec2 shipSight;', 'after');
-    shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_fragment', FRAGMENT_DITHER, 'after');
+    shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_fragment', dither('shipSight.x', 'shipSight.y'), 'after');
   };
   material.customProgramCacheKey = () => `${key}|dither`;
   return material;
@@ -309,6 +311,20 @@ flat varying vec2 vSurfaceZones;
 `,
 });
 
+const CROWD_VARYING = 'varying vec4 vCrowd;';
+
+/** A luz da luminária mais perto, já somada na CPU: a do cômodo e do navio de cada um. Num cômodo, o sol não entra. */
+const FRAGMENT_CROWD = /* glsl */ `
+{
+  float lamp = length(vCrowd.xyz);
+  if (lamp > 0.0) {
+    float facing = max(mix(dot(normal, (viewMatrix * vec4(vCrowd.xyz / lamp, 0.0)).xyz), 1.0, 0.25), 0.0);
+    reflectedLight.indirectDiffuse += surfaceLampLight * lamp * facing * BRDF_Lambert(diffuseColor.rgb);
+  }
+}
+`;
+const FRAGMENT_CROWD_SUN = 'reflectedLight.directDiffuse *= smoothstep(0.05, 0.3, vSurfaceAo.x);';
+
 /** Pinturas de `glowing`: tira a marca da tinta e acende a cor com a chama do lampião. */
 const FRAGMENT_GLOW = /* glsl */ `
 if (min(vColor.r, min(vColor.g, vColor.b)) > 1.02) {
@@ -339,7 +355,7 @@ function inject(source: string, chunk: string, code: string, mode: 'after' | 're
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, poses, sail = false, translucency = 0, mixed = false, lamps } = options;
+  const { transparent = false, poses, sail = false, translucency = 0, mixed = false, crowd = false, lamps } = options;
   const onCloth = (code: string): string => (mixed ? `if (${CLOTH}) ${code.trim()}\n` : code);
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
@@ -351,7 +367,8 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     surfaceUvScale: { value: TEXELS_PER_METER / LAYER_SIZE },
     surfaceTranslucency: { value: translucency },
     ...SURFACE_LIGHTING,
-    ...(lamps ? { ...lamps, surfaceLampLight: { value: LAMP_LIGHT } } : {}),
+    ...lamps,
+    ...(lamps || crowd ? { surfaceLampLight: { value: LAMP_LIGHT } } : {}),
     ...(poses ? { partPoses: { value: poses } } : {}),
   };
   material.userData.surfaceUniforms = uniforms;
@@ -387,9 +404,16 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.fragmentShader = inject(shader.fragmentShader, 'common', pars, 'after');
       shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', main, 'after');
     }
+    if (crowd) {
+      shader.vertexShader = inject(shader.vertexShader, 'common', CROWD_VARYING, 'after');
+      shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', 'vCrowd = poseTexel(4);', 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'common', `${CROWD_VARYING}\nuniform vec3 surfaceLampLight;`, 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_fragment', dither('0.0', 'vCrowd.w'), 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_CROWD_SUN + FRAGMENT_CROWD, 'after');
+    }
     // Depois no código, e antes no shader: a oclusão não escurece a luz das luminárias.
     shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
   };
-  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${translucency > 0 ? '-translucent' : ''}${mixed ? '-mixed' : ''}`;
+  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${translucency > 0 ? '-translucent' : ''}${mixed ? '-mixed' : ''}${crowd ? '-crowd' : ''}`;
   return applyAtmosphere(material);
 }

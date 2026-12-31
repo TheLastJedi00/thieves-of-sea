@@ -45,6 +45,8 @@ import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
+import { Crew } from './crew/crew';
+import type { MateState } from './net/session';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import { DevPanel } from './viewer/dev-panel';
@@ -136,6 +138,9 @@ const deckhand = new Deckhand(player, battle, interaction, lighthouse);
 const fleet = new Fleet(stage.scene, () => skies.sea, (ship) => {
   if (player.deck === ship && fleet.own) toHelm(player, fleet.own, clock.now());
 });
+/** Os outros jogadores. */
+const crew = new Crew();
+stage.scene.add(crew);
 const shade = new Shade();
 const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
@@ -191,6 +196,7 @@ stage.onUpdate((dt) => {
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
   const decks = fleet.ships;
+  const mates: MateState[] = [];
   /** O que as mãos pedem aos postos. */
   let hands: ActionStates = NO_ACTIONS;
   if (dev?.outside) dev.update(dt, ship, read, (x, z) => waterAt(x, z, now), terrainAt);
@@ -259,7 +265,9 @@ stage.onUpdate((dt) => {
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
-  for (const at of decks) at.data.parts.doors.update(feet && deck === at ? [{ ...feet, running: player.body.running }] : [], dt);
+  crew.update({ mates, shipAt: (slot) => fleet.at(slot), shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, t: now, dt });
+  crew.fuses.forEach((tip, i) => battle.fizz(tip, now, i));
+  for (const at of decks) at.data.parts.doors.update([...(feet && deck === at ? [{ ...feet, running: player.body.running }] : []), ...crew.aboard(at.slot)], dt);
   if (deck && deck !== sheltering) {
     sheltering = deck;
     rain.setShip({ object: deck.object, cover: deck.data.cover });
@@ -356,6 +364,6 @@ hud.createSelector(
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, deckhand, skies, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, crew, deckhand, skies, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
 
 stage.start();

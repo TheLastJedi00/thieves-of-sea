@@ -18,7 +18,7 @@ export const WHEEL = { hub: 1.05, rim: 0.5, handle: 0.7, segments: 12, spokes: 8
 
 export const HELM_PART = 'helm_wheel';
 /** Voltas da roda, do meio a um dos lados. */
-const WHEEL_TURNS = 1.25;
+export const WHEEL_TURNS = 1.25;
 
 /** Pose da roda com o timão em `helm` (-1 a 1): para estibordo, gira no sentido horário de quem a segura. */
 export const helmPose = (config: ShipConfig, shape: HullShape, helm: number): Matrix4 =>

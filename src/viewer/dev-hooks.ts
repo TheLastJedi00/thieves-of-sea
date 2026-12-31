@@ -49,7 +49,8 @@ export interface Workings {
 /** Um navio parado em `place`, de outra tripulação, como a sessão o daria. */
 function strangerAt(place: ShipPlace, t: number): ShipState {
   const config = SHIPS.find(({ id }) => id === 'brigantine')!;
-  return { slot: 1, ship: 'brigantine', own: false, ...freshState(config, new ShipLayout(config, new HullShape(config)), place, t), posts: {}, lease: null };
+  const { manned, ...state } = freshState(config, new ShipLayout(config, new HullShape(config)), place, t);
+  return { slot: 1, ship: 'brigantine', own: false, ...state, posts: manned, lease: null };
 }
 
 /** O que os botões do painel fazem ao jogo. */

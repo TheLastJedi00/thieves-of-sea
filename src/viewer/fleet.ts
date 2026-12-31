@@ -15,9 +15,9 @@ import { chooseLevels } from '../ships/ship-level';
 import { prepareModels } from '../ships/ship-model';
 import { groundHit } from '../world/ground-hit';
 import { disposeModel } from './showcase';
-import { createVessel, floatVessel, placeOf, poseVessel, type Vessel, type VesselState } from './vessel';
+import { createVessel, floatVessel, placeOf, poseVessel, type Vessel } from './vessel';
 
-const STATE = ['controls', 'voyage', 'gear', 'chart'] as const satisfies readonly (keyof VesselState)[];
+const STATE = ['controls', 'voyage', 'gear', 'chart', 'posts'] as const satisfies readonly (keyof ShipState)[];
 
 /**
  * Apronta, em passos, tudo o que um navio novo pede: as malhas de cada tipo e os programas da GPU. É para a espera antes
@@ -82,7 +82,7 @@ export class Fleet {
       if (!state) continue;
       this.heard.set(slot, state);
       if (!ship || !before || before.ship !== state.ship) this.launch(state);
-      else for (const key of STATE) if (state[key] !== before[key]) Object.assign(ship, { [key]: state[key] });
+      else for (const key of STATE) if (state[key] !== before[key]) Object.assign(ship, { [key === 'posts' ? 'manned' : key]: state[key] });
     }
   }
 
@@ -129,8 +129,8 @@ export class Fleet {
     const config = SHIPS.find(({ id }) => id === state.ship)!;
     const object = buildShip(config, { foreign: true });
     (object.userData as ShipUserData).parts.poseStove(EMPTY_STOVE, 0);
-    const { controls, voyage, gear, chart } = state;
-    this.foreign.set(state.slot, createVessel(object, config, state.slot, true, { controls, voyage, gear, chart }, this.sea));
+    const { controls, voyage, gear, chart, posts } = state;
+    this.foreign.set(state.slot, createVessel(object, config, state.slot, true, { controls, voyage, gear, chart, manned: posts }, this.sea));
     this.scene.add(object);
   }
 

@@ -6,6 +6,7 @@ import { startVoyage, type Voyage } from '../controls/voyage';
 import { createGear, type Gear } from '../items/crew';
 import type { Ammo } from '../items/items';
 import type { ShipSlot } from '../net/position';
+import type { ShipState } from '../net/session';
 import type { SplashingShip } from '../ocean/hull-spray';
 import type { SeaState } from '../sea/sea-state';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
@@ -26,6 +27,8 @@ export interface VesselState {
   gear: Gear;
   /** Vista e marcadores do mapa na mesa do capitão. */
   chart: Chart;
+  /** Quem assumiu cada posto. */
+  manned: ShipState['posts'];
 }
 
 /** Um navio com o que se passa nele. */
@@ -49,6 +52,7 @@ export function freshState(config: ShipConfig, { lamps, guns }: { readonly lamps
     voyage: startVoyage(place, t),
     gear: createGear(config.stores, guns.length),
     chart: EMPTY_CHART,
+    manned: {},
   };
 }
 

@@ -160,6 +160,11 @@ export class Battle {
     this.ticks(RATES.scorch, t, (at) => this.effects.emit([...cookingSmoke(feet, STILL, at, seedOf(at, 7), true), ...fuseSpark(feet, STILL, at, seedOf(at, 8))]));
   }
 
+  /** Pavio aceso na mão de outra pessoa, num ponto do mundo. */
+  fizz(point: Vec3, t: number, salt: number): void {
+    this.ticks(RATES.fuse, t, (at) => this.effects.emit(fuseSpark(point, STILL, at, seedOf(at, 200 + salt))));
+  }
+
   /** Uma batida do casco em que se está. `strength` de 0 a 1. */
   jolt(strength: number, t: number): void {
     this.shocks = [...this.shocks, { t, strength }];
