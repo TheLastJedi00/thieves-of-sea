@@ -1,6 +1,6 @@
 import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
-import { Matrix4, type Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
 import { ANCHOR_CABLE, anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
@@ -13,20 +13,22 @@ import type { ShipPlace } from '../sea/ship-motion';
 import { relativeWind } from '../sea/wind';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, anchorRest, capstanPose, type Mooring } from './parts/anchor';
-import { JIB_PART, yardsPart } from './parts/context';
+import { fallAt, fallingAngle, canvasLeft, isAdrift, isGone, mastPose, mastStand, ridePose, type MastStand, type RigLook } from './mast-fall';
+import { JIB_PART, mastPart, yardsPart } from './parts/context';
 import { chestsOf, FIRE_PART, fireSlide, lidPart, lidPose, PAN_PART, panPose, roastPart } from './parts/galley';
 import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
-import { runBraces, runHalyard } from './parts/tackle';
+import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
 import type { ShipConfig } from './types';
 
 /** Peça que não está em uso: some num ponto. */
 export const NOWHERE = new Matrix4().makeScale(0, 0, 0);
+const UNMOVED = new Matrix4();
 /** Aberturas de tampa por segundo. */
 const LID_SPEED = 4;
 
@@ -38,6 +40,9 @@ export class ShipParts {
   private readonly foremast: number;
   private readonly vanes: readonly Vane[];
   private highlighted: string | null = null;
+  private readonly stands: readonly MastStand[];
+  /** Para que bordo cada mastro caiu da última vez: é por ali que ele volta. */
+  private readonly sides: (1 | -1)[];
   private readonly lids: Record<ChestKind, number> = { food: 0, ammo: 0 };
 
   constructor(
@@ -50,6 +55,8 @@ export class ShipParts {
     this.doors = new Doors(layout.wallOpenings, poses);
     this.vanes = windVanes(config, shape, layout);
     this.anchorRest = anchorRest(config, shape);
+    this.stands = config.masts.map((mast) => mastStand(shape, mast));
+    this.sides = config.masts.map(() => 1);
     this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
   }
 
@@ -60,6 +67,12 @@ export class ShipParts {
     if (this.highlighted) this.poses.set(this.highlighted, 'glow', 0);
     if (part) this.poses.set(part, 'glow', 1);
     this.highlighted = part;
+  }
+
+  /** Um ponto da parte do mastro que cai, do toco (0) ao tope (1), `fall` segundos depois do golpe. */
+  mastPoint(mast: number, side: 1 | -1, fall: number, along: number): Vector3 {
+    const stand = this.stands[mast];
+    return new Vector3(0, stand.y + stand.length * along, stand.z).applyMatrix4(mastPose(stand, side, fall));
   }
 
   /** Mira e recuo de um canhão no instante `t`. */
@@ -105,26 +118,43 @@ export class ShipParts {
     });
   }
 
-  /** `mooring` diz onde está o fundo, para a âncora. Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante `t`. */
-  pose(controls: ShipControls, place: ShipPlace, t: number, mooring: Mooring = { pose: { ...place, y: 0, pitch: 0, roll: 0 }, groundAt: () => -ANCHOR_CABLE }): void {
+  /**
+   * Põe velas (com o vento do lugar e do rumo do navio), timão, luminárias, âncora e cabrestante como estão no instante
+   * `t`. `mooring` diz onde está o fundo, para a âncora, e `damage`, o que está quebrado.
+   */
+  pose(controls: ShipControls, place: ShipPlace, t: number, mooring: Mooring = { pose: { ...place, y: 0, pitch: 0, roll: 0 }, groundAt: () => -ANCHOR_CABLE }, damage: RigLook | null = null): void {
     const { poses } = this;
     const { masts, jib } = this.config;
     const wind = relativeWind(place, t);
     const trims = trimsAt(controls, masts, place, t);
+    const falls = masts.map((_, i) => (damage ? fallAt(damage.masts[i], t) : 0));
+    /** Onde a queda pôs o mastro. */
+    const fallen = falls.map((fall, i) => {
+      this.sides[i] = damage?.masts[i].fell?.side ?? this.sides[i];
+      return isGone(fall) ? NOWHERE : mastPose(this.stands[i], this.sides[i], fall);
+    });
+    const settle = (part: string, mast: number, pose: Matrix4) => {
+      poses.move(part, pose);
+      poses.set(part, 'gone', isAdrift(falls[mast]) ? 1 : 0);
+    };
     masts.forEach((mast, i) => {
+      const { square } = this.stands[i];
       const open = sailAt(controls, i, t);
-      const angle = sailAngle(controls, masts, i, t);
-      poses.move(yardsPart(i), yardTurn(mast, this.shape.z(mast.s), angle));
-      poses.blow(yardsPart(i), billowOf(mast.sails[0].type === 'square', trims[i], angle, wind, t));
-      poses.set(yardsPart(i), 'open', open);
+      const angle = fallingAngle(mast, sailAngle(controls, masts, i, t), this.sides[i], falls[i]);
+      settle(mastPart(i), i, fallen[i]);
+      settle(yardsPart(i), i, yardTurn(mast, this.stands[i].z, angle).premultiply(fallen[i]));
+      poses.blow(yardsPart(i), billowOf(square, trims[i], angle, wind, t));
+      poses.set(yardsPart(i), 'open', open * canvasLeft(falls[i]));
       runHalyard(poses, i, open);
+      poses.move(halyardPart(i), isGone(falls[i]) ? NOWHERE : UNMOVED);
       runBraces(poses, i, yardAt(controls, i, t));
     });
     if (jib) {
-      poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t));
+      settle(JIB_PART, this.foremast, fallen[this.foremast]);
+      poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t) * canvasLeft(falls[this.foremast]));
       poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
     }
-    poseVanes(poses, this.vanes, wind, t);
+    poseVanes(poses, this.vanes, wind, t, ({ mast, ride }) => (ride && !isAdrift(falls[mast]) ? ridePose(fallen[mast], ride.top, ride.along) : ride ? NOWHERE : fallen[mast]));
     this.lamps.update(controls.lamps, poses);
     poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
     const depth = anchorAt(controls, t);

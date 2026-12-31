@@ -32,6 +32,9 @@ export interface RigLook {
   readonly helm: { readonly broken: boolean };
 }
 
+export const SOUND_MAST: MastLook = { hits: 0, fell: null, raisedAt: null, yard: false };
+export const intactRig = (masts: number): RigLook => ({ masts: Array.from({ length: masts }, () => SOUND_MAST), helm: { broken: false } });
+
 /** Onde o mastro está na queda, em segundos dela: 0 de pé, `FALL_TIME` sumido. O conserto refaz o caminho ao contrário. */
 export function fallAt({ fell, raisedAt }: Pick<MastLook, 'fell' | 'raisedAt'>, t: number): number {
   if (raisedAt !== null && raisedAt >= (fell?.at ?? raisedAt)) return (1 - clamp((t - raisedAt) / RAISE_TIME, 0, 1)) * FALL_TIME;
@@ -86,13 +89,18 @@ export const restAngle = ({ y, rail, beam, length, radius }: MastStand): number 
 /** Quanto do tombo já foi, de 0 a 1: começa devagar e acelera, como o que cai. */
 const toppled = (fall: number): number => clamp((fall - SNAP_END) / (TOPPLE_END - SNAP_END), 0, 1) ** 2.2;
 
+/** Quanto do giro sobra na vela que não é redonda, com o mastro na amurada. A ponta de vante da latina sobe, e passa por cima do timoneiro. */
+const RESTING = { gaff: 0, lateen: 0.2 } as const;
+
 /**
  * Giro das velas de um mastro que cai para `side`, a partir de `angle`. No estalo, a redonda volta ao meio, e a retranca
  * das outras vai ao limite do bordo da queda, para longe do timoneiro. Depois, a retranca bate na amurada, que a empurra
  * de volta ao eixo do navio: sem isso, ela furaria o convés.
  */
-export function fallingAngle(square: boolean, swing: number, angle: number, side: 1 | -1, fall: number): number {
-  return lerp(angle, square ? 0 : side * swing, smooth(fall / SNAP_END)) * (square ? 1 : 1 - toppled(fall));
+export function fallingAngle({ sails: [{ type }], swing }: Pick<MastConfig, 'sails' | 'swing'>, angle: number, side: 1 | -1, fall: number): number {
+  const square = type === 'square';
+  const braced = lerp(angle, square ? 0 : side * swing, smooth(fall / SNAP_END));
+  return square ? braced : braced * lerp(1, RESTING[type], Math.min(toppled(fall) * 1.3, 1));
 }
 
 /** Quanto das velas resta aberto: o pano despenca com as adriças, antes de encostar no convés. */
