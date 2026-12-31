@@ -4,7 +4,7 @@ Cada fase vira uma branch `feat/<...>` e cada task vira um commit. No fim, as fa
 
 Ordem das branches: `feat/017-contract` parte da base. Dela partem, **em paralelo**, `feat/017-session-core`, `feat/017-backend` e `feat/017-fleet`. `feat/017-lobby` parte da junção de `feat/017-session-core` e `feat/017-backend`. `feat/017-shared-ship` parte da junção de `feat/017-lobby` e `feat/017-fleet`. `feat/017-crew-combat` parte de `feat/017-shared-ship`. `feat/017-deploy` parte de `feat/017-backend`, **em paralelo** com as três últimas.
 
-A fase 3 usa o Java 25 já instalado com o Android Studio, fora do `PATH`. **Antes da fase 8**, cria os projetos e segredos listados no `context.md`. As demais fases não dependem de conta nenhuma.
+A fase 3 usa o Java 25 já instalado com o Android Studio, fora do `PATH`. **Antes da fase 8**, o usuário cria os projetos e segredos listados no `context.md`. As demais fases não dependem de conta nenhuma.
 
 Em `src/net/`, `server/` e `firebase/`, os testes são escritos antes da implementação e entram no mesmo commit ou em um anterior. Na fase 4, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas.
 
