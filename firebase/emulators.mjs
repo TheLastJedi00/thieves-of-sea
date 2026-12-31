@@ -44,7 +44,7 @@ function main(commands) {
   if (commands.length === 0) throw new Error('Diga o que rodar com os emuladores de pé');
   const env = javaEnv();
   if (spawnSync('firebase --version', { env, shell: true }).status !== 0) throw new Error('Falta a CLI do Firebase: npm install -g firebase-tools');
-  const child = spawn(`firebase emulators:exec --project ${PROJECT} --log-verbosity QUIET "${commands.join(' && ')}"`, { cwd: root, env, shell: true, stdio: 'inherit' });
+  const child = spawn(`firebase emulators:exec --only auth,database,firestore --project ${PROJECT} --log-verbosity QUIET "${commands.join(' && ')}"`, { cwd: root, env, shell: true, stdio: 'inherit' });
   child.on('exit', (code) => process.exit(code ?? 1));
 }
 
