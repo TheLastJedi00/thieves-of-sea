@@ -26,6 +26,22 @@ describe('espaço do navio', () => {
     }
   });
 
+  it('a água a bordo desce o navio, sem mexer no balanço nem na rota', () => {
+    const floating = { length: 12, beam: 4.4, lag: 0.3 };
+    const dry: Heading = { course, sea: steadySea('storm') };
+    let state = dry;
+    const [frame, reference] = [shipFrame('a', floating, () => state), shipFrame('a', floating, () => dry)];
+    for (const draught of [0.2, 0.7, 0]) {
+      state = { ...dry, flood: { damage: null!, fireOutAt: Infinity, draughtAt: (t) => draught + 0.01 * (t - NOW), surfaceAt: () => 0, shownAt: () => 0 } };
+      for (let i = 0; i < 90; i++) {
+        const t = NOW + i / 57;
+        const [sunk, afloat] = [frame.poseAt(t), reference.poseAt(t)];
+        expect(sunk.y).toBeCloseTo(afloat.y - draught - 0.01 * (t - NOW), 9);
+        expect({ ...sunk, y: 0 }).toEqual({ ...afloat, y: 0 });
+      }
+    }
+  });
+
   it('a rota nova vale na hora, sem salto de pose, também na parada de um encalhe', () => {
     const floating = { length: 12, beam: 4.4, lag: 0.3 };
     let state: Heading = { course, sea: steadySea('open') };

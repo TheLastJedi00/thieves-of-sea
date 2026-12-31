@@ -32,7 +32,8 @@ export class HullSpray {
   private launch(ship: SplashingShip, sea: SeaState, { point, tick, strength, seed }: Slam): void {
     const time = tick * SLAM_TICK;
     const place = courseAt(ship.course, time);
-    const pose = shipPose(ship.hull, place, sea, time);
+    const afloat = shipPose(ship.hull, place, sea, time);
+    const pose = { ...afloat, y: afloat.y - (ship.draughtAt?.(time) ?? 0) };
     const p = ship.points[point];
     const n = ship.outward[point];
     const from = shipPoint(pose, p.x, p.y, p.z);
