@@ -23,7 +23,7 @@ export interface ShipControls {
 }
 
 export const SAIL_SPEC: WorkSpec = { min: 0, max: 1, stops: [0.5], pause: 0.5 };
-const yardSpec = ({ ideal }: Yard): WorkSpec => ({ min: -1, max: 1, stops: [ideal], pause: 0.5 });
+export const yardSpec = ({ ideal }: Yard): WorkSpec => ({ min: -1, max: 1, stops: [ideal], pause: 0.5 });
 export const HELM_SPEC: WorkSpec = { min: -1, max: 1, stops: [0], pause: 0.4 };
 export const ANCHOR_SPEC: WorkSpec = { min: 0, max: 1, stops: [], pause: 0 };
 
