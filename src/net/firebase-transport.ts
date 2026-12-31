@@ -46,7 +46,10 @@ export class FirebaseTransport implements Transport {
       const value = it.val() as Json;
       for (const receive of [...this.receiveListeners]) receive(path, value);
       listener(value);
-    }, () => this.refused(`ler ${path}`));
+    }, () => {
+      this.refused(`ler ${path}`);
+      listener(null);
+    });
   }
 
   read(path: string): Promise<Json> {

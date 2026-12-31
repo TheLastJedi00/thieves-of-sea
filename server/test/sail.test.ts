@@ -315,7 +315,7 @@ describe('no mar', () => {
     const sessions = await Promise.all(clients.map((transport, i) => openSession({ transport, map: sailing.map, uid: it.accounts[i].uid, connection: `aba${i}`, deviceNow: () => Date.now(), modelOf })));
     expect(sessions.map(({ seat, slot }) => [seat, slot])).toEqual([[0, 0], [1, 0]]);
     expect(sessions[0].ships).toHaveLength(1);
-    expect(clients.flatMap(({ refused }) => refused)).toEqual([]);
+    expect(clients.flatMap(({ refusals }) => refusals)).toEqual([]);
     await bench.call('POST', `crews/${it.reply.code}/dock`, it.accounts[0]);
     const ended = Date.now() + 3000;
     while (sessions.some(({ status }) => status !== 'ended') && Date.now() < ended) await new Promise((resolve) => setTimeout(resolve, 20));

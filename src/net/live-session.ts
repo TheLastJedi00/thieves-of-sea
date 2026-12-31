@@ -31,11 +31,11 @@ import { metered, TrafficMeter, type TrafficReport } from './traffic';
 import { SERVER_TIME, type Changes, type Transport, type Unsubscribe } from './transport';
 import { Topic, Wire } from './wire';
 
-/** Prazos no relógio do aparelho, em milissegundos: queda que se avisa, aba escondida, ninguém nos comandos e o aviso disso. */
-const NOTICE_TIME = 2000;
-const HIDDEN_TIME = 5 * 60_000;
-const IDLE_TIME = 15 * 60_000;
-const IDLE_WARNING = 60_000;
+/** Prazos no relógio do aparelho, em milissegundos: queda que se avisa, aba escondida, ninguém nos comandos e o aviso disso. Valem também no cais. */
+export const NOTICE_TIME = 2000;
+export const HIDDEN_TIME = 5 * 60_000;
+export const IDLE_TIME = 15 * 60_000;
+export const IDLE_WARNING = 60_000;
 /** Por quanto tempo o lugar fica guardado. */
 const SEAT_TIME = 10 * 60_000;
 /** Em segundos: espera pela ordem de soltar a âncora, e intervalos da vista da mesa, do lugar no mapa e do conserto das mãos. */

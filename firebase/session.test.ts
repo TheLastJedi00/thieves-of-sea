@@ -177,3 +177,12 @@ it('a queda apaga presença, mãos, posto e concessão, e a volta é aceita', as
   expect(m.lease(0).read(await bench.peek(m.lease(0).path))?.seat).toBe(1);
   expect(refusals()).toEqual([]);
 });
+
+it('quem perde o lugar, ou o navio, fica sabendo, mesmo sem poder mais ler o mapa', async () => {
+  const [, bia, caio] = sailors;
+  const reasonOf = ({ events }: Sailor) => events.flatMap((it) => (it.kind === 'ended' ? [it.reason] : []));
+  await bench.put({ [m.ship(1).path]: null, [m.player('caio').path]: null });
+  await until('o fim da viagem', () => caio.session.status === 'ended');
+  expect(['docked', 'expired']).toContain(reasonOf(caio)[0]);
+  expect(bia.session.status).toBe('online');
+});
