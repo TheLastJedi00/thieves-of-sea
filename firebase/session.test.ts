@@ -79,7 +79,7 @@ afterAll(async () => {
 });
 
 /** O que se recusou, fora a queda registrada para o timão que já era de outra: a disputa perdida. */
-const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refused.map((it) => `${uid}: ${it}`)).filter((it) => it !== `ana: ao cair, ${m.post(0, 'helm').path}`);
+const refusals = (): string[] => sailors.flatMap(({ uid, client }) => client.refusals.map((it) => `${uid}: ${it}`)).filter((it) => it !== `ana: ao cair, ${m.post(0, 'helm').path}`);
 
 it('viagem, controles, mãos, itens, canhões, mesa e farol: as regras aceitam tudo o que a sessão grava', async () => {
   const [ana, bia, caio] = sailors;
@@ -176,4 +176,13 @@ it('a queda apaga presença, mãos, posto e concessão, e a volta é aceita', as
   // A concessão da outra não caiu com a queda desta.
   expect(m.lease(0).read(await bench.peek(m.lease(0).path))?.seat).toBe(1);
   expect(refusals()).toEqual([]);
+});
+
+it('quem perde o lugar, ou o navio, fica sabendo, mesmo sem poder mais ler o mapa', async () => {
+  const [, bia, caio] = sailors;
+  const reasonOf = ({ events }: Sailor) => events.flatMap((it) => (it.kind === 'ended' ? [it.reason] : []));
+  await bench.put({ [m.ship(1).path]: null, [m.player('caio').path]: null });
+  await until('o fim da viagem', () => caio.session.status === 'ended');
+  expect(['docked', 'expired']).toContain(reasonOf(caio)[0]);
+  expect(bia.session.status).toBe('online');
 });

@@ -27,7 +27,7 @@ export interface Transport {
   /** Primeira estimativa da hora do servidor menos a do aparelho, em milissegundos. Erra com o atraso da conexão. */
   readonly serverOffset: number;
 
-  /** Escuta um caminho: chama com o valor de agora e a cada mudança, já com o que este cliente gravou e ainda não foi confirmado. */
+  /** Escuta um caminho: chama com o valor de agora e a cada mudança, já com o que este cliente gravou e ainda não foi confirmado. Quem perde o direito de ler passa a ver o caminho vazio. */
   watch(path: string, listener: (value: Json) => void): Unsubscribe;
   /** O valor no servidor. */
   read(path: string): Promise<Json>;

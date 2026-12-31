@@ -2,7 +2,7 @@
 export const SEA_EPOCH = Date.UTC(2026, 0, 1);
 
 /** Hora do sistema com fração de milissegundo: `Date.now()` anda em passos inteiros. */
-const systemTime = (): number => performance.timeOrigin + performance.now();
+export const systemTime = (): number => performance.timeOrigin + performance.now();
 
 /**
  * Relógio absoluto do mar. Tudo em `src/sea` recebe o tempo por parâmetro; só esta classe lê

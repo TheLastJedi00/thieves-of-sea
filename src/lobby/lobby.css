@@ -1,0 +1,430 @@
+/* A entrada e o cais: um pergaminho pregado numa tábua, sobre o mar do jogo. */
+.lobby {
+  --wood: #6d4a2b;
+  --wood-dark: #3e2817;
+  --brass: #dba63a;
+  --edge: 3px solid var(--ink);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  justify-items: start;
+  overflow-y: auto;
+  padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 16px) calc(var(--safe-left) + clamp(16px, 7vw, 96px));
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: linear-gradient(90deg, rgba(42, 29, 20, 0.62), rgba(42, 29, 20, 0.12) 75%);
+}
+
+.lobby-sheet {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  width: min(440px, 100%);
+  padding: 24px;
+  /* Pregos nos cantos. */
+  background:
+    linear-gradient(var(--ink) 0 0) 6px 6px / 6px 6px no-repeat,
+    linear-gradient(var(--ink) 0 0) right 6px top 6px / 6px 6px no-repeat,
+    linear-gradient(var(--ink) 0 0) left 6px bottom 6px / 6px 6px no-repeat,
+    linear-gradient(var(--ink) 0 0) right 6px bottom 6px / 6px 6px no-repeat,
+    var(--parchment);
+  border: 6px solid var(--wood);
+  outline: var(--edge);
+  box-shadow: 9px 9px 0 rgba(42, 29, 20, 0.55);
+}
+
+.lobby h1,
+.lobby h2,
+.lobby p,
+.lobby ol {
+  margin: 0;
+}
+
+.lobby h1:focus {
+  outline: none;
+}
+
+.lobby h2 {
+  font-size: 14px;
+}
+
+.lobby small {
+  font-size: 13px;
+}
+
+.lobby .pixels {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* Cada pixel do letreiro tem 2 px na tela, ou 3 no nome do jogo. */
+.lobby h1 .pixels {
+  width: calc(var(--w) * 2px);
+  max-width: 100%;
+}
+
+.lobby-name .pixels {
+  width: calc(var(--w) * 3px) !important;
+}
+
+.lobby button,
+.lobby input {
+  min-height: 48px;
+  font: inherit;
+  color: var(--ink);
+  border: var(--edge);
+  border-radius: 0;
+}
+
+.lobby button {
+  padding: 8px 16px;
+  font-weight: 700;
+  background: var(--parchment-dark);
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lobby button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.lobby .lobby-main {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
+.lobby .lobby-quiet {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lobby .lobby-danger {
+  color: var(--accent);
+}
+
+.lobby button:disabled {
+  color: rgba(42, 29, 20, 0.7);
+  background: none;
+  border-style: dashed;
+  box-shadow: none;
+  cursor: default;
+}
+
+.lobby :is(button, input):focus-visible {
+  outline: 3px solid #1f6f8f;
+  outline-offset: 3px;
+}
+
+.lobby input {
+  width: 100%;
+  padding: 8px 12px;
+  background: #fbf4df;
+  -webkit-user-select: text;
+  user-select: text;
+  /* Menor que isto, o iPhone aproxima a página ao tocar no campo. */
+  font-size: 16px;
+}
+
+.lobby .lobby-code-field {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+
+.lobby-form {
+  display: grid;
+  gap: 8px;
+}
+
+.lobby-form label {
+  font-weight: 700;
+}
+
+.lobby-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.lobby-choices {
+  display: grid;
+  gap: 12px;
+}
+
+.lobby .lobby-corner {
+  position: fixed;
+  top: calc(var(--safe-top) + 16px);
+  right: calc(var(--safe-right) + 16px);
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--parchment);
+}
+
+.lobby-error {
+  padding: 8px 12px;
+  color: var(--accent);
+  border-left: 6px solid var(--accent);
+}
+
+.lobby-done {
+  padding: 8px 12px;
+  border-left: 6px solid var(--brass);
+}
+
+.lobby-toast:empty {
+  display: none;
+}
+
+.lobby-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 16px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  color: var(--parchment);
+  background: var(--ink);
+}
+
+/* Navios. */
+.lobby-ships {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.lobby .lobby-ships button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 4px;
+  font-weight: 400;
+  color: var(--parchment);
+  background: #35677c;
+}
+
+.lobby .lobby-ships button[aria-checked='true'] {
+  background: #1d4356;
+  box-shadow: inset 0 0 0 3px var(--brass), 3px 3px 0 var(--ink);
+}
+
+.lobby .lobby-ships button:disabled:not([aria-checked='true']) {
+  color: var(--ink);
+  background: none;
+}
+
+.lobby .lobby-ships button:disabled:not([aria-checked='true']) .pixels {
+  opacity: 0.45;
+}
+
+.lobby-ships .pixels {
+  width: 76px;
+}
+
+/* Cais. */
+.lobby-dock .lobby-sheet {
+  width: min(760px, 100%);
+}
+
+div.lobby-dock:not(.lobby) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 24px;
+}
+
+.lobby section {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.lobby .lobby-wide {
+  grid-column: 1 / -1;
+}
+
+.lobby-invite {
+  display: grid;
+  gap: 12px;
+}
+
+/* As bandeiras pendem de um cabo. */
+.lobby-hoist {
+  display: flex;
+  justify-content: space-between;
+  max-width: 300px;
+  padding-top: 5px;
+  background: linear-gradient(var(--ink) 0 0) 0 2px / 100% 3px no-repeat;
+}
+
+.lobby-hoist span {
+  display: grid;
+  justify-items: center;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.lobby-hoist .pixels {
+  width: 42px;
+}
+
+.lobby-roll {
+  padding: 0;
+  list-style: none;
+}
+
+.lobby-roll li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  border-bottom: 2px solid var(--parchment-dark);
+}
+
+.lobby-roll li span {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lobby-roll .away span,
+.lobby-roll .free {
+  font-weight: 400;
+  color: #6b5744;
+}
+
+/* Dois progressos. */
+.lobby-choice .lobby-sheet {
+  width: min(640px, 100%);
+}
+
+.lobby-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+
+.lobby-pair .lobby-progress {
+  padding: 12px;
+  border: 3px dashed var(--ink);
+}
+
+.lobby-progress strong {
+  font-size: 18px;
+}
+
+/* No mar e sozinho, sobra só um botão, e o resto da tela é do jogo. */
+.lobby-sea,
+.lobby-solo {
+  pointer-events: none;
+}
+
+.lobby-sea:not(.lobby-open),
+.lobby-solo {
+  overflow: hidden;
+  background: none;
+}
+
+.lobby-sea .lobby-sheet > *,
+.lobby-solo .lobby-sheet > * {
+  pointer-events: auto;
+}
+
+.lobby-sea.lobby-open {
+  pointer-events: auto;
+}
+
+:is(.lobby-sea:not(.lobby-open), .lobby-solo) .lobby-sheet {
+  position: static;
+  width: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+.lobby .lobby-tab {
+  position: fixed;
+  top: calc(var(--safe-top) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  min-height: 44px;
+  font-size: 13px;
+  background: var(--parchment);
+}
+
+.lobby .lobby-status {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--safe-top) + 72px);
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  font-weight: 700;
+  color: var(--parchment);
+  background: var(--accent);
+}
+
+/* Em pé, a folha fica embaixo, perto do polegar. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .lobby {
+    align-items: end;
+    justify-items: stretch;
+    padding-left: calc(var(--safe-left) + 16px);
+    background: linear-gradient(0deg, rgba(42, 29, 20, 0.62), rgba(42, 29, 20, 0.05) 85%);
+  }
+
+  .lobby .lobby-sheet {
+    width: 100%;
+    padding: 18px;
+  }
+
+  .lobby-ships {
+    gap: 8px;
+  }
+}
+
+/* Celular deitado: menos altura, folha mais larga. */
+@media (max-height: 480px) {
+  .lobby {
+    padding-left: calc(var(--safe-left) + 16px);
+  }
+
+  .lobby .lobby-sheet {
+    gap: 10px;
+    padding: 14px 18px;
+  }
+
+  .lobby-choices {
+    gap: 10px;
+  }
+
+  /* Zarpar e sair continuam à mão enquanto o resto rola. */
+  .lobby-dock .lobby-sheet > .lobby-row:last-child {
+    position: sticky;
+    bottom: calc(var(--safe-bottom) * -1 - 16px);
+    padding: 6px 0;
+    background: var(--parchment);
+    border-top: var(--edge);
+  }
+
+  .lobby-name .pixels {
+    width: calc(var(--w) * 2px) !important;
+  }
+}
+
+/* Entrada aberta: os seletores e os medidores do jogo saem de trás dela. */
+#app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) :is(.hud, .interaction, .vitals, .crew-hud) {
+  visibility: hidden;
+}

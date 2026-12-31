@@ -165,3 +165,15 @@ TDD, nos emuladores.
 - **Para a fase 5**: ler `VITE_FIREBASE_CONFIG` (JSON) e `VITE_API_URL` (sem barra no fim). A CSP já libera o login do Google por **janela**, o RTDB e `*.vercel.app`. O emulador só vale no `npm run dev`, que não usa a CSP.
 - `firebase/emulators.mjs` agora sobe só contas, RTDB e Firestore: com o bloco `hosting`, o emulador dele subiria junto.
 - **Falta conferir com as contas**: prévia real na Vercel, permissões mínimas das contas de serviço, cabeçalhos no Hosting real, login do Google sob a CSP, e o código HTTP da cota esgotada. Os workflows só rodam de verdade depois de enviados ao GitHub.
+
+**Fase 5, concluída.** A entrada fica em `src/lobby/`: `lobby.ts` decide as telas, sem DOM nem Firebase; `view.ts` as desenha; `dock.ts` é o cais; `network.ts` traz o SDK, só ao escolher jogar em rede.
+
+- **Para a fase 6**: a sessão chega ao jogo por `GamePort.board(session)` (`src/lobby/port.ts`, feito em `main.ts`) e fica em `boarding.session` (`src/viewer/boarding.ts`), que já acerta o relógio e chama `session.update` a cada quadro, também com a aba escondida. Hoje o navio próprio nasce com o estado da sessão, e daí em diante anda **só na tela de cada um**. Faltam `fleet.sync`, `mates`, ordens, itens, tiros, dano, `killedBy` e o farol.
+- **Um app do Firebase por conexão**, descartado ao fechar: o que uma conexão antiga não gravou nunca chega à seguinte.
+- Quem perde o direito de ler o mapa o vê vazio (`listener(null)`). Sem isso, a sessão de quem foi tirado do navio não acabava.
+- `src/net/names.ts` tem os limites que o modo sozinho usa: importar valores de `schema.ts` no jogo traz o esquema inteiro ao começo.
+- O código fica no endereço (`/?t=`) enquanto se está na tripulação, e recarregar volta a ela.
+- Na entrada sem configuração, só o modo sozinho. `npm run dev` abre direto nele, a não ser com `?t=`.
+- **Bundle**, em KiB com gzip: começo + 12,8 (limite 15), com a tela de entrada; rede, 88,6 (limite 90), dos quais uns 70 são do SDK. **A folga da rede é de 1,4**: o que a fase 6 usar só em rede precisa caber nela, ou o limite muda.
+- **Oscila com a máquina carregada**: em `firebase/session.test.ts`, duas conexões podem disputar a concessão, e a regra nega, como deve, a limpeza de quem perdeu; o teste acusa essa recusa. Falhou 1 vez em 4, junto com a suíte da raiz.
+- **Falta conferir**: celular de verdade, leitor de tela, `navigator.share` e o login do Google fora do emulador.

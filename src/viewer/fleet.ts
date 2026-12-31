@@ -6,7 +6,7 @@ import { toShip, type World } from '../combat/flight';
 import { EMPTY_STOVE } from '../items/galley';
 import type { ShipSlot } from '../net/position';
 import type { ShipState } from '../net/session';
-import { SHIP_SLOTS } from '../net/schema';
+import { SHIP_SLOTS } from '../net/names';
 import type { Vec3 } from '../player/nav';
 import type { SeaState } from '../sea/sea-state';
 import { waterHeight } from '../sea/waves';

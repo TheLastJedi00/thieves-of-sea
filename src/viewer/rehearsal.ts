@@ -1,5 +1,6 @@
 import type { ShipSlot, Posture, Sample } from '../net/position';
-import { CREW_SIZE, type Hand, type Post, type ShipId } from '../net/schema';
+import { CREW_SIZE, type ShipId } from '../net/names';
+import type { Hand, Post } from '../net/schema';
 import type { MateState, ShipState } from '../net/session';
 import { freshItem, type Item } from '../items/items';
 import type { ShipPlace } from '../sea/ship-motion';

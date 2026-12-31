@@ -6,7 +6,7 @@ import { MeshBuilder } from '../core/mesh-builder';
 import { browning } from '../items/galley';
 import { isLit, isMeat, ITEM_KINDS, type ItemKind } from '../items/items';
 import type { ShipSlot } from '../net/position';
-import { CREW_SIZE, SHIP_SLOTS } from '../net/schema';
+import { CREW_SIZE, SHIP_SLOTS } from '../net/names';
 import type { MateState } from '../net/session';
 import type { Ladder } from '../player/ladder';
 import type { Vec3 } from '../player/nav';

@@ -1,9 +1,7 @@
+import { captainOf } from '../../src/net/captaincy';
 import { mapNodes, ROOT, type Berth, type Crew, type CrewMember, type MapSlots, type Presences, type ShipInfo } from '../../src/net/schema';
 import type { ShipSlot } from '../../src/net/position';
 import type { Bank } from './bank';
-
-/** Quem é capitão perde o posto depois de tanto tempo fora. */
-const CAPTAIN_TIME = 30_000;
 
 /** Um navio reservado ou no mar. */
 export interface Mooring {
@@ -92,13 +90,8 @@ export class Survey {
     return Math.max(joinedAt, this.docks.get(crew)?.get(String(place)) ?? 0, ship ? (this.fleets.get(ship.map)?.exits.get(String(seat)) ?? 0) : 0);
   }
 
-  /** Quem manda: o capitão, ou, se ele sumiu, o mais antigo dos presentes. Quem pede conta como presente. */
+  /** Quem manda na tripulação. Quem pede conta como presente. */
   captainOf(id: string, crew: Pick<Crew, 'captain' | 'members'>, caller: string, now: number): string {
-    const captain = crew.members[crew.captain];
-    const away = captain && this.awaySince(id, captain);
-    if (captain && (crew.captain === caller || away === null || now < away + CAPTAIN_TIME)) return crew.captain;
-    const seniors = Object.entries(crew.members).sort(([, a], [, b]) => a.joinedAt - b.joinedAt || a.place - b.place);
-    const present = seniors.find(([uid, member]) => uid === caller || this.awaySince(id, member) === null);
-    return (present ?? seniors[0])?.[0] ?? crew.captain;
+    return captainOf(crew, (member) => this.awaySince(id, member), caller, now);
   }
 }
