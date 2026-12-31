@@ -109,6 +109,12 @@ describe('sessão', () => {
     await fleet.run(1000);
     for (const sailor of [a, b]) expect(sailor.seen('died')).toMatchObject([{ seat: 0, death: { cause: 'ball', by: 7 } }]);
     expect(b.session.mates[0].place?.posture).toBe('down');
+    // Quem volta ainda caído não morre de novo.
+    a.session.close();
+    const { resumed } = await fleet.wait(a.open({ delay: 60 }));
+    expect(resumed.vitals?.death?.cause).toBe('ball');
+    await fleet.run(1000);
+    for (const sailor of [a, b]) expect(sailor.seen('died')).toHaveLength(1);
   });
 
   it('a mesa: a vista é de quem a assumiu, até 2 vezes por segundo, e some com ele', async () => {

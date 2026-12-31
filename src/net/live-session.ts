@@ -160,7 +160,7 @@ class LiveSession implements Session {
   private giving = false;
   private busy = false;
   private seq: number;
-  private died = false;
+  private died: boolean;
   /** O que se publicou por último em cada nó próprio. */
   private readonly told = new Map<string, string>();
   private movedAt = -Infinity;
@@ -175,6 +175,8 @@ class LiveSession implements Session {
     [this.transport, this.meter, this.nodes, this.resumed, this.seq, this.alone] = [transport, meter, nodes, resumed, seq, alone];
     [this.seat, this.slot] = [player.seat, player.ship];
     this.status = alone ? 'alone' : 'online';
+    // Quem volta já caído não morre de novo.
+    this.died = Boolean(resumed.vitals?.death);
     this.activeAt = deviceNow();
     this.clock = new ClockSync(transport, () => nodes.clock(this.seat, this.connection).path, deviceNow);
     this.wire = new Wire(transport, () => seaTime(this.clock.serverNow));
