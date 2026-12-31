@@ -40,7 +40,7 @@ describe.each(HULLS)('Sair do navio que afunda: $name', ({ config, shape, layout
     for (const spot of spots) {
       if (!spot.room) continue;
       const body = abandon(standing(spot), ship, sea, T + STAGES.leave);
-      expect(body).toMatchObject({ frame: 'ship-0', mode: 'walk', grounded: true, yaw: 1 });
+      expect(body).toMatchObject({ frame: 'ship-0', mode: 'walk', grounded: true });
       expect(inside(body)).toBeNull();
       expect(overlaps(nav, body.x, body.z, body.y)).toBe(false);
       expect(ceilingAt(nav, body.x, body.z, body.y, 0.3)).toBe(Infinity);

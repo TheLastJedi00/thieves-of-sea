@@ -64,7 +64,9 @@ export function abandon(body: Body, ship: Sinking, sea: Sea, t: number): Body {
   if (body.mode === 'ladder' || elapsed >= STAGES.gone) return overboard(body, ship, sea, t);
   if (ship.roomAt(body) !== null) {
     const { x, y, z } = openDeck(ship, body);
-    return { ...createBody(body.frame, x, y, z, body.yaw), pitch: body.pitch };
+    const [dx, dz] = [x - body.x, z - body.z];
+    // De costas para o cômodo: quem sai vê o convés, e não a parede.
+    return createBody(body.frame, x, y, z, Math.hypot(dx, dz) < 1 ? body.yaw : Math.atan2(-dx, -dz));
   }
   const feet = toWorld(ship.frame.poseAt(t), body);
   return sea.waterAt(feet.x, feet.z, t) - feet.y >= SWIM_FROM ? overboard(body, ship, sea, t) : body;
