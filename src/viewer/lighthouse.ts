@@ -39,7 +39,7 @@ interface Eye {
 
 /** O Farol do Norte, como se vê: o estado do mapa e a luz dele em cada quadro. */
 export class Lighthouse {
-  /** Quando foi aceso, no relógio do mar. */
+  /** Quando foi aceso, no relógio do mar, como a sessão o diz. */
   litAt: LitAt = null;
   /** Vazia com ele apagado ou longe demais. */
   beacons: readonly LighthouseBeacon[] = [];

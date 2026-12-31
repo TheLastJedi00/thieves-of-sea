@@ -144,7 +144,8 @@ export class Deckhand {
     const { litAt } = this.lighthouse;
     const tended = tendBeacon(this.tending, litAt, this.grip.item ? 'item' : 'free', { target, ...hands.interact }, t);
     this.tending = tended.task;
-    this.lighthouse.litAt = tended.litAt;
+    // Dois ao mesmo tempo: vale o instante de quem chegou antes, e ele chega pela sessão.
+    if (tended.litAt !== litAt) void this.session?.lightBeacon();
   }
 
   /** Uma queda da rede leva os postos: quem já não o tem no navio o larga. */

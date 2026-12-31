@@ -163,6 +163,17 @@ describe('mãos na sessão', () => {
     expect(other.own.chart.markers).toHaveLength(1);
   });
 
+  it('a luminária e o farol acendem para todos', async () => {
+    const { mates, run } = await crew();
+    const lit = mates[0].own.controls.lamps[0];
+    mates[0].frame('lamp', 0, E);
+    mates[1].frame('beacon', 0, E);
+    await run(4000, (mate, i) => mate.frame(i === 1 ? 'beacon' : null, 0, i === 1 ? HOLD : NO_ACTIONS));
+    expect(mates.map(({ own }) => own.controls.lamps[0])).toEqual([!lit, !lit]);
+    expect(mates[0].tower.litAt).not.toBeNull();
+    expect(mates[1].tower.litAt).toBe(mates[0].tower.litAt);
+  });
+
   it('quem perde o posto numa queda o larga ao voltar', async () => {
     const { net, mates, run } = await crew();
     mates[0].frame('helm', 0, E);

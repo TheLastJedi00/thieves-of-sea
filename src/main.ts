@@ -232,6 +232,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const { session } = boarding;
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
+  lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
   const { object: ship, data } = own;
   floatVessel(own, now);
