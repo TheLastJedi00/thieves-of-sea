@@ -8,7 +8,7 @@ import { TestClient } from './client';
 const RULES = JSON.stringify({ rules: { open: { '.read': true, '.write': true }, closed: { '.read': true, '.write': false } } });
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function open(): Promise<Omit<TransportBench, 'connect'> & { connect(id: string): TestClient }> {
+async function open(): Promise<Omit<TransportBench, 'connect'> & { connect(id: string, page?: EventTarget): TestClient }> {
   const bench = await RulesBench.open('transporte', RULES);
   await bench.clear();
   const clients: TestClient[] = [];
@@ -16,8 +16,8 @@ async function open(): Promise<Omit<TransportBench, 'connect'> & { connect(id: s
   return {
     root: 'open',
     forbidden: 'closed/x',
-    connect: (id) => {
-      clients.push(new TestClient(bench, id));
+    connect: (id: string, page?: EventTarget) => {
+      clients.push(new TestClient(bench, id, page));
       return clients.at(-1)!;
     },
     // Cada cliente faz idas e voltas: o que estava a caminho chega antes da resposta delas.
@@ -72,6 +72,26 @@ describe('transporte do Firebase', () => {
     const pending = [a.read('open/x'), a.write({ 'open/x': 1 }), a.transact('open/x', () => 1)].map((it) => expect(it).rejects.toBeInstanceOf(LostError));
     a.close();
     await Promise.all(pending);
+    await bench.close();
+  });
+
+  it('a página que se deixa por outra solta a conexão, e a retoma se voltar', async () => {
+    const bench = await open();
+    const page = new EventTarget();
+    const [a, b] = [bench.connect('a', page), bench.connect('b')];
+    await a.write({ 'open/a': true });
+    await a.onDisconnect({ 'open/a': null });
+    page.dispatchEvent(new Event('pagehide'));
+    await wait(300);
+    expect([a.status, await b.read('open/a')]).toEqual(['offline', null]);
+    page.dispatchEvent(new Event('pageshow'));
+    expect(await a.read('open/a')).toBeNull();
+    expect(a.status).toBe('online');
+    // Encerrada, ela não volta.
+    a.close();
+    page.dispatchEvent(new Event('pageshow'));
+    await wait(300);
+    expect(a.status).toBe('closed');
     await bench.close();
   });
 
