@@ -80,16 +80,17 @@ export class ShipParts {
     return { ...aimOf(cannon, this.config.cannons.traverse, t), recoil: recoilAt(cannon, t) };
   }
 
-  /** Fogo, panela e a carne que assa, com a cor do ponto. */
-  poseStove(stove: Stove, t: number): void {
+  /** Fogo, panela e a carne que assa, com a cor do ponto. `outAt`: quando a água apagou o fogo. */
+  poseStove(stove: Stove, t: number, outAt = Infinity): void {
     const { poses } = this;
     const spot = this.layout.holdProps.find(({ kind }) => kind === 'stove')!;
-    const meat = roasting(stove, t);
+    const meat = roasting(stove, t, outAt);
     // A panela sai, recebe a carne no meio do caminho e volta.
     const u = meat ? 1 - (stove.since - t) / PAN_TIME : 1;
     const pan = panPose(spot, u);
     poses.move(PAN_PART, pan);
     poses.set(FIRE_PART, 'slide', fireSlide(t));
+    poses.move(FIRE_PART, t < outAt ? IN_PLACE : NOWHERE);
     poses.set(FIRE_PART, 'open', 1);
     for (const kind of MEATS) {
       const here = meat?.kind === kind && u > 0.4;

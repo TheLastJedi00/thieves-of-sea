@@ -312,7 +312,7 @@ stage.onUpdate((dt) => {
   const { grip, operator } = deckhand;
   data.parts.highlight(target);
   poseVessel(own, now);
-  data.parts.poseStove(own.gear.stove, now);
+  data.parts.poseStove(own.gear.stove, now, own.flood?.fireOutAt);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
@@ -331,7 +331,7 @@ stage.onUpdate((dt) => {
   chartView!.visible = deck === own && room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
-  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label);
+  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
@@ -432,7 +432,7 @@ async function sailAlone(id: string): Promise<void> {
   // Fica fora do começo, que só desenha o navio parado.
   const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
-  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED }, server);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);

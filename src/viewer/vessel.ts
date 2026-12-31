@@ -85,7 +85,7 @@ export function poseVessel(ship: Vessel, t: number): void {
 }
 
 /** O navio, como o combate o vê. */
-export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, poseAt: ship.frame.poseAt });
+export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, fireOutAt: ship.flood?.fireOutAt, poseAt: ship.frame.poseAt });
 
 /** O navio, como a detecção de impactos o vê. */
 export function splashing({ object, frame, voyage, flood, data: { length, beam, motion } }: Vessel): SplashingShip {

@@ -43,12 +43,18 @@ export function browning({ kind, cooked }: Meat): number {
 /** Põe a carne no forno; `null` se ele está ocupado. */
 export const cook = (stove: Stove, meat: Meat, t: number): Stove | null => (stove.meat ? null : { meat, since: t + PAN_TIME });
 
-/** A carne que está no forno, assada até `t`. */
-export const roasting = ({ meat, since }: Stove, t: number): Meat | null => meat && { ...meat, cooked: meat.cooked + Math.max(t - since, 0) };
+/** A carne que está no forno, assada até `t`. `outAt`: quando a água no porão apagou o fogo (`Flood.fireOutAt`). */
+export const roasting = ({ meat, since }: Stove, t: number, outAt = Infinity): Meat | null => meat && { ...meat, cooked: meat.cooked + Math.max(Math.min(t, outAt) - since, 0) };
+
+/** Grava o que já assou até `t`: faça isto antes de mudar a água a bordo, porque `outAt` só vale até ali. */
+export function rest(stove: Stove, t: number, outAt = Infinity): Stove {
+  const meat = roasting(stove, t, outAt);
+  return meat && t > stove.since ? { meat, since: t } : stove;
+}
 
 /** Tira a carne, que guarda o tempo já passado e continua dali se voltar. */
-export function takeOut(stove: Stove, t: number): { stove: Stove; meat: Meat } | null {
-  const meat = roasting(stove, t);
+export function takeOut(stove: Stove, t: number, outAt = Infinity): { stove: Stove; meat: Meat } | null {
+  const meat = roasting(stove, t, outAt);
   return meat && { stove: EMPTY_STOVE, meat };
 }
 

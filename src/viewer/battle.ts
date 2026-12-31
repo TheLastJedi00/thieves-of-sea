@@ -29,6 +29,8 @@ export interface FightingShip {
   readonly object: Object3D;
   readonly data: ShipUserData;
   readonly gear: Gear;
+  /** Quando a água apagou o fogão. */
+  readonly fireOutAt?: number;
   poseAt(t: number): ShipPose;
 }
 
@@ -215,6 +217,8 @@ export class Battle {
       }
       if (cannon.load && isLit(cannon.load.ammo)) this.sparks(ship, muzzleOf(gun, data.parts.gunPose(cannon, t)).position, t, i + 50);
     });
+    // Fogo apagado não solta fumaça.
+    if (t >= (ship.fireOutAt ?? Infinity)) return;
     const meat = roasting(gear.stove, t);
     const point = donenessOf(meat ?? { kind: 'pork', cooked: 0 });
     if (point !== 'done' && point !== 'burnt') return;

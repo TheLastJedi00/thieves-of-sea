@@ -25,6 +25,8 @@ export class GearDesk {
     private readonly slot: ShipSlot,
     private readonly seat: number,
     stores: StockConfig,
+    /** Quando a água no porão apagou o fogão. */
+    private readonly fireOutAt: () => number = () => Infinity,
   ) {
     this.full = fullStock(stores).fresh;
   }
@@ -75,7 +77,7 @@ export class GearDesk {
       case 'takeRoast': {
         let meat: Meat | undefined;
         const taken = await this.change(nodes.stove(slot), (stove) => {
-          const out = takeOut(stove ?? EMPTY_STOVE, t);
+          const out = takeOut(stove ?? EMPTY_STOVE, t, this.fireOutAt());
           meat = out?.meat;
           return out?.stove;
         });

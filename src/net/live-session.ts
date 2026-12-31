@@ -59,6 +59,8 @@ export interface SessionOptions {
   /** O mar imposto pelo painel de desenvolvimento. */
   sea?(): SeaState;
   readonly seabed?: Seabed;
+  /** Quando a água no porão apagou o fogão do navio deste jogador, em segundos do relógio do mar. */
+  fireOutAt?(): number;
   /** Sem rede: um jogador só, sempre responsável, e nada encerra a sessão. */
   readonly alone?: boolean;
 }
@@ -183,7 +185,7 @@ class LiveSession implements Session {
     this.waterAt = (x, z, t) => waterHeight(sea(), x, z, t);
     this.frameOf = (ship) => (ship === null ? WORLD : (this.links.get(ship)?.frame ?? null));
     this.own = this.addShip(this.slot, berth);
-    this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores);
+    this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, options.fireOutAt);
     this.lease = new LeaseKeeper(transport, nodes.lease(this.slot), this.seat, () => this.clock.serverNow);
     this.captain = new Captain(this.wire, nodes, this.own, {
       seabed,

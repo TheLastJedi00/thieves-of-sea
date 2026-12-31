@@ -50,6 +50,8 @@ export interface SoloOptions {
   modelOf(ship: ShipId): ShipModel;
   sea?(): SeaState;
   readonly seabed?: Seabed;
+  /** Quando a água no porão apagou o fogão. */
+  fireOutAt?(): number;
 }
 
 /** O jogo sozinho: a mesma sessão, com um jogador e nenhuma conexão. `server`: o banco dela, para quem ainda vai mexer nele por fora. */
