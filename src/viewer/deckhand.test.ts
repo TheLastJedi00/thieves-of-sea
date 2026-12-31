@@ -52,7 +52,7 @@ class Mate {
     Object.assign(this.own, stateOf(this.sailor.shipOf()));
     this.tower.litAt = this.sailor.session.lighthouse;
     const target: Target | null = kind && { kind, index, position: { x: 0, y: 0, z: 0 }, room: null, frame: kind === 'beacon' ? 'world' : this.own.frame.id };
-    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false }, this.sailor.t, 0.05);
+    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false, buckets: 0 }, this.sailor.t, 0.05);
     this.deckhand.tend(target, actions, this.sailor.t);
   }
 }

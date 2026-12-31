@@ -9,7 +9,7 @@ import type { Yard } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
 import type { Stove } from '../items/galley';
-import { AMMO, isMeat, ITEM_KINDS, MEATS, type Ammo, type Item, type ItemKind, type Meat } from '../items/items';
+import { AMMO, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type Item, type Meat, type Plank, type StockKind } from '../items/items';
 import type { DamageCause } from '../player/damage';
 import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/vitals';
 import { SEA_EPOCH } from '../sea/clock';
@@ -79,9 +79,12 @@ const yard: Codec<Yard> = as(
 
 const meat: Codec<Meat> = as(tuple(oneOf(MEATS), num(0, 1e6, 3)), ([kind, cooked]) => ({ kind, cooked }), ({ kind, cooked }) => [kind, cooked] as const);
 const ammo: Codec<Ammo> = as(tuple(oneOf(AMMO), nullable(time)), ([kind, litAt]) => ({ kind, litAt }), ({ kind, litAt }) => [kind, litAt] as const);
+const plank: Codec<Plank> = as(tuple(oneOf(['plank'] as const)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
+/** Vazio, só o nome. */
+const bucket: Codec<Bucket> = as(tuple(oneOf(['bucket'] as const), nullable(share)), ([kind, water]) => ({ kind, water: water ?? 0 }), ({ kind, water }) => [kind, water || null] as const);
 const item: Codec<Item> = {
-  write: (value) => (isMeat(value) ? meat.write(value) : ammo.write(value)),
-  read: (raw) => meat.read(raw) ?? ammo.read(raw),
+  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : bucket.write(value)),
+  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw),
 };
 
 // O que cada jogador diz de si.
@@ -391,7 +394,7 @@ export function mapNodes(id: string) {
     helm: (n: ShipSlot) => node(at('c', n, 'h'), work(-1, 1)),
     anchor: (n: ShipSlot) => node(at('c', n, 'a'), work(0, 1)),
 
-    stock: (n: ShipSlot, kind: ItemKind) => node(at('e', n, 's', kind), int(0, MAX_STOCK)),
+    stock: (n: ShipSlot, kind: StockKind) => node(at('e', n, 's', kind), int(0, MAX_STOCK)),
     cooked: (n: ShipSlot) => node(at('e', n, 'k'), list(meat, MAX_COOKED)),
     stove: (n: ShipSlot) => node(at('e', n, 'f'), stove),
     charge: (n: ShipSlot, gun: number) => node(at('e', n, 'c', gun), charge),
@@ -417,7 +420,7 @@ export type MapNodes = ReturnType<typeof mapNodes>;
 export const keyOf = (name: string): string => name.replaceAll('.', '_');
 
 /** Limites que as regras do banco repetem. */
-export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, itemKinds: ITEM_KINDS } as const;
+export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, itemKinds: STOCK_KINDS } as const;
 
 // Tempo.
 /** Hora do servidor, em milissegundos, no relógio do mar, em segundos; e o contrário. */

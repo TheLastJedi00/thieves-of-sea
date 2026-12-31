@@ -8,7 +8,7 @@ import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast,
 import { settleShocks, shakeAt, shockFrom, type Shock } from '../effects/shake';
 import type { Gear } from '../items/crew';
 import { donenessOf, roasting } from '../items/galley';
-import { isLit, isMeat, type Item } from '../items/items';
+import { isAmmo, isLit, type Item } from '../items/items';
 import type { ShotReport } from '../net/schema';
 import type { Spray } from '../ocean/spray';
 import { LATE_HARM, shotHarms, type Blow } from '../player/crossfire';
@@ -162,7 +162,7 @@ export class Battle {
     }
     if (handFuse) this.sparks(own, handFuse, t, 99);
     for (const { position, item, shot } of this.projectiles.at(t)) {
-      if (isMeat(item)) continue;
+      if (!isAmmo(item)) continue;
       this.ticks(RATES.trail, t, (at) => this.effects.emit(trail(position, at, shot.explodesAt !== null, seedOf(at, 3))));
     }
     for (const { key, data } of ships) {
@@ -269,7 +269,7 @@ export class Battle {
   }
 
   private fly(id: string, { item, t, position, velocity }: Flown, from: Omit<Airborne, 'flight' | 'item'>): void {
-    this.projectiles.launch({ id, ammo: isMeat(item) ? 'ball' : item.kind, t, position, velocity, explodesAt: fuseEnd(item) }, item, from);
+    this.projectiles.launch({ id, ammo: isAmmo(item) ? item.kind : 'ball', t, position, velocity, explodesAt: fuseEnd(item) }, item, from);
   }
 
   /** O fim de um voo. */

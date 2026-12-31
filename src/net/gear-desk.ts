@@ -2,7 +2,7 @@ import { IDLE_CANNON, lightFuse, load } from '../combat/cannon';
 import { toggleMarker, type MarkerOutcome } from '../controls/chart-markers';
 import type { ChartView } from '../controls/chart';
 import { cook, EMPTY_STOVE, takeOut } from '../items/galley';
-import { freshItem, fullStock, isLit, isMeat, type Item, type ItemKind, type Meat, type StockConfig } from '../items/items';
+import { freshItem, fullStock, isAmmo, isLit, isMeat, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
 import { refusal, type GearOrder, type GearReply } from '../items/orders';
 import type { ShipSlot } from './position';
 import { LIMITS, settled, type MapNodes, type NodeRef, type Post } from './schema';
@@ -13,7 +13,7 @@ import { DeniedError, type Transport } from './transport';
  * pedido mexe num nó só, o menor possível. Nó vazio vale o de um navio novo.
  */
 export class GearDesk {
-  private readonly full: Readonly<Record<ItemKind, number>>;
+  private readonly full: Readonly<Record<StockKind, number>>;
   /** Postos que este jogador quer ter. */
   private readonly wanted = new Set<Post>();
   /** Os que uma queda levou, e que o servidor pode ainda dar por ocupados. */
@@ -66,7 +66,7 @@ export class GearDesk {
       }
       case 'store': {
         const { item } = order;
-        if (isLit(item)) return undefined;
+        if (isLit(item) || item.kind === 'bucket') return undefined;
         if (isMeat(item) && item.cooked > 0) return given(await this.change(nodes.cooked(slot), (list) => ((list?.length ?? 0) < LIMITS.maxCooked ? [...(list ?? []), item] : undefined)));
         return given(await this.change(nodes.stock(slot, item.kind), (count) => ((count ?? this.full[item.kind]) < LIMITS.maxStock ? (count ?? this.full[item.kind]) + 1 : undefined)));
       }
@@ -85,7 +85,7 @@ export class GearDesk {
       }
       case 'load': {
         const { item } = order;
-        return isMeat(item) ? undefined : given(await this.change(nodes.charge(slot, order.gun), (charge) => load({ ...IDLE_CANNON, ...charge }, item, t) ?? undefined));
+        return isAmmo(item) ? given(await this.change(nodes.charge(slot, order.gun), (charge) => load({ ...IDLE_CANNON, ...charge }, item, t) ?? undefined)) : undefined;
       }
       case 'light':
         return given(await this.change(nodes.charge(slot, order.gun), (charge) => lightFuse({ ...IDLE_CANNON, ...charge }, t) ?? undefined));

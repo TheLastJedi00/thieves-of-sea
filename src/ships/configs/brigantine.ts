@@ -68,6 +68,6 @@ export const brigantine: ShipConfig = {
   },
   motion: { lag: 0.4, speed: 6 },
   handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, brace: { time: 8, slots: 2 }, anchor: { time: 15, slots: 3 } },
-  stores: { meat: 3, ball: 24, bomb: 8 },
+  stores: { meat: 3, ball: 24, bomb: 8, plank: 16, bucket: 3 },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };

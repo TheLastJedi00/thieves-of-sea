@@ -1,4 +1,4 @@
-import { AMMO, MEATS, fullStock, type ItemKind } from '../src/items/items';
+import { AMMO, MEATS, fullStock, type StockKind } from '../src/items/items';
 import { ZOOMS } from '../src/controls/chart';
 import { MAX_MARKERS } from '../src/controls/chart-markers';
 import { FULL_BREATH, FULL_HEALTH } from '../src/player/vitals';
@@ -43,9 +43,9 @@ const work = (min: number, max: number): Rules => tuple([num(min, max), num(-100
 const meat = tuple([oneOf(MEATS), num(0, 1e6)]);
 const ammo = tuple([oneOf(AMMO)], [time]);
 const item: Rules = {
-  ...tuple([oneOf([...MEATS, ...AMMO])], [time]),
-  // O tempo de forno da carne sempre vai; o do pavio, só aceso.
-  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(AMMO, "newData.child('0').val()")} : ${equals(AMMO, "newData.child('0').val()")})`),
+  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket'])], [time]),
+  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua não tem nada.
+  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket'], "newData.child('0').val()")})`),
 };
 
 // Quem é quem.
@@ -99,11 +99,11 @@ const voyage = object(
 
 // O estoque.
 /** O básico do item em cada tipo de navio. */
-const basicOf = (kind: ItemKind): string => {
+const basicOf = (kind: StockKind): string => {
   const [last, ...others] = SHIPS.map(({ id, stores }) => ({ id, count: fullStock(stores).fresh[kind] })).reverse();
   return others.reduce((rest, { id, count }) => `(${ship}.child('k').val() === '${id}' ? ${count} : ${rest})`, String(last.count));
 };
-const stock = (kind: ItemKind): Rules => {
+const stock = (kind: StockKind): Rules => {
   const was = `(data.exists() ? data.val() : ${basicOf(kind)})`;
   // Sem o nó, o estoque é o cheio: apagá-lo seria enchê-lo.
   return crewed(check(`${isInt(0, LIMITS.maxStock)} && newData.val() <= 2 * ${basicOf(kind)}`), `newData.isNumber() && (newData.val() - ${was} === 1 || ${was} - newData.val() === 1)`);

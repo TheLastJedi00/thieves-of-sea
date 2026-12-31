@@ -6,7 +6,7 @@ import { startVoyage, type Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
 import type { Gear } from '../items/crew';
 import { EMPTY_STOVE } from '../items/galley';
-import { fullStock, ITEM_KINDS, type Ammo, type ItemKind } from '../items/items';
+import { fullStock, STOCK_KINDS, type Ammo, type StockKind } from '../items/items';
 import type { Frame } from '../player/frames';
 import { shipFrame } from '../player/ship-frame';
 import type { SeaState } from '../sea/sea-state';
@@ -55,7 +55,7 @@ export class ShipLink {
   private readonly lamps: readonly Topic<boolean>[];
   private readonly charges: readonly Topic<Pick<Cannon, 'load' | 'fuseAt' | 'firedAt'>>[];
   private readonly aims: readonly Topic<Pick<Cannon, 'yaw' | 'pitch'>>[];
-  private readonly fresh: ReadonlyMap<ItemKind, Topic<number>>;
+  private readonly fresh: ReadonlyMap<StockKind, Topic<number>>;
   private readonly cooked: Topic<Gear['stock']['cooked']>;
   private readonly stove: Topic<Gear['stove']>;
   private readonly markers: Topic<Chart['markers']>;
@@ -113,7 +113,7 @@ export class ShipLink {
         },
       }));
     this.aims = each(model.guns, (gun) => topic(nodes.aim(slot, gun)));
-    this.fresh = new Map(ITEM_KINDS.map((kind) => [kind, topic(nodes.stock(slot, kind))]));
+    this.fresh = new Map(STOCK_KINDS.map((kind) => [kind, topic(nodes.stock(slot, kind))]));
     this.cooked = topic(nodes.cooked(slot));
     this.stove = topic(nodes.stove(slot));
     this.markers = topic(nodes.markers(slot));
@@ -175,7 +175,7 @@ export class ShipLink {
       version: this.wire.version,
       controls: { sails: or(this.sails, controls.sails), yards: or(this.yards, controls.yards), helm: this.helm.value ?? controls.helm, anchor: this.anchor.value ?? controls.anchor, lamps: or(this.lamps, controls.lamps) },
       gear: {
-        stock: { fresh: Object.fromEntries([...this.fresh].map(([kind, { value }]) => [kind, value ?? gear.stock.fresh[kind]])) as Record<ItemKind, number>, cooked: this.cooked.value ?? [] },
+        stock: { fresh: Object.fromEntries([...this.fresh].map(([kind, { value }]) => [kind, value ?? gear.stock.fresh[kind]])) as Record<StockKind, number>, cooked: this.cooked.value ?? [] },
         stove: this.stove.value ?? EMPTY_STOVE,
         cannons: gear.cannons.map((blank, i) => ({ ...blank, ...this.aims[i].value, ...this.charges[i].value })),
       },

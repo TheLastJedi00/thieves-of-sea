@@ -1,6 +1,6 @@
 import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
-import { ITEM_KINDS, type StockConfig, fullStock, type Ammo } from '../items/items';
+import { STOCK_KINDS, type StockConfig, fullStock, type Ammo } from '../items/items';
 import { FUSE_TIME, LOAD_TIME, type Cannon } from '../combat/cannon';
 import type { Stove } from '../items/galley';
 import { MAP, type LocalServer } from '../net/local-transport';
@@ -34,7 +34,7 @@ export class SoloBench {
 
   restock(stores: StockConfig): void {
     const { fresh } = fullStock(stores);
-    this.server.put(Object.fromEntries([[NODES.cooked(SLOT).path, null], ...ITEM_KINDS.map((kind) => [NODES.stock(SLOT, kind).path, NODES.stock(SLOT, kind).write(fresh[kind])])]) as Changes);
+    this.server.put(Object.fromEntries([[NODES.cooked(SLOT).path, null], ...STOCK_KINDS.map((kind) => [NODES.stock(SLOT, kind).path, NODES.stock(SLOT, kind).write(fresh[kind])])]) as Changes);
   }
 
   /** O fogão grava o que já assou: o dano vai mudar. */

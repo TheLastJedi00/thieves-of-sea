@@ -4,7 +4,7 @@ import { createControls, haulSail } from '../controls/ship-controls';
 import { startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
 import { EMPTY_STOVE } from '../items/galley';
-import { ITEM_KINDS } from '../items/items';
+import { STOCK_KINDS } from '../items/items';
 import { createVitals, healthAt, hurt } from '../player/vitals';
 import { changeDrift, changeSpeed, changeTurn, courseAt } from '../sea/ship-motion';
 import { SHIPS } from '../ships';
@@ -46,7 +46,7 @@ const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: read
   ['saída', m.leftAt(0), [SERVER]],
   ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
   ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }]],
-  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }]],
+  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }]],
   ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
   ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],
   ['concessão', m.lease(0), [{ seat: 0, at: SERVER }]],
@@ -91,7 +91,7 @@ describe('esquema', () => {
     expect(Object.keys(CREW_SIZE).sort()).toEqual(SHIPS.map(({ id }) => id).sort());
     for (const { stores, id } of SHIPS as readonly any[]) {
       const most = 2 * Math.max(stores.meat, stores.ball, stores.bomb);
-      for (const kind of ITEM_KINDS) expect(trip(m.stock(0, kind), most), id).toBe(most);
+      for (const kind of STOCK_KINDS) expect(trip(m.stock(0, kind), most), id).toBe(most);
     }
     const harbors = ISLANDS.filter((island) => harborOf(island));
     expect(harbors.length).toBeGreaterThanOrEqual(10);

@@ -89,7 +89,7 @@ describe.each(ships.map((s) => [s.config.name, s] as const))('morte e volta: %s'
 });
 
 describe('o que cai das mãos', () => {
-  const gear = createGear({ meat: 1, ball: 1, bomb: 1 }, 2);
+  const gear = createGear({ meat: 1, ball: 1, bomb: 1, plank: 1 }, 2);
   const world = { waterAt: () => 0, strikeAt: () => null, groundAt: () => null };
   const drop = (item: Parameters<Projectiles['launch']>[1], explodesAt: number | null) => {
     const flying = new Projectiles();

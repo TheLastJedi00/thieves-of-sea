@@ -11,7 +11,7 @@ import { sessionRules } from './test-rules';
 
 const nodes = mapNodes('aB3dE9');
 const NOW = 31_536_000;
-const STORES = { meat: 2, ball: 1, bomb: 1 };
+const STORES = { meat: 2, ball: 1, bomb: 1, plank: 1 };
 
 async function crew(networks: readonly Partial<Network>[]) {
   const server = new MemoryServer();

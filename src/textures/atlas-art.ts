@@ -837,3 +837,27 @@ export function drawPatch(art: PixelArt, rng: Rng, d: Rect): void {
     for (const nail of [3, w - 5]) for (const up of [2, h - 4]) drawNail(art, rng, board.x + nail, board.y + up, deck);
   }
 }
+
+/** Balde: aduelas com dois aros de ferro, a boca com a borda clara e o fundo na sombra, e a água dentro dele. */
+export function drawBucket(art: PixelArt, rng: Rng, side: Rect, top: Rect, water: Rect): void {
+  const { oak, iron, seaCoast } = PALETTE;
+  planks(art, rng, woodField(rng, art.size), side, [7, 6, 7], true, oak, 0.6);
+  art.shift(side.x, side.y + side.h - 1, side.w, 1, 0.5, oak);
+  for (const y of [2, 12]) {
+    art.shift(side.x, side.y + y - 1, side.w, 1, -0.5, oak);
+    art.rect(side.x, side.y + y, side.w, 2, { color: iron.base, height: 0.85 });
+    art.shift(side.x, side.y + y + 1, side.w, 1, 0.45, iron);
+  }
+  const middle = (top.w - 1) / 2;
+  for (let y = 0; y < top.h; y++) {
+    for (let x = 0; x < top.w; x++) {
+      const r = Math.hypot(x - middle, y - middle);
+      // Borda clara, parede em sombra e o fundo de três tábuas.
+      const level = r > 7.2 ? 0.45 - 0.25 * ((x * 3 + y) % 3) : r > 5.6 ? -0.45 - 0.1 * (x % 3) : -0.95 - (x % 5 === 4 ? 0.2 : 0) + 0.04 * (y % 6);
+      art.pixel(top.x + x, top.y + y, { color: shiftRGB(oak.base, level, oak), height: r > 7.2 ? 0.9 : r > 5.6 ? 0.5 : 0.2 });
+      const wave = Math.sin(r * 1.7 + x * 0.35);
+      const shine = (r > 7 ? -0.55 : wave > 0.75 ? 0.75 : wave > 0.2 ? 0.2 : -0.15) - 0.08 * ((x * 3 + y * 5) % 4);
+      art.pixel(water.x + x, water.y + y, { color: shiftRGB(seaCoast.base, shine, seaCoast), height: 0.5 + 0.1 * wave });
+    }
+  }
+}

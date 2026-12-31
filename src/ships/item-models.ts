@@ -3,6 +3,8 @@ import { isDegenerate, v3, type MeshBuilder, type Paint, type UV } from '../core
 import type { ItemKind, MeatKind } from '../items/items';
 import { DECALS, TEXELS_PER_METER, surfaceLayer } from '../textures/surfaces';
 import { MEAT_STAGE_HEIGHT, MEAT_STAGES } from '../textures/items-art';
+import { DECK_WIDTHS } from '../textures/structure-art';
+import { BUCKET } from './bucket';
 
 /**
  * Modelos dos itens que se carregam, ao longo de X e centrados na origem, com até 120 triângulos.
@@ -96,6 +98,72 @@ function shot(b: MeshBuilder, name: 'ball' | 'bomb', d: number): void {
   block(b, name, o, v3(core, core, core));
 }
 
+/** Tábua: comprimento, espessura e largura, a de uma tábua inteira do piso. */
+const PLANK = { length: 0.54, thickness: 0.03, width: meters(DECK_WIDTHS[0]) };
+/** Quanto uma ponta da tábua é serrada em esguelha. */
+const SAWN = 0.05;
+
+function plank(b: MeshBuilder): void {
+  const wood: Paint = { layer: surfaceLayer('deck'), tint: new Color('#ffffff') };
+  const [x, y, z] = [PLANK.length / 2, PLANK.thickness / 2, PLANK.width / 2];
+  const at = (end: number, up: number, side: number) => v3(end * x + (end > 0 ? side * SAWN : 0), up * y, side * z);
+  // O veio do piso corre em v: ao longo da tábua.
+  const uv = (p: Vector3, across: number): UV => [across, p.x + x];
+  const face = (corners: readonly [Vector3, Vector3, Vector3, Vector3], across: (p: Vector3) => number) => b.quad(...corners, wood, { uvs: [uv(corners[0], across(corners[0])), uv(corners[1], across(corners[1])), uv(corners[2], across(corners[2])), uv(corners[3], across(corners[3]))] });
+  const [flat, edge] = [(p: Vector3) => p.z + z, (p: Vector3) => p.y + y + meters(3)];
+  face([at(-1, 1, 1), at(1, 1, 1), at(1, 1, -1), at(-1, 1, -1)], flat);
+  face([at(-1, -1, -1), at(1, -1, -1), at(1, -1, 1), at(-1, -1, 1)], flat);
+  face([at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], edge);
+  face([at(1, -1, -1), at(-1, -1, -1), at(-1, 1, -1), at(1, 1, -1)], edge);
+  // As pontas mostram o corte.
+  for (const end of [1, -1]) {
+    const corners = [at(end, -1, end), at(end, -1, -end), at(end, 1, -end), at(end, 1, end)] as const;
+    b.quad(...corners, wood, { uvs: [flat, flat, flat, flat].map((across, i): UV => [across(corners[i]), corners[i].y + y]) as [UV, UV, UV, UV] });
+  }
+}
+
+/** Lados do balde da mão, e onde fica o fundo dele. */
+const STAVES = 8;
+const BUCKET_FLOOR = 0.03;
+
+/** Canto do balde: no raio `radius` e na altura `y` a partir do meio dele. */
+const stave = (k: number, radius: number, y: number): Vector3 => v3(Math.cos((k / STAVES) * Math.PI * 2) * radius, y, Math.sin((k / STAVES) * Math.PI * 2) * radius);
+
+/** Disco voltado para cima ou para baixo, com o meio do recorte no meio dele. */
+function disc(b: MeshBuilder, name: 'bucketTop' | 'bucketWater', radius: number, y: number, up: 1 | -1): void {
+  const { x, y: v, w, h } = DECALS[name];
+  const uv = (p: Vector3): UV => [meters(x + w / 2) + p.x * 0.95, meters(v + h / 2) + p.z * 0.95];
+  for (let k = 1; k < STAVES - 1; k++) {
+    const corners = [stave(0, radius, y), stave(up > 0 ? k + 1 : k, radius, y), stave(up > 0 ? k : k + 1, radius, y)] as const;
+    b.tri(...corners, ROPE, { uvs: [uv(corners[0]), uv(corners[1]), uv(corners[2])] });
+  }
+}
+
+function bucket(b: MeshBuilder): void {
+  const { height, rim, base } = BUCKET;
+  const { x, y, w, h } = DECALS.bucketSide;
+  const half = height / 2;
+  for (let k = 0; k < STAVES; k++) {
+    // Quatro lados por volta da textura.
+    const [u0, u1] = [k % 4, (k % 4) + 1].map((i) => meters(x + (i * w) / 4));
+    const n = (i: number) => stave(i, 1, 0.12).normalize();
+    b.quad(stave(k + 1, base, -half), stave(k, base, -half), stave(k, rim, half), stave(k + 1, rim, half), ROPE, { uvs: [[u1, meters(y)], [u0, meters(y)], [u0, meters(y + h)], [u1, meters(y + h)]], normals: [n(k + 1), n(k), n(k), n(k + 1)] });
+    b.quad(stave(k, base * 0.94, BUCKET_FLOOR - half), stave(k + 1, base * 0.94, BUCKET_FLOOR - half), stave(k + 1, rim * 0.92, half), stave(k, rim * 0.92, half), ROPE, { uvs: [[u0, meters(y + 4)], [u1, meters(y + 4)], [u1, meters(y + 11)], [u0, meters(y + 11)]] });
+  }
+  disc(b, 'bucketTop', base * 0.94, BUCKET_FLOOR - half, 1);
+  disc(b, 'bucketTop', base, -half, -1);
+  // Alça de corda, tombada para um lado.
+  const arc = (i: number, out: number) => {
+    const a = (i / 5) * Math.PI;
+    return v3(Math.cos(a) * rim * out, half - 0.02 + Math.sin(a) * 0.075 * out, Math.sin(a) * 0.09 * out);
+  };
+  for (let i = 0; i < 5; i++) b.quad(arc(i, 1), arc(i + 1, 1), arc(i + 1, 0.86), arc(i, 0.86), ROPE, { uvs: [[0, i * 0.09], [0, i * 0.09 + 0.09], [0.03, i * 0.09 + 0.09], [0.03, i * 0.09]] });
+}
+
+/** Altura da água no balde, a partir do meio dele, com `water` de 0 a 1, e a escala do disco ali. */
+export const bucketFill = (water: number): { readonly y: number; readonly scale: number } => ({ y: BUCKET.height * (0.28 * water + 0.05), scale: 0.86 + 0.06 * water });
+export const buildBucketWater = (b: MeshBuilder): void => disc(b, 'bucketWater', BUCKET.rim, 0, 1);
+
 /** Diâmetro de balas e bombas. */
 export const SHOT_SIZE = 0.17;
 /** Ponta do pavio da bomba, de onde saem as faíscas. */
@@ -147,6 +215,12 @@ export function buildItem(b: MeshBuilder, kind: ItemKind): void {
       block(b, 'bomb', v3(0, 0, 0), v3(SHOT_SIZE * 0.86, 0.04, SHOT_SIZE * 0.86), 12);
       block(b, 'ball', v3(0, SHOT_SIZE / 2 + 0.012, 0), v3(0.05, 0.03, 0.05));
       b.cylinder(v3(0, 0.11, 0), BOMB_FUSE_TIP, 0.01, 0.008, 4, ROPE);
+      return;
+    case 'plank':
+      plank(b);
+      return;
+    case 'bucket':
+      bucket(b);
       return;
   }
 }

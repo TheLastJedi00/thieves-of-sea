@@ -117,10 +117,6 @@ export function buildProp(b: MeshBuilder, spot: PropSpot): void {
     case 'captainChest':
       propBox(b, position, size, { top: wood, front: 'chestFront', sides: wood }, facing);
       return;
-    case 'planks':
-      // Tábuas soltas: o próprio piso de tábuas, correndo ao longo da pilha.
-      propBox(b, position, size, { top: PAINTS.deck, front: wood, sides: wood, back: side === 0 ? wood : null }, facing);
-      return;
     case 'mapTable':
       propBox(b, position, size, { top: 'mapTop', front: wood, sides: wood }, facing);
       return;
@@ -137,7 +133,8 @@ export function buildProp(b: MeshBuilder, spot: PropSpot): void {
       buildBunk(b, position);
       return;
     case 'stove':
-      throw new Error('O fogão é construído por `buildStove`');
+    case 'planks':
+      throw new Error(`Este objeto é construído à parte: ${kind}`);
   }
 }
 

@@ -213,11 +213,13 @@ export interface CannonConfig {
   traverse: number;
 }
 
-/** Estoque dos baús com o navio cheio: quantas de cada carne, balas e bombas. */
+/** Estoque com o navio cheio: quantas de cada carne, balas, bombas e tábuas. `bucket`: os baldes de mão, que não se gastam. */
 export interface StoresConfig {
   meat: number;
   ball: number;
   bomb: number;
+  plank: number;
+  bucket: number;
 }
 
 export interface ShipColors {

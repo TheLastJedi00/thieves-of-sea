@@ -51,6 +51,6 @@ export const sloop: ShipConfig = {
   },
   motion: { lag: 0.25, speed: 7 },
   handling: { turn: (12 * Math.PI) / 180, sail: { time: 4, slots: 2 }, brace: { time: 4, slots: 2 }, anchor: { time: 6, slots: 2 } },
-  stores: { meat: 2, ball: 12, bomb: 4 },
+  stores: { meat: 2, ball: 12, bomb: 4, plank: 10, bucket: 2 },
   colors: { paint: '#29565c', trim: '#cfa968' },
 };

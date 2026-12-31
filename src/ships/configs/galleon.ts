@@ -94,6 +94,6 @@ export const galleon: ShipConfig = {
   },
   motion: { lag: 0.6, speed: 5 },
   handling: { turn: (6 * Math.PI) / 180, sail: { time: 18, slots: 3 }, brace: { time: 15, slots: 3 }, anchor: { time: 32, slots: 4 } },
-  stores: { meat: 5, ball: 48, bomb: 12 },
+  stores: { meat: 5, ball: 48, bomb: 12, plank: 24, bucket: 4 },
   colors: { paint: '#1c365c', trim: '#d9aa34' },
 };

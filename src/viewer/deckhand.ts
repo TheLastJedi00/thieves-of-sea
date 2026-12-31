@@ -4,7 +4,7 @@ import { MAX_MARKERS } from '../controls/chart-markers';
 import { askChart, type ChartHands } from '../controls/chart-table';
 import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
 import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
-import { askGear, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
+import { askGear, droppedBy, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
 import { meatLabel } from '../items/galley';
 import { isMeat, type Item } from '../items/items';
 import { receive, usesHand, type GearOrder, type GearReply } from '../items/orders';
@@ -38,6 +38,8 @@ export interface DeckInput {
   readonly input: InputActions;
   readonly look: InputActions['look'];
   readonly hungry: boolean;
+  /** Baldes nos ganchos do navio. */
+  readonly buckets: number;
 }
 
 /**
@@ -139,20 +141,20 @@ export class Deckhand {
   /** Quem morre larga o posto onde ele está, e o item cai dali. */
   fallDead(own: Vessel, t: number): void {
     this.letGo();
-    const { item } = this.grip;
+    const item = droppedBy(this.grip);
     this.grip = EMPTY_GRIP;
     if (item) this.react(own, { kind: 'dropped', item, t }, t);
   }
 
   /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */
-  update(own: Vessel, { target, hands, input, look, hungry }: DeckInput, t: number, dt: number): void {
+  update(own: Vessel, { target, hands, input, look, hungry, buckets }: DeckInput, t: number, dt: number): void {
     const { session } = this;
     this.now = t;
     if (!session) return;
     this.confirm(own, t);
     // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
     const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);
-    this.handle(session, own, { target, hands, input, hungry }, t);
+    this.handle(session, own, { target, hands, input, hungry, buckets }, t);
     this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 }, t, dt);
   }
 
@@ -175,11 +177,11 @@ export class Deckhand {
   }
 
   /** Baús, fogão, canhões, luminárias e o que está na mão. */
-  private handle(session: Session, own: Vessel, { target, hands, input, hungry }: Omit<DeckInput, 'look'>, t: number): void {
+  private handle(session: Session, own: Vessel, { target, hands, input, hungry, buckets }: Omit<DeckInput, 'look'>, t: number): void {
     const { player, waiting } = this;
     const { mode } = player.body;
     const before = this.grip;
-    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry }, t);
+    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry, buckets }, t);
     const { gun } = asked.grip;
     // O canhão só é de quem o navio disser.
     this.grip = { ...asked.grip, gun: before.gun === null ? null : gun };

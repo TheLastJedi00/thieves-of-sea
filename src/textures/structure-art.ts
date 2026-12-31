@@ -169,7 +169,7 @@ export function drawHullPaint(art: PixelArt, rng: Rng): void {
 // ---------------------------------------------------------------------------
 
 /** Larguras das tábuas do convés, com a calafetagem: a soma fecha a camada de 128 px. */
-const DECK_WIDTHS = [12, 10, 11, 10, 11, 12, 10, 11, 10, 11, 10, 10];
+export const DECK_WIDTHS = [12, 10, 11, 10, 11, 12, 10, 11, 10, 11, 10, 10];
 
 /** Nó da madeira: miolo escuro e anéis alongados que o veio contorna, levemente tortos. */
 function drawKnot(art: PixelArt, rng: Rng, cx: number, cy: number, material: Material, clip: Rect): void {

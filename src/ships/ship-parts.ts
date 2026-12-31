@@ -23,6 +23,7 @@ import { Doors } from './parts/doors';
 import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART, helmPose } from './parts/fittings';
 import { holePart, PATCH_SLIDE } from './parts/holes';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
+import { bucketPart, pilePose, PLANKS_PART } from './parts/tools';
 import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
@@ -72,6 +73,12 @@ export class ShipParts {
       this.poses.move(holePart(i), open || patched.includes(i) ? UNMOVED : NOWHERE);
       this.poses.set(holePart(i), 'slide', open ? 0 : PATCH_SLIDE);
     });
+  }
+
+  /** A pilha de tábuas, com `planks` do estoque cheio, de 0 a 1, e os baldes nos ganchos: some primeiro o do alto da escada. */
+  poseTools(planks: number, buckets: number): void {
+    this.poses.move(PLANKS_PART, planks > 0 ? pilePose(this.layout, planks) : NOWHERE);
+    this.layout.bucketHooks.forEach((_, i) => this.poses.move(bucketPart(i), i < buckets ? UNMOVED : NOWHERE));
   }
 
   /** Destaca o posto que está na mira, e só ele. */

@@ -6,7 +6,7 @@ import { fulfil, receive } from './orders';
 
 const E: ActionStates = { ...NO_ACTIONS, interact: { held: true, pressed: true } };
 const input = (target: CrewInput['target'], more: Partial<CrewInput> = {}): CrewInput => ({ target, actions: E, move: NO_MOVE, pick: null, scroll: 0, ...more });
-const gear = createGear({ meat: 1, ball: 1, bomb: 0 }, 2);
+const gear = createGear({ meat: 1, ball: 1, bomb: 0, plank: 1 }, 2);
 const BALL = freshItem('ball');
 const GUN = { kind: 'cannon', index: 1 } as const;
 
