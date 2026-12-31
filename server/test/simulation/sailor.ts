@@ -5,7 +5,7 @@ import { MAX_FLIGHT, toShip, toWorld, type Impact, type World } from '../../../s
 import { Projectiles } from '../../../src/combat/projectiles';
 import { helmAt } from '../../../src/controls/ship-controls';
 import { EAT_TIME } from '../../../src/items/crew';
-import { isLit, isMeat, type Item, type ItemKind } from '../../../src/items/items';
+import { isAmmo, isLit, isMeat, type Item, type ItemKind } from '../../../src/items/items';
 import type { GearOrder, GearReply } from '../../../src/items/orders';
 import { FirebaseTransport } from '../../../src/net/firebase-transport';
 import { openSession } from '../../../src/net/live-session';
@@ -213,7 +213,7 @@ export class Sailor {
     const { session } = this;
     if (this.shots.has(id)) this.count('tiro repetido');
     this.shots.set(id, shot);
-    if (isMeat(shot.item)) return;
+    if (!isAmmo(shot.item)) return;
     const crew = shot.from ?? session!.mates.find((mate) => mate.seat === seat)?.ship ?? session!.slot;
     this.projectiles.launch({ id, ammo: shot.item.kind, t: shot.t, position: shot.position, velocity: shot.velocity, explodesAt: shot.explodesAt }, shot.item, { from: shot.from === null ? WORLD.id : `ship-${shot.from}`, crew: `ship-${crew}`, by: shot.by ?? seat, thrown: shot.thrown });
   }
@@ -223,14 +223,14 @@ export class Sailor {
     const { ships, slot } = this.session!;
     const world = (from: string, thrown: boolean): World => ({
       waterAt: (x, z, at) => waterHeight(LIVE_SEA, x, z, at),
-      hullAt: (point, at) => {
+      strikeAt: (_, point, at) => {
         for (const ship of ships) {
           const id = `ship-${ship.slot}`;
           const { x, z } = courseAt(ship.voyage.course, at);
           const data = deckOf(ship.ship);
           if ((id === from && !thrown) || Math.hypot(point.x - x, point.z - z) > data.length) continue;
           const p = toShip(this.poseOf(ship, at), point);
-          if (id === from ? data.touch(p) : data.hit(p)) return id;
+          if (id === from ? data.touch(p) : data.hit(p)) return { ship: id, part: 'hull', index: 0, point: p, toward: 1 };
         }
         return null;
       },
@@ -297,7 +297,7 @@ export class Sailor {
   async emptyHands(): Promise<void> {
     for (let i = 0; this.item && this.canAct && i < 3; i++) {
       const { item } = this;
-      if (!isLit(item) && (await this.order({ kind: 'store', item, chest: isMeat(item) ? 'food' : 'ammo' })).done) return;
+      if (!isLit(item) && (await this.order({ kind: 'store', item, chest: isMeat(item) ? 'food' : isAmmo(item) ? 'ammo' : 'planks' })).done) return;
       if (this.item && this.canAct) this.toss();
     }
   }
@@ -308,7 +308,7 @@ export class Sailor {
     const pose = this.poseOf(own, t);
     const at = toWorld(pose, { x: this.body.x, y: this.body.y + 1.6, z: this.body.z });
     const turn = this.game.random() * 2 * Math.PI;
-    const { id, shot } = this.session!.throwItem({ t, position: at, velocity: { x: 8 * Math.sin(turn), y: 4, z: 8 * Math.cos(turn) }, item, explodesAt: isMeat(item) || item.litAt === null ? null : item.litAt + 8, from: this.ship, thrown: true });
+    const { id, shot } = this.session!.throwItem({ t, position: at, velocity: { x: 8 * Math.sin(turn), y: 4, z: 8 * Math.cos(turn) }, item, explodesAt: !isAmmo(item) || item.litAt === null ? null : item.litAt + 8, from: this.ship, thrown: true });
     this.spend();
     this.fly(id, this.session!.seat, shot);
     this.count('arremessos');

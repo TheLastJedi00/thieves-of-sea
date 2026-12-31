@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { nextDawn } from '../../../src/atmosphere/day';
 import { startVoyage } from '../../../src/controls/voyage';
-import { fullStock, ITEM_KINDS, type Item, type ItemKind, type Meat } from '../../../src/items/items';
+import { fullStock, STOCK_KINDS, type Item, type Meat, type StockKind } from '../../../src/items/items';
 import type { GearOrder } from '../../../src/items/orders';
 import type { CrewReply } from '../../../src/net/api';
 import { mapNodes, ROOT, seaTime, type MapNodes, type MapSlots, type Post } from '../../../src/net/schema';
@@ -262,7 +262,7 @@ async function faults(): Promise<void> {
 }
 
 /** Muda um estoque por fora, como a API da 019 fará, e põe a diferença na conta. */
-async function supply({ slot, sailors }: Party, kind: ItemKind, amount: number): Promise<void> {
+async function supply({ slot, sailors }: Party, kind: StockKind, amount: number): Promise<void> {
   let before = 0;
   const full = fullStock(modelOf('brigantine').stores).fresh[kind];
   await bench.services.bank.transact(m.stock(slot, kind), (stock) => {
@@ -279,7 +279,7 @@ async function stores(): Promise<void> {
       if (party.away || party.sailors.some(({ drafted }) => drafted)) continue;
       const { slot } = party;
       const stock = await bench.services.bank.get(`${m.root}/e/${slot}/s`) as Record<string, number> | null;
-      for (const kind of ITEM_KINDS) if ((stock?.[kind] ?? Infinity) <= 1 && !party.sailors.some(({ drafted }) => drafted)) await supply(party, kind, fullStock(modelOf('brigantine').stores).fresh[kind]);
+      for (const kind of STOCK_KINDS) if ((stock?.[kind] ?? Infinity) <= 1 && !party.sailors.some(({ drafted }) => drafted)) await supply(party, kind, fullStock(modelOf('brigantine').stores).fresh[kind]);
     }
   }
 }
@@ -416,7 +416,7 @@ async function audit(): Promise<void> {
     hands.forEach((item, i) => {
       if (JSON.stringify(item) !== JSON.stringify(sailors[i].item)) complain(`na mão de ${sailors[i].nickname}: ${JSON.stringify(sailors[i].item)}, e no banco: ${JSON.stringify(item)}`);
     });
-    for (const kind of ITEM_KINDS) {
+    for (const kind of STOCK_KINDS) {
       const fresh = (await read(m.stock(slot, kind))) ?? fullStock(modelOf('brigantine').stores).fresh[kind];
       const present = fresh + [...cooked, stove, ...hands].filter((it: Item | null) => it?.kind === kind).length;
       const { extra, missing } = hold.verdict(kind, present);
