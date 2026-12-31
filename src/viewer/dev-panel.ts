@@ -12,6 +12,7 @@ import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
 import type { Stage } from './stage';
+import type { Vessel } from './vessel';
 
 const ORBIT_FOV = 50;
 /** Salto do navio que leva junto a câmera livre, e a altura dela na chegada, em metros. */
@@ -50,6 +51,8 @@ export interface DevHooks {
   runAshore(): void;
   /** Fere em 30, cura ou acaba com o fôlego. */
   ail(what: 'hurt' | 'heal' | 'breathless'): void;
+  /** O jogador está noutro navio. */
+  boarded(ship: Vessel): void;
   /** Mostra a profundidade e os pontos do casco que a sondam. */
   showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
@@ -226,9 +229,10 @@ export class DevPanel {
   }
 
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
-  setShip(ship: Object3D): void {
-    this.ship = ship;
-    const views = viewsOf(ship);
+  setShip(ship: Vessel): void {
+    this.ship = ship.object;
+    this.hooks.boarded(ship);
+    const views = viewsOf(ship.object);
     this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);
     this.camera.select(this.view === 'orbit' || this.view === 'free' || views.includes(this.view) ? this.view : 'captain');
   }
