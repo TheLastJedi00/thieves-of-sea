@@ -9,7 +9,7 @@ Ordem das branches: `feat/018-damage-core`, `feat/018-cargo` e `feat/018-breakab
 Spec conferida com a 012, a 016 e a 017 já na `main`:
 
 - **Triângulos**: a Chalupa tem 4.856 (a spec supunha 4.644 mais as escadas). Sobram 144 para os 100 previstos.
-- **Bundle**: a 017 fechou sem folga no começo. A 018 ganhou limite próprio: + 14 KiB no começo e + 12 no que vem depois.
+- **Bundle**: a 017 fechou sem folga no começo. A 018 ganhou limite próprio: + 14 KiB no começo e + 12 no que vem depois, revisto para + 22 ao fim da fase 5.
 - **Tráfego**: os 33,7 MB por hora do pior caso já contam esta spec. A fase 8 mede de novo.
 - **Quem assume o navio** não refaz mais a rota, a não ser que ele tenha tocado o fundo (`takeOver`). A colisão entra na mesma regra.
 - **Identidade do tiro**: leva o instante do disparo, porque a sequência recomeça quando um lugar muda de dono.
