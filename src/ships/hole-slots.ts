@@ -1,8 +1,9 @@
 import { Vector3 } from 'three';
+import { lerp } from '../core/math';
 import type { Vec3 } from '../player/nav';
 import type { HullShape } from './hull-shape';
 import { FRAME_WIDTH } from './openings';
-import { HOLD, PROP_SIZE, type ShipLayout } from './layout';
+import { HOLD, PROP_SIZE, type Room, type ShipLayout } from './layout';
 
 /** Lugar do costado do porão em que um furo pode abrir. O índice em `layout.holeSlots` é a identidade dele. */
 export interface HoleSlot {
@@ -37,6 +38,21 @@ export interface HoleCounts {
 /** Quantas vagas cada porte tem por bordo. */
 export const holeCounts = (length: number): HoleCounts => (length < 15 ? { low: 2, high: 2 } : length < 30 ? { low: 4, high: 3 } : { low: 5, high: 5 });
 
+/**
+ * Ponto da parede do porão em (`y`, `z`), a estibordo. O forro é reto do piso ao teto (`liningWalls`), e o costado, bojudo:
+ * no meio da altura há um palmo entre os dois.
+ */
+export function holdWall(shape: HullShape, { floor, ceiling }: Pick<Room, 'floor' | 'ceiling'>, y: number, z: number): { x: number; z: number } {
+  let s = shape.sAtZ(z);
+  for (let i = 0; ; i++) {
+    const [y0, y1] = [floor(s), ceiling(s)];
+    const [low, high, u] = [shape.liningPoint(s, y0), shape.liningPoint(s, y1), (y - y0) / (y1 - y0)];
+    const at = { x: lerp(low.x, high.x, u), z: lerp(low.z, high.z, u) };
+    if (i === 4) return at;
+    s += (at.z - z) / shape.length;
+  }
+}
+
 type Hold = Pick<ShipLayout, 'room' | 'wallOpenings' | 'footprints' | 'holdProps' | 'ladders'>;
 
 /**
@@ -45,13 +61,14 @@ type Hold = Pick<ShipLayout, 'room' | 'wallOpenings' | 'footprints' | 'holdProps
  */
 export function placeHoles(shape: HullShape, layout: Hold, counts: HoleCounts): HoleSlot[] {
   const { wallOpenings, footprints, holdProps, ladders } = layout;
-  const { from, to, floor } = layout.room('hold')!;
+  const hold = layout.room('hold')!;
+  const { from, to, floor } = hold;
   const half = HOLE_SIZE / 2;
   const [aft, fore] = [shape.z(from) - half - BULKHEAD_GAP, shape.z(to) + half + BULKHEAD_GAP];
   const slotAt = (side: 1 | -1, low: boolean, z: number): HoleSlot => {
     const y = floor(shape.sAtZ(z)) + (low ? HOLE_HEIGHT.low : HOLE_HEIGHT.high);
     const s = shape.sAtZ(z, y);
-    const [inner, outer, normal] = [shape.liningPoint(s, y), shape.sectionPointAt(s, y), shape.sideNormal(s, y)];
+    const [inner, outer, normal] = [holdWall(shape, hold, y, z), shape.sectionPointAt(s, y), shape.sideNormal(s, y)];
     return { side, low, position: new Vector3(side * inner.x, y, inner.z), outside: new Vector3(side * outer.x, y, outer.z), normal: new Vector3(side * normal.x, 0, normal.z) };
   };
   const isClear = ({ side, low, position: { y }, outside: { z } }: HoleSlot): boolean => {

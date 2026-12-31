@@ -1,4 +1,4 @@
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { DoubleSide, Matrix4, Mesh, Raycaster, Vector3, type Material } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { PixelArt } from '../textures/pixel-art';
@@ -28,17 +28,19 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Furos: %s', (_name, confi
     });
   });
 
-  it('o recorte não some dentro do casco nem do forro, que são curvos', () => {
+  it('entre o recorte e quem o olha não há parede nem costado, e atrás dele há', () => {
     const shape = new HullShape(config);
+    const hull = ship.getObjectByName('hull') as Mesh;
+    (hull.material as Material).side = DoubleSide;
+    const nearest = (from: Vector3, way: Vector3) => new Raycaster(from, way, 0, 2).intersectObject(hull)[0]?.distance ?? Infinity;
     for (const slot of layout.holeSlots) {
       for (const face of ['inside', 'outside'] as const) {
-        const [a, b, c, d] = holeCorners(shape, slot, face);
+        const [a, b, c, d] = holeCorners(shape, layout.room('hold')!, slot, face);
         for (const u of [0, 0.25, 0.5, 0.75, 1]) for (const v of [0, 0.25, 0.5, 0.75, 1]) {
           const p = a.clone().lerp(b, u).lerp(d.clone().lerp(c, u), v);
-          const s = shape.sAtZ(p.z, p.y);
-          const wall = face === 'inside' ? shape.liningPoint(s, p.y) : shape.sectionPointAt(s, p.y);
-          const proud = (Math.abs(p.x) - wall.x) * (face === 'inside' ? -1 : 1);
-          expect(proud, `${face} ${u} ${v}`).toBeGreaterThan(0.004);
+          const away = new Vector3(slot.side * (face === 'inside' ? -1 : 1), 0, 0);
+          const proud = nearest(p.clone().addScaledVector(away, 0.12), away.clone().negate()) - 0.12;
+          expect(proud, `${face} ${u} ${v}`).toBeGreaterThan(0.003);
           expect(proud).toBeLessThan(0.08);
         }
       }

@@ -17,7 +17,7 @@ export const MAX_HULLS = 4;
  * Folga para dentro do costado ao recortar a água: menor que a do forro interno (6 cm), para a
  * borda da água ficar escondida entre os dois.
  */
-const HULL_INSET = 0.03;
+export const HULL_INSET = 0.03;
 
 /** Navio na água. */
 export interface OceanShip {
