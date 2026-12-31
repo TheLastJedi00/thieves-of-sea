@@ -3,6 +3,7 @@ import { MEATS, type ChestKind } from '../items/items';
 import { Matrix4, Vector3 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
 import type { ShipDamage } from '../damage/damage';
+import { inTruce } from '../damage/truce';
 import { ANCHOR_CABLE, anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
@@ -22,7 +23,7 @@ import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART, helmPose } from './parts/fittings';
 import { holePart, PATCH_SLIDE } from './parts/holes';
-import { poseVanes, windVanes, type Vane } from './parts/vanes';
+import { FLAG_PART, poseVanes, TRUCE_PART, windVanes, type Vane } from './parts/vanes';
 import { bucketPart, pilePose, PLANKS_PART } from './parts/tools';
 import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
@@ -188,7 +189,8 @@ export class ShipParts {
       poses.set(JIB_PART, 'open', spread(this.foremast) * canvasLeft(falls[this.foremast]));
       poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
     }
-    poseVanes(poses, this.vanes, wind, t, ({ mast, ride }) => (ride && !isAdrift(falls[mast]) ? ridePose(fallen[mast], ride.top, ride.along) : ride ? NOWHERE : fallen[mast]));
+    const lowered = inTruce(damage, t) ? FLAG_PART : TRUCE_PART;
+    poseVanes(poses, this.vanes, wind, t, ({ part, mast, ride }) => (part === lowered ? NOWHERE : ride && !isAdrift(falls[mast]) ? ridePose(fallen[mast], ride.top, ride.along) : ride ? NOWHERE : fallen[mast]));
     this.lamps.update(controls.lamps, poses);
     const helm = helmPose(this.config, this.shape, helmAt(controls, t));
     const broken = damage?.helm.broken ?? false;

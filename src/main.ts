@@ -5,6 +5,7 @@ import { stormSkyAt } from './atmosphere/storm-sky';
 import { underwater } from './atmosphere/underwater';
 import { stormsAt } from './climate/storms';
 import { shownDay } from './atmosphere/day';
+import { inTruce } from './damage/truce';
 import { ActionButtons } from './input/action-buttons';
 import { NO_ACTIONS, NO_INPUT, NO_LOOK, type ActionStates } from './input/actions';
 import { safeInsets } from './input/dom';
@@ -261,6 +262,7 @@ stage.onUpdate((dt) => {
   const { session } = boarding;
   dev?.sail(now);
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
+  shipwreck?.bringBack(fleet.own!, fleet.ships, now);
   flooding?.sync(fleet.ships, now);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
@@ -339,7 +341,7 @@ stage.onUpdate((dt) => {
     ship.gear = settled.gear;
     for (const event of settled.events) deckhand.react(ship, event, now);
   }
-  battle.victim = player.victim(own.frame.id, now);
+  battle.victim = inTruce((player.deck as Vessel | null)?.damage, now) ? null : player.victim(own.frame.id, now);
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), fleet.worldOf, items!.fuseTip);
   // Sozinho, só o painel de desenvolvimento quebra navios: em rede, o golpe é do responsável por cada um.
   if (wounds) for (const landing of battle.landings) {
@@ -384,7 +386,7 @@ stage.onUpdate((dt) => {
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
-  interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : prompt);
+  interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : (prompt ?? (feet && shipwreck?.sighted(stage.camera, fleet.others, now)) ?? null));
   vitalsHud.update(survival, now);
   homeward.hidden = adrift || !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
   const holding = deckhand.mending?.progress ?? deckhand.holding;
@@ -469,6 +471,12 @@ function follow(session: Session): void {
   deckhand.session = session;
 }
 
+/** O jogador vai para longe de repente: nada do que voava o segue, e as ilhas de lá se montam já. */
+function relocate(): void {
+  battle.reset();
+  islands.arrive();
+}
+
 function leaveVoyage(): boolean {
   deckhand.session = null;
   repairs?.dispose();
@@ -508,7 +516,7 @@ async function sailAlone(id: string): Promise<void> {
     if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
   });
   flooding = new Flooding(wounds, ocean.ripples);
-  shipwreck = new Shipwreck({ player, deckhand, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
+  shipwreck = new Shipwreck({ player, deckhand, wounds, bench, moved: relocate, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
   repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls), jolt: (strength) => battle.jolt(strength, clock.now()) });
 }
 
@@ -551,8 +559,7 @@ const port: GamePort = {
   board: (session) => {
     leaveVoyage();
     follow(session);
-    battle.reset();
-    islands.arrive();
+    relocate();
     const { ships, resumed } = session;
     const berth = ships.find((ship) => ship.own)!;
     const own = takeShip(berth.ship, berth);
@@ -563,8 +570,7 @@ const port: GamePort = {
   ashore: () => {
     if (!leaveVoyage()) return;
     shipSelector.visible = true;
-    battle.reset();
-    islands.arrive();
+    relocate();
     // O navio da viagem ficou com a tripulação: aqui recomeça um igual, no ponto de partida.
     const { id } = fleet.own!.config;
     fleet.own = null;

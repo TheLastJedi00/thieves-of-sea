@@ -2,7 +2,7 @@ import type { Matrix4, Vector3 } from 'three';
 import { v3 } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
 import { detailScale, type ShipLayout } from '../layout';
-import { FLAG_COLOR, paint } from '../paints';
+import { FLAG_COLOR, paint, TRUCE_COLOR } from '../paints';
 import { turnAbout, type PartPoses } from '../part-poses';
 import { rippleClock } from '../sail-shape';
 import type { ShipConfig } from '../types';
@@ -26,13 +26,19 @@ export interface Vane {
 /** Altura das fitas acima do alcatrate: na linha dos olhos de quem puxa os braços, e fora do caminho. */
 const RIBBON_HEIGHT = 1.2;
 const SEGMENTS = 4;
+/** No nível mais distante. */
+const FAR_SEGMENTS = 2;
+/** A flâmula de trégua, que toma o lugar da bandeira: estreita, em ponta e mais comprida que ela. */
+export const TRUCE_PART = 'truce';
+export const FLAG_PART = 'flag';
 
-/** Bandeira no mastro mais alto e uma fita por bordo na primeira enxárcia de cada mastro. */
+/** Bandeira e flâmula de trégua no mastro mais alto, e uma fita por bordo na primeira enxárcia de cada mastro. */
 export function windVanes(config: ShipConfig, shape: HullShape, layout: ShipLayout): Vane[] {
   const size = detailScale(config);
   const headOf = ({ s, height }: ShipConfig['masts'][number]) => shape.mainDeckY(s) + height;
   const tallest = config.masts.reduce((a, b) => (headOf(b) > headOf(a) ? b : a));
-  const flag: Vane = { part: 'flag', mast: config.masts.indexOf(tallest), at: v3(0, headOf(tallest) + 0.1 - 0.6 * size, shape.z(tallest.s)), hoist: 1.2 * size, tip: 0, fly: 2.6 * size };
+  const flag: Vane = { part: FLAG_PART, mast: config.masts.indexOf(tallest), at: v3(0, headOf(tallest) + 0.1 - 0.6 * size, shape.z(tallest.s)), hoist: 1.2 * size, tip: 0, fly: 2.6 * size };
+  const truce: Vane = { ...flag, part: TRUCE_PART, hoist: 1 * size, fly: 4 * size };
   const ribbons = config.masts.flatMap((mast, i) =>
     [1, -1].map((side): Vane => {
       const [top, foot] = shroudLines(mast, shape, layout, size, side)[0];
@@ -41,25 +47,26 @@ export function windVanes(config: ShipConfig, shape: HullShape, layout: ShipLayo
       return { part: `ribbon_${side > 0 ? 'starboard' : 'port'}_${i}`, mast: i, ride: { top, along }, at, hoist: 0.12, tip: 0.07, fly: 0.75 };
     }),
   );
-  return [flag, ...ribbons];
+  return [flag, truce, ...ribbons];
 }
 
 /** Desenha os panos apontados para a popa. */
 export function buildVanes(ctx: PartContext): void {
-  const cloth = paint('cloth', FLAG_COLOR);
   const vanes = windVanes(ctx.config, ctx.shape, ctx.layout);
+  const segments = ctx.level === 'far' ? FAR_SEGMENTS : SEGMENTS;
   // As fitas só interessam a quem está a bordo.
-  for (const { part, at, hoist, tip, fly } of ctx.level === 'full' ? vanes : vanes.slice(0, 1)) {
+  for (const { part, at, hoist, tip, fly } of ctx.level === 'full' ? vanes : vanes.slice(0, 2)) {
+    const cloth = paint('cloth', part === TRUCE_PART ? TRUCE_COLOR : FLAG_COLOR);
     const edge = (k: number, dir: number) => {
-      const u = k / SEGMENTS;
+      const u = k / segments;
       return at.clone().add(v3(0, (dir * (hoist + (tip - hoist) * u)) / 2, fly * u));
     };
     ctx.cloth(
       part,
       (b) => {
-        for (let k = 0; k < SEGMENTS; k++) {
+        for (let k = 0; k < segments; k++) {
           const [a, c, d, e] = [edge(k, 1), edge(k, -1), edge(k + 1, -1), edge(k + 1, 1)];
-          if (tip === 0 && k === SEGMENTS - 1) b.tri(a, c, d, cloth);
+          if (tip === 0 && k === segments - 1) b.tri(a, c, d, cloth);
           else b.quad(a, c, d, e, cloth);
         }
       },

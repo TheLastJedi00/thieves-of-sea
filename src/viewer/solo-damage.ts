@@ -2,6 +2,7 @@ import type { Landing } from '../combat/projectiles';
 import { sailAngle } from '../controls/sailing';
 import { dip, pourBack } from '../damage/bucket';
 import { bail, intact, isSunk, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
+import { endTruce, renewed } from '../damage/homecoming';
 import type { DamagedHull } from '../damage/hull';
 import { mendTogether, type Job, type Mender } from '../damage/repair';
 import { shotBlow } from '../damage/sources';
@@ -92,6 +93,17 @@ export class SoloDamage implements DamageDesk {
   /** Deixa o porão com esta parte de água, de 0 a 1. */
   fill(ship: Vessel, level: number, t: number): void {
     this.change(ship, t, (damage, hull) => bail(damage, hull, waterAt(damage, hull, t) - level * hull.capacity, t));
+  }
+
+  /** O navio que naufragou volta inteiro e em trégua. */
+  renew(ship: Vessel, t: number): void {
+    const damage = this.damages.get(ship);
+    if (damage) this.put(ship, renewed(damage, hullOf(ship.config), t), t);
+  }
+
+  /** A tripulação dele atirou: a trégua acaba. */
+  endTruce(ship: Vessel, t: number): void {
+    this.change(ship, t, (damage, hull) => endTruce(damage, hull, t));
   }
 
   private change(ship: Vessel, t: number, next: (damage: ShipDamage, hull: DamagedHull) => ShipDamage): void {

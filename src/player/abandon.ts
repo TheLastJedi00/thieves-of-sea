@@ -3,6 +3,7 @@ import { STAGES } from '../damage/sinking';
 import { changeFrame, createBody, WORLD, type Body, type Frame } from './frames';
 import { ceilingAt, overlaps, STEP_HEIGHT, supportAt, type ShipNav, type Vec3 } from './nav';
 import { EYE_HEIGHT } from './player';
+import { lookDirection } from './targeting';
 import { EYE_DIPPED, SWIM_FROM, type WaterAt } from './water';
 
 /** A saída de quem está num navio que afunda: do cômodo ao convés, e dele à água. Puro. */
@@ -43,6 +44,30 @@ export function openDeck({ nav, roomAt }: Pick<Sinking, 'nav' | 'roomAt'>, from:
   return best ?? from;
 }
 
+/** Rumos entre os quais se escolhe para onde olhar, até onde se confere cada um e de quanto em quanto, em metros. */
+const BEARINGS = 16;
+const VIEW = 12;
+const VIEW_STEP = 0.4;
+/** O que fica abaixo disto não tapa a vista, em metros. */
+const CHEST = 1.1;
+
+/** O rumo com a vista mais aberta: quem sai de um cômodo não dá com a parede dele. */
+export function outlook({ nav, roomAt }: Pick<Sinking, 'nav' | 'roomAt'>, { x, y, z }: Readonly<Vec3>): number {
+  let [best, farthest] = [0, -1];
+  for (let i = 0; i < BEARINGS; i++) {
+    const yaw = (2 * Math.PI * i) / BEARINGS;
+    const look = lookDirection(yaw, 0);
+    const open = (away: number): boolean => {
+      const at = { x: x + look.x * away, y, z: z + look.z * away };
+      return !overlaps(nav, at.x, at.z, y + CHEST) && roomAt(at) === null;
+    };
+    let away = 0;
+    while (away < VIEW && open(away + VIEW_STEP)) away += VIEW_STEP;
+    if (away > farthest) [best, farthest] = [yaw, away];
+  }
+  return best;
+}
+
 /** Cai na água, ou no ar se ela ainda está longe, sem mover os olhos. A água não puxa ninguém para baixo. */
 function overboard(body: Body, { frame }: Sinking, { waterAt, groundAt }: Sea, t: number): Body {
   const out: Body = { ...changeFrame(body, frame, WORLD, t), ladder: null, vault: null, grounded: false, drift: null };
@@ -64,9 +89,7 @@ export function abandon(body: Body, ship: Sinking, sea: Sea, t: number): Body {
   if (body.mode === 'ladder' || elapsed >= STAGES.gone) return overboard(body, ship, sea, t);
   if (ship.roomAt(body) !== null) {
     const { x, y, z } = openDeck(ship, body);
-    const [dx, dz] = [x - body.x, z - body.z];
-    // De costas para o cômodo: quem sai vê o convés, e não a parede.
-    return createBody(body.frame, x, y, z, Math.hypot(dx, dz) < 1 ? body.yaw : Math.atan2(-dx, -dz));
+    return createBody(body.frame, x, y, z, outlook(ship, { x, y, z }));
   }
   const feet = toWorld(ship.frame.poseAt(t), body);
   return sea.waterAt(feet.x, feet.z, t) - feet.y >= SWIM_FROM ? overboard(body, ship, sea, t) : body;

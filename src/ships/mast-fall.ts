@@ -31,6 +31,8 @@ export interface MastLook {
 export interface RigLook {
   readonly masts: readonly MastLook[];
   readonly helm: { readonly broken: boolean };
+  /** Até quando leva a flâmula de trégua no lugar da bandeira. */
+  readonly truceUntil?: number | null;
 }
 
 export const SOUND_MAST: MastLook = { hits: 0, fell: null, raisedAt: null, yard: false };

@@ -4,10 +4,11 @@ import { STAGES, sunken, type Wreck } from '../damage/sinking';
 import { HULLS } from '../damage/test-hulls';
 import type { ShipPose } from '../sea/ship-motion';
 import { roomAt, shipNav } from '../ships/nav';
-import { abandon, openDeck, type Sinking } from './abandon';
+import { abandon, openDeck, outlook, type Sinking } from './abandon';
 import { createBody, WORLD, type Body } from './frames';
 import { ceilingAt, overlaps, PLAYER_HEIGHT, supportAt, type Vec3 } from './nav';
 import { EYE_HEIGHT } from './player';
+import { lookDirection } from './targeting';
 
 const T = 31_400_000;
 const LEVEL = { x: 900, z: -400, heading: 0.7, roll: 0 };
@@ -47,6 +48,19 @@ describe.each(HULLS)('Sair do navio que afunda: $name', ({ config, shape, layout
       expect(nav.rail!.holds(body.x, body.y, body.z)).toBe(true);
       // Perto de onde estava: nunca do outro lado do navio.
       expect(Math.hypot(body.x - spot.x, body.z - spot.z)).toBeLessThan(config.id === 'galleon' ? 14 : 9);
+    }
+  });
+
+  it('quem sai de um cômodo vê o convés, e não a parede dele', () => {
+    const around = ship.nav.floors.filter(({ id }) => id === 'cabin' || id === 'hold');
+    for (const { z0, z1, height } of around) {
+      const z = (z0 + z1) / 2;
+      const at = openDeck(ship, { x: 0, y: height(z), z });
+      const look = lookDirection(outlook(ship, at), 0);
+      for (let away = 0.4; away <= 1.2; away += 0.4) {
+        const p = { x: at.x + look.x * away, y: at.y, z: at.z + look.z * away };
+        expect([overlaps(nav, p.x, p.z, p.y + 1.1), inside(p)]).toEqual([false, null]);
+      }
     }
   });
 

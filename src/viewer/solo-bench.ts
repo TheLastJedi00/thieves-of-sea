@@ -37,6 +37,18 @@ export class SoloBench {
     this.server.put(Object.fromEntries([[NODES.cooked(SLOT).path, null], ...STOCK_KINDS.map((kind) => [NODES.stock(SLOT, kind).path, NODES.stock(SLOT, kind).write(fresh[kind])])]) as Changes);
   }
 
+  /** O navio volta de um naufrágio: parado no porto, com tudo no lugar. */
+  renew({ controls, voyage, gear: { stove, cannons } }: Pick<ShipState, 'controls' | 'voyage' | 'gear'>, stores: StockConfig): void {
+    this.restock(stores);
+    this.rig(controls);
+    controls.yards.forEach((yard, i) => this.put(NODES.yard(SLOT, i), yard));
+    controls.lamps.forEach((on, i) => this.put(NODES.lamp(SLOT, i), on));
+    this.put(NODES.helm(SLOT), controls.helm);
+    this.tend(stove);
+    cannons.forEach((cannon, gun) => this.put(NODES.charge(SLOT, gun), cannon));
+    this.sail(voyage);
+  }
+
   /** O fogão grava o que já assou: o dano vai mudar. */
   tend(stove: Stove): void {
     this.put(NODES.stove(SLOT), stove);

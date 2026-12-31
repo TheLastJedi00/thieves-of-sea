@@ -3,13 +3,10 @@ import { mapNodes, seaTime, type MapSlots } from '../../src/net/schema';
 import type { ShipSlot } from '../../src/net/position';
 import { startVoyage } from '../../src/controls/voyage';
 import { courseAt, type ShipPlace } from '../../src/sea/ship-motion';
-import { berthOf, ISLANDS } from '../../src/world/islands';
+import { HARBORS } from '../../src/world/harbors';
 
-/** Os postos avançados, onde os navios nascem. Só `zarpar` carrega este arquivo: ele traz o mapa do mundo. */
-export const HARBORS: readonly { readonly id: string; readonly place: ShipPlace }[] = ISLANDS.flatMap((island) => {
-  const place = berthOf(island);
-  return place ? [{ id: island.id, place }] : [];
-});
+/** Os postos avançados. Só `zarpar` carrega este arquivo: ele traz o mapa do mundo. */
+export { HARBORS };
 
 /** Onde está cada navio de um mapa: pela rota, ou no posto em que vai nascer. `voyages`: as rotas do mapa, como no banco. */
 export function placesOf(map: string, { ships }: MapSlots, voyages: Json, now: number): ShipPlace[] {

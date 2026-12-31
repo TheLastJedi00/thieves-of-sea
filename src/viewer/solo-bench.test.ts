@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest';
+import { createControls } from '../controls/ship-controls';
+import { atRest } from '../controls/work';
+import { createGear } from '../items/crew';
+import { HARBORS } from '../world/harbors';
 import { startVoyage } from '../controls/voyage';
 import { LocalServer, openSolo } from '../net/local-transport';
 import { seaTime } from '../net/schema';
@@ -61,5 +65,37 @@ it('o painel muda a viagem de quem está sozinho pelo banco dela, e a sessão se
   await step();
   expect(own().controls.sails[0].rate).toBeGreaterThan(helped);
   expect([session.mates.length, session.lighthouse]).toEqual([0, null]);
+  session.close();
+});
+
+it('o navio que volta do naufrágio recomeça no porto, com a âncora no fundo e o estoque cheio', async () => {
+  let now = Date.UTC(2027, 0, 1);
+  const server = new LocalServer(() => now);
+  const session = await openSolo({ ship: 'brigantine', place: OPEN, deviceNow: () => now, modelOf }, server);
+  const bench = new SoloBench(server);
+  const self: SelfReport = { body: createBody('ship-0', 0, 3, 0), ship: 0, vitals: createVitals(), killedBy: null, item: null };
+  const step = async () => {
+    now += 50;
+    session.update(seaTime(now), self);
+    for (let i = 0; i < 400; i++) await Promise.resolve();
+  };
+  const own = () => session.ships[0];
+  await step();
+  const { stores } = deckOf('brigantine');
+  const first = own();
+  bench.rig({ sails: first.controls.sails.map(() => atRest(1)), anchor: atRest(0) });
+  bench.prime(first.gear.cannons, { kind: 'ball', litAt: null }, seaTime(now) + 100);
+  bench.tend({ meat: { kind: 'pork', cooked: 3 }, since: seaTime(now) });
+  await session.order({ kind: 'take', item: 'plank' });
+  for (let i = 0; i < 40; i++) await step();
+  expect([own().gear.stock.fresh.plank, own().controls.sails[0].value]).toEqual([stores.plank - 1, 1]);
+
+  const place = HARBORS[2].place;
+  bench.renew({ controls: { ...createControls({ masts: first.controls.sails }, first.controls.lamps.length), anchor: atRest(1) }, voyage: startVoyage(place, seaTime(now)), gear: createGear(stores, first.gear.cannons.length) }, stores);
+  for (let i = 0; i < 100; i++) await step();
+  const at = courseAt(own().voyage.course, seaTime(now));
+  expect(Math.hypot(at.x - place.x, at.z - place.z)).toBeLessThan(0.5);
+  expect(own().gear).toEqual(createGear(stores, first.gear.cannons.length));
+  expect([...own().controls.sails.map(({ value }) => value), own().controls.anchor.value, own().controls.helm.value]).toEqual([...first.controls.sails.map(() => 0), 1, 0]);
   session.close();
 });
