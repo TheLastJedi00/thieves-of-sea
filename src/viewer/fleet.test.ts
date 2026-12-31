@@ -58,6 +58,14 @@ describe('frota', () => {
     expect(ship.gear, 'o que o jogo mexeu fica').toBe(fired);
   });
 
+  it('dá ao navio do jogador o que a sessão diz dele, sem o refazer nem o pôr entre os outros', () => {
+    const own = fleet.own!;
+    const { object } = own;
+    fleet.sync([{ ...stateOf(0, 'sloop', 7), own: true, posts: { helm: 3 } }, near, far]);
+    expect([own.manned, placeOf(own, T).x, fleet.own === own && own.object === object, fleet.others.length]).toEqual([{ helm: 3 }, 7, true, 2]);
+    fleet.sync([{ ...stateOf(0, 'sloop', 0), own: true }, near, far]);
+  });
+
   it('acha o casco certo no caminho de uma bala, e nunca o de quem atirou', () => {
     const { hullAt } = fleet.worldOf({ from: fleet.own!.frame.id, thrown: false });
     const inside = (slot: ShipSlot) => toWorld(fleet.at(slot)!.frame.poseAt(T), { x: 0, y: 0.3, z: 0 });

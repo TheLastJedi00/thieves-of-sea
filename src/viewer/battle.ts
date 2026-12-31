@@ -1,7 +1,7 @@
 import { Vector3, type Camera, type Object3D, type Scene } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import { BOMB_FUSE, FUSE_TIME, LOAD_TIME, type Outcome } from '../combat/cannon';
-import { launchFrom, MUZZLE_SPEED, turnToWorld, type World } from '../combat/flight';
+import { launchFrom, MUZZLE_SPEED, toShip, turnToShip, type Shot, type World } from '../combat/flight';
 import { Projectiles, type Airborne, type Landing } from '../combat/projectiles';
 import { Effects } from '../effects/effects';
 import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
@@ -30,6 +30,9 @@ export interface FightingShip {
 
 /** De onde sai um arremesso: um navio ou, com a pose parada na origem, o mundo. */
 export type Origin = Pick<FightingShip, 'key' | 'poseAt'>;
+
+/** De onde sai o que voa, e o quê. */
+type Flown = Pick<Shot, 't' | 'position' | 'velocity'> & { readonly item: Item };
 
 /** Rapidez de um arremesso, em m/s. */
 const THROW_SPEED = 9;
@@ -75,35 +78,49 @@ export class Battle {
     return shots;
   }
 
-  /** O que sai de um canhão: o tiro, ou a bomba que explode dentro dele. */
+  /** O que sai de um canhão que só este cliente muda: o tiro, ou a bomba que explode dentro dele. */
   fire(ship: FightingShip, gun: number, { kind, t, ammo }: Outcome, room: RoomId | null): void {
+    if (kind === 'burst') return this.burst(ship, gun, t, room);
+    const { position, direction } = muzzleOf(ship.data.guns[gun], ship.data.parts.gunPose(ship.gear.cannons[gun], t));
+    this.shoot(ship, `${ship.key}-${this.count++}`, { ...launchFrom((at) => ship.poseAt(at), position, direction, MUZZLE_SPEED, t), item: ammo });
+  }
+
+  /** Um tiro de canhão de `ship`: o voo e o clarão na boca. `id` é o dele em todo cliente. */
+  shoot(ship: FightingShip, id: string, { item, ...start }: Flown): void {
+    const { position, velocity, t } = start;
+    this.launch(ship, id, item, start, false);
+    const pose = ship.poseAt(t);
+    const muzzle = toShip(pose, position);
+    // A bala leva a velocidade do navio na boca do canhão: sem ela, sobra o rumo do cano.
+    const { velocity: carry } = launchFrom((at) => ship.poseAt(at), muzzle, STILL, 0, t);
+    const out = new Vector3(velocity.x - carry.x, velocity.y - carry.y, velocity.z - carry.z).normalize();
+    const distance = this.distance(position);
+    const burst: Burst = { position, carry, t, seed: seedOf(t), detail: detailAt(distance) };
+    this.effects.emit(muzzleBlast(burst, out));
+    this.say('bam', burst, distance);
+    this.shake(distance, t);
+    const inShip = turnToShip(pose, out);
+    this.flash(ship, new Vector3(muzzle.x + inShip.x / 2, muzzle.y + inShip.y / 2, muzzle.z + inShip.z / 2), null, t);
+  }
+
+  /** A bomba acesa explode dentro do canhão. */
+  burst(ship: FightingShip, gun: number, t: number, room: RoomId | null): void {
     const { data } = ship;
     const { position, direction } = muzzleOf(data.guns[gun], data.parts.gunPose(ship.gear.cannons[gun], t));
     const place = launchFrom((at) => ship.poseAt(at), position, direction, 0, t);
-    if (kind === 'burst') {
-      this.explode(place.position, place.velocity, t, 'cabum', ship, room);
-      this.blast(`${ship.key}-burst-${gun}`, place.position, ship, data.roomAt(data.guns[gun].post), t);
-      return;
-    }
-    const start = launchFrom((at) => ship.poseAt(at), position, direction, MUZZLE_SPEED, t);
-    this.launch(ship, ammo, start, false);
-    const distance = this.distance(place.position);
-    const burst: Burst = { position: place.position, carry: place.velocity, t, seed: seedOf(t, gun), detail: detailAt(distance) };
-    this.effects.emit(muzzleBlast(burst, turnToWorld(ship.poseAt(t), direction)));
-    this.say('bam', burst, distance);
-    this.shake(distance, t);
-    this.flash(ship, position.clone().addScaledVector(direction, 0.5), null, t);
+    this.explode(place.position, place.velocity, t, 'cabum', ship, room);
+    this.blast(`${ship.key}-burst-${gun}`, place.position, ship, data.roomAt(data.guns[gun].post), t);
   }
 
   /** Arremessa um item na direção do olhar. */
   toss(ship: Origin, item: Item, { eye, look }: { eye: Vec3; look: Vec3 }, t: number): void {
     const from = { x: eye.x + look.x * 0.4, y: eye.y - 0.15 + look.y * 0.4, z: eye.z + look.z * 0.4 };
-    this.launch(ship, item, launchFrom((at) => ship.poseAt(at), from, look, THROW_SPEED, t), true);
+    this.launch(ship, `${ship.key}-${this.count++}`, item, launchFrom((at) => ship.poseAt(at), from, look, THROW_SPEED, t), true);
   }
 
   /** Um item que cai da mão de quem morreu, sem impulso. */
   drop(ship: Origin, item: Item, eye: Vec3, t: number): void {
-    this.launch(ship, item, launchFrom((at) => ship.poseAt(at), { ...eye, y: eye.y - 0.4 }, { x: 0, y: -1, z: 0 }, 0, t), true);
+    this.launch(ship, `${ship.key}-${this.count++}`, item, launchFrom((at) => ship.poseAt(at), { ...eye, y: eye.y - 0.4 }, { x: 0, y: -1, z: 0 }, 0, t), true);
   }
 
   /** A bomba acabou o pavio na mão. `ship` é o navio em que se está, se houver. */
@@ -223,9 +240,9 @@ export class Battle {
     for (let k = Math.max(Math.floor(this.last * rate) + 1, to - MAX_TICKS); k <= to; k++) emit(k / rate);
   }
 
-  private launch(ship: Origin, item: Item, start: ReturnType<typeof launchFrom>, thrown: boolean): void {
+  private launch(ship: Origin, id: string, item: Item, { t, position, velocity }: ReturnType<typeof launchFrom>, thrown: boolean): void {
     const explodesAt = !isMeat(item) && item.litAt !== null ? item.litAt + BOMB_FUSE : null;
-    this.projectiles.launch({ id: `${ship.key}-${this.count++}`, ammo: isMeat(item) ? 'ball' : item.kind, ...start, explodesAt }, item, ship.key, thrown);
+    this.projectiles.launch({ id, ammo: isMeat(item) ? 'ball' : item.kind, t, position, velocity, explodesAt }, item, ship.key, thrown);
   }
 
   /** O fim de um voo. */

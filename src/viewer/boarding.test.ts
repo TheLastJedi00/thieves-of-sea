@@ -3,7 +3,8 @@ import { modelOf as whole } from '../net/test-fleet';
 import { CREW_SIZE, type ShipId } from '../net/schema';
 import type { SelfReport, Session } from '../net/session';
 import { SeaClock } from '../sea/clock';
-import { Boarding, modelOf } from './boarding';
+import type { Posture } from '../net/position';
+import { Boarding, bodyOf, modelOf } from './boarding';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -11,9 +12,11 @@ afterEach(() => void vi.useRealTimers());
 it('leva a hora e o corpo à sessão a cada quadro, e também com a aba escondida, até a viagem acabar', () => {
   let show = (): void => {};
   const page = { hidden: false, addEventListener: (_: string, listener: () => void) => (show = listener) } as unknown as Document;
-  const session = { clockOffset: 5000, update: vi.fn(), hide: vi.fn() };
+  const session = { clockOffset: 5000, update: vi.fn(), hide: vi.fn(), close: vi.fn(), status: 'online', onEvent: vi.fn(() => deafen) };
+  const deafen = vi.fn();
   const clock = new SeaClock(() => 0);
-  const boarding = new Boarding(clock, () => 'corpo' as unknown as SelfReport, page);
+  const heard = vi.fn();
+  const boarding = new Boarding(clock, () => 'corpo' as unknown as SelfReport, heard, page);
   boarding.update();
   expect(session.update).not.toHaveBeenCalled();
   boarding.join(session as unknown as Session);
@@ -35,6 +38,18 @@ it('leva a hora e o corpo à sessão a cada quadro, e também com a aba escondid
   expect([boarding.leave(), boarding.leave(), clock.offsetMs]).toEqual([true, false, 0]);
   boarding.update();
   expect(session.update.mock.calls.length).toBe(length);
+  // A sessão em rede é da entrada, que a encerra; a de quem está sozinho se encerra ao ser trocada.
+  expect([session.onEvent.mock.calls, deafen.mock.calls.length, session.close.mock.calls.length]).toEqual([[[heard]], 1, 0]);
+  boarding.join({ ...session, status: 'alone' } as unknown as Session);
+  boarding.join(session as unknown as Session);
+  expect(session.close).toHaveBeenCalledTimes(1);
+});
+
+it('quem volta tem o corpo na postura em que estava, e da escada se solta', () => {
+  const at = { t: 0, ship: 2, x: 1, y: 2, z: 3, yaw: 0.5, pitch: -0.2, vx: 0, vy: 0, vz: 0 } as const;
+  const modeOf = (posture: Posture) => bodyOf({ ...at, posture }, 'ship-2').mode;
+  expect(bodyOf({ ...at, posture: 'run' }, 'ship-2')).toMatchObject({ frame: 'ship-2', mode: 'walk', grounded: true, x: 1, y: 2, z: 3, yaw: 0.5, pitch: -0.2 });
+  expect((['swim', 'dive', 'air', 'ladder'] as const).map(modeOf)).toEqual(['swim', 'dive', 'air', 'air']);
 });
 
 it('o navio de fora, mais barato de montar, dá à sessão as mesmas medidas do inteiro', () => {

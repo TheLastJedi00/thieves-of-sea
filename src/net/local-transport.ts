@@ -38,7 +38,7 @@ export class LocalServer extends MemoryServer {
   }
 }
 
-const MAP = 'local1';
+export const MAP = 'local1';
 const UID = 'eu';
 
 export interface SoloOptions {
@@ -52,10 +52,9 @@ export interface SoloOptions {
   readonly seabed?: Seabed;
 }
 
-/** O jogo sozinho: a mesma sessão, com um jogador e nenhuma conexão. */
-export function openSolo({ ship, place, ...options }: SoloOptions): Promise<Session> {
+/** O jogo sozinho: a mesma sessão, com um jogador e nenhuma conexão. `server`: o banco dela, para quem ainda vai mexer nele por fora. */
+export function openSolo({ ship, place, ...options }: SoloOptions, server = new LocalServer(options.deviceNow)): Promise<Session> {
   const { deviceNow, modelOf } = options;
-  const server = new LocalServer(deviceNow);
   const nodes = mapNodes(MAP);
   const [now, model] = [deviceNow(), modelOf(ship)];
   const { anchor } = moor(createControls(model, model.lamps), moorDepth(place));
