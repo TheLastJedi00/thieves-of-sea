@@ -133,5 +133,5 @@ Medidas:
 
 - **Equilíbrio**, medianas de 101 combates: Chalupa, 5, 18 e 20 acertos (tabela: 5, 17 e 20); Bergantim, 7, 25, 27 e 28 (7, 24, 27 e 28); Galeão, 10, 18, 34 e 38 (10, 17, 33 e 38). Uma pessoa no Galeão está no limite entre dar conta e não dar: o resultado varia muito com os percursos, e a metade do meio vai de 15 a 20 acertos.
 - **Águas Negras**: 41, 44 e 49 s, a 246, 227 e 210 m, iguais à tabela. Isso só vale com o primeiro furo 5 s depois da borda.
-- **Tempestade** de proa, 10 min: 34, 23 e 24 batidas de força 0,5 ou mais, contra 11, 69 e 47 da spec, medidas noutro lugar ou instante. De popa, nenhuma, como nela. O descanso de 45 s e o limite de 3 furos valem antes dessa diferença.
+- **Tempestade** de proa, 10 min: 34, 23 e 24 batidas de força 0,5 ou mais. A spec dizia 11, 69 e 47: era um só trecho. Em seis trechos de 10 min, vão de 1 a 47, de 8 a 68 e de 6 a 45, conforme o vento e as ondas da hora. De popa, nenhuma. O descanso de 45 s e o limite de 3 furos valem antes dessa diferença.
 - **Bundle**: começo + 1,8 KiB (461,95 de JS e 2,60 de CSS), das vagas, dos alvos e da rota. `src/damage/` ainda não entra em nenhum pedaço.

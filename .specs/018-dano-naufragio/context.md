@@ -100,7 +100,7 @@ Procuradas no modelo atual: longe de móveis, canhoneiras e anteparas, a pelo me
 
 - As pontas maciças valem para tiros. No choque com o fundo ou obstáculos, quase sempre de proa, abre a vaga baixa mais próxima do bordo atingido, a qualquer distância.
 - Choques seguidos com o fundo ou obstáculos contam no máximo um golpe a cada 10 s: soltar o navio não o destrói.
-- Em 10 minutos simulados de Tempestade com o mar de popa, nenhuma batida; de proa, a força 0,5 foi passada 11 vezes na Chalupa, 69 no Bergantim e 47 no Galeão. **Correr com as ondas é a defesa.**
+- Em 10 minutos simulados de Tempestade com o mar de popa, nenhuma batida. De proa, o número muda muito com o trecho: em seis trechos, a força 0,5 foi passada de 1 a 47 vezes na Chalupa, de 8 a 68 no Bergantim e de 6 a 45 no Galeão. O intervalo de 45 s e o máximo de 3 furos seguram o dano. **Correr com as ondas é a defesa.**
 
 ### Aparência
 
