@@ -103,3 +103,35 @@ Sem Three.js nem DOM, menos a última task.
    - dois navegadores: combate, colisão, saque, naufrágio, carga recolhida por outra tripulação e troca de responsável;
    - FPS, tempo de GPU, triângulos e draw calls, comparados com a spec 017.
 4. Abrir o PR `release/018-dano-naufragio` → `main`, com as decisões tomadas, as medidas por nível, o tráfego e o aviso de que não houve teste em celular real no topo.
+
+## Andamento
+
+### Fase 1: dano, lógica (concluída)
+
+Nada disto aparece ainda no jogo, a não ser a bala que para em mastro, verga e timão: ninguém transforma impactos em golpes nem passa o dano à rota.
+
+O que as próximas fases usam:
+
+- **Vagas**: `layout.holeSlots` (`ships/hole-slots.ts`), com `side`, `low`, `position` (no forro), `outside` (no costado) e `normal`. O índice é a identidade: primeiro estibordo, as baixas antes das altas, da popa à proa. Elas desviam também da escada do costado e de tudo o que fica acima do fogão. Móvel, canhão ou escada que mude de lugar muda os índices.
+- **Estado** (`damage/damage.ts`): `intact`, `strike`, `patch`, `bail`, `settle`, `waterAt`, `levelAt`, `sinksAt` e `isSunk`. `hull` é o `DamagedHull` de `damagedHull(config, shape, layout)`. **Toda mudança passa por `settle`**: a rota percebe o dano novo por `water.since`.
+- **Golpes** (`damage/sources.ts`): `shotBlow`, `blastBlow` (bomba na mão ou no canhão), `groundBlow`, `stormBlow` e `blackBlow` devolvem um `Blow` ou `null`. `lastBlow(damage, origem, quem)` tira das identidades o último instante: serve aos 3 s de cada par da fase 6, com `blowKey('ram', passo, 'a-b')`.
+- **Vagas de um golpe** (`damage/hull.ts`): `slotsAlong` (bordo e altura preferida), `slotsAround` (distância) e `isSolidAt` (ponta maciça, para a colisão).
+- **Rota**: `advance(voyage, controls, ship, t, seabed, wounds)`, com `woundsOf(damage, hull)`. Como nos controles, leve a rota até a mudança com o dano antigo antes de aplicar o golpe. A água é ouvida a cada segundo cheio.
+- **Cabos**: `haulSail`, `braceYards` e `steer` aceitam `wounds` no fim, e `lowerSails` baixa as velas que o dano não deixa abertas. Falta a fase 8 passá-los por `workTogether`, `advance`, `takeOver` e `layUp`.
+- **Mastreamento como alvo** (`ships/rig-targets.ts`, em `ShipData.rig`): `RigState.isDown` diz os mastros caídos, e `Fleet.worldOf` ainda não o preenche.
+
+Decisões:
+
+- `Hole.source` e `Blow.side` entraram no contrato: sem eles não se sabe quantos furos são da Tempestade nem para onde o mastro tomba.
+- As funções do dano recebem `hull`, porque o estado não diz de que navio é.
+- Uma vaga já aberta não torna o casco maciço: a regra dos 3 m olha todas as vagas do bordo.
+- A bomba a bordo também quebra mastro, verga e timão a até 2,5 m.
+- O golpe atrasado conta a partir da última mudança do dano, e não refaz a água de antes. O que não muda nada devolve o mesmo objeto, sem nada a publicar.
+- O mastro que cai leva a verga quebrada: volta inteiro.
+
+Medidas:
+
+- **Equilíbrio**, medianas de 101 combates: Chalupa, 5, 18 e 20 acertos (tabela: 5, 17 e 20); Bergantim, 7, 25, 27 e 28 (7, 24, 27 e 28); Galeão, 10, 18, 34 e 38 (10, 17, 33 e 38). Uma pessoa no Galeão está no limite entre dar conta e não dar: o resultado varia muito com os percursos, e a metade do meio vai de 15 a 20 acertos.
+- **Águas Negras**: 41, 44 e 49 s, a 246, 227 e 210 m, iguais à tabela. Isso só vale com o primeiro furo 5 s depois da borda.
+- **Tempestade** de proa, 10 min: 34, 23 e 24 batidas de força 0,5 ou mais, contra 11, 69 e 47 da spec, medidas noutro lugar ou instante. De popa, nenhuma, como nela. O descanso de 45 s e o limite de 3 furos valem antes dessa diferença.
+- **Bundle**: começo + 1,8 KiB (461,95 de JS e 2,60 de CSS), das vagas, dos alvos e da rota. `src/damage/` ainda não entra em nenhum pedaço.

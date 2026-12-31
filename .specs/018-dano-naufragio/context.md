@@ -96,8 +96,9 @@ Procuradas no modelo atual: longe de móveis, canhoneiras e anteparas, a pelo me
 | Choque com o fundo | 1 baixo a partir de 4,5 m/s | Encalhar devagar não fura |
 | Outro navio | 0 a 3 | Ver [Colisão entre navios](#colisão-entre-navios-srcdamagerammingts) |
 | Tempestade | 1 alto | Com `weatherAt(x, z, t).mix.storm` ≥ 0,5 (012), batida do casco com força ≥ 0,5 (`slamsAt`), no máximo uma a cada 45 s e com até 3 furos dela abertos |
-| Águas Negras | 1 a cada 5 s; 2 a partir da metade da faixa | Baixos primeiro, em bordos alternados |
+| Águas Negras | 1 a cada 5 s; 2 a partir da metade da faixa | O primeiro, 5 s depois da borda. Baixos primeiro, em bordos alternados |
 
+- As pontas maciças valem para tiros. No choque com o fundo ou obstáculos, quase sempre de proa, abre a vaga baixa mais próxima do bordo atingido, a qualquer distância.
 - Choques seguidos com o fundo ou obstáculos contam no máximo um golpe a cada 10 s: soltar o navio não o destrói.
 - Em 10 minutos simulados de Tempestade com o mar de popa, nenhuma batida; de proa, a força 0,5 foi passada 11 vezes na Chalupa, 69 no Bergantim e 47 no Galeão. **Correr com as ondas é a defesa.**
 
@@ -201,7 +202,7 @@ Sem agir, o navio afundaria em 62 s. No pior momento, ele anda a 85%. **Reparar 
 
 ### Como são atingidos
 
-O voo passa a testar o **trecho** de cada passo contra cápsulas: cada mastro (raio + 0,10 m), a verga mais baixa ou retranca de cada um (+ 0,10 m) e a roda do timão (esfera de 0,60 m). `World.hullAt` vira `strikeAt(from, to, t)`, com navio, peça e ponto. Vale o primeiro contato, e a bala para nele. Velas e cabos continuam atravessáveis.
+O voo passa a testar o **trecho** de cada passo contra cápsulas: cada mastro (raio + 0,10 m), a verga mais baixa ou retranca de cada um (+ 0,10 m) e a roda do timão (esfera de 0,60 m). `World.hullAt` vira `strikeAt(from, to, t, since)`, com navio, peça e ponto; `since` é o instante de `from`, para cada ponta do trecho usar a pose do navio na hora dela. Vale o primeiro contato, e a bala para nele. Velas e cabos continuam atravessáveis.
 
 | Peça | Quebra com | Efeito | Aparência |
 |---|---|---|---|
