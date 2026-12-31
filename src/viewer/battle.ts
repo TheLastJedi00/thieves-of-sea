@@ -44,6 +44,7 @@ const STILL: Vec3 = { x: 0, y: 0, z: 0 };
 /** Tremor de um toque de leve, e a pancada, em m/s, a partir da qual saltam lascas: a do primeiro furo. */
 const LEAST_JOLT = 0.08;
 const SPLINTERS = 1;
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Depois de uma pausa, só as emissões mais recentes importam. */
 const MAX_TICKS = 6;
 const seedOf = (t: number, salt = 0): number => (Math.floor(t * 1000) + salt * 7919) % 2 ** 31;
@@ -188,13 +189,12 @@ export class Battle {
   }
 
   /** O casco de `ship` bate noutro: a câmera de quem está nele treme conforme a pancada, e as lascas saltam do ponto do toque. */
-  ram(ship: FightingShip, { t, point, normal, jolt = 0, strength }: Grounding, aboard: boolean): void {
+  ram(ship: FightingShip, { t, point, jolt = 0, strength }: Grounding, aboard: boolean): void {
     if (aboard) this.jolt(Math.max(strength, LEAST_JOLT), t);
     if (jolt < SPLINTERS) return;
-    // A meio costado.
-    const { position } = this.moving(ship, { ...point, y: ship.data.profile.top / 2 }, t);
-    const { x, y, z } = new Vector3(normal.x, normal.y, normal.z).transformDirection(ship.object.matrixWorld);
-    this.effects.emit(splinters({ position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) }, { x, y, z }));
+    // Da borda e para cima: entre os dois cascos, é o único lado livre.
+    const { position } = this.moving(ship, { ...point, y: ship.data.profile.top }, t);
+    this.effects.emit(splinters({ position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) }, UP));
   }
 
   /** Some com tudo o que voa, brilha ou treme: o navio foi para outro lugar do mapa. */
