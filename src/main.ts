@@ -186,6 +186,14 @@ function hear(event: SessionEvent): void {
   if (!own) return;
   if (event.kind === 'grounding') {
     if (player.deck === own) battle.jolt(event.shock.strength, event.shock.t);
+  } else if (event.kind === 'burst') {
+    const ship = fleet.at(event.slot);
+    if (ship) battle.burst(fighting(ship), event.gun, event.t, player.deck === ship ? player.room : null);
+  } else if (event.kind === 'shot') {
+    if (event.shot.from === own.slot) deckhand.fired = true;
+    // Fase 7: aqui entram os tiros e arremessos dos outros (`crew.threw`), e em `died`, os avisos.
+    const ship = event.seat === boarding.session?.seat && event.shot.from !== null ? fleet.at(event.shot.from) : null;
+    if (ship) battle.shoot(fighting(ship), event.id, event.shot);
   }
 }
 
