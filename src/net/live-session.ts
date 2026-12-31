@@ -201,13 +201,18 @@ class LiveSession implements Session {
   /** Registra a presença, acerta o relógio e espera o que já está no mapa. */
   async start(): Promise<void> {
     await this.join();
-    await this.clock.start();
+    // Sozinho, a hora é a do aparelho.
+    if (!this.alone) await this.clock.start();
     const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands];
     for (const topic of topics) topic.listen(true);
     await Promise.all(topics.map((it) => it.ready));
     await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
     this.stops.push(this.transport.onStatus((status) => this.hearLink(status === 'online')));
     if (this.transport.status !== 'online') this.hearLink(false);
+    // Quem lê antes do primeiro quadro já vê o que há.
+    this.t = this.wire.now();
+    if (!this.alone) this.checkVacancies();
+    for (const link of this.links.values()) link.show(this.t);
     this.started = true;
   }
 
@@ -248,7 +253,7 @@ class LiveSession implements Session {
     if (this.status === 'ended') return;
     this.t = t;
     if (!this.watchOver(self)) return;
-    this.clock.poll();
+    if (!this.alone) this.clock.poll();
     this.wire.settle();
     this.letGo(self);
     if (!this.alone) {
@@ -659,7 +664,8 @@ class LiveSession implements Session {
     const dead = self.vitals.death !== null;
     if (dead && !this.died) this.emit({ kind: 'died', seat, death: { ...self.vitals.death!, by: self.killedBy } });
     this.died = dead;
-    if (!this.online) return;
+    // Sozinho, ninguém o lê.
+    if (!this.online || this.alone) return;
     const changes: Record<string, Json> = {};
     this.mend();
     this.tell(changes, nodes.hands(seat), this.hands.work || this.hands.dropAnchor || this.hands.buckets ? this.hands : null);

@@ -3,7 +3,7 @@ import { DeniedError, LostError, type Changes, type LinkStatus, type Transacted,
 import { overlaps, sameTree, splitPath, toJson, toTree, treeAt, withTree, type Tree } from './tree';
 
 /**
- * O banco em memória, com tempo próprio: só anda em `advance()`. Imita do RTDB o que o jogo usa: valores normalizados,
+ * O banco em memória, com tempo próprio: só anda em `advance()`. Serve aos testes e, em `local-transport.ts`, ao modo sozinho. Imita do RTDB o que o jogo usa: valores normalizados,
  * escrita local antes da confirmação, ordem por conexão, transação, `onDisconnect` e hora do servidor.
  */
 

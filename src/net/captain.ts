@@ -36,6 +36,8 @@ export interface CaptainOptions {
 export class Captain {
   /** A viagem de quem está no comando, ou `null`. */
   voyage: Voyage | null = null;
+  /** A viagem do banco que corresponde à daqui. */
+  private echo: Voyage | null = null;
   private since = 0;
   private publishedAt = -Infinity;
   /** A rota mudou e ainda não se publicou. */
@@ -61,6 +63,7 @@ export class Captain {
       // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
       void this.wire.write(this.changesOf(controls, rest.controls));
     } else this.voyage = resume(voyage, controls, t);
+    this.echo = voyage;
     this.since = t;
     this.publishedAt = -Infinity;
     ship.rigging.reset();
@@ -73,6 +76,8 @@ export class Captain {
   run(t: number, hands: readonly Hands[]): void {
     const { ship, nodes } = this;
     const { slot, model } = ship;
+    // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
+    if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
     const was = this.voyage!;
     const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed);
     this.voyage = voyage;
@@ -101,6 +106,10 @@ export class Captain {
     void this.wire.write(changes).then((done) => {
       if (!done) this.publishedAt = -Infinity;
     });
+    // Quem grava já escuta o que gravou.
+    this.echo = ship.voyage.value;
+    // O efeito aparece neste quadro.
+    if (next !== controls) ship.show(t, this.voyage!);
   }
 
   /** O que mudou nos controles, por nó. */

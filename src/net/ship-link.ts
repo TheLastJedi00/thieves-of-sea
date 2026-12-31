@@ -30,6 +30,9 @@ function harborPlace(harbor: string): ShipPlace {
   return (island && berthOf(island)) ?? START;
 }
 
+/** Fundo em que um navio parado ancora, em metros. */
+export const moorDepth = ({ x, z }: Pick<ShipPlace, 'x' | 'z'>): number => -terrainAt(x, z);
+
 export interface ShipLinkOptions {
   readonly own: boolean;
   readonly sea: () => SeaState;
@@ -87,7 +90,7 @@ export class ShipLink {
     this.start = {
       slot, ship: info.ship, own,
       voyage: startVoyage(place, 0),
-      controls: moor(createControls(model, model.lamps), -terrainAt(place.x, place.z)),
+      controls: moor(createControls(model, model.lamps), moorDepth(place)),
       gear: { stock: fullStock(model.stores), stove: EMPTY_STOVE, cannons: Array.from({ length: model.guns }, () => IDLE_CANNON) },
       chart: EMPTY_CHART, posts: {}, lease: null,
     };
