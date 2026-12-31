@@ -2,6 +2,7 @@ import { Vector3, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CARGO_SIZE } from '../cargo/kinds';
 import { supportAt, type ShipNav } from '../player/nav';
+import { OPEN_ANGLE } from '../player/doors';
 import { EYE_HEIGHT } from '../player/player';
 import { reachable, type Reach } from '../player/reach';
 import { REACH } from '../player/targeting';
@@ -11,6 +12,7 @@ import { HullShape } from './hull-shape';
 import { SHIPS, buildShip } from './index';
 import { boxesOverlap, HOLD, MAIN, ShipLayout, type Box2 } from './layout';
 import { shipNav } from './nav';
+import { doorLeaf, LEAF } from './openings';
 
 const COUNTS: Record<string, number> = { sloop: 6, brigantine: 10, galleon: 16 };
 const HALF = CARGO_SIZE.x / 2;
@@ -80,6 +82,21 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Lugares de carga: %s', (_
       }
       for (const { post, name } of guns) expect(Math.abs(post.y - y) < 1 && Math.abs(post.x - x) < HALF + 0.2 && Math.abs(post.z - z) < HALF + 0.2, `${where} × ${name}`).toBe(false);
       for (const { landing } of ladders) expect(Math.abs(landing.y - y) < 1 && Math.abs(landing.x - x) < HALF + 0.3 && Math.abs(landing.z - z) < HALF + 0.3, where).toBe(false);
+    }
+  });
+
+  it('nenhuma folha de porta passa por eles, em todo o giro', () => {
+    for (const door of layout.wallOpenings.filter(({ kind }) => kind === 'door')) {
+      const { at, pivot, sign } = doorLeaf(door);
+      for (let turn = 0; turn <= 20; turn++) {
+        for (let along = 0; along <= 10; along++) {
+          const p = at((LEAF.width * along) / 10, 0.3, LEAF.thickness / 2).sub(pivot).applyAxisAngle(new Vector3(0, 1, 0), (sign * OPEN_ANGLE * turn) / 20).add(pivot);
+          for (const { position: { x, y, z }, room } of spots) {
+            const hit = Math.abs(p.y - y - 0.3) < 0.8 && Math.abs(p.x - x) < HALF && Math.abs(p.z - z) < HALF;
+            expect(hit, `${door.name} × ${room} em z = ${z.toFixed(2)}`).toBe(false);
+          }
+        }
+      }
     }
   });
 

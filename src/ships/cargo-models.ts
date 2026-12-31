@@ -1,5 +1,5 @@
 import { Vector3, type BufferGeometry } from 'three';
-import { MeshBuilder, SURFACE_AO_ATTRIBUTE, v3 } from '../core/mesh-builder';
+import { MeshBuilder, SURFACE_AO_ATTRIBUTE, v3, type UV } from '../core/mesh-builder';
 import { decalPaint, decalUvs, propBox } from './parts/props';
 import { paint, PAINTS } from './paints';
 
@@ -39,7 +39,7 @@ export function cargoGeometry(kind: string, detail: CargoDetail): BufferGeometry
 /** Escurece o pé do volume: sem sombra própria, é o que o assenta no chão. */
 function grounded(geometry: BufferGeometry): BufferGeometry {
   const [position, ao] = [geometry.getAttribute('position'), geometry.getAttribute(SURFACE_AO_ATTRIBUTE)];
-  for (let i = 0; i < position.count; i++) ao.setX(i, Math.min(0.45 + position.getY(i) * 1.6, 1));
+  for (let i = 0; i < position.count; i++) ao.setX(i, Math.min(0.55 + position.getY(i) * 1.6, 1));
   return geometry;
 }
 
@@ -47,7 +47,7 @@ function grounded(geometry: BufferGeometry): BufferGeometry {
 function crate(b: MeshBuilder): void {
   const [hx, hz, top] = [CRATE.x / 2, CRATE.z / 2, CRATE.y];
   const planks = paint('deck', '#d9b98c');
-  const wood = paint('trim', '#8a6238');
+  const wood = paint('trim', '#a87a48');
   /** Face de um lado do caixote: `u` ao longo dela, para a direita de quem a olha de fora, e `out` para fora. */
   const sides = [[v3(1, 0, 0), v3(0, 0, 1), hx, hz], [v3(-1, 0, 0), v3(0, 0, -1), hx, hz], [v3(0, 0, -1), v3(1, 0, 0), hz, hx], [v3(0, 0, 1), v3(-1, 0, 0), hz, hx]] as const;
   for (const [u, out, half, away] of sides) {
@@ -61,15 +61,18 @@ function crate(b: MeshBuilder): void {
     b.quad(at(-inner, low), at(inner, low), at(inner, low, INSET), at(-inner, low, INSET), wood);
     for (const side of [1, -1]) {
       const [a, c] = side > 0 ? [inner, half] : [-half, -inner];
-      b.quad(at(a, low), at(c, low), at(c, high), at(a, high), wood);
+      // O veio corre ao longo da ripa, e não de través.
+      const upright = (width: number): UV[] => [[0, 0], [0, width], [high - low, width], [high - low, 0]];
+      b.quad(at(a, low), at(c, low), at(c, high), at(a, high), wood, { uvs: upright(BATTEN) });
       const [near, far] = side > 0 ? [INSET, 0] : [0, INSET];
-      b.quad(at(side * inner, low, near), at(side * inner, low, far), at(side * inner, high, far), at(side * inner, high, near), wood);
+      b.quad(at(side * inner, low, near), at(side * inner, low, far), at(side * inner, high, far), at(side * inner, high, near), wood, { uvs: upright(INSET) });
     }
     // Travessa, de um canto ao outro das tábuas.
     const lean = new Vector3(high - low, -2 * inner, 0).normalize().multiplyScalar(BATTEN / 2);
     const proud = INSET - 0.015;
     const [x0, y0, x1, y1] = [-inner + Math.abs(lean.x) * 0.9, low + Math.abs(lean.y) * 0.9, inner - Math.abs(lean.x) * 0.9, high - Math.abs(lean.y) * 0.9];
-    b.quad(at(x0 + lean.x, y0 + lean.y, proud), at(x1 + lean.x, y1 + lean.y, proud), at(x1 - lean.x, y1 - lean.y, proud), at(x0 - lean.x, y0 - lean.y, proud), wood);
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    b.quad(at(x0 + lean.x, y0 + lean.y, proud), at(x1 + lean.x, y1 + lean.y, proud), at(x1 - lean.x, y1 - lean.y, proud), at(x0 - lean.x, y0 - lean.y, proud), wood, { uvs: [[0, 0], [length, 0], [length, BATTEN], [0, BATTEN]] });
   }
   // Tampa e fundo: o fundo se vê nas ondas e nos braços.
   b.quad(v3(-hx, top, hz), v3(hx, top, hz), v3(hx, top, -hz), v3(-hx, top, -hz), planks);

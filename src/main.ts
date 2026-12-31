@@ -54,6 +54,7 @@ import type { ShipUserData } from './ships/build-ship';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import type { Company } from './viewer/company';
+import type { Freight } from './viewer/freight';
 import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
@@ -156,6 +157,8 @@ const gather = once(async () => {
   vitalsHud.root.after(company.hud.root);
   return company;
 });
+/** A carga, desenhada e nas mãos. Só há a de quem está sozinho, e ela se baixa depois do começo. */
+let freight: Freight | null = null;
 const shade = new Shade();
 const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
@@ -216,6 +219,7 @@ const dev =
         hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather,
         session: () => boarding.session,
         solo: () => solo,
+        freight: () => freight,
         skip: (ms) => (ahead += ms),
         stage,
         passes: ocean.passes,
@@ -256,10 +260,12 @@ stage.onUpdate((dt) => {
     const { reading } = deckhand.operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: deckhand.grip.item ? 'item' : 'free', own, decks, fought: deckhand.fought, waterAt });
+    const loads = freight?.look(decks, (x, z, t) => waterAt(x, z, t), now);
+    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: freight?.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt });
     hands = turn.actions;
     if (turn.fate === 'died') deckhand.fallDead(own, now);
     else if (turn.fate === 'returned') deckhand.grip = EMPTY_GRIP;
+    freight?.handle({ target: player.target, actions: hands, fate: turn.fate, free: deckhand.free }, now);
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
   const { sea, day } = skies;
@@ -287,12 +293,17 @@ stage.onUpdate((dt) => {
   /** Navio e cômodo em que o jogador está, e o posto do navio dele na mira. */
   const deck = feet && player.deck;
   const room = deck && player.room;
-  const target = feet && player.aimedOn(own);
+  const load = player.target?.kind === 'cargo' || player.target?.kind === 'cargoSpot' ? player.target : null;
+  /** Com um volume nos braços, ou um na mira, os postos não têm as mãos. */
+  const laden = freight?.carrying === true;
+  const target = feet && !load && !laden ? player.aimedOn(own) : null;
   /** Também o que não é do navio: uma escada, o farol. Diante deles, não se come. */
   const aimed = feet && player.target;
+  const post = laden || load ? null : aimed;
+  const work = laden ? NO_ACTIONS : hands;
   const { mode } = player.body;
   const hungry = player.survival.hungry(now);
-  deckhand.update(own, { target: aimed, hands, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry }, now, dt);
+  deckhand.update(own, { target: post, hands: work, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry }, now, dt);
   dev?.help();
   // Os navios de mentira do painel não têm quem os leve; os do mapa disparam pelo responsável de cada um.
   if (session?.status === 'alone') for (const ship of fleet.others) {
@@ -308,7 +319,7 @@ stage.onUpdate((dt) => {
   survival.hold(drifting, hands.interact, now);
   if (feet && survival.vitals.burning) battle.scorch(feet, now);
   for (const harm of battle.takeHarms()) survival.struck(harm);
-  deckhand.tend(aimed, hands, now);
+  deckhand.tend(post, work, now);
   const { grip, operator } = deckhand;
   data.parts.highlight(target);
   poseVessel(own, now);
@@ -317,6 +328,7 @@ stage.onUpdate((dt) => {
   items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
   company?.update({ mates, shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, t: now, dt });
+  freight?.draw(stage.camera, now);
   company?.crew.fuses.forEach((tip, i) => battle.fizz(tip, now, i));
   for (const at of decks) at.data.parts.doors.update([...(feet && deck === at ? [{ ...feet, running: player.body.running }] : []), ...(company?.crew.aboard(at.slot) ?? [])], dt);
   if (deck && deck !== sheltering) {
@@ -331,7 +343,8 @@ stage.onUpdate((dt) => {
   chartView!.visible = deck === own && room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
-  const prompt = operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label);
+  const cargo = feet && !operator.reading && !operator.steering ? (freight?.prompt(load, now) ?? null) : null;
+  const prompt = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
@@ -422,7 +435,18 @@ function follow(session: Session): void {
 function leaveVoyage(): boolean {
   deckhand.session = null;
   solo = null;
+  freight?.dispose();
+  freight = null;
   return boarding.leave();
+}
+
+/** Baixa a carga desta viagem. */
+async function haul(session: Session): Promise<void> {
+  const [{ Freight }, { LocalCargoDesk }] = await Promise.all([import('./viewer/freight'), import('./cargo/desk')]);
+  const loaded = new Freight(stage.scene, new LocalCargoDesk(() => clock.now()), player, (text) => interaction.announce(text, clock.now()));
+  await loaded.prepare(stage.renderer, stage.camera).catch(() => undefined);
+  if (boarding.session === session) freight = loaded;
+  else loaded.dispose();
 }
 
 /** Zarpa sozinho num navio destes, na mesma sessão do jogo em rede. O navio já aparece parado enquanto ela se abre. */
@@ -436,6 +460,7 @@ async function sailAlone(id: string): Promise<void> {
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);
+  await haul(session);
   if (!import.meta.env.DEV) return;
   const { SoloBench } = await import('./viewer/solo-bench');
   if (boarding.session === session) solo = new SoloBench(server);
@@ -449,7 +474,7 @@ const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get freight() { return freight; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
 
 stage.start();
 

@@ -21,6 +21,8 @@ import type { Company } from './company';
 import type { Deckhand } from './deckhand';
 import type { DevHooks } from './dev-panel';
 import type { Fleet } from './fleet';
+import type { Freight } from './freight';
+import { layCargo } from './dev-cargo';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
 import type { InteractionHud } from './interaction-hud';
@@ -47,6 +49,8 @@ export interface Workings {
   readonly session: () => Session | null;
   /** O que muda por fora a viagem de quem está sozinho, ou `null` em rede. */
   readonly solo: () => SoloBench | null;
+  /** A carga, ou `null` até ela chegar. */
+  readonly freight: () => Freight | null;
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
   readonly stage: Stage;
@@ -56,7 +60,7 @@ export interface Workings {
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, skip, stage, passes, watching }: Workings): DevHooks {
+export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, freight, skip, stage, passes, watching }: Workings): DevHooks {
   let known: SoloBench | null = null;
   /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
   const onBench = (work: (bench: SoloBench) => void): void => {
@@ -222,6 +226,16 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
         const gun = other.data.guns.findIndex((gun) => gun.side === side);
         other.gear = primed(other.gear, (i) => i === gun, { kind: 'ball', litAt: null }, now);
       }
+    },
+    stow: (where) => {
+      const loaded = freight();
+      if (!loaded) return interaction.announce('Só no modo sozinho', clock.now());
+      // Nas mãos, o caixote toma o lugar do que houver nelas.
+      if (where === 'hands') {
+        deckhand.letGo();
+        deckhand.grip = fillHands(deckhand.grip, null);
+      }
+      layCargo(loaded, where, player, fleet.own, clock.now());
     },
     give: (kind) => {
       deckhand.grip = fillHands(deckhand.grip, kind);

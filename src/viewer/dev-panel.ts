@@ -14,6 +14,7 @@ import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
+import type { CargoLay } from './dev-cargo';
 import type { Cast } from './rehearsal';
 import { FAIR, RoughNetwork, type Weather } from './rough-network';
 import type { Stage } from './stage';
@@ -81,6 +82,8 @@ export interface DevHooks {
   showProbes(on: boolean): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
   shoot(what: 'loaded' | 'volley' | 'other'): void;
+  /** Põe caixotes de teste perto do jogador, no navio dele, ou por toda parte. */
+  stow(where: CargoLay): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;
   /** Pinta cada nível de detalhe do terreno de uma cor. */
@@ -255,6 +258,13 @@ export class DevPanel {
       'Itens',
       [{ id: 'restock', label: 'Repor baús' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
       (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Carga',
+      [{ id: 'hands', label: 'Caixote nas mãos' }, { id: 'ahead', label: 'Caixote à frente' }, { id: 'bottom', label: 'Caixote no fundo' }, { id: 'ship', label: 'Navio cheio' }, { id: 'many', label: '48 caixotes em volta' }] satisfies { id: CargoLay; label: string }[],
+      (id) => id && hooks.stow(id as CargoLay),
       hud.dev,
       '',
     );
