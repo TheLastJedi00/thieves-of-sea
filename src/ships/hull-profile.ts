@@ -1,5 +1,6 @@
 import { invLerp, lerp } from '../core/math';
 import type { Vec3 } from '../player/nav';
+import { planOf, type HullPlan, type PlanPoint } from './hull-plan';
 import type { HullShape } from './hull-shape';
 import type { ShipConfig } from './types';
 
@@ -23,6 +24,10 @@ export interface HullProfile {
   /** Começo do primeiro trecho das fatias e o comprimento de cada um, da proa para a popa. */
   readonly bow: number;
   readonly slice: number;
+  /** A maior largura entre a linha d'água e o convés principal: é o que os outros navios encontram. */
+  readonly plan: HullPlan;
+  /** Comprimento × boca × calado, em m³: a massa, num choque. */
+  readonly bulk: number;
 }
 
 export const POINT_GAP = 1.25;
@@ -31,9 +36,11 @@ const SHELF_LEVEL = 0.8;
 /** Altura das fatias e quantos trechos cada uma tem. */
 const BAND = 0.5;
 const SLICES = 48;
+/** Níveis em que se mede a planta, entre a linha d'água e o convés principal. */
+const PLAN_LEVELS = 6;
 
 /** Tabela fixa do casco, tirada da mesma forma que o desenho. */
-export function hullProfile(shape: HullShape, { hull: { draft } }: Pick<ShipConfig, 'hull'>): HullProfile {
+export function hullProfile(shape: HullShape, { hull: { draft, length, beam } }: Pick<ShipConfig, 'hull'>): HullProfile {
   const stations = shape.stations();
   const top = Math.max(...stations.map((s) => shape.gunwaleY(s)));
 
@@ -99,5 +106,7 @@ export function hullProfile(shape: HullShape, { hull: { draft } }: Pick<ShipConf
   for (const { half } of bands) half.forEach((x, k) => {
     if (x >= 0) radius = Math.max(radius, Math.hypot(x, bow + k * slice), Math.hypot(x, bow + (k + 1) * slice));
   });
-  return { draft, top, radius, points, bands, bow, slice };
+  const sides = stations.flatMap((s): PlanPoint[] => Array.from({ length: PLAN_LEVELS + 1 }, (_, i) => shape.sectionPointAt(s, (i * shape.mainDeckY(s)) / PLAN_LEVELS)));
+  const plan = planOf([...sides, { x: 0, z: Math.max(...sides.map(({ z }) => z)) + shape.transomBulge }]);
+  return { draft, top, radius, points, bands, bow, slice, plan, bulk: length * beam * draft };
 }
