@@ -12,7 +12,8 @@ const WORLD_REACH = 5;
 /** O que um navio oferece às mãos. */
 export interface ShipPosts {
   readonly frame: Frame;
-  readonly stations: readonly Station[];
+  /** Mudam com o dano: os furos abertos, o toco no lugar da adriça. */
+  stations: readonly Station[];
   readonly ladders: readonly Ladder[];
   /** De outra tripulação: só as escadas respondem. */
   readonly foreign?: boolean;

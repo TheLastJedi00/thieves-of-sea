@@ -33,6 +33,8 @@ export const FULL_DEPTH = 1.5;
 /** Segundos para pregar mastro rachado, verga ou timão, e cada tábua de um mastro caído. */
 export const RIG_TIME = 6;
 export const MAST_PLANK_TIME = 8;
+/** Segundos da queda de um mastro, do estalo ao sumiço: só depois se prega no toco. */
+export const FALL_TIME = 4;
 
 /** Parte da borda livre até onde um acerto fura embaixo. */
 export const LOW_SHARE = 0.45;

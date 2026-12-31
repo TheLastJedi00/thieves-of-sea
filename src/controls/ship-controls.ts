@@ -95,7 +95,7 @@ export const steer = (controls: ShipControls, dir: number, t: number, wounds?: W
 });
 
 /** As velas que o dano não deixa mais tão abertas caem para onde ele deixa. Os mesmos controles, se não há nenhuma. */
-export function lowerSails(controls: ShipControls, wounds: Wounds, t: number): ShipControls {
+export function lowerSails(controls: ShipControls, wounds: Pick<Wounds, 'sails'>, t: number): ShipControls {
   const sails = controls.sails.map((work, i) => (sailAt(controls, i, t) > wounds.sails[i] ? { value: wounds.sails[i], rate: 0, since: t } : work));
   return sails.some((work, i) => work !== controls.sails[i]) ? { ...controls, sails } : controls;
 }

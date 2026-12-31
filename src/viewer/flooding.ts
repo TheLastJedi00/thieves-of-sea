@@ -2,6 +2,7 @@ import type { Vector3 } from 'three';
 import { FULL_DEPTH, HIGH_FLOW } from '../damage/balance';
 import type { ShipDamage } from '../damage/damage';
 import { floodOf } from '../damage/flood';
+import { stationsOf } from '../damage/repair';
 import { damagedHull, type DamagedHull } from '../damage/hull';
 import type { ShipSlot } from '../net/position';
 import { bilgePlane, BilgeWater, SLOSH_LAG, type RippleUniforms } from '../ocean/bilge-water';
@@ -40,7 +41,7 @@ export function floorOf(config: ShipConfig): number {
   return floor;
 }
 
-/** Leva o dano aos navios: o calado, o vau e o fogão, os furos e a água no porão. Baixa-se quando há dano a mostrar. */
+/** Leva o dano aos navios: o calado, o vau e o fogão, os furos, os postos, o mastreamento e a água no porão. Baixa-se quando há dano a mostrar. */
 export class Flooding {
   private readonly waters = new Map<Vessel, BilgeWater>();
 
@@ -54,7 +55,10 @@ export class Flooding {
       // Um navio que voltou do naufrágio é outro: nada passa de um ao outro.
       const before = ship.flood?.damage.life === damage?.life ? ship.flood : null;
       ship.flood = damage && floodOf(damage, hullOf(ship.config), floorOf(ship.config), before);
-      ship.data.parts.poseHoles(damage ?? { holes: [], patched: [] });
+      ship.damage = damage;
+      const { data, posts } = ship;
+      posts.stations = damage ? stationsOf(data.stations, damage, hullOf(ship.config)) : data.stations;
+      data.parts.poseHoles(damage ?? { holes: [], patched: [] });
     }
     for (const [ship, water] of this.waters) if (!ships.includes(ship)) this.drop(ship, water);
   }

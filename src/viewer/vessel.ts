@@ -31,7 +31,7 @@ export interface VesselState {
   chart: Chart;
   /** Quem assumiu cada posto. */
   manned: ShipState['posts'];
-  /** Mastros, vergas e timão quebrados, ou nada num navio inteiro. */
+  /** Mastros, vergas e timão quebrados, ou nada num navio inteiro. `Flooding` põe aqui o dano. */
   damage?: RigLook | null;
 }
 

@@ -13,7 +13,6 @@ import type { SeaClock } from '../sea/clock';
 import { changeSea } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { beaconStand } from '../world/beacon-post';
-import { intactRig, SOUND_MAST, type MastLook } from '../ships/mast-fall';
 import { stormPlace } from '../world/destinations';
 import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
 import { deathNotice } from '../crew/notices';
@@ -107,6 +106,12 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     const voyage = startVoyage(place, t);
     bench.sail({ ...voyage, course: { ...voyage.course, fromSpeed: speed, speed } });
   });
+  /** O dano de quem está sozinho também só existe neste cliente. */
+  const onDamage = (work: (damage: SoloDamage, t: number) => void): void => {
+    const [damage, t] = [wounds(), clock.now()];
+    if (damage) work(damage, t);
+    else if (session()) interaction.announce('Só no modo sozinho', t);
+  };
   return {
     get traffic() {
       const current = session();
@@ -117,6 +122,8 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     },
     help: (count) => {
       if (solo()) onBench((bench) => bench.help(count, deckhand.hand));
+      const damage = wounds();
+      if (damage) damage.helpers = count;
     },
     goTo: (view) => {
       const { own } = fleet;
@@ -220,13 +227,12 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       if (own) onBench((bench) => bench.restock(own.data.stores));
     },
     flood: (what) => {
-      const damage = wounds();
-      const t = clock.now();
-      if (!damage) {
-        if (session()) interaction.announce('Só no modo sozinho', t);
-      } else if (what === 'patch') damage.patchAll(t);
-      else if (typeof what === 'number') damage.fill(what, t);
-      else damage.pierce(what.holes, t);
+      const { own } = fleet;
+      if (own) onDamage((damage, t) => {
+        if (what === 'patch') damage.mendAll(own, 'holes', t);
+        else if (typeof what === 'number') damage.fill(own, what, t);
+        else damage.hurt(own, what, t);
+      });
     },
     shoot: (what) => {
       const { own } = fleet;
@@ -251,21 +257,18 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       }
       layCargo(loaded, where, player, fleet.own, clock.now());
     },
-    wreck: (what, mast) => {
-      const now = clock.now();
+    wreck: (what, mast) => onDamage((damage, t) => {
       for (const ship of fleet.ships) {
-        const before = ship.damage ?? intactRig(ship.config.masts.length);
-        const masts = before.masts.map((state, i): MastLook => {
-          if (what === 'crack') return { ...state, hits: 1 };
-          if (what === 'yards') return { ...state, yard: true };
-          // Cada queda vai para o outro bordo.
-          if (what === 'fell' && i === mast) return { hits: 2, fell: { at: now, side: (side = side === 1 ? -1 : 1) }, raisedAt: null, yard: false };
-          if (what === 'raise' && state.fell) return { ...SOUND_MAST, raisedAt: now };
-          return state;
-        });
-        ship.damage = what === 'mend' ? null : { masts, helm: { broken: what === 'helm' || before.helm.broken } };
+        const each = ship.config.masts.map((_, i) => i);
+        if (what === 'mend') damage.mendAll(ship, 'all', t);
+        else if (what === 'raise') damage.mendAll(ship, 'rig', t);
+        else if (what === 'crack') damage.hurt(ship, { masts: each.filter((i) => !ship.damage?.masts[i].hits) }, t);
+        else if (what === 'yards') damage.hurt(ship, { yards: each }, t);
+        else if (what === 'helm') damage.hurt(ship, { helm: true }, t);
+        // Cada queda vai para o outro bordo. Duas bombas derrubam qualquer mastro.
+        else if (mast < each.length) damage.hurt(ship, { source: 'bomb', masts: [mast, mast], side: (side = side === 1 ? -1 : 1) }, t);
       }
-    },
+    }),
     give: (kind) => {
       deckhand.grip = fillHands(deckhand.grip, kind);
     },

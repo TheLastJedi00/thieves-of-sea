@@ -85,6 +85,16 @@ describe('mãos na sessão', () => {
     expect(both).toBeGreaterThan(alone * 1.3);
   });
 
+  it('a tábua que entra com a tecla apertada não abre a vela ao lado', async () => {
+    const { mates: [mate] } = await crew(1);
+    mate.deckhand.nailed = true;
+    mate.frame('sail', 0, HOLD);
+    expect(mate.deckhand.operator.task).toBeNull();
+    mate.frame('sail');
+    mate.frame('sail', 0, E);
+    expect(mate.deckhand.operator.task).not.toBeNull();
+  });
+
   it('um pedido da mão por vez: até a resposta, ela não pega outro nem puxa a corda', async () => {
     const { mates: [mate], run } = await crew(1, 200);
     const order = vi.spyOn(mate.sailor.session, 'order');

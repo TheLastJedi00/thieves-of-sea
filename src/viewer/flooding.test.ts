@@ -35,9 +35,9 @@ describe('água a bordo no jogo', () => {
   it('o navio desce com o nível, e o vau e o fogão leem a mesma água', () => {
     const [ship, dry] = [vesselAt(0, 0), vesselAt(0, 0)];
     const hull = hullOf(ship.config);
-    const wounds = new SoloDamage(hull);
+    const wounds = new SoloDamage(ship, () => ship);
     const flooding = new Flooding(wounds, createWaterUniforms());
-    wounds.fill(1, T);
+    wounds.fill(ship, 1, T);
     flooding.sync([ship]);
     expect(ship.host.bilgeAt!(T + 2)).toBeCloseTo(floorOf(ship.config) + 1.5);
     expect(ship.flood!.fireOutAt).toBe(T);
@@ -66,13 +66,17 @@ describe('água a bordo no jogo', () => {
 
   it('o fogão grava o que assou antes de cada mudança', () => {
     const calls: number[] = [];
-    const wounds = new SoloDamage(hullOf(SHIPS[0]), (t) => calls.push(t));
-    wounds.pierce([0, 1], T);
+    const [ship, other] = [vesselAt(0, 0), vesselAt(1, 60)];
+    const wounds = new SoloDamage(ship, (slot) => (slot === 0 ? ship : other), (t) => calls.push(t));
+    wounds.hurt(ship, { holes: [0, 1] }, T);
     expect(wounds.damageOf(0)!.holes.map(({ slot }) => slot)).toEqual([0, 1]);
-    wounds.patchAll(T + 4);
+    wounds.mendAll(ship, 'holes', T + 4);
     expect(wounds.damageOf(0)!.holes).toEqual([]);
     expect(wounds.damageOf(0)!.patched).toHaveLength(2);
-    expect(calls).toEqual([T, T + 4]);
     expect(wounds.damageOf(1)).toBeNull();
+    // O navio de teste também se quebra, e o fogão que espera é só o do jogador.
+    wounds.hurt(other, { masts: [0] }, T + 5);
+    expect(wounds.damageOf(1)!.masts[0].hits).toBe(1);
+    expect(calls).toEqual([T, T + 4]);
   });
 });

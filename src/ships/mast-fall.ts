@@ -1,5 +1,6 @@
 import { Matrix4, type Vector3 } from 'three';
 import { clamp, lerp } from '../core/math';
+import { FALL_TIME } from '../damage/balance';
 import { turnAbout } from './part-poses';
 import type { HullShape } from './hull-shape';
 import type { MastConfig } from './types';
@@ -7,8 +8,8 @@ import type { MastConfig } from './types';
 /** Altura em que o mastro se parte, acima do convés em que se pisa: mais que o lampião e o cepo da adriça. */
 export const STUMP_HEIGHT = 2.4;
 
-/** Segundos da queda, do estalo ao sumiço, e do mastro novo até ficar de pé. */
-export const FALL_TIME = 4;
+export { FALL_TIME };
+/** Segundos do mastro novo até ficar de pé. */
 export const RAISE_TIME = 3;
 /** Até quando o mastro só estala, e quando termina de tombar. */
 export const SNAP_END = 0.6;

@@ -90,7 +90,7 @@ export interface DevHooks {
   shoot(what: 'loaded' | 'volley' | 'other'): void;
   /** Põe caixotes de teste perto do jogador, no navio dele, ou por toda parte. */
   stow(where: CargoLay): void;
-  /** Quebra ou conserta o mastreamento e o timão do navio do jogador e do de teste, só na aparência. `mast`: o de `fell`. */
+  /** Quebra ou conserta, sem tábuas, o mastreamento e o timão do navio do jogador e do de teste. Só sozinho. `mast`: o de `fell`. */
   wreck(what: Wreck, mast: number): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;

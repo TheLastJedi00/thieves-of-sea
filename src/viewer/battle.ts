@@ -54,6 +54,8 @@ export class Battle {
   readonly effects: Effects;
   /** Quem pode se ferir, posto a cada quadro, e o que o feriu desde a última leitura. */
   victim: Victim | null = null;
+  /** Os voos que acabaram neste quadro: deles saem os golpes nos navios. */
+  landings: readonly Landing[] = [];
   private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
   private flashes = new Map<string, { spot: { room: RoomId | null; position: Vector3 }; until: number }>();
@@ -147,7 +149,7 @@ export class Battle {
     this.effects.follow(this.eye);
     this.spray.follow(this.eye);
     const { flights } = this.projectiles;
-    const landings = this.projectiles.advance(t, worldOf);
+    const landings = (this.landings = this.projectiles.advance(t, worldOf));
     for (const landing of landings) this.land(landing, ships);
     if (this.victim && flights.length > 0) {
       const roomAt = (key: string, point: Vec3): string | null => {

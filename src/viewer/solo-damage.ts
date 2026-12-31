@@ -1,38 +1,88 @@
-import { bail, intact, patch, strike, waterAt, type ShipDamage } from '../damage/damage';
+import type { Landing } from '../combat/projectiles';
+import { sailAngle } from '../controls/sailing';
+import { bail, intact, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
 import type { DamagedHull } from '../damage/hull';
+import { mendTogether, type Job, type Mender } from '../damage/repair';
+import { shotBlow } from '../damage/sources';
 import type { ShipSlot } from '../net/position';
-import type { DamageSource } from './flooding';
+import { hullOf, type DamageSource } from './flooding';
+import type { Vessel } from './vessel';
 
-/** O dano do navio de quem está sozinho, só neste cliente: não vai ao banco. O painel de desenvolvimento o muda por aqui. */
-export class SoloDamage implements DamageSource {
-  private damage: ShipDamage | null = null;
+/** A quem os consertos deste jogador pedem. Sozinho, é `SoloDamage`; em rede, a sessão (spec 018, fase 8). */
+export interface DamageDesk extends DamageSource {
+  /** Diz a cada quadro o que ele prega no navio dele, ou `null`. Devolve se a tábua dele acaba de entrar. */
+  work(job: Job | null, t: number): boolean;
+}
 
-  /** `before` é chamado em `t`, antes de cada mudança: o fogão grava o que já assou com a água de até ali. */
+/** O lugar de quem está sozinho no trabalho dividido; os ajudantes do painel vêm depois. */
+const SELF = 0;
+
+/** O dano do navio de quem está sozinho e do de teste, só neste cliente: não vai ao banco. O painel de desenvolvimento o muda por aqui. */
+export class SoloDamage implements DamageDesk {
+  /** Pessoas de mentira que pregam o mesmo que o jogador, com tábuas próprias. */
+  helpers = 0;
+  private readonly damages = new Map<Vessel, ShipDamage>();
+  private menders: readonly Mender[] = [];
+  private blows = 0;
+
+  /** `before` é chamado em `t`, antes de cada mudança no navio do jogador: o fogão grava o que já assou com a água de até ali. */
   constructor(
-    private readonly hull: DamagedHull,
+    private readonly own: Vessel,
+    private readonly shipAt: (slot: ShipSlot) => Vessel | null,
     private readonly before: (t: number) => void = () => {},
   ) {}
 
   damageOf(slot: ShipSlot): ShipDamage | null {
-    return slot === 0 ? this.damage : null;
+    const ship = this.shipAt(slot);
+    return (ship && this.damages.get(ship)) ?? null;
   }
 
-  pierce(slots: readonly number[], t: number): void {
-    this.change(t, (damage) => strike(damage, { id: `dev:${t}:${slots}`, source: 'ball', t, holes: slots, masts: [], yards: [], helm: false, side: 1 }, this.hull));
+  work(job: Job | null, t: number): boolean {
+    const { own, helpers, menders } = this;
+    const damage = this.damages.get(own);
+    if (!damage) return false;
+    this.menders = job ? Array.from({ length: 1 + helpers }, (_, seat) => ({ seat, job })) : [];
+    const { damage: next, spent } = mendTogether(damage, hullOf(own.config), menders, this.menders, t);
+    if (next !== damage) this.put(own, next, t);
+    return spent.includes(SELF);
   }
 
-  /** Prega todos os furos abertos. */
-  patchAll(t: number): void {
-    this.change(t, (damage) => damage.holes.reduce((next, { slot }) => patch(next, this.hull, slot, t), damage));
+  /** Um golpe em `ship`, se ele quebra alguma coisa. A identidade é a dele, ou uma nova. */
+  hurt(ship: Vessel, { id = `dev:${this.blows++}`, ...blow }: Partial<Blow>, t: number): void {
+    this.change(ship, t, (damage, hull) => strike(damage, { source: 'ball', t, holes: [], masts: [], yards: [], helm: false, side: 1, ...blow, id }, hull));
+  }
+
+  /** O fim de um voo: a bala ou a bomba que acertou `ship`. */
+  land(ship: Vessel, landing: Landing, t: number): void {
+    const { data, controls, config } = ship;
+    const state = { angle: (mast: number) => sailAngle(controls, data.masts, mast, landing.impact.t) };
+    const hull = hullOf(config);
+    const blow = shotBlow(hull, this.damages.get(ship) ?? intact(hull, t), { targets: data.rig, state }, landing);
+    if (blow) this.hurt(ship, blow, t);
+  }
+
+  /** Conserta tudo sem tábuas: os furos, ou também o mastreamento e o timão. A água fica. */
+  mendAll(ship: Vessel, what: 'holes' | 'rig' | 'all', t: number): void {
+    this.change(ship, t, (damage, hull) => {
+      const fresh = intact(hull, t);
+      const holes = what === 'rig' ? {} : { holes: [], patched: [...new Set([...damage.patched, ...damage.holes.map(({ slot }) => slot)])] };
+      const rig = what === 'holes' ? {} : { helm: fresh.helm, masts: damage.masts.map(({ fell }, i) => ({ ...fresh.masts[i], raisedAt: fell && t })) };
+      return { ...settle(damage, hull, t), ...holes, ...rig };
+    });
   }
 
   /** Deixa o porão com esta parte de água, de 0 a 1. */
-  fill(level: number, t: number): void {
-    this.change(t, (damage) => bail(damage, this.hull, waterAt(damage, this.hull, t) - level * this.hull.capacity, t));
+  fill(ship: Vessel, level: number, t: number): void {
+    this.change(ship, t, (damage, hull) => bail(damage, hull, waterAt(damage, hull, t) - level * hull.capacity, t));
   }
 
-  private change(t: number, next: (damage: ShipDamage) => ShipDamage): void {
-    this.before(t);
-    this.damage = next(this.damage ?? intact(this.hull, t));
+  private change(ship: Vessel, t: number, next: (damage: ShipDamage, hull: DamagedHull) => ShipDamage): void {
+    const hull = hullOf(ship.config);
+    this.put(ship, next(this.damages.get(ship) ?? intact(hull, t), hull), t);
+  }
+
+  private put(ship: Vessel, damage: ShipDamage, t: number): void {
+    if (ship === this.own) this.before(t);
+    this.damages.set(ship, damage);
   }
 }

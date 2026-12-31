@@ -54,6 +54,10 @@ export class Deckhand {
   /** Um canhão do navio disparou desde o último quadro. */
   fired = false;
   session: Session | null = null;
+  /** O que as mãos pregam (`Repairs`), e quanto já se fez dele. */
+  mending: { readonly hand: Hand; readonly progress: Pick<HoldTask, 'startedAt' | 'duration'> } | null = null;
+  /** A tábua entrou com a tecla ainda apertada: até soltá-la, ela não puxa a corda que está ali. */
+  nailed = false;
   /** Segurando para acender o farol. */
   private tending: HoldTask | null = null;
   private seated: Seated | null = null;
@@ -78,14 +82,14 @@ export class Deckhand {
     this.stint++;
     this.operator = IDLE_OPERATOR;
     this.grip = EMPTY_GRIP;
-    this.seated = this.asking = null;
+    this.seated = this.asking = this.mending = null;
     this.waiting = false;
   }
 
   /** O que as mãos já fazem com o corpo. */
   get post(): Post {
     if (holdsBody(this.operator) || this.grip.gun !== null) return 'held';
-    return this.operator.task || this.holding ? 'work' : null;
+    return this.operator.task || this.holding || this.mending ? 'work' : null;
   }
 
   /** Se nada ocupa as mãos: nem item, nem posto, nem trabalho, nem um pedido sem resposta. */
@@ -99,8 +103,9 @@ export class Deckhand {
     return this.tending ?? this.player.survival.pull ?? this.grip.eating;
   }
 
-  /** O que as mãos puxam ou giram. */
+  /** O que as mãos puxam, giram ou pregam. */
   get hand(): Hand | null {
+    if (this.mending) return this.mending.hand;
     const { task } = this.operator;
     const { mode, running } = this.player.body;
     return task && mode === 'walk' && !running ? { post: task.kind, index: task.index, dir: task.dir } : null;
@@ -135,6 +140,7 @@ export class Deckhand {
     session?.work(null);
     this.seated = this.asking = null;
     this.operator = IDLE_OPERATOR;
+    this.mending = null;
     this.grip = { ...grip, menu: null, gun: null };
   }
 
@@ -151,6 +157,8 @@ export class Deckhand {
     const { session } = this;
     this.now = t;
     if (!session) return;
+    this.nailed &&= hands.interact.held;
+    if (this.nailed) hands = NO_ACTIONS;
     this.confirm(own, t);
     // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
     const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);

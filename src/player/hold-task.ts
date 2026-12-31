@@ -37,4 +37,4 @@ export function stepHold(task: HoldTask | null, { target, pressed, held, duratio
 }
 
 /** Quanto já se segurou, de 0 a 1. */
-export const holdProgress = ({ startedAt, duration }: HoldTask, t: number): number => clamp((t - startedAt) / duration, 0, 1);
+export const holdProgress = ({ startedAt, duration }: Pick<HoldTask, 'startedAt' | 'duration'>, t: number): number => clamp((t - startedAt) / duration, 0, 1);
