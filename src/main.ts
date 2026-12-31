@@ -54,6 +54,7 @@ import type { ShipUserData } from './ships/build-ship';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import type { Company } from './viewer/company';
+import type { Flooding } from './viewer/flooding';
 import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
@@ -72,6 +73,7 @@ import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/qu
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
 import type { SoloBench } from './viewer/solo-bench';
+import type { SoloDamage } from './viewer/solo-damage';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
 import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, splashing, toHelm, type Vessel } from './viewer/vessel';
@@ -178,6 +180,9 @@ function setAfloat(ships: readonly Vessel[]): void {
 
 /** O que o painel de desenvolvimento muda por fora na viagem de quem está sozinho. */
 let solo: SoloBench | null = null;
+/** O dano dos navios e a água a bordo. Só se baixam com o que mostrar. */
+let flooding: Flooding | null = null;
+let wounds: SoloDamage | null = null;
 const glow = new LampGlow();
 stage.scene.add(glow);
 /** O que acontece na viagem e se mostra uma vez. As idas e vindas das pessoas, a entrada as anuncia. */
@@ -216,6 +221,7 @@ const dev =
         hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather,
         session: () => boarding.session,
         solo: () => solo,
+        wounds: () => wounds,
         skip: (ms) => (ahead += ms),
         stage,
         passes: ocean.passes,
@@ -236,6 +242,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const { session } = boarding;
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
+  flooding?.sync(fleet.ships);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
   const { object: ship, data } = own;
@@ -354,6 +361,7 @@ stage.onUpdate((dt) => {
   company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room, t: now });
 
   fleet.strangers?.show(atmosphere, eye, deck, dt);
+  flooding?.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
   setAfloat(fleet.afloat);
   cliffSpray.update(eye, sea, now);
   // Encalhado, o casco não bate nas ondas.
@@ -421,7 +429,7 @@ function follow(session: Session): void {
 
 function leaveVoyage(): boolean {
   deckhand.session = null;
-  solo = null;
+  solo = wounds = flooding = null;
   return boarding.leave();
 }
 
@@ -437,8 +445,14 @@ async function sailAlone(id: string): Promise<void> {
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);
   if (!import.meta.env.DEV) return;
-  const { SoloBench } = await import('./viewer/solo-bench');
-  if (boarding.session === session) solo = new SoloBench(server);
+  const [{ SoloBench }, { SoloDamage }, { Flooding, hullOf }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./items/galley')]);
+  if (boarding.session !== session) return;
+  const bench = (solo = new SoloBench(server));
+  wounds = new SoloDamage(hullOf(own.config), (t) => {
+    const { gear: { stove }, flood } = own;
+    if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
+  });
+  flooding = new Flooding(wounds, ocean.ripples);
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {

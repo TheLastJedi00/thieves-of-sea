@@ -1,5 +1,6 @@
 import { Vector3, type Object3D } from 'three';
 import { HOURS, type HourChoice } from '../atmosphere/day';
+import { shipModel } from '../ships/ship-model';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
@@ -79,6 +80,8 @@ export interface DevHooks {
   boarded(ship: Vessel): void;
   /** Mostra a profundidade e os pontos do casco que a sondam. */
   showProbes(on: boolean): void;
+  /** Abre furos nas vagas, prega todos os que há ou deixa o porão com uma parte de água, de 0 a 1. Só sozinho. */
+  flood(what: { readonly holes: readonly number[] } | 'patch' | number): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
   shoot(what: 'loaded' | 'volley' | 'other'): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
@@ -114,6 +117,28 @@ function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
   return list;
 }
 
+/** Lista das vagas de furo do navio. Volta ao título depois de cada escolha. */
+function createHoleList(flood: DevHooks['flood']): HTMLSelectElement {
+  const list = document.createElement('select');
+  list.setAttribute('aria-label', 'Abrir furo');
+  list.addEventListener('change', () => {
+    const holes = list.value.split(',').map(Number);
+    list.value = '';
+    list.blur();
+    flood({ holes });
+  });
+  return list;
+}
+
+function offerHoles(list: HTMLSelectElement, { config }: Vessel): void {
+  const { holeSlots } = shipModel(config).layout;
+  list.replaceChildren(
+    new Option('Abrir furo…', ''),
+    new Option('Todos', holeSlots.map((_, i) => i).join()),
+    ...holeSlots.map(({ side, low }, i) => new Option(`${i + 1}: ${low ? 'baixo' : 'alto'}, a ${side > 0 ? 'estibordo' : 'bombordo'}`, String(i))),
+  );
+}
+
 /** O tráfego da sessão: quanto baixou, a média por hora e os tipos de mensagem mais comuns. */
 export function trafficLine(report: TrafficReport | null): string {
   if (!report) return 'Rede: sozinho';
@@ -133,6 +158,7 @@ export class DevPanel {
   /** Onde o navio estava no último quadro da câmera livre. */
   private readonly left = new Vector3();
   private readonly camera: Selector;
+  private readonly holes: HTMLSelectElement;
   private view: OutsideView | FirstPersonView = 'captain';
   private ship: Object3D | null = null;
 
@@ -258,6 +284,15 @@ export class DevPanel {
       hud.dev,
       '',
     );
+    this.holes = createHoleList(hooks.flood);
+    hud.dev.append(this.holes);
+    hud.createSelector(
+      'Porão',
+      [{ id: 'patch', label: 'Pregar furos' }, ...[0, 0.25, 0.5, 0.75, 1].map((level) => ({ id: String(level), label: level === 0 ? 'Secar porão' : level === 1 ? 'Encher porão' : `${level * 100}%` }))],
+      (id) => id && hooks.flood(id === 'patch' ? id : Number(id)),
+      hud.dev,
+      '',
+    );
     hud.createSelector(
       'Disparar',
       [{ id: 'loaded', label: 'Disparar carregados' }, { id: 'volley', label: 'Salva' }, { id: 'other', label: 'Tiro do navio de teste' }],
@@ -307,6 +342,7 @@ export class DevPanel {
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
   setShip(ship: Vessel): void {
     this.ship = ship.object;
+    offerHoles(this.holes, ship);
     this.hooks.boarded(ship);
     const views = viewsOf(ship.object);
     this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);

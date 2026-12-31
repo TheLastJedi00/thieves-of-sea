@@ -2,6 +2,7 @@ import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import { ITEM_KINDS, type StockConfig, fullStock, type Ammo } from '../items/items';
 import { FUSE_TIME, LOAD_TIME, type Cannon } from '../combat/cannon';
+import type { Stove } from '../items/galley';
 import { MAP, type LocalServer } from '../net/local-transport';
 import type { Changes } from '../net/transport';
 import { mapNodes, serverMs, type Hand, type Post } from '../net/schema';
@@ -34,6 +35,11 @@ export class SoloBench {
   restock(stores: StockConfig): void {
     const { fresh } = fullStock(stores);
     this.server.put(Object.fromEntries([[NODES.cooked(SLOT).path, null], ...ITEM_KINDS.map((kind) => [NODES.stock(SLOT, kind).path, NODES.stock(SLOT, kind).write(fresh[kind])])]) as Changes);
+  }
+
+  /** O fogão grava o que já assou: o dano vai mudar. */
+  tend(stove: Stove): void {
+    this.put(NODES.stove(SLOT), stove);
   }
 
   /** Os canhões com o pavio no fim: os carregados ou, com `ammo`, todos. */
