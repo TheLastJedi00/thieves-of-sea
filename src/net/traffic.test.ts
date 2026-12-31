@@ -109,8 +109,9 @@ describe('tráfego por jogador e hora, com o volume previsto para a 018', () => 
     expect(report('encontro', await measure({ plans, rate: 4, work: 15, gunners: 1 }))).toBeLessThan(18);
   });
 
+  // São 5 s de conta com a máquina livre, e mais de 20 s com a suíte inteira em paralelo.
   it('pior caso, 12 juntos em combate contínuo: até 35 MB', async () => {
     const plans: Plan[] = [0, 1, 2, 3].map((i) => ({ ship: 'brigantine', crew: 3, place: near(i) }));
     expect(report('combate', await measure({ plans, rate: 6, work: 10, gunners: 2 }))).toBeLessThan(WORST);
-  });
+  }, 90_000);
 });
