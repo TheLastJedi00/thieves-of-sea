@@ -390,7 +390,7 @@ firebase.json  emuladores, regras e Hosting
 
 - `npm run dev` abre como hoje, no modo sozinho, sem rede nem conta.
 - `npm run dev:net` sobe emuladores, API em `localhost:3000` e front em `localhost:4200`, com um projeto `demo-`, que não toca recursos reais ([emuladores](https://firebase.google.com/docs/emulator-suite/connect_rtdb)).
-- Os emuladores de banco pedem **JDK 25 ou mais novo** e Node 22 ou mais novo ([requisitos](https://firebase.google.com/docs/emulator-suite/install_and_configure)). Este computador não tem Java. Sem ele, `npm test` continua rodando, só com o transporte em memória.
+- Os emuladores de banco pedem **JDK 25 ou mais novo** e Node 22 ou mais novo ([requisitos](https://firebase.google.com/docs/emulator-suite/install_and_configure)). Este computador o tem dentro do Android Studio e dos IDEs da JetBrains, fora do `PATH`: os scripts o procuram ali quando `JAVA_HOME` falta. Sem ele, `npm test` continua rodando, só com o transporte em memória.
 - `?dev` ganha atraso e perda simulados, contador de tráfego e queda forçada.
 - **Dois projetos** no Firebase, teste e produção, cada um com a própria cota.
 
@@ -411,7 +411,7 @@ Regras e API aceitam a versão anterior do front durante a troca.
 5. **Variáveis no GitHub**: `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_CONFIG` e `VITE_API_URL`. Não são segredo: vão no bundle.
 6. **Variáveis na Vercel**, em Preview e Production: `FIREBASE_SERVICE_ACCOUNT` (JSON da conta da API, marcada como sensível), `FIREBASE_DATABASE_URL` e `ALLOWED_ORIGINS`.
 7. Os domínios do jogo na lista de autorizados do login.
-8. O JDK 25 neste computador, para rodar os emuladores.
+8. Nada mais neste computador: o Java 25 do Android Studio roda os emuladores.
 
 As chaves JSON nunca entram no repositório nem na conversa.
 
