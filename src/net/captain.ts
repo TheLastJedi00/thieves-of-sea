@@ -18,6 +18,8 @@ import type { Wire } from './wire';
 const LATE_FUSE = 2;
 /** A rota se publica de novo ao menos neste intervalo, em segundos: quem assume não refaz um caminho longo. */
 const REFRESH_TIME = 60;
+/** Intervalo mínimo entre dois degraus de velocidade publicados, em segundos: o erro dos outros até lá é de centímetros. */
+const STEP_INTERVAL = 1;
 
 /** A posição das vergas de cada mastro em que o vento pega melhor as velas. */
 export const idealsOf = (controls: ShipControls, { masts }: ShipModel, place: ShipPlace, t: number): number[] =>
@@ -36,6 +38,8 @@ export class Captain {
   voyage: Voyage | null = null;
   private since = 0;
   private publishedAt = -Infinity;
+  /** A rota mudou e ainda não se publicou. */
+  private due = false;
 
   constructor(
     private readonly wire: Wire,
@@ -73,21 +77,26 @@ export class Captain {
     const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed);
     this.voyage = voyage;
     for (const shock of groundings) if (shock.t >= this.since - LATE_FUSE) this.options.grounded(shock);
+    ship.show(t, voyage);
+    this.fire(t);
+    const { controls } = ship.parts;
+    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(voyage.course, t), t), t);
+    const { course } = voyage;
+    const { speed, turn, driftX, driftZ } = course;
+    this.due ||= course !== was.course;
+    // Os degraus de velocidade, que o vento muda a toda hora numa curva, esperam um pouco. O resto vai já, e a rota
+    // nunca fica atrás dos controles: quem assumir a refaz com eles.
+    const urgent = next !== controls || voyage.aground !== was.aground || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
     const changes: Record<string, Changes[string]> = {};
-    if (voyage.course !== was.course || voyage.aground !== was.aground || voyage.seat !== was.seat || t >= this.publishedAt + REFRESH_TIME) {
+    if (urgent || t >= this.publishedAt + (this.due ? STEP_INTERVAL : REFRESH_TIME)) {
       const node = nodes.voyage(slot);
-      const { course } = voyage;
-      const { speed, turn, driftX, driftZ } = course;
       const read = settled(node, voyage);
       // Os alvos ficam exatos: arredondados, o próximo passo os veria como outra ordem.
       this.voyage = { ...read, course: { ...read.course, speed, turn, driftX, driftZ } };
       this.publishedAt = t;
+      this.due = false;
       changes[node.path] = node.write(voyage);
     }
-    ship.show(t, this.voyage);
-    this.fire(t);
-    const { controls } = ship.parts;
-    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(this.voyage.course, t), t), t);
     Object.assign(changes, this.changesOf(controls, next));
     void this.wire.write(changes).then((done) => {
       if (!done) this.publishedAt = -Infinity;

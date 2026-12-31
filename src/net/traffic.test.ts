@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { freshItem } from '../items/items';
+import { atRest } from '../controls/work';
+import type { ShipSlot } from './position';
 import { messageBytes } from './schema';
-import { Fleet, nodes, OPEN, type Plan, type Sailor } from './test-fleet';
+import { Fleet, modelOf, nodes, OPEN, type Plan, type Sailor } from './test-fleet';
 
 /** Limites do `context.md`, em MB por hora. */
 const VOYAGE = 6;
@@ -30,16 +32,21 @@ interface Scene {
 }
 
 /** MB por hora que cada um baixa, com o que a 018 vai acrescentar, e os tiros por minuto. */
-async function measure({ plans, rate, work, gunners }: Scene, seconds = 40) {
-  const fleet = await new Fleet(plans).open(() => ({ delay: 70, jitter: 20 }));
+async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
+  const fleet = new Fleet(plans);
   const { sailors, server } = fleet;
+  // De velas abertas: parado, a rota não muda.
+  plans.forEach(({ ship }, slot) => modelOf(ship).masts.forEach((_, mast) => server.put({ [nodes.sail(slot as ShipSlot, mast).path]: nodes.sail(0, 0).write(atRest(1)) })));
+  await fleet.open(() => ({ delay: 70, jitter: 20 }));
   const step = 100;
   let shots = 0;
   const frame = async (): Promise<void> => {
     for (const sailor of sailors) {
       sailor.body = stroll(sailor, rate);
       const phase = (sailor.t + sailor.seat * 1.7) % work;
-      if (phase < step / 1000) sailor.session.work({ post: 'brace', index: sailor.seat % 2, dir: 1 });
+      // Num combate, o último de cada navio fica no timão, e o navio está quase sempre em curva.
+      const steers = gunners > 0 && sailor.seat % 3 === 2;
+      if (phase < step / 1000) sailor.session.work(steers ? { post: 'helm', index: 0, dir: Math.floor(sailor.t / work) % 2 ? 1 : -1 } : { post: 'brace', index: sailor.seat % 2, dir: 1 });
       else if (phase > 2) sailor.session.work(null);
     }
     await fleet.run(step, step);
