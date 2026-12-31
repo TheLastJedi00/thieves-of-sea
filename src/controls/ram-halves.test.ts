@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { courseAt } from '../sea/ship-motion';
 import { lot, seedOf } from '../world/random';
 import { DEEP, each, FLEET, gapOf, known, NOW, off, placeAt, sailing, together, type Sailing } from './ram-suite';
+import { encounter } from './alongside';
 import { steer } from './ship-controls';
 import { advance } from './voyage';
 
@@ -43,8 +44,9 @@ describe.each([0, 1, 2].flatMap((a) => [0, 1, 2].filter((b) => b >= a).map((b) =
       shocks++;
       const [p, q] = [mine.groundings[0], his.groundings[0]];
       expect(Math.abs(p.t - q.t), `${n}`).toBeLessThan(0.06);
-      // A última ordem de cada um, do vento ou das velas, o outro ainda não a conhece.
-      expect(Math.abs(p.speed - q.speed), `${n}`).toBeLessThan(0.25);
+      // A última ordem de cada um, do vento ou das velas, o outro ainda não a conhece: por centímetros, a aresta que dá a
+      // normal pode ser a vizinha.
+      expect(Math.abs(p.speed - q.speed), `${n}`).toBeLessThan(0.6);
       expect(p.jolt! + q.jolt!).toBeCloseTo(p.speed, 0);
     }
     expect(shocks).toBeGreaterThan(5);
@@ -67,6 +69,18 @@ describe.each([0, 1, 2].flatMap((a) => [0, 1, 2].filter((b) => b >= a).map((b) =
     expect(shocks).toBeGreaterThan(5);
     expect(worst).toBeGreaterThan(-0.5);
   });
+});
+
+it('com as mesmas rotas, quem calcula não importa: as duas metades saem idênticas', () => {
+  for (let n = 0; n < 60; n++) {
+    const [one, two] = crossing(n, n % 3, Math.floor(n / 3) % 3);
+    const t = NOW + 2;
+    const [a, b] = [one, two].map((it) => ({ id: it.id, profile: it.ship.profile, course: it.voyage.course, place: placeAt(it, t) }));
+    const normal = { x: Math.sin(n), z: Math.cos(n) };
+    const [mine, his] = encounter(a, b, normal, t);
+    expect(encounter(b, a, { x: -normal.x, z: -normal.z }, t)).toEqual([his, mine]);
+    if (mine.shock) expect(mine.shock.jolt! + his.shock!.jolt!).toBeCloseTo(mine.shock.speed, 9);
+  }
 });
 
 it('um raspão visto por um só lado vale para os dois, uma vez', () => {
