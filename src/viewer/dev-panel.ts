@@ -140,6 +140,8 @@ export class DevPanel {
     this.orbit = new OrbitCamera(stage.camera, stage.canvas);
     this.orbit.controls.enabled = false;
     this.free = new FreeCamera(stage.camera);
+    // No celular deitado a interface é uma grade.
+    hud.dev.style.gridColumn = '1 / -1';
     this.camera = hud.createSelector(
       'Câmera',
       [...OUTSIDE, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
