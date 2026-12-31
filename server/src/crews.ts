@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { CrewReply } from '../../src/net/api';
 import { CODE_ALPHABET, CODE_PATTERN, CREW_SIZE, mapNodes, ROOT, type Crew, type CrewMember, type ShipId } from '../../src/net/schema';
 import type { Changes } from '../../src/net/transport';
@@ -6,14 +6,12 @@ import type { Bank } from './bank';
 import { Refusal } from './errors';
 import type { Meter } from './limits';
 import type { Profiles } from './profiles';
+import { LETTERS, randomId, randomText } from './random';
 import { SEAT_TIME, seatNodes, wiped, type Sea } from './sea';
 import type { Mooring, Survey } from './survey';
 
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const CREW_ID_LENGTH = 12;
 const CODE_LENGTH = 6;
-export const randomText = (alphabet: string, length: number): string => Array.from({ length }, () => alphabet[randomInt(alphabet.length)]).join('');
-export const randomId = (length: number): string => randomText(LETTERS, length);
 /** Sai da conta: dois pedidos iguais de criar chegam à mesma tripulação. */
 const ownCrewId = (uid: string): string => Array.from(createHash('sha256').update(uid).digest().subarray(0, CREW_ID_LENGTH), (byte) => LETTERS[byte % LETTERS.length]).join('');
 
@@ -32,7 +30,7 @@ export class Crews {
   constructor(
     private readonly bank: Bank,
     private readonly sea: Sea,
-    private readonly profiles: Pick<Profiles, 'nicknameOf'>,
+    private readonly profiles: Pick<Profiles, 'nicknameOf' | 'sailed'>,
     private readonly meter: Meter,
     private readonly now: () => number,
   ) {}
@@ -112,6 +110,28 @@ export class Crews {
     const moved = Object.entries(crew.members).filter(([who, { place }]) => next.members[who] && next.members[who].place !== place);
     await this.bank.patch(wiped(moved.map(([, { place }]) => `on/${id}/${place}`)));
     return this.reply(uid, id, next);
+  }
+
+  /** Escolhe o mapa e põe o navio nele. Quem escuta a tripulação só a vê no mar com tudo já gravado. */
+  async sail(uid: string, code: unknown, version: number): Promise<CrewReply> {
+    const { id, crew, survey } = await this.command(uid, code);
+    if (crew.sailing && survey.shipOf(id)) return this.reply(uid, id, crew);
+    const mooring = await this.sea.reserve(id, crew.ship, version, survey);
+    const { map, slot, berth } = mooring;
+    // Quem entra no meio muda a tripulação, e o navio se grava de novo, já com ele.
+    const { value } = await this.bank.transact(ROOT.crew(id), async (it) => {
+      if (!it || it.sailing) return undefined;
+      if (it.ship !== berth.ship) throw new Refusal('busy', 1);
+      await this.sea.launch(mooring, it, version);
+      return { ...it, captain: uid, sailing: { map, slot } };
+    });
+    if (!value) {
+      await this.sea.recall(mooring);
+      throw new Refusal('wrong-code');
+    }
+    // Só uma lembrança para a próxima vez: não vale a viagem.
+    await this.profiles.sailed(uid, value.ship).catch((error: unknown) => console.error(error));
+    return this.reply(uid, id, value);
   }
 
   /** Encerra a viagem. No cais, não faz nada. */

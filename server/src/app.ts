@@ -107,6 +107,9 @@ export function createApp(services: Services): Express {
     versionOf(request);
     response.json(await crews.changeShip(uidOf(response), request.params.code, bodyOf<ShipRequest>(request).ship));
   });
+  app.post('/v1/crews/:code/sail', async (request, response) => {
+    response.json(await crews.sail(uidOf(response), request.params.code, versionOf(request)));
+  });
   app.post('/v1/crews/:code/dock', async (request, response) => {
     response.json(await crews.dock(uidOf(response), request.params.code));
   });

@@ -1,7 +1,10 @@
-import { mapNodes, ROOT, type Crew, type MapSlots } from '../../src/net/schema';
+import { randomInt } from 'node:crypto';
+import { CREW_SIZE, mapNodes, MAX_MAPS, MAX_PLAYERS, MAX_SHIPS, ROOT, SHIP_SLOTS, type Berth, type Crew, type MapSlots, type ShipId } from '../../src/net/schema';
 import type { ShipSlot } from '../../src/net/position';
 import type { Changes } from '../../src/net/transport';
 import type { Bank } from './bank';
+import { Refusal } from './errors';
+import { randomId } from './random';
 import { Survey, type Mooring } from './survey';
 
 /** Prazos, em milissegundos: lugar guardado de quem saiu, e reserva cujo navio nunca chegou ao mapa. */
@@ -10,6 +13,9 @@ const RESERVATION_TIME = 2 * 60_000;
 /** Contagens de pedidos que já não servem, e quantas se apagam por vez. */
 const QUOTA_AGE = 60 * 60_000;
 const QUOTA_BATCH = 50;
+
+const MAP_ID_LENGTH = 6;
+const SEEDS = 2 ** 32;
 
 /** Tudo o que um lugar de jogador deixa num mapa. */
 export function seatNodes(map: string, seat: number): string[] {
@@ -32,6 +38,68 @@ export class Sea {
     const survey = await Survey.take(this.bank);
     const [tidied] = await Promise.all([this.sweep(survey), this.forgetQuotas()]);
     return tidied ? Survey.take(this.bank) : survey;
+  }
+
+  /**
+   * Reserva a lotação inteira num mapa, com ETag em `slots`: dois pedidos nunca levam o mesmo lugar. Entre os mapas da
+   * versão com espaço, o de mais gente, e no empate o mais antigo; sem nenhum, um novo. Quem já tem a reserva a mantém.
+   */
+  async reserve(crew: string, ship: ShipId, version: number, survey: Survey): Promise<Pick<Mooring, 'map' | 'slot' | 'berth'>> {
+    const { farthestHarbor, placesOf } = await import('./harbors');
+    const size = CREW_SIZE[ship];
+    let found: Pick<Mooring, 'map' | 'slot' | 'berth'> | null = null;
+    await this.bank.transact(ROOT.slots, async (slots) => {
+      found = null;
+      const maps: Record<string, MapSlots> = { ...slots };
+      for (const [map, it] of Object.entries(maps)) {
+        for (const [slot, berth] of Object.entries(it.ships)) {
+          if (berth.crew !== crew) continue;
+          if (berth.ship === ship && it.version === version) {
+            found = { map, slot: Number(slot) as ShipSlot, berth };
+            return undefined;
+          }
+          // Zarpar falhou no meio, e o navio ou a versão mudaram.
+          const { [slot]: _, ...ships } = it.ships;
+          maps[map] = { ...it, ships };
+        }
+      }
+      const now = this.now();
+      const freeSeats = ({ ships }: MapSlots): number[] => {
+        const taken = Object.values(ships).flatMap(({ seats }) => seats);
+        return Array.from({ length: MAX_PLAYERS }, (_, seat) => seat).filter((seat) => !taken.includes(seat));
+      };
+      const open = Object.entries(maps)
+        .filter(([, it]) => it.version === version && Object.keys(it.ships).length < MAX_SHIPS && freeSeats(it).length >= size)
+        .sort(([a, one], [b, two]) => survey.peopleIn(b) - survey.peopleIn(a) || one.createdAt - two.createdAt);
+      if (open.length === 0 && Object.keys(maps).length >= MAX_MAPS) throw new Refusal('sea-full');
+      const [map, it]: [string, MapSlots] = open[0] ?? [randomId(MAP_ID_LENGTH), { version, createdAt: now, ships: {} }];
+      const slot = SHIP_SLOTS.find((free) => !it.ships[free])!;
+      const voyages = Object.keys(it.ships).length > 0 ? await this.bank.get(`${mapNodes(map).root}/r`) : null;
+      const berth: Berth = { crew, ship, seats: freeSeats(it).slice(0, size), harbor: farthestHarbor(placesOf(map, it, voyages, now), randomInt(1000) / 1000), reservedAt: now };
+      found = { map, slot, berth };
+      return { ...maps, [map]: { ...it, ships: { ...it.ships, [slot]: berth } } };
+    });
+    return found!;
+  }
+
+  /** Grava no mapa o navio reservado, novo e parado no posto, com a tripulação nos lugares dele. */
+  async launch({ map, slot, berth }: Pick<Mooring, 'map' | 'slot' | 'berth'>, { members }: Crew, version: number): Promise<void> {
+    const { bank } = this;
+    const { voyageFrom } = await import('./harbors');
+    const m = mapNodes(map);
+    const now = this.now();
+    // Dois navios podem chegar juntos a um mapa novo: a semente é a do primeiro.
+    await bank.transact(m.info, (info) => (info ? undefined : { version, seed: randomInt(SEEDS), createdAt: now }));
+    const players = (await bank.read(m.players)) ?? {};
+    await bank.patch({
+      // O que sobrou de quem usou esta vaga e estes lugares antes.
+      ...wiped(Object.entries(players).filter(([, it]) => it.ship === slot || berth.seats.includes(it.seat)).map(([uid]) => m.player(uid).path)),
+      ...wiped(shipNodes(map, slot)),
+      ...wiped(berth.seats.flatMap((seat) => seatNodes(map, seat))),
+      ...Object.fromEntries(Object.entries(members).map(([uid, { nickname, place, joinedAt }]) => [m.player(uid).path, m.player(uid).write({ ship: slot, seat: berth.seats[place], nickname, joinedAt })])),
+      [m.voyage(slot).path]: voyageFrom(berth.harbor, now),
+      [m.ship(slot).path]: m.ship(slot).write({ ship: berth.ship, crew: berth.crew, harbor: berth.harbor }),
+    });
   }
 
   /**
