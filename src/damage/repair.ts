@@ -171,6 +171,11 @@ export function isFilling(was: boolean, damage: ShipDamage, hull: DamagedHull, t
   return damage.holes.length > 0 && levelAt(damage, hull, t) >= (was ? 0.15 : 0.25);
 }
 
+/** Se o navio afunda: passa de três quartos com furo aberto. `was`: já afundava. */
+export function isFoundering(was: boolean, damage: ShipDamage, hull: DamagedHull, t: number): boolean {
+  return damage.holes.length > 0 && levelAt(damage, hull, t) >= (was ? 0.65 : 0.75);
+}
+
 /** O que dizer à tripulação do que se quebrou de `before` para cá. Conserto não é aviso. */
 export function noticesOf(before: ShipDamage | null, { holes, masts, helm }: ShipDamage, { slots }: DamagedHull): string[] {
   const fresh = holes.filter(({ slot }) => !before?.holes.some((hole) => hole.slot === slot));

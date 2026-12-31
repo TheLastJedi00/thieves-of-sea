@@ -11,6 +11,8 @@ import type { ShipDamage } from './damage';
 export interface DamagedHull extends ShipBalance {
   readonly slots: readonly HoleSlot[];
   readonly masts: number;
+  /** O topo do mastro mais alto, acima da linha d'água. */
+  readonly top: number;
   /** Altura do convés principal acima da linha d'água, em `z`. */
   deckAt(z: number): number;
 }
@@ -19,6 +21,7 @@ export const damagedHull = (config: Pick<ShipConfig, 'id' | 'masts'>, shape: Pic
   ...BALANCE[config.id as ShipId],
   slots: holeSlots,
   masts: config.masts.length,
+  top: Math.max(...config.masts.map(({ s, height }) => shape.mainDeckY(s) + height)),
   deckAt: (z) => shape.mainDeckY(shape.sAtZ(z)),
 });
 

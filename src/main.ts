@@ -80,7 +80,7 @@ import type { Repairs } from './viewer/repairs';
 import type { SoloDamage } from './viewer/solo-damage';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
-import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, splashing, toHelm, type Vessel } from './viewer/vessel';
+import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, sinksAt, splashing, toHelm, type Vessel } from './viewer/vessel';
 import { Rain } from './weather/rain';
 import { BORDER_NOTICES, borderAt, isBeyond } from './world/border';
 import { beaconPrompt, FIXTURES } from './world/beacon-post';
@@ -182,7 +182,7 @@ let afloat: readonly Vessel[] = [];
 function setAfloat(ships: readonly Vessel[]): void {
   if (ships.length === afloat.length && ships.every((ship, i) => ship === afloat[i])) return;
   afloat = ships;
-  ocean.setShips(ships.map(({ object, data: { length, beam, cutout } }) => ({ object, length, beam, cutout })));
+  ocean.setShips(ships.map((ship) => ({ object: ship.object, length: ship.data.length, beam: ship.data.beam, cutout: ship.data.cutout, awash: () => clock.now() >= sinksAt(ship) })));
 }
 
 /** O que o painel de desenvolvimento muda por fora na viagem de quem está sozinho. */
@@ -259,7 +259,7 @@ stage.onUpdate((dt) => {
   const { session } = boarding;
   dev?.sail(now);
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
-  flooding?.sync(fleet.ships);
+  flooding?.sync(fleet.ships, now);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
   const { object: ship, data } = own;
@@ -271,7 +271,8 @@ stage.onUpdate((dt) => {
   const read = input.read();
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const actions = dev?.flying ? NO_INPUT : read;
-  const decks = fleet.ships;
+  // Com o convés na água, um navio só ainda é de quem está nele.
+  const decks = fleet.ships.filter((ship) => now < (ship.flood?.awashAt ?? Infinity) || ship === player.deck);
   const mates = [...(session?.mates ?? []), ...(dev?.mates(now) ?? [])];
   /** O que as mãos pedem aos postos. */
   let hands: ActionStates = NO_ACTIONS;
@@ -293,7 +294,7 @@ stage.onUpdate((dt) => {
   ocean.update(sea, now, dev?.outside && !dev.flying ? ship.position : focusOf(ship.position, stage.camera.position));
   // Luz, céu, névoa e chuva são os do lugar de quem olha.
   const eye = stage.camera.position;
-  submersion.update(stage.camera, { surface: waterAt(eye.x, eye.z, now), dry: dev?.outside ? !dev.flying || ocean.isInsideHull(eye) : player.dry || ocean.isInsideHull(eye), t: now });
+  submersion.update(stage.camera, { surface: waterAt(eye.x, eye.z, now), dry: dev?.outside ? !dev.flying || ocean.isInsideHull(eye) : (player.dry && now < sinksAt(player.deck as Vessel)) || ocean.isInsideHull(eye), t: now });
   const { depth } = submersion;
   const weather = seaWeather(sea, now, eye.x, eye.z);
   const [moment, border] = [shownDay(day, now), borderAt(eye.x, eye.z)];
@@ -398,10 +399,10 @@ stage.onUpdate((dt) => {
 
   fleet.strangers?.show(atmosphere, eye, deck, dt);
   flooding?.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
-  setAfloat(fleet.afloat);
+  setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
-  // Encalhado, o casco não bate nas ondas.
-  hullSpray.update(afloat.filter(({ voyage }) => !voyage.aground).map(splashing), sea, now);
+  // Encalhado ou afundando, o casco não bate nas ondas.
+  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
@@ -502,7 +503,7 @@ async function sailAlone(id: string): Promise<void> {
     if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
   });
   flooding = new Flooding(wounds, ocean.ripples);
-  repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls) });
+  repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls), jolt: (strength) => battle.jolt(strength, clock.now()) });
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {

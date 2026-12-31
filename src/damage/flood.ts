@@ -1,13 +1,21 @@
 import { clamp } from '../core/math';
 import { FULL_DEPTH } from './balance';
+import type { ShipPose } from '../sea/ship-motion';
 import { flowOf, levelAt, type ShipDamage } from './damage';
 import type { DamagedHull } from './hull';
+import { STAGES, sunken, wreckOf } from './sinking';
 
 /** O que a água a bordo muda num navio, visto por quem o põe no mar, anda nele, cozinha nele e o desenha. */
 export interface Flood {
   readonly damage: ShipDamage;
   /** Instante em que a água apaga o fogão, se nada mudar no dano. `Infinity`: não apaga. */
   readonly fireOutAt: number;
+  /** Instantes do naufrágio, `Infinity` se a água não sobe: porão cheio; convés na água; nada mais à vista. */
+  readonly sinksAt: number;
+  readonly awashAt: number;
+  readonly goneAt: number;
+  /** O navio que o mar deixaria em `pose`, com a água que leva em `t`: o calado e, afundando, a descida. */
+  carry(pose: ShipPose, t: number): ShipPose;
   /** Quanto o navio desce, em metros. Muda aos poucos, também quando se tira um balde. */
   draughtAt(t: number): number;
   /** Altura da água no meio do porão, no espaço do navio, ou `-Infinity` com ele seco. É a das regras. */
@@ -41,10 +49,22 @@ export function floodOf(damage: ShipDamage, hull: DamagedHull, floor: number, be
     const u = clamp((t - since) / EASE_TIME, 0, 1);
     return Math.max(levelAt(damage, hull, t) + gap * (1 - u * u * (3 - 2 * u)), 0);
   };
+  const wreck = wreckOf(damage, hull);
+  const sinks = wreck?.at ?? Infinity;
+  const draughtAt = (t: number): number => easedAt(t) * hull.sinkage;
   return {
     damage,
+    sinksAt: sinks,
+    awashAt: sinks + STAGES.awash,
+    goneAt: sinks + STAGES.gone,
+    carry: (pose, t) => {
+      const y = pose.y - draughtAt(t);
+      if (!wreck || t <= sinks) return { ...pose, y };
+      const { down, pitch, roll } = sunken(wreck, hull, t);
+      return { ...pose, y: y - down, pitch: pose.pitch + pitch, roll: pose.roll + roll };
+    },
     fireOutAt: dousedAt(damage, hull),
-    draughtAt: (t) => easedAt(t) * hull.sinkage,
+    draughtAt,
     surfaceAt: (t) => {
       const level = levelAt(damage, hull, t);
       return level > 0 ? floor + FULL_DEPTH * level : -Infinity;

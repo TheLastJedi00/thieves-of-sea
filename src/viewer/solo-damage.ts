@@ -1,7 +1,7 @@
 import type { Landing } from '../combat/projectiles';
 import { sailAngle } from '../controls/sailing';
 import { dip, pourBack } from '../damage/bucket';
-import { bail, intact, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
+import { bail, intact, isSunk, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
 import type { DamagedHull } from '../damage/hull';
 import { mendTogether, type Job, type Mender } from '../damage/repair';
 import { shotBlow } from '../damage/sources';
@@ -45,7 +45,7 @@ export class SoloDamage implements DamageDesk {
   work(job: Job | null, t: number): boolean {
     const { own, helpers, menders } = this;
     const damage = this.damages.get(own);
-    if (!damage) return false;
+    if (!damage || isSunk(damage, hullOf(own.config), t)) return false;
     this.menders = job ? Array.from({ length: 1 + helpers }, (_, seat) => ({ seat, job })) : [];
     const { damage: next, spent } = mendTogether(damage, hullOf(own.config), menders, this.menders, t);
     if (next !== damage) this.put(own, next, t);
@@ -55,7 +55,7 @@ export class SoloDamage implements DamageDesk {
   dip(t: number): number {
     const { own } = this;
     const damage = this.damages.get(own);
-    if (!damage) return 0;
+    if (!damage || isSunk(damage, hullOf(own.config), t)) return 0;
     const { damage: next, water } = dip(damage, hullOf(own.config), t);
     if (next !== damage) this.put(own, next, t);
     return water;
@@ -96,7 +96,9 @@ export class SoloDamage implements DamageDesk {
 
   private change(ship: Vessel, t: number, next: (damage: ShipDamage, hull: DamagedHull) => ShipDamage): void {
     const hull = hullOf(ship.config);
-    this.put(ship, next(this.damages.get(ship) ?? intact(hull, t), hull), t);
+    const damage = this.damages.get(ship) ?? intact(hull, t);
+    // O que afunda já não muda: o instante do naufrágio é um só.
+    if (!isSunk(damage, hull, t)) this.put(ship, next(damage, hull), t);
   }
 
   private put(ship: Vessel, damage: ShipDamage, t: number): void {

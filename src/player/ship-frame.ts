@@ -56,7 +56,7 @@ export function shipFrame(id: FrameId, hull: FloatingHull, now: () => Heading): 
       const u = t * NODES - k;
       const smooth = (of: keyof Sway): number => through(a[of], b[of], c[of], d[of], u);
       const afloat = seated({ ...courseAt(course, t), y: smooth('y'), pitch: smooth('pitch'), roll: smooth('roll') }, seatAt(seat, t));
-      const pose = flood ? { ...afloat, y: afloat.y - flood.draughtAt(t) } : afloat;
+      const pose = flood ? flood.carry(afloat, t) : afloat;
       if (poses.size >= KEPT) poses.clear();
       poses.set(t, pose);
       return pose;

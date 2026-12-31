@@ -3,6 +3,7 @@ import { steadySea } from '../sea/sea-state';
 import { changeSpeed, courseAt, haltAt, shipPose, type ShipCourse } from '../sea/ship-motion';
 import { SHIPS } from '../ships';
 import { pointVelocity } from './frames';
+import type { Flood } from '../damage/flood';
 import { shipFrame, type Heading } from './ship-frame';
 
 const NOW = 31_400_000;
@@ -32,7 +33,7 @@ describe('espaço do navio', () => {
     let state = dry;
     const [frame, reference] = [shipFrame('a', floating, () => state), shipFrame('a', floating, () => dry)];
     for (const draught of [0.2, 0.7, 0]) {
-      state = { ...dry, flood: { damage: null!, fireOutAt: Infinity, draughtAt: (t) => draught + 0.01 * (t - NOW), surfaceAt: () => 0, shownAt: () => 0 } };
+      state = { ...dry, flood: { carry: (pose, t) => ({ ...pose, y: pose.y - draught - 0.01 * (t - NOW) }) } as Flood };
       for (let i = 0; i < 90; i++) {
         const t = NOW + i / 57;
         const [sunk, afloat] = [frame.poseAt(t), reference.poseAt(t)];

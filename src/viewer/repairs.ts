@@ -5,8 +5,8 @@ import { tossed } from '../combat/toss';
 import type { Prompt } from '../controls/operator';
 import { BROKEN_YARD } from '../damage/balance';
 import { DIP_TIME, reaches, whereFalls } from '../damage/bucket';
-import type { ShipDamage } from '../damage/damage';
-import { bilgeLabel, handOf, isFilling, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
+import { isSunk, type ShipDamage } from '../damage/damage';
+import { bilgeLabel, handOf, isFilling, isFoundering, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
 import type { ActionStates } from '../input/actions';
 import { targetState } from '../items/crew';
 import type { Bucket } from '../items/items';
@@ -20,6 +20,10 @@ import { floorOf, hullOf } from './flooding';
 import type { DamageDesk } from './solo-damage';
 import type { Vessel } from './vessel';
 
+/** O tremor do navio que afunda, e de quantos em quantos segundos. */
+const CREAK = 0.2;
+const CREAK_EVERY = 3;
+
 /** O que se passa neste quadro. */
 export interface RepairFrame {
   readonly own: Vessel;
@@ -32,6 +36,8 @@ export interface RepairFrame {
 export interface RepairPort {
   readonly gauge: Pick<BilgeGauge, 'show' | 'dispose'>;
   announce(text: string, seconds: number): void;
+  /** Um tremor do navio, de 0 a 1, para quem está nele. */
+  jolt(strength: number): void;
   /** Os controles do navio do jogador mudam: o dano não deixa as velas tão abertas. */
   rig(controls: ShipControls): void;
   /** O que a água despejada encontra. */
@@ -46,6 +52,9 @@ export class Repairs {
   private job: Job | null = null;
   private seen: ShipDamage | null = null;
   private filling = false;
+  private foundering = false;
+  /** Quando o navio que afunda treme de novo. */
+  private creaksAt = 0;
 
   /** O balde que se enche, e desde quando. */
   private dipping: { readonly bucket: Bucket; readonly startedAt: number } | null = null;
@@ -55,7 +64,7 @@ export class Repairs {
   /** Se há água do porão aos pés do jogador, ao alcance do balde. */
   wet({ flood, config, frame }: Vessel, t: number): boolean {
     const { player } = this;
-    if (!flood || player.deck?.frame !== frame || player.room !== 'hold' || player.body.mode !== 'walk') return false;
+    if (!flood || t >= flood.sinksAt || player.deck?.frame !== frame || player.room !== 'hold' || player.body.mode !== 'walk') return false;
     const level = flood.shownAt(t);
     return reaches(level - floorOf(config), level - player.body.y);
   }
@@ -135,12 +144,24 @@ export class Repairs {
   private report(own: Vessel, now: ShipDamage, t: number): void {
     const { player, seen: before, filling } = this;
     const hull = hullOf(own.config);
-    const label = player.deck?.frame === own.frame ? bilgeLabel(now, hull, t) : null;
+    const aboard = player.deck?.frame === own.frame;
+    const sunk = isSunk(now, hull, t);
+    const label = aboard && !sunk ? bilgeLabel(now, hull, t) : null;
     this.filling = isFilling(filling, now, hull, t);
     this.port.gauge.show(label, this.filling);
     this.seen = now;
     const notices = now === before ? [] : noticesOf(before?.life === now.life ? before : null, now, hull);
     if (this.filling && !filling) notices.push('O porão está enchendo');
+    const { foundering } = this;
+    this.foundering = isFoundering(foundering, now, hull, t);
+    if (this.foundering && !foundering) {
+      notices.push('O navio está afundando!');
+      this.creaksAt = t;
+    }
+    if (this.foundering && !sunk && aboard && t >= this.creaksAt) {
+      this.port.jolt(CREAK);
+      this.creaksAt = t + CREAK_EVERY;
+    }
     if (notices.length > 0) this.port.announce(notices.join(' · '), 3);
   }
 

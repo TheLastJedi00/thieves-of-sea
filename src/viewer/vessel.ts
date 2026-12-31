@@ -51,6 +51,9 @@ export const mooringOf = ({ frame }: Vessel, t: number): Mooring => ({ pose: fra
 export const placeOf = ({ voyage }: Vessel, t: number): ShipPlace => courseAt(voyage.course, t);
 export const depthUnder = (ship: Vessel, t: number): number => depthAt(placeOf(ship, t));
 
+/** Quando o porão dele enche: dali em diante, o mar entra nele. */
+export const sinksAt = ({ flood }: Pick<Vessel, 'flood'>): number => flood?.sinksAt ?? Infinity;
+
 /** O começo de um navio parado em `place`, com a âncora no fundo e tudo no lugar. */
 export function freshState(config: ShipConfig, { lamps, guns }: { readonly lamps: readonly unknown[]; readonly guns: readonly unknown[] }, place: ShipPlace, t: number): VesselState {
   return {
@@ -74,9 +77,13 @@ export function createVessel(object: Object3D, config: ShipConfig, slot: ShipSlo
   return vessel;
 }
 
+/** Metros a mais para baixo do navio que já sumiu: longe de quem mergulha. O que ele leva, como o item na mão, segue desenhado. */
+const ABYSS = 300;
+
 /** Põe o navio na rota, sobre a água do instante `t`. */
-export function floatVessel({ object, frame }: Vessel, t: number): void {
-  placeShip(object, frame.poseAt(t));
+export function floatVessel({ object, frame, flood }: Vessel, t: number): void {
+  const pose = frame.poseAt(t);
+  placeShip(object, flood && t >= flood.goneAt ? { ...pose, y: pose.y - ABYSS } : pose);
   object.updateMatrixWorld(true);
 }
 

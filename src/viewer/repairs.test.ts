@@ -49,18 +49,19 @@ function aboard() {
     origin: { key: own.frame.id, poseAt: own.frame.poseAt }, view: { sight: { eye: { x: 0, y: floor + 1.7, z: 0 }, look: { x: 0, y: -1, z: 0 } } },
   };
   const spray = { pour: vi.fn(), plunge: vi.fn() };
+  const jolt = vi.fn();
   const gauge = { show: vi.fn(), dispose: vi.fn() };
-  const repairs = new Repairs(wounds, hands as unknown as Deckhand, player as unknown as Seafarer, spray as unknown as Spray, { gauge, worldOf: fleet.worldOf, announce: (text) => said.push(text), rig: (controls) => (own.controls = controls) });
+  const repairs = new Repairs(wounds, hands as unknown as Deckhand, player as unknown as Seafarer, spray as unknown as Spray, { gauge, worldOf: fleet.worldOf, announce: (text) => said.push(text), rig: (controls) => (own.controls = controls), jolt });
   let t = T;
   const targetOf = (kind: StationKind | null, index = 0) => (kind && own.posts.stations.find((station) => station.kind === kind && station.index === index)) || null;
   return {
-    own, player, gauge, floor, spray, wounds, said, hands, repairs, targetOf,
+    own, player, jolt, gauge, floor, spray, wounds, said, hands, repairs, targetOf,
     get t() { return t; },
     give: (kind: ItemKind | null) => (hands.grip = { ...EMPTY_GRIP, item: kind && freshItem(kind) }),
     /** Um quadro com as mãos neste posto. */
     frame(kind: StationKind | null = null, actions = NO_ACTIONS, index = 0): void {
       t += DT;
-      flooding.sync([own]);
+      flooding.sync([own], t);
       repairs.update({ own, target: targetOf(kind, index), actions }, t);
     },
     run(seconds: number, kind: StationKind | null = null, actions = NO_ACTIONS, index = 0): void {
@@ -178,6 +179,36 @@ describe('avisos do porão', () => {
     it.player.deck = null;
     it.frame();
     expect(it.gauge.show).toHaveBeenLastCalledWith(null, true);
+  });
+});
+
+describe('navio afundando', () => {
+  it('avisa uma vez, treme e, com o porão cheio, para de responder', () => {
+    const it = aboard();
+    it.wounds.fill(it.own, 0.7, T);
+    it.wounds.hurt(it.own, { holes: [0] }, T);
+    const { sinksAt } = (it.frame(), it.own.flood!);
+    it.run(0.1);
+    expect(it.said).not.toContain('O navio está afundando!');
+    it.run(sinksAt - it.t - 1);
+    expect(it.said.filter((text) => text === 'O navio está afundando!')).toHaveLength(1);
+    const shakes = it.jolt.mock.calls.length;
+    expect(shakes).toBeGreaterThan(1);
+    expect(it.targetOf('helm')).not.toBeNull();
+    it.give('plank');
+    it.frame('hole', E);
+    expect(it.hands.mending).not.toBeNull();
+    it.run(1.2, 'hole', HOLD);
+    expect(it.own.posts.stations).toEqual([]);
+    expect(it.hands.mending).toBeNull();
+    expect(it.gauge.show).toHaveBeenLastCalledWith(null, true);
+    const sunk = it.wounds.damageOf(0);
+    it.wounds.hurt(it.own, { holes: [1] }, it.t);
+    it.wounds.fill(it.own, 0, it.t);
+    expect(it.wounds.dip(it.t)).toBe(0);
+    it.run(5, 'hole', E);
+    expect(it.wounds.damageOf(0)).toBe(sunk);
+    expect(it.jolt.mock.calls.length).toBe(shakes);
   });
 });
 

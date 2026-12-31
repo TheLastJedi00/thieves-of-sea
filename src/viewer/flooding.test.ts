@@ -25,7 +25,7 @@ describe('água a bordo no jogo', () => {
   it('sem dano, o navio fica como sempre', () => {
     const ship = vesselAt(0, 0);
     const flooding = new Flooding({ damageOf: () => null }, createWaterUniforms());
-    flooding.sync([ship]);
+    flooding.sync([ship], T);
     floatVessel(ship, T);
     flooding.show([ship], ship.object.position.clone(), COLOR, T);
     expect(ship.flood).toBeNull();
@@ -37,12 +37,12 @@ describe('água a bordo no jogo', () => {
     const hull = hullOf(ship.config);
     const wounds = new SoloDamage(ship, () => ship);
     const flooding = new Flooding(wounds, createWaterUniforms());
-    wounds.fill(ship, 1, T);
-    flooding.sync([ship]);
-    expect(ship.host.bilgeAt!(T + 2)).toBeCloseTo(floorOf(ship.config) + 1.5);
+    wounds.fill(ship, 0.9, T);
+    flooding.sync([ship], T);
+    expect(ship.host.bilgeAt!(T + 2)).toBeCloseTo(floorOf(ship.config) + 1.35);
     expect(ship.flood!.fireOutAt).toBe(T);
     const [low, high] = [ship.frame.poseAt(T + 2), dry.frame.poseAt(T + 2)];
-    expect(high.y - low.y).toBeCloseTo(hull.sinkage, 6);
+    expect(high.y - low.y).toBeCloseTo(0.9 * hull.sinkage, 6);
     // A rota, que decide onde ele encalha, não muda.
     expect(courseAt(ship.voyage.course, T + 2)).toEqual(courseAt(dry.voyage.course, T + 2));
   });
@@ -51,7 +51,7 @@ describe('água a bordo no jogo', () => {
     const ships = [vesselAt(0, 0), vesselAt(1, 60)];
     const damages = ships.map(({ config }): ShipDamage => bail(intact(hullOf(config), T), hullOf(config), -20, T));
     const flooding = new Flooding({ damageOf: (slot) => damages[slot] }, createWaterUniforms());
-    flooding.sync(ships);
+    flooding.sync(ships, T);
     for (const ship of ships) floatVessel(ship, T);
     const seen = (x: number) => {
       flooding.show(ships, new Vector3(x, 2, 0), COLOR, T);
@@ -60,7 +60,7 @@ describe('água a bordo no jogo', () => {
     expect(seen(0)).toEqual([0]);
     expect(seen(58)).toEqual([1]);
     expect(seen(-BILGE_SIGHT - 8)).toEqual([]);
-    flooding.sync([ships[0]]);
+    flooding.sync([ships[0]], T);
     expect(ships[1].object.getObjectByName('bilge')).toBeUndefined();
   });
 

@@ -47,18 +47,12 @@ export class Flooding {
 
   constructor(private readonly source: DamageSource, private readonly ripples: RippleUniforms) {}
 
-  /** Passa aos navios o dano que mudou. Chamar antes de pôr cada um na água. */
-  sync(ships: readonly Vessel[]): void {
+  /** Passa aos navios o dano que mudou até `t`. Chamar antes de pôr cada um na água. */
+  sync(ships: readonly Vessel[], t: number): void {
     for (const ship of ships) {
-      const damage = this.source.damageOf(ship.slot);
-      if (damage === (ship.flood?.damage ?? null)) continue;
-      // Um navio que voltou do naufrágio é outro: nada passa de um ao outro.
-      const before = ship.flood?.damage.life === damage?.life ? ship.flood : null;
-      ship.flood = damage && floodOf(damage, hullOf(ship.config), floorOf(ship.config), before);
-      ship.damage = damage;
-      const { data, posts } = ship;
-      posts.stations = damage ? stationsOf(data.stations, damage, hullOf(ship.config)) : data.stations;
-      data.parts.poseHoles(damage ?? { holes: [], patched: [] });
+      this.pass(ship);
+      // Do porão cheio em diante, nada nele responde.
+      if (t >= (ship.flood?.sinksAt ?? Infinity)) ship.posts.stations = [];
     }
     for (const [ship, water] of this.waters) if (!ships.includes(ship)) this.drop(ship, water);
   }
@@ -70,7 +64,7 @@ export class Flooding {
       const { beam, length } = ship.data;
       return Math.hypot(Math.max(Math.abs(x) - beam / 2, 0), y, Math.max(Math.abs(z) - length / 2, 0));
     };
-    const wet = ships.filter((ship) => ship.flood && ship.flood.shownAt(t) - floorOf(ship.config) > FILM);
+    const wet = ships.filter((ship) => ship.flood && t < ship.flood.sinksAt && ship.flood.shownAt(t) - floorOf(ship.config) > FILM);
     const near = wet.map((ship) => ({ ship, distance: away(ship) })).filter(({ distance }) => distance <= BILGE_SIGHT).sort((a, b) => a.distance - b.distance)[0]?.ship;
     for (const [ship, water] of this.waters) water.visible = ship === near;
     if (!near) return;
@@ -83,6 +77,18 @@ export class Flooding {
     const flow = (slot: number): number => (!holes.some((hole) => hole.slot === slot) ? 0 : slots[slot].low || depth >= FULL_DEPTH / 2 ? 1 : HIGH_FLOW);
     const { x, z } = near.object.position;
     water.show(bilgePlane(y, depth, near.frame.poseAt(t - SLOSH_LAG), water.reach), depth, flow, colorAt(x, z), t);
+  }
+
+  private pass(ship: Vessel): void {
+    const damage = this.source.damageOf(ship.slot);
+    if (damage === (ship.flood?.damage ?? null)) return;
+    // Um navio que voltou do naufrágio é outro: nada passa de um ao outro.
+    const before = ship.flood?.damage.life === damage?.life ? ship.flood : null;
+    ship.flood = damage && floodOf(damage, hullOf(ship.config), floorOf(ship.config), before);
+    ship.damage = damage;
+    const { data, posts } = ship;
+    posts.stations = damage ? stationsOf(data.stations, damage, hullOf(ship.config)) : data.stations;
+    data.parts.poseHoles(damage ?? { holes: [], patched: [] });
   }
 
   private launch(ship: Vessel): BilgeWater {
