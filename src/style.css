@@ -99,7 +99,8 @@ body {
 
 .stats {
   pointer-events: none;
-  white-space: pre;
+  max-width: 100%;
+  white-space: pre-wrap;
   font-size: 12px;
   line-height: 1.5;
   padding: 6px 10px;
@@ -173,20 +174,51 @@ body {
   }
 }
 
+/* Celular deitado: os botões à esquerda, uma linha por seletor, e o painel à direita, abaixo do botão da entrada. */
 @media (max-height: 420px) {
-  .hud {
-    flex-direction: row;
-    align-items: flex-start;
+  .hud-open {
+    display: grid;
+    grid-template-columns: auto max-content minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
   }
 
-  .hud-top,
-  .hud-bottom {
-    flex: 1 1 0;
-    min-width: 0;
+  .hud-open .hud-bottom {
+    display: contents;
   }
 
-  .hud-bottom {
-    align-self: flex-end;
+  .hud-open .hud-top,
+  .hud-open .selector {
+    grid-column: 2;
+  }
+
+  .hud-open .hud-menu {
+    grid-area: 1 / 1;
+  }
+
+  .hud-open .hud-dev {
+    grid-column: 1 / -1;
+  }
+
+  .hud-open .selector {
+    flex-wrap: nowrap;
+  }
+
+  .hud-open .hud-row:not(.hud-dev) button {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 6px;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
+  .stats {
+    grid-area: 1 / 3 / span 4;
+    align-self: start;
+    margin-top: 52px;
+    padding: 4px 8px;
+    font-size: 10px;
+    line-height: 1.25;
   }
 }
 
