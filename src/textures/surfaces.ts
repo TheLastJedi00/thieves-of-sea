@@ -12,7 +12,9 @@ import {
   drawDoorLeaf,
   drawGlass,
   drawCrack,
+  drawHole,
   drawLampPane,
+  drawPatch,
   drawMapTop,
   drawTornWood,
   drawRope,
@@ -116,6 +118,9 @@ export const DECALS = {
    */
   tornWood: { surface: 'tackle', x: 72, y: 86, w: 40, h: 42 },
   crack: { surface: 'tackle', x: 112, y: 86, w: 16, h: 42 },
+  /** Furo no costado, com tábuas partidas em volta do escuro, e o remendo que o fecha: 0,5 m. Um em cima do outro: a peça corre a textura. */
+  hole: { surface: 'tackle', x: 72, y: 0, w: 32, h: 32 },
+  patch: { surface: 'tackle', x: 72, y: 32, w: 32, h: 32 },
   /** Mantimentos vistos de cima, sob a tampa do baú: 0,5 m × 0,75 m. */
   foodTop: { surface: 'quarters', x: 56, y: 72, w: 32, h: 48 },
   /** Peles das carnes, em oito passos de cozimento empilhados de baixo para cima. */
@@ -228,6 +233,8 @@ export const SURFACES = [
     drawLampPane(art, DECALS.lampPaneLarge);
     drawTornWood(art, rng, DECALS.tornWood);
     drawCrack(art, rng, DECALS.crack);
+    drawHole(art, rng, DECALS.hole);
+    drawPatch(art, rng, DECALS.patch);
   }),
   /** Atlas dos itens que se carregam e do fogão aceso. */
   surface('items', 157, 1.0, (art, rng) => {

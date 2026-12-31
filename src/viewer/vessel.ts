@@ -9,6 +9,7 @@ import type { ShipSlot } from '../net/position';
 import type { ShipState } from '../net/session';
 import type { SplashingShip } from '../ocean/hull-spray';
 import type { SeaState } from '../sea/sea-state';
+import type { Flood } from '../damage/flood';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import type { RigLook } from '../ships/mast-fall';
 import type { Mooring } from '../ships/parts/anchor';
@@ -38,6 +39,8 @@ export interface VesselState {
 export interface Vessel extends Deck, VesselState {
   readonly slot: ShipSlot;
   readonly config: ShipConfig;
+  /** A água a bordo e o dano de onde ela vem, ou `null` com o navio inteiro. */
+  flood: Flood | null;
 }
 
 /** Espaço de um navio, pelo lugar dele no mapa: dois do mesmo tipo não se confundem. */
@@ -62,10 +65,11 @@ export function freshState(config: ShipConfig, { lamps, guns }: { readonly lamps
 /** Junta o modelo e o estado. A pose sai da rota dele, com o mar que `sea` der a cada instante. */
 export function createVessel(object: Object3D, config: ShipConfig, slot: ShipSlot, foreign: boolean, state: VesselState, sea: () => SeaState): Vessel {
   const vessel: Vessel = {
-    ...deckOf(object, shipKey(slot), foreign, () => ({ course: vessel.voyage.course, sea: sea(), seat: vessel.voyage.seat })),
+    ...deckOf(object, shipKey(slot), foreign, () => ({ course: vessel.voyage.course, sea: sea(), seat: vessel.voyage.seat, flood: vessel.flood })),
     ...state,
     slot,
     config,
+    flood: null,
   };
   return vessel;
 }
@@ -84,15 +88,16 @@ export function poseVessel(ship: Vessel, t: number): void {
 }
 
 /** O navio, como o combate o vê. */
-export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, damage: ship.damage, poseAt: ship.frame.poseAt });
+export const fighting = (ship: Vessel): FightingShip => ({ key: ship.frame.id, object: ship.object, data: ship.data, gear: ship.gear, damage: ship.damage, fireOutAt: ship.flood?.fireOutAt, poseAt: ship.frame.poseAt });
 
 /** O navio, como a detecção de impactos o vê. */
-export function splashing({ object, frame, voyage, data: { length, beam, motion } }: Vessel): SplashingShip {
+export function splashing({ object, frame, voyage, flood, data: { length, beam, motion } }: Vessel): SplashingShip {
   const anchors = SLAM_ANCHORS.map((name) => object.getObjectByName(name)!);
   return {
     key: frame.id,
     hull: { length, beam, lag: motion.lag },
     course: voyage.course,
+    draughtAt: flood?.draughtAt,
     points: anchors.map((anchor) => anchor.position),
     outward: anchors.map((anchor) => anchor.userData.direction as Vector3),
   };

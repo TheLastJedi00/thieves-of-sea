@@ -1,6 +1,7 @@
 import { seated, seatAt, type Seat } from '../controls/seat';
 import type { SeaState } from '../sea/sea-state';
 import { courseAt, shipPose, type FloatingHull, type ShipCourse, type ShipPose } from '../sea/ship-motion';
+import type { Flood } from '../damage/flood';
 import type { Frame, FrameId } from './frames';
 
 /** De que a pose de um navio depende, além do instante. Objeto novo, conta nova. */
@@ -9,6 +10,8 @@ export interface Heading {
   readonly sea: SeaState;
   /** O casco no fundo, se encalhou. */
   readonly seat?: Seat;
+  /** A água a bordo, que o afunda. Ele encalha pelo calado de sempre: isto só muda onde o casco está. */
+  readonly flood?: Flood | null;
 }
 
 /** Instantes por segundo em que o balanço é calculado; entre eles, uma curva suave passa por quatro. */
@@ -30,11 +33,13 @@ export function shipFrame(id: FrameId, hull: FloatingHull, now: () => Heading): 
   return {
     id,
     poseAt(t) {
-      const { course, sea, seat } = now();
-      if (course !== last?.course || sea !== last.sea || seat !== last.seat) {
-        nodes.clear();
+      const { course, sea, seat, flood } = now();
+      const moved = course !== last?.course || sea !== last.sea || seat !== last.seat;
+      // A água a bordo não mexe nos nós: eles são só o balanço.
+      if (moved) nodes.clear();
+      if (moved || flood !== last?.flood) {
         poses.clear();
-        last = { course, sea, seat };
+        last = { course, sea, seat, flood };
       }
       const known = poses.get(t);
       if (known) return known;
@@ -50,7 +55,8 @@ export function shipFrame(id: FrameId, hull: FloatingHull, now: () => Heading): 
       const [a, b, c, d] = [nodeAt(k - 1), nodeAt(k), nodeAt(k + 1), nodeAt(k + 2)];
       const u = t * NODES - k;
       const smooth = (of: keyof Sway): number => through(a[of], b[of], c[of], d[of], u);
-      const pose = seated({ ...courseAt(course, t), y: smooth('y'), pitch: smooth('pitch'), roll: smooth('roll') }, seatAt(seat, t));
+      const afloat = seated({ ...courseAt(course, t), y: smooth('y'), pitch: smooth('pitch'), roll: smooth('roll') }, seatAt(seat, t));
+      const pose = flood ? { ...afloat, y: afloat.y - flood.draughtAt(t) } : afloat;
       if (poses.size >= KEPT) poses.clear();
       poses.set(t, pose);
       return pose;

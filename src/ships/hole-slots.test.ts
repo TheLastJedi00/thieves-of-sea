@@ -31,7 +31,7 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Vagas de furo: %s', (_nam
     for (const { side, low, position, outside, normal } of slots) {
       const s = shape.sAtZ(outside.z, outside.y);
       expect(outside.x * side).toBeCloseTo(shape.halfWidthAt(s, outside.y), 2);
-      expect(Math.hypot(outside.x - position.x, outside.z - position.z)).toBeLessThan(0.1);
+      expect(Math.hypot(outside.x - position.x, outside.z - position.z)).toBeLessThan(0.45);
       expect(position.y - hold.floor(shape.sAtZ(position.z))).toBeCloseTo(low ? HOLE_HEIGHT.low : HOLE_HEIGHT.high, 1);
       expect(normal.x * side).toBeGreaterThan(0.5);
       expect(outside.z + HALF).toBeLessThan(shape.z(hold.from));

@@ -2,6 +2,7 @@ import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
 import { Matrix4, Vector3 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
+import type { ShipDamage } from '../damage/damage';
 import { ANCHOR_CABLE, anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
@@ -20,6 +21,7 @@ import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART, helmPose } from './parts/fittings';
+import { holePart, PATCH_SLIDE } from './parts/holes';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
 import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
@@ -60,6 +62,16 @@ export class ShipParts {
     this.stands = config.masts.map((mast) => mastStand(shape, mast));
     this.sides = config.masts.map(() => 1);
     this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
+    this.poseHoles({ holes: [], patched: [] });
+  }
+
+  /** Mostra os furos abertos e os remendos. A vaga nunca furada não aparece. Só muda com o dano. */
+  poseHoles({ holes, patched }: Pick<ShipDamage, 'holes' | 'patched'>): void {
+    this.layout.holeSlots.forEach((_, i) => {
+      const open = holes.some(({ slot }) => slot === i);
+      this.poses.move(holePart(i), open || patched.includes(i) ? UNMOVED : NOWHERE);
+      this.poses.set(holePart(i), 'slide', open ? 0 : PATCH_SLIDE);
+    });
   }
 
   /** Destaca o posto que está na mira, e só ele. */
@@ -87,16 +99,17 @@ export class ShipParts {
     return { ...aimOf(cannon, this.config.cannons.traverse, t), recoil: recoilAt(cannon, t) };
   }
 
-  /** Fogo, panela e a carne que assa, com a cor do ponto. */
-  poseStove(stove: Stove, t: number): void {
+  /** Fogo, panela e a carne que assa, com a cor do ponto. `outAt`: quando a água apagou o fogo. */
+  poseStove(stove: Stove, t: number, outAt = Infinity): void {
     const { poses } = this;
     const spot = this.layout.holdProps.find(({ kind }) => kind === 'stove')!;
-    const meat = roasting(stove, t);
+    const meat = roasting(stove, t, outAt);
     // A panela sai, recebe a carne no meio do caminho e volta.
     const u = meat ? 1 - (stove.since - t) / PAN_TIME : 1;
     const pan = panPose(spot, u);
     poses.move(PAN_PART, pan);
     poses.set(FIRE_PART, 'slide', fireSlide(t));
+    poses.move(FIRE_PART, t < outAt ? UNMOVED : NOWHERE);
     poses.set(FIRE_PART, 'open', 1);
     for (const kind of MEATS) {
       const here = meat?.kind === kind && u > 0.4;

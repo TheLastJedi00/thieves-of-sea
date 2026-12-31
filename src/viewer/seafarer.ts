@@ -42,7 +42,7 @@ export function deckOf(object: Object3D, key: string, foreign: boolean, now: () 
   const data = object.userData as ShipUserData;
   const { length, beam, motion } = data;
   const frame = shipFrame(key, { length, beam, lag: motion.lag }, now);
-  return { object, data, frame, host: shipHost(data, frame), posts: { frame, stations: data.stations, ladders: data.ladders, foreign } };
+  return { object, data, frame, host: shipHost(data, frame, () => now().flood), posts: { frame, stations: data.stations, ladders: data.ladders, foreign } };
 }
 
 export interface Turn {

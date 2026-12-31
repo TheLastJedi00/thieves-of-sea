@@ -55,6 +55,7 @@ import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
 import type { Company } from './viewer/company';
 import type { Freight } from './viewer/freight';
+import type { Flooding } from './viewer/flooding';
 import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
@@ -73,6 +74,7 @@ import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/qu
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
 import type { SoloBench } from './viewer/solo-bench';
+import type { SoloDamage } from './viewer/solo-damage';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
 import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, splashing, toHelm, type Vessel } from './viewer/vessel';
@@ -181,6 +183,9 @@ function setAfloat(ships: readonly Vessel[]): void {
 
 /** O que o painel de desenvolvimento muda por fora na viagem de quem está sozinho. */
 let solo: SoloBench | null = null;
+/** O dano dos navios e a água a bordo. Só se baixam com o que mostrar. */
+let flooding: Flooding | null = null;
+let wounds: SoloDamage | null = null;
 const glow = new LampGlow();
 stage.scene.add(glow);
 /** O que acontece na viagem e se mostra uma vez. As idas e vindas das pessoas, a entrada as anuncia. */
@@ -220,6 +225,7 @@ const dev =
         session: () => boarding.session,
         solo: () => solo,
         freight: () => freight,
+        wounds: () => wounds,
         skip: (ms) => (ahead += ms),
         stage,
         passes: ocean.passes,
@@ -240,6 +246,7 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const { session } = boarding;
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
+  flooding?.sync(fleet.ships);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
   const { object: ship, data } = own;
@@ -323,7 +330,7 @@ stage.onUpdate((dt) => {
   const { grip, operator } = deckhand;
   data.parts.highlight(target);
   poseVessel(own, now);
-  data.parts.poseStove(own.gear.stove, now);
+  data.parts.poseStove(own.gear.stove, now, own.flood?.fireOutAt);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
@@ -344,7 +351,7 @@ stage.onUpdate((dt) => {
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
   const cargo = feet && !operator.reading && !operator.steering ? (freight?.prompt(load, now) ?? null) : null;
-  const prompt = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
+  const prompt = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
@@ -367,6 +374,7 @@ stage.onUpdate((dt) => {
   company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room, t: now });
 
   fleet.strangers?.show(atmosphere, eye, deck, dt);
+  flooding?.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
   setAfloat(fleet.afloat);
   cliffSpray.update(eye, sea, now);
   // Encalhado, o casco não bate nas ondas.
@@ -434,7 +442,7 @@ function follow(session: Session): void {
 
 function leaveVoyage(): boolean {
   deckhand.session = null;
-  solo = null;
+  solo = wounds = flooding = null;
   freight?.dispose();
   freight = null;
   return boarding.leave();
@@ -456,14 +464,20 @@ async function sailAlone(id: string): Promise<void> {
   // Fica fora do começo, que só desenha o navio parado.
   const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
-  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED }, server);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);
   await haul(session);
   if (!import.meta.env.DEV) return;
-  const { SoloBench } = await import('./viewer/solo-bench');
-  if (boarding.session === session) solo = new SoloBench(server);
+  const [{ SoloBench }, { SoloDamage }, { Flooding, hullOf }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./items/galley')]);
+  if (boarding.session !== session) return;
+  const bench = (solo = new SoloBench(server));
+  wounds = new SoloDamage(hullOf(own.config), (t) => {
+    const { gear: { stove }, flood } = own;
+    if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
+  });
+  flooding = new Flooding(wounds, ocean.ripples);
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {

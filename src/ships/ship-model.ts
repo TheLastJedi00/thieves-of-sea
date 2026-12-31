@@ -21,6 +21,7 @@ import { mastPart, PartContext } from './parts/context';
 import { buildDoors } from './parts/doors';
 import { buildGlass } from './parts/glass';
 import { buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
+import { buildHoles } from './parts/holes';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildVanes } from './parts/vanes';
@@ -93,6 +94,7 @@ function createModel(config: ShipConfig): ShipModel {
   buildBraces(ctx);
   buildHalyards(ctx);
   buildLamps(ctx);
+  buildHoles(ctx);
   buildSlamPoints(ctx);
 
   const hull = ctx.solid.toGeometry();

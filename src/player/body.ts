@@ -42,6 +42,8 @@ export interface Host {
   /** Altura da borda no ponto: é por cima dela que se entra. */
   brim(x: number, z: number): number;
   readonly ladders?: readonly Ladder[];
+  /** Altura da água lá dentro, no espaço dele, ou `-Infinity` se está seco. A bordo não se nada: só se vadeia. */
+  bilgeAt?(t: number): number;
 }
 
 /** O que o corpo tocou num passo. Daqui saem o dano, os sons e os respingos. */
@@ -112,7 +114,12 @@ function aboard(body: Body, input: BodyInput, host: Host, t: number): Step {
   const cargo = input.burden === 'cargo';
   // Com carga, salta-se só por cima da borda, com ela diante do corpo: o passo para fora sai sozinho.
   const over = cargo && facesOut(body, host);
-  const walked = stepPlayer(body, over && !body.grounded ? { ...input, moveX: 0, moveY: 1 } : input, host.space, { speed: cargo ? CARGO_WALK : 1, run: !cargo, jump: !cargo || over });
+  const wading = (host.bilgeAt?.(t) ?? -Infinity) - body.y;
+  const walked = stepPlayer(body, over && !body.grounded ? { ...input, moveX: 0, moveY: 1 } : input, host.space, {
+    speed: (body.grounded ? wadeSpeed(wading) : 1) * (cargo ? CARGO_WALK : 1),
+    run: !cargo,
+    jump: (!cargo && wading <= WADE_FROM) || over,
+  });
   // Quem bate no que não serve de apoio e escorrega dali já levou o tranco.
   const landed = !body.grounded && body.vy < 0 && (walked.grounded || walked.vy > body.vy);
   const contact: Contact | null = landed ? { kind: 'land', t, speed: -body.vy, depth: 0 } : null;

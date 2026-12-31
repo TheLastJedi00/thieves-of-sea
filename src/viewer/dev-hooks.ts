@@ -31,6 +31,7 @@ import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
 import type { SoloBench } from './solo-bench';
+import type { SoloDamage } from './solo-damage';
 import type { Stage } from './stage';
 import { placeOf, primed, toHelm, type Vessel } from './vessel';
 
@@ -52,6 +53,8 @@ export interface Workings {
   readonly solo: () => SoloBench | null;
   /** A carga, ou `null` até ela chegar. */
   readonly freight: () => Freight | null;
+  /** O dano do navio de quem está sozinho. */
+  readonly wounds: () => SoloDamage | null;
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
   readonly stage: Stage;
@@ -61,7 +64,7 @@ export interface Workings {
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, freight, skip, stage, passes, watching }: Workings): DevHooks {
+export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, freight, wounds, skip, stage, passes, watching }: Workings): DevHooks {
   let known: SoloBench | null = null;
   /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
   const onBench = (work: (bench: SoloBench) => void): void => {
@@ -215,6 +218,15 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     restock: () => {
       const { own } = fleet;
       if (own) onBench((bench) => bench.restock(own.data.stores));
+    },
+    flood: (what) => {
+      const damage = wounds();
+      const t = clock.now();
+      if (!damage) {
+        if (session()) interaction.announce('Só no modo sozinho', t);
+      } else if (what === 'patch') damage.patchAll(t);
+      else if (typeof what === 'number') damage.fill(what, t);
+      else damage.pierce(what.holes, t);
     },
     shoot: (what) => {
       const { own } = fleet;

@@ -41,6 +41,8 @@ export interface Fitness {
   readonly hungry?: boolean;
   /** Na água, o item só se solta; na escada, as mãos a seguram. */
   readonly mode?: BodyMode;
+  /** A água no porão apagou o fogão. */
+  readonly doused?: boolean;
 }
 
 /** O que chega às mãos neste quadro. */
@@ -258,7 +260,7 @@ const offer = (label: string): Offer => ({ label, hold: false });
 const eatOffer = (meat: Meat): Offer => ({ label: `Comer (+${HEALING[donenessOf(meat)]})`, hold: true });
 
 /** Aviso do que as mãos podem fazer, ou `null` se quem responde é o posto do navio (`promptFor`). */
-export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, { hungry, mode }: Fitness = {}): Prompt | null {
+export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, { hungry, mode, doused }: Fitness = {}): Prompt | null {
   const { item, gun, menu } = grip;
   if (mode === 'ladder') return null;
   if (mode && isAfloat(mode)) return item && { title: itemLabel(item), interactAlt: offer('Soltar') };
@@ -272,12 +274,12 @@ export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, { 
     lightFuse: 'Acender o pavio', lightBomb: 'Acender a bomba', throw: 'Arremessar',
   };
   const sideVerb = side && (side !== 'throw' || gun === null) ? verbs[side] : undefined;
-  const title = titleOf(gear, at, item, t);
+  const title = titleOf(gear, at, item, t, doused);
   if (!title) return null;
   return { title, ...(main === 'eat' ? { interact: eatOffer(item as Meat) } : main && verbs[main] ? { interact: offer(verbs[main]) } : {}), ...(sideVerb ? { interactAlt: offer(sideVerb) } : {}) };
 }
 
-function titleOf(gear: Gear, target: Target, item: Item | null, t: number): string | null {
+function titleOf(gear: Gear, target: Target, item: Item | null, t: number, doused = false): string | null {
   const held = item && itemLabel(item);
   switch (target?.kind) {
     case 'foodChest':
@@ -285,7 +287,7 @@ function titleOf(gear: Gear, target: Target, item: Item | null, t: number): stri
     case 'ammoChest':
       return held ? `Caixa de munição · ${held}` : 'Caixa de munição';
     case 'stove':
-      return gear.stove.meat ? 'Fogão · assando' : 'Fogão · vazio';
+      return doused ? 'Fogão · apagado pela água' : gear.stove.meat ? 'Fogão · assando' : 'Fogão · vazio';
     case 'cannon':
       return `Canhão · ${cannonLabel(gear.cannons[target.index], t)}`;
     case 'sail':

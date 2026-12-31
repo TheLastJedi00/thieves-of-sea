@@ -792,3 +792,48 @@ export function drawLampPane(art: PixelArt, d: Rect): void {
   art.frame(d.x, d.y, d.w, d.h, 1, { color: iron.base, height: 0.9 });
   art.shift(d.x, d.y + d.h - 1, d.w, 1, 0.4, iron);
 }
+
+/** Tábuas do furo, de baixo para cima, em pixels: altura, e onde o escuro começa e acaba. */
+const BROKEN = [
+  { h: 7, from: 11, to: 22 },
+  { h: 9, from: 5, to: 27 },
+  { h: 9, from: 7, to: 25 },
+  { h: 7, from: 12, to: 20 },
+] as const;
+
+/** Furo de bala no costado: tábuas partidas em farpas, de madeira viva, em volta de um miolo escuro. */
+export function drawHole(art: PixelArt, rng: Rng, d: Rect): void {
+  const { darkWood, oak } = PALETTE;
+  planks(art, rng, woodField(rng, art.size), d, BROKEN.map(({ h }) => h), false, darkWood, 0.6);
+  let y = d.y;
+  for (const { h, from, to } of BROKEN) {
+    // Cada ponta é uma lasca: comprida num fio do veio e curta no seguinte.
+    const splinter = Array.from({ length: h }, (_, k) => [(k % 3 === 0 ? 3 : 0) - rng.int(4), rng.int(4) - (k % 3 === 1 ? 4 : 0)] as const);
+    splinter.forEach(([a, b], k) => {
+      const [x0, x1] = [d.x + from + a, d.x + to + b];
+      for (let x = x0; x < x1; x++) art.pixel(x, y + k, { color: VOID, height: 0 });
+      // A madeira aberta é clara, e escurece para dentro do furo.
+      [0.55, 0.25, -0.05].forEach((delta, i) => {
+        art.pixel(x0 - 1 - i, y + k, { color: shiftRGB(oak.base, delta, oak), height: 0.95 - 0.12 * i });
+        art.pixel(x1 + i, y + k, { color: shiftRGB(oak.base, delta - 0.15, oak), height: 0.95 - 0.12 * i });
+      });
+    });
+    y += h;
+  }
+  // Rachas que correm pelo veio até a beira.
+  for (const [x, row, length] of [[1, 7, 7], [24, 16, 7], [2, 24, 9], [21, 6, 9]]) art.rect(d.x + x, d.y + row, length, 1, { color: VOID, height: 0.1 });
+}
+
+/** Remendo: três tábuas novas e claras, desencontradas, com cravos nas pontas, sobre o escuro do furo. */
+export function drawPatch(art: PixelArt, rng: Rng, d: Rect): void {
+  const { darkWood, deck } = PALETTE;
+  const field = woodField(rng, art.size);
+  planks(art, rng, field, d, [16, 16], false, darkWood, 0.3);
+  art.rect(d.x + 8, d.y + 7, 16, 18, { color: VOID, height: 0 });
+  for (const [x, y, w, h] of [[2, 1, 29, 10], [0, 12, 30, 9], [1, 22, 31, 9]]) {
+    const board = { x: d.x + x, y: d.y + y, w, h };
+    art.ao(board.x, board.y, w, h, [-0.6], darkWood);
+    beam(art, rng, field, board, deck, 0.95);
+    for (const nail of [3, w - 5]) for (const up of [2, h - 4]) drawNail(art, rng, board.x + nail, board.y + up, deck);
+  }
+}

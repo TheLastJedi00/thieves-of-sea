@@ -197,3 +197,41 @@ Medidas:
 - **Textura**: camada `tackle`, `tornWood` em x 72 a 111 e `crack` em x 112 a 127, os dois em y 86 a 127. Continuam livres x 72 a 127 em y 0 a 63 (fase 4) e em y 64 a 85 (fase 5). Quem mexer na camada atualiza os dois valores de `island-surfaces.test.ts`.
 - **Bundle do começo**: JS de 460,16 para 463,42 KiB (+3,26), CSS igual, com gzip.
 - `?dev`, seletor **Mastros e timão**: racha, derruba, ergue e quebra, só na aparência, no navio do jogador e no de teste.
+
+### Fase 4: água a bordo (concluída)
+
+Só o painel `?dev` fura um navio, e só para quem está sozinho: no jogo normal ninguém chama `Flooding`, e `Vessel.flood` é sempre `null`.
+
+O que as próximas fases usam:
+
+- **`damage/flood.ts`**: `floodOf(dano, hull, piso, anterior)` devolve o `Flood` de um navio. `surfaceAt(t)` é a altura da água das regras, exata; `draughtAt(t)` e `shownAt(t)`, o calado e a água desenhada, que levam 1 s para acompanhar um salto (balde, golpe atrasado); `fireOutAt`, o instante em que o fogão apaga, ou `Infinity`.
+- **`Vessel.flood`**: dele saem a pose (`Heading.flood`), os jatos, o vau (`Host.bilgeAt`), o fogo, a fumaça e o aviso do fogão. O encalhe lê a rota, e não a pose: não conta o calado extra.
+- **`viewer/flooding.ts`** (`Flooding`): recebe um `DamageSource` (`damageOf(slot)`, o mesmo objeto enquanto nada muda). `sync(navios)` vem logo depois de `fleet.sync`, e `show(...)`, depois das poses. `viewer/solo-damage.ts` é a fonte de quem está sozinho.
+- **Recortes**: `parts.poseHoles({ holes, patched })` mostra furos e remendos. `hole_<vaga>` são as peças.
+
+Para a fase 5:
+
+- Da camada `tackle`, sobrou livre x de 104 a 127, y de 0 a 63.
+- `HoleSlot.position` mudou: agora está no forro que se vê, que é reto do piso ao teto e fica até uns 20 cm para dentro do costado (`holdWall`). Os índices são os mesmos.
+- Quem muda a água grava o fogão antes: `rest(stove, t, flood.fireOutAt)`. Sem isso, a carne perde ou ganha o tempo com o fogo apagado.
+- O desenho do jorro não segue o conserto: fecha quando a vaga sai de `holes`.
+
+Para a fase 7: com `level` 1 o calado para em `sinkage`; a descida do naufrágio soma-se à pose no mesmo ponto de `ship-frame.ts`. Um dano com outro `life` não herda nada do anterior.
+
+Para a fase 8:
+
+- Trocar `SoloDamage` pela sessão e importar `Flooding` também fora do `?dev` (com `import()`: está fora do começo do jogo).
+- `net/ship-link.ts` tem a própria `shipFrame`: falta passar-lhe o `flood`. O `fireOutAt` já é opção de `openSession` e de `openSolo`, e o fogão precisa ser gravado na mesma escrita do dano.
+
+Decisões:
+
+- **O jorro não está na malha `moving`**, e sim na da água: ela é transparente e recorta por pixel, o que a do navio não faz. Cada vaga custa 4 triângulos ao navio, e não 6, e o jorro não entra no começo do jogo. Assim, ele também só aparece no navio mais perto, a até 30 m, e com água dentro.
+- A água não passa de 0,25 m de desnível nas bordas, nem do que há no meio do porão, e segue o balanço de 0,6 s atrás.
+- No Bergantim e na Chalupa cheios, a água chega ao piso rebaixado da sala do capitão, por ser o mesmo nível.
+- O aviso do fogão apagado é "Fogão · apagado pela água".
+
+Medidas:
+
+- **Triângulos**: Chalupa 4.888, Bergantim 7.692 e Galeão 12.429 (+32, +56 e +80). A água tem até 124, em 1 draw call.
+- **Bundle**: começo + 1,3 KiB nesta fase (463,22 de JS e 2,60 de CSS), + 3,1 KiB na spec.
+- O hash das texturas dos navios (`island-surfaces.test.ts`) mudou, e muda de novo na junção com as fases 3 e 5.

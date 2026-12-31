@@ -74,6 +74,11 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicM
     this.passes.mirrorHeight = this.waterUnderShip(state, t);
   }
 
+  /** O desenho das marolas, para a água do porão. */
+  get ripples(): Pick<ReturnType<typeof createWaterUniforms>, 'waterTexture' | 'waterDrift'> {
+    return this.uniforms;
+  }
+
   /** O ponto está dentro do casco de um navio, onde não há água. */
   isInsideHull(point: Readonly<Vector3>): boolean {
     return this.cutouts.contains(point);
