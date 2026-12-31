@@ -162,7 +162,8 @@ export const DATABASE_RULES: Rules = {
       },
       q: {
         $n: {
-          '.write': `${CREW} && (newData.exists() ? newData.child('j').val() === ${mySeat} && newData.child('t').val() === now && (!data.exists() || data.child('j').val() === ${mySeat} || now >= data.child('t').val() + ${LEASE_TIME}) : (!data.exists() || data.child('j').val() === ${mySeat}))`,
+          // Vencida, qualquer um da tripulação a apaga: `onDisconnect` se confere ao registrar, antes de assumir, e de novo ao cair.
+          '.write': `${CREW} && (!data.exists() || data.child('j').val() === ${mySeat} || now >= data.child('t').val() + ${LEASE_TIME}) && (!newData.exists() || (newData.child('j').val() === ${mySeat} && newData.child('t').val() === now))`,
           ...object({ j: int(0, 11), t: num(0, 1e14) }),
         },
       },

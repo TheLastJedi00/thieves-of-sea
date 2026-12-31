@@ -167,6 +167,8 @@ describe('responsável', () => {
     await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME - 10 }));
     await denied('caio', lease(2));
     await denied('eva', lease(0));
+    await denied('caio', { [m.lease(OWN).path]: null });
+    await allowed('bia', { [m.lease(OWN).path]: null });
     await allowed('bia', lease(1));
   });
 

@@ -223,7 +223,7 @@
         },
         "q": {
           "$n": {
-            ".write": "auth != null && root.child('m/' + $m).child('u/' + auth.uid).exists() && root.child('m/' + $m).child('u/' + auth.uid).child('n').val() + '' === $n && (newData.exists() ? newData.child('j').val() === root.child('m/' + $m).child('u/' + auth.uid).child('j').val() && newData.child('t').val() === now && (!data.exists() || data.child('j').val() === root.child('m/' + $m).child('u/' + auth.uid).child('j').val() || now >= data.child('t').val() + 12000) : (!data.exists() || data.child('j').val() === root.child('m/' + $m).child('u/' + auth.uid).child('j').val()))",
+            ".write": "auth != null && root.child('m/' + $m).child('u/' + auth.uid).exists() && root.child('m/' + $m).child('u/' + auth.uid).child('n').val() + '' === $n && (!data.exists() || data.child('j').val() === root.child('m/' + $m).child('u/' + auth.uid).child('j').val() || now >= data.child('t').val() + 12000) && (!newData.exists() || (newData.child('j').val() === root.child('m/' + $m).child('u/' + auth.uid).child('j').val() && newData.child('t').val() === now))",
             ".validate": "newData.hasChildren(['j', 't'])",
             "j": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11 && newData.val() % 1 === 0"
