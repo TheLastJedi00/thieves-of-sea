@@ -131,3 +131,14 @@ TDD, nos emuladores.
 - Quem trabalha é desenhado **no posto**, e não onde a posição recebida o põe. Com barras no cabrestante, cada um anda com a sua.
 - Os postos assumidos de um navio são `Vessel.manned`; `posts` são os lugares que se operam.
 - `Rehearsal` (`?dev`, **Gente simulada**) monta posturas, postos e o mapa cheio, sem rede.
+
+**Fase 2, concluída.** `openSession()` (`src/net/live-session.ts`), `openSolo()` (`src/net/local-transport.ts`) e `sessionModel()` (`src/ships/session-model.ts`).
+
+- Tráfego simulado, com o volume previsto da 018, em MB por hora: 1,1 sozinho; 3,8 em viagem com três (limite 6); 12,6 no encontro; 33,7 no pior caso (limite 35). **A folga do pior caso é de 4%**: a 018 e a 019 precisam medir de novo.
+- Nó ausente vale como navio novo. O primeiro responsável publica a viagem, republicada ao menos a cada 60 s.
+- A conexão muda de nome a cada volta, e a aba mais nova vence. Aba oculta solta as mãos e a concessão.
+- O navio recolhido volta parado, de velas recolhidas, onde sumiu.
+- O aviso de morte chega à tripulação e a quem está a até 300 m.
+- Sozinho, contra a 016, no mesmo roteiro de 160 s: desvio de até 0,7 m, pelo arredondamento da rede.
+- **Para as regras (fase 3)**: permitir a chave `_t` da presença, a primeira gravação do estoque com o nó ausente e `onDisconnect` só sobre o que é próprio. `firedAt` só muda pelo responsável, e a mira, por quem está no canhão.
+- **Para a fase 6**: uma ordem com a mão por vez; conferir os postos depois de uma queda; com a aba oculta, chamar `update` ao menos uma vez por minuto. Comparar com o jogo atual o navio encalhado de velas abertas, que se solta e toca o fundo várias vezes.
