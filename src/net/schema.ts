@@ -117,7 +117,7 @@ const hands: Codec<Hands> = as(
   ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets || null }),
 );
 
-const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
+export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
 /** A vida de um jogador, como os outros a veem. */
 export interface VitalsReport extends Pick<Vitals, 'health' | 'breath' | 'under' | 'burning'> {
   /** `by`: lugar de quem o derrubou, ou `null`. */

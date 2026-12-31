@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rules": "node firebase/emulators.mjs \"npm run test:rules:run\"",
-    "test:rules:run": "tsc -p firebase && vitest run --config firebase/vitest.config.ts"
+    "test:rules:run": "tsc -p firebase && vitest run --config firebase/vitest.config.ts",
+    "rules": "vitest run --config firebase/vitest.config.ts -u rules-file"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
