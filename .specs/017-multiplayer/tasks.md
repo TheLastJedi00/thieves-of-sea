@@ -82,7 +82,7 @@ TDD, nos emuladores.
 
 1. Workflow de verificação nos PRs, com Java, emuladores e as três suítes.
 2. Workflow de deploy: regras e depois Hosting, por ambiente, com conta de serviço.
-3. Configuração da Vercel para `server/`, com prévias no projeto de teste, e prova do pacote numa prévia.
+3. Configuração da Vercel para `server/`, e prova do pacote numa prévia.
 4. `.env.example` e passo a passo de criação de projetos e segredos no `README.md`, sem nenhum valor real.
 
 ## Fase 9: Release
@@ -106,7 +106,7 @@ TDD, nos emuladores.
    - modo sozinho com a rede desligada;
    - toque em retrato e paisagem, em todas as telas;
    - FPS, tempo de GPU, triângulos e draw calls com quatro navios e 12 jogadores, comparados com a spec 016.
-5. No projeto de teste real: uma sessão de 30 min com dois aparelhos em redes diferentes, latência medida e tráfego do contador comparado com o do console.
+5. Depois do merge, que publica no projeto real: uma sessão de 30 min com dois aparelhos em redes diferentes, latência medida e tráfego do contador comparado com o do console.
 6. Abrir o PR `release/017-multiplayer` → `main`, com as decisões tomadas, o tráfego medido, o que se aceita de trapaça, o que o usuário precisa criar, as medidas por nível e o aviso de que não houve teste em celular real no topo. O merge dispara o primeiro deploy: só com os segredos criados.
 
 ## Andamento
@@ -159,7 +159,7 @@ TDD, nos emuladores.
 
 **Fase 8, concluída no que não depende de contas.** O passo a passo para criá-las está no `README.md`.
 
-- **Decisão**: a spec pedia o deploy no merge na `main` por ambiente, mas a Vercel só faz prévia fora da `main`, e a fase 9 testa no projeto real antes do merge. Por isso, a `main` publica em `producao`, e a branch `teste`, em `teste`: `git push origin HEAD:teste`.
+- **Um projeto só, por decisão do usuário**: enquanto o jogo está em beta, tudo vai para `gamethievesofsea`, e só a `main` publica. O teste no projeto real fica para logo depois do merge; antes dele, valem os emuladores. O workflow ainda aceita um segundo projeto: basta criar o ambiente `teste` no GitHub e enviar à branch `teste`.
 - **Achados ao montar com `vercel build`, sem login**: `src/ships/hull-shape.ts` usa o `three`, então a instalação inclui a raiz do repositório; e `server/vercel.mjs` é nome reservado. A função tem 2 MB.
 - `servicesFrom` dá erro sem `FIREBASE_SERVICE_ACCOUNT`: crie as variáveis antes da primeira publicação na Vercel.
 - **Para a fase 5**: ler `VITE_FIREBASE_CONFIG` (JSON) e `VITE_API_URL` (sem barra no fim). A CSP já libera o login do Google por **janela**, o RTDB e `*.vercel.app`. O emulador só vale no `npm run dev`, que não usa a CSP.

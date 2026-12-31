@@ -392,26 +392,26 @@ firebase.json  emuladores, regras e Hosting
 - `npm run dev:net` sobe emuladores, API em `localhost:3000` e front em `localhost:4200`, com um projeto `demo-`, que não toca recursos reais ([emuladores](https://firebase.google.com/docs/emulator-suite/connect_rtdb)).
 - Os emuladores de banco pedem **JDK 25 ou mais novo** e Node 22 ou mais novo ([requisitos](https://firebase.google.com/docs/emulator-suite/install_and_configure)). Este computador o tem dentro do Android Studio e dos IDEs da JetBrains, fora do `PATH`: os scripts o procuram ali quando `JAVA_HOME` falta. Sem ele, `npm test` continua rodando, só com o transporte em memória.
 - `?dev` ganha atraso e perda simulados, contador de tráfego e queda forçada.
-- **Dois projetos** no Firebase, teste e produção, cada um com a própria cota.
+- **Um projeto** no Firebase enquanto o jogo está em beta: `gamethievesofsea`, o de produção (decisão do usuário). Os testes antes do merge usam os emuladores. Um projeto só para testes, com a própria cota, fica para depois do beta, e o deploy já o aceita.
 
 ### Deploy
 
 1. **Verificação**, em cada PR: tipos, testes do front, da API e das regras nos emuladores, e build.
-2. **Deploy**: regras primeiro, depois o front no Firebase Hosting, com conta de serviço em secret do GitHub. O merge na `main` publica em produção, e o envio à branch `teste`, no projeto de teste. Sem segredos ou variáveis, ele se pula com um aviso.
-3. **API**: a Vercel publica a pasta `server/` pela integração com o GitHub. As prévias usam o projeto de teste, e a da branch `teste` tem endereço fixo e público, que o jogo de teste chama.
+2. **Deploy**: regras primeiro, depois o front no Firebase Hosting, com conta de serviço em secret do GitHub. O merge na `main` publica em produção. Sem segredos ou variáveis, ele se pula com um aviso.
+3. **API**: a Vercel publica a pasta `server/` pela integração com o GitHub. Só a produção tem as variáveis: as prévias provam o pacote, mas não acessam o banco.
 
 Regras e API aceitam a versão anterior do front durante a troca.
 
 ### O que o usuário precisa criar à mão
 
-1. Dois projetos no Firebase, no plano Spark. Em cada um: RTDB em `us-central1`, Firestore em `us-central1`, Hosting, e login **Anônimo** e **Google**.
-2. Duas contas de serviço por projeto: **deploy** (só regras e Hosting) e **API** (só RTDB, Firestore e contas).
+1. Um projeto no Firebase, no plano Spark (já criado: `gamethievesofsea`), com RTDB em `us-central1`, Firestore em `us-central1`, Hosting, e login **Anônimo** e **Google**.
+2. Duas contas de serviço: **deploy** (só regras e Hosting) e **API** (só RTDB, Firestore e contas).
 3. Um projeto na Vercel ligado ao repositório, com pasta raiz `server`, permitindo arquivos de fora dela.
-4. **Secrets no GitHub**, nos ambientes `teste` e `producao`: `FIREBASE_DEPLOY_ACCOUNT` (JSON da conta de deploy).
+4. **Secret no GitHub**, no ambiente `producao`: `FIREBASE_DEPLOY_ACCOUNT` (JSON da conta de deploy).
 5. **Variáveis no GitHub**: `FIREBASE_PROJECT_ID`, `VITE_FIREBASE_CONFIG` e `VITE_API_URL`. Não são segredo: vão no bundle.
-6. **Variáveis na Vercel**, em Preview e Production: `FIREBASE_SERVICE_ACCOUNT` (JSON da conta da API, marcada como sensível), `FIREBASE_DATABASE_URL` e `ALLOWED_ORIGINS`.
+6. **Variáveis na Vercel**, só em Production: `FIREBASE_SERVICE_ACCOUNT` (JSON da conta da API, marcada como sensível), `FIREBASE_DATABASE_URL` e `ALLOWED_ORIGINS`.
 7. Os domínios do jogo na lista de autorizados do login.
-8. Na Vercel, o endereço fixo da branch `teste` e a exceção dele na proteção de prévias. O passo a passo completo está no `README.md`.
+8. O passo a passo completo está no `README.md`.
 9. Nada mais neste computador: o Java 25 do Android Studio roda os emuladores.
 
 As chaves JSON nunca entram no repositório nem na conversa.
@@ -490,7 +490,7 @@ As chaves JSON nunca entram no repositório nem na conversa.
 - **Combate**: os danos são os da tabela da 016, sem valor próprio nesta spec. O mesmo tiro dá o mesmo impacto em todos os clientes. Cada tiro fere cada um no máximo uma vez, nunca a própria tripulação. Verificado por teste.
 - **Rede ruim**: com 300 ms de atraso, variação de 100 ms e 5% de mensagens retidas por 1 s, os outros andam sem saltos visíveis, e todas as ações se completam.
 - **Regras**: toda linha de "impedem" tem teste de recusa. Um cliente alterado não muda nada de outra tripulação.
-- **Tráfego**: dentro dos limites da spec, medido no contador com clientes simulados e conferido no console do projeto de teste.
+- **Tráfego**: dentro dos limites da spec, medido no contador com clientes simulados e conferido no console do projeto.
 - **Aparência**: postura e item de cada jogador se reconhecem a 30 m. De dia, um navio a 2.000 m se vê, com o tipo reconhecível a 1.000 m. Troca de nível sem estalo e sem quadro acima de 50 ms na chegada de um navio.
 - **Sozinho**: sem rede, o jogo abre e funciona como na 016, sem baixar o SDK.
 - **Contas**: vincular o Google mantém o perfil, e apagar a conta o remove. Com dois progressos, os dois caminhos funcionam, e uma falha no meio não perde o escolhido. Apelidos da lista são recusados também com disfarces.
