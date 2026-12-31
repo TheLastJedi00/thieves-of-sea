@@ -31,13 +31,13 @@ function faceQuad(b: MeshBuilder, corners: Vector3[], face: Face): void {
 
 /**
  * Caixa sem a face de baixo (apoiada no piso), com o centro da base em `base`. `front` é a
- * face voltada para `facing` (±X ou ±Z); `sides` são as outras três faces verticais.
+ * face voltada para `facing` (±X ou ±Z); `sides` são as outras três faces verticais. `back: null` tira a de trás, colada na parede.
  */
 export function propBox(
   b: MeshBuilder,
   base: Vector3,
   size: { x: number; y: number; z: number },
-  faces: { top: Face; front: Face; sides: Face },
+  faces: { top: Face; front: Face; sides: Face; back?: Face },
   facing: Vector3,
 ): void {
   const hx = size.x / 2;
@@ -52,8 +52,12 @@ export function propBox(
     [v3(1, 0, 0), [p(1, y0, 1), p(1, y0, -1), p(1, y1, -1), p(1, y1, 1)]],
     [v3(-1, 0, 0), [p(-1, y0, -1), p(-1, y0, 1), p(-1, y1, 1), p(-1, y1, -1)]],
   ];
-  for (const [out, corners] of walls) faceQuad(b, corners, out.dot(facing) > 0.5 ? faces.front : faces.sides);
-  faceQuad(b, [p(-1, y1, 1), p(1, y1, 1), p(1, y1, -1), p(-1, y1, -1)], faces.top);
+  const { top, front, sides, back = sides } = faces;
+  for (const [out, corners] of walls) {
+    const ahead = out.dot(facing);
+    faceQuad(b, corners, ahead > 0.5 ? front : ahead < -0.5 ? back : sides);
+  }
+  faceQuad(b, [p(-1, y1, 1), p(1, y1, 1), p(1, y1, -1), p(-1, y1, -1)], top);
 }
 
 /** Barril de 6 aduelas: cilindro sem tampa de baixo, com a lateral e a tampa recortadas do atlas. */
@@ -104,7 +108,7 @@ export function buildProp(b: MeshBuilder, spot: PropSpot): void {
       barrel(b, position);
       return;
     case 'crate':
-      propBox(b, position, size, { top: 'crate', front: 'crate', sides: 'crate' }, facing);
+      propBox(b, position, size, { top: 'crate', front: 'crate', sides: 'crate', back: side === 0 ? 'crate' : null }, facing);
       return;
     case 'ammo':
       propBox(b, position, size, { top: 'ammoTop', front: 'ammoSide', sides: wood }, facing);
@@ -115,7 +119,7 @@ export function buildProp(b: MeshBuilder, spot: PropSpot): void {
       return;
     case 'planks':
       // Tábuas soltas: o próprio piso de tábuas, correndo ao longo da pilha.
-      propBox(b, position, size, { top: PAINTS.deck, front: wood, sides: wood }, facing);
+      propBox(b, position, size, { top: PAINTS.deck, front: wood, sides: wood, back: side === 0 ? wood : null }, facing);
       return;
     case 'mapTable':
       propBox(b, position, size, { top: 'mapTop', front: wood, sides: wood }, facing);
@@ -142,5 +146,5 @@ export function buildChimney(b: MeshBuilder, spot: PropSpot, deckY: number): voi
   const size = PROP_SIZE.stove;
   const facing = v3(-spot.side, 0, 0);
   const foot = spot.position.clone().addScaledVector(facing, -(size.x - 0.6) / 2).setY(spot.position.y + size.y);
-  b.cylinder(foot, foot.clone().setY(deckY + 0.7), 0.1, 0.09, 4, PAINTS.iron, true);
+  b.cylinder(foot, foot.clone().setY(deckY + 0.7), 0.1, 0.09, 4, PAINTS.iron, 'to');
 }

@@ -1,4 +1,4 @@
-import type { BufferAttribute, BufferGeometry } from 'three';
+import { Vector3, type BufferAttribute, type BufferGeometry } from 'three';
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE } from '../core/mesh-builder';
 
 /** Direções fixas da meia esfera; cada uma vale também pela oposta. */
@@ -170,6 +170,35 @@ export function bakeAmbientOcclusion(occluders: ArrayLike<number>, geometries: r
     for (const surface of surfaces) surface.accumulate(map, direction);
   }
   for (const surface of surfaces) surface.write();
+}
+
+/** Iguala o céu nos vértices escolhidos por `seam` que duas malhas têm no mesmo ponto, com a mesma normal: a emenda não aparece. */
+export function joinOcclusion(geometries: readonly BufferGeometry[], seam: (x: number, y: number, z: number) => boolean): void {
+  const groups = new Map<string, [BufferGeometry, number][]>();
+  for (const geometry of geometries) {
+    const { position, normal } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (!seam(x, y, z)) continue;
+      const key = [x, y, z, normal.getX(i), normal.getY(i), normal.getZ(i)].map((c) => Math.round(c * 100)).join();
+      groups.set(key, [...(groups.get(key) ?? []), [geometry, i]]);
+    }
+  }
+  for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) {
+    for (const group of groups.values()) {
+      const mean = group.reduce((sum, [geometry, i]) => sum + geometry.getAttribute(name).getX(i), 0) / group.length;
+      for (const [geometry, i] of group) (geometry.getAttribute(name) as BufferAttribute).setX(i, mean);
+    }
+  }
+}
+
+/** Céu aberto nos vértices escolhidos: os que outra peça cobria na medida e que só se veem sem ela. */
+export function clearOcclusion(geometry: BufferGeometry, bare: (p: Vector3, normal: Vector3, i: number) => boolean): void {
+  const { position, normal } = geometry.attributes as Record<string, BufferAttribute>;
+  for (let i = 0; i < position.count; i++) {
+    if (!bare(new Vector3().fromBufferAttribute(position, i), new Vector3().fromBufferAttribute(normal, i), i)) continue;
+    for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) (geometry.getAttribute(name) as BufferAttribute).setX(i, 1);
+  }
 }
 
 /** Pontos onde se mede o céu de uma malha: um por canto e, nas faces longas, vários pela face. */

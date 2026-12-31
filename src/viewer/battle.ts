@@ -19,6 +19,7 @@ import type { ShipPose } from '../sea/ship-motion';
 import type { ShipUserData } from '../ships/build-ship';
 import { barrelAxis, BREECH, MUZZLE, muzzleOf } from '../ships/cannon-geometry';
 import type { RoomId } from '../ships/layout';
+import { FALL_TIME, TOPPLE_END, type RigLook } from '../ships/mast-fall';
 import { groundHit } from '../world/ground-hit';
 import { MAX_SHOTS } from './item-view';
 import { shipKey } from './vessel';
@@ -29,6 +30,7 @@ export interface FightingShip {
   readonly object: Object3D;
   readonly data: ShipUserData;
   readonly gear: Gear;
+  readonly damage?: RigLook | null;
   poseAt(t: number): ShipPose;
 }
 
@@ -152,7 +154,10 @@ export class Battle {
       };
       this.harms.push(...shotHarms({ flights, landings, from: this.last, to: t }, this.victim, roomAt, groundHit));
     }
-    for (const ship of ships) this.smolder(ship, t);
+    for (const ship of ships) {
+      this.smolder(ship, t);
+      this.topple(ship, t);
+    }
     if (handFuse) this.sparks(own, handFuse, t, 99);
     for (const { position, item, shot } of this.projectiles.at(t)) {
       if (isMeat(item)) continue;
@@ -221,6 +226,29 @@ export class Battle {
     const spot = data.stations.find(({ kind }) => kind === 'stove')!.position;
     const { position, velocity } = this.moving(ship, { x: spot.x - Math.sign(spot.x) * 0.16, y: spot.y + 0.02, z: spot.z }, t);
     this.ticks(point === 'burnt' ? RATES.burnt : RATES.steam, t, (at) => this.effects.emit(cookingSmoke(position, velocity, at, seedOf(at), point === 'burnt')));
+  }
+
+  /** O que se vê em volta de um mastro que cai: as lascas do estalo e a coluna de água do tope, com outra logo atrás. */
+  private topple(ship: FightingShip, t: number): void {
+    ship.damage?.masts.forEach(({ fell }, mast) => {
+      if (!fell || this.last > fell.at + FALL_TIME) return;
+      const { at, side } = fell;
+      const now = (fall: number): boolean => at + fall > this.last && at + fall <= t;
+      const point = (fall: number, along: number): Vec3 => this.moving(ship, ship.data.parts.mastPoint(mast, side, fall, along), at + fall).position;
+      const [foot, down] = [point(0, 0), point(TOPPLE_END, 1)];
+      const flat = Math.hypot(down.x - foot.x, down.z - foot.z) || 1;
+      const outward = { x: (down.x - foot.x) / flat, y: 0, z: (down.z - foot.z) / flat };
+      if (now(0)) {
+        const distance = this.distance(foot);
+        this.effects.emit(splinters({ position: foot, t: at, seed: seedOf(at), detail: detailAt(distance) }, outward));
+        this.shake(distance, at);
+      }
+      for (const [fall, along] of [[TOPPLE_END, 1], [TOPPLE_END + 0.35, 0.6]]) {
+        if (!now(fall)) continue;
+        const { x, z } = point(fall, along);
+        this.spray.burst({ origin: new Vector3(x, ship.poseAt(at + fall).y, z), outward: new Vector3(outward.x, 0, outward.z), carry: new Vector3(), strength: 1, size: 1.4 * along, seed: seedOf(at, 1 + along), time: at + fall });
+      }
+    });
   }
 
   private sparks(ship: FightingShip, point: Vec3, t: number, salt: number): void {

@@ -8,6 +8,7 @@ import { PAINTS, paint } from '../paints';
 import { turnAbout } from '../part-poses';
 import type { HullShape } from '../hull-shape';
 import type { ShipConfig } from '../types';
+import { shard } from './breakage';
 import type { PartContext } from './context';
 
 /** Tinta das vidraças da lanterna: luz quente sobre o vidro. */
@@ -17,6 +18,11 @@ const LANTERN_LIGHT = '#ffd98a';
 export const WHEEL = { hub: 1.05, rim: 0.5, handle: 0.7, segments: 12, spokes: 8 } as const;
 
 export const HELM_PART = 'helm_wheel';
+/** Pedaço do aro que falta no timão quebrado, e as lascas dos dois lados do vão. */
+export const HELM_CHUNK_PART = 'helm_chunk';
+export const HELM_SHARDS_PART = 'helm_shards';
+/** O vão: dois dos doze segmentos do aro, à direita do alto da roda. */
+const HELM_GAP = { from: Math.PI / 12, to: (5 * Math.PI) / 12 } as const;
 /** Voltas da roda, do meio a um dos lados. */
 export const WHEEL_TURNS = 1.25;
 
@@ -31,7 +37,19 @@ export function buildHelmAndRudder(ctx: PartContext): void {
   const y = shape.deckY(s);
   const z = shape.z(s);
   buildPedestal(ctx, y, z - 0.3, z - 0.02);
-  ctx.part(HELM_PART, (b) => buildWheel(b, v3(0, y + WHEEL.hub, z), config.colors.trim));
+  const hub = v3(0, y + WHEEL.hub, z);
+  ctx.part(HELM_PART, (b) => buildWheel(b, hub, config.colors.trim));
+  const { from, to } = HELM_GAP;
+  // Do aro e dos manetes, mas não dos raios, que ficam com a ponta no ar.
+  ctx.detach(HELM_PART, HELM_CHUNK_PART, ({ x, y, z }) => Math.hypot(x, y - hub.y) > WHEEL.rim * 0.8 && Math.abs(z - hub.z) < 0.05 && Math.atan2(x, y - hub.y) > from && Math.atan2(x, y - hub.y) < to);
+  ctx.part(HELM_SHARDS_PART, (b) => {
+    for (const [end, way] of [[from, 1], [to, -1]]) {
+      for (const [r0, r1, lean, dz] of [[-0.035, 0.012, 0.3, 0.02], [-0.008, 0.035, 0.18, -0.015]]) {
+        const at = (r: number, turn: number) => hub.clone().add(v3(Math.sin(end + way * turn) * (WHEEL.rim + r), Math.cos(end + way * turn) * (WHEEL.rim + r), dz));
+        shard(b, at(r0, -0.03), at(r1, -0.03), at((r0 + r1) / 2, lean));
+      }
+    }
+  });
   ctx.anchor('helm', v3(0, y, z + 0.6), v3(0, 0, -1));
 
   buildRudder(ctx);

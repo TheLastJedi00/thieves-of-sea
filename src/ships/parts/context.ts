@@ -26,8 +26,13 @@ export const FURLED_ATTRIBUTE = 'furledPosition';
 export const FURLED_NORMAL_ATTRIBUTE = 'furledNormal';
 export const FURLED_UV_ATTRIBUTE = 'furledUv';
 
+/** A parte do mastro que cai: tudo acima do toco, com o cesto. */
+export const mastPart = (mast: number): string => `mast_${mast}`;
 /** Vergas e velas de um mastro, que se movem juntas. */
 export const yardsPart = (mast: number): string => `yards_${mast}`;
+/** Rachadura no pé do mastro e lascas da verga, à vista só quando se quebram. */
+export const crackPart = (mast: number): string => `crack_${mast}`;
+export const splintPart = (mast: number): string => `splint_${mast}`;
 /** Bujarrona: abre com o mastro de proa, mas não gira com ele. */
 export const JIB_PART = 'jib';
 
@@ -136,6 +141,16 @@ export class PartContext {
     this.fill(this.movingParts, this.moving, name);
   }
 
+  /** Passa a outra peça os triângulos de `name` cujo meio está em `where`: o que se solta dela não custa geometria nova. */
+  detach(name: string, piece: string, where: (center: Vector3) => boolean): void {
+    const [from, to] = [this.partRow(name), this.partRow(piece)];
+    const position = this.moving.toGeometry().getAttribute('position');
+    for (let i = 0; i < position.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k));
+      if (this.movingParts[i] === from && where(a.add(b).add(c).divideScalar(3))) this.movingParts.fill(to, i, i + 3);
+    }
+  }
+
   /** Geometria solta em `sails` (bandeira e fitas), presa a uma peça e sem forma recolhida. `wave` dá a tremulação de cada ponto. */
   cloth(part: string, build: (b: MeshBuilder) => void, wave: (p: Vector3) => Pick<SailVertex, 'flutter' | 'phase'>): void {
     const from = this.sails.vertexCount;
@@ -193,6 +208,13 @@ export class PartContext {
 
   movingGeometry(): BufferGeometry {
     return this.moving.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(this.movingParts, 1));
+  }
+
+  /** Vértices de algumas peças móveis, no lugar em que foram construídas. */
+  partPositions(names: readonly string[]): number[] {
+    const rows = new Set(names.map((name) => this.partRow(name)));
+    const { array } = this.moving.toGeometry().getAttribute('position');
+    return Array.from(array).filter((_, k) => rows.has(this.movingParts[Math.floor(k / 3)]));
   }
 
   sailGeometry(): BufferGeometry {

@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three';
+import type { Matrix4, Vector3 } from 'three';
 import { v3 } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
 import { detailScale, type ShipLayout } from '../layout';
@@ -12,6 +12,9 @@ import { shroudLines } from './rig';
 /** Pano que mostra o vento: preso por um lado e livre para girar em torno de uma vertical. */
 export interface Vane {
   readonly part: string;
+  /** Mastro que a leva quando cai. A fita vai com o ponto da enxárcia em que está: o alto dela e a parte do caminho até lá. */
+  readonly mast: number;
+  readonly ride?: { readonly top: Vector3; readonly along: number };
   /** Meio da borda presa. */
   readonly at: Vector3;
   /** Altura da borda presa e da ponta, e comprimento, em metros. */
@@ -29,12 +32,13 @@ export function windVanes(config: ShipConfig, shape: HullShape, layout: ShipLayo
   const size = detailScale(config);
   const headOf = ({ s, height }: ShipConfig['masts'][number]) => shape.mainDeckY(s) + height;
   const tallest = config.masts.reduce((a, b) => (headOf(b) > headOf(a) ? b : a));
-  const flag: Vane = { part: 'flag', at: v3(0, headOf(tallest) + 0.1 - 0.6 * size, shape.z(tallest.s)), hoist: 1.2 * size, tip: 0, fly: 2.6 * size };
+  const flag: Vane = { part: 'flag', mast: config.masts.indexOf(tallest), at: v3(0, headOf(tallest) + 0.1 - 0.6 * size, shape.z(tallest.s)), hoist: 1.2 * size, tip: 0, fly: 2.6 * size };
   const ribbons = config.masts.flatMap((mast, i) =>
     [1, -1].map((side): Vane => {
       const [top, foot] = shroudLines(mast, shape, layout, size, side)[0];
-      const at = foot.clone().lerp(top, RIBBON_HEIGHT / (top.y - foot.y));
-      return { part: `ribbon_${side > 0 ? 'starboard' : 'port'}_${i}`, at, hoist: 0.12, tip: 0.07, fly: 0.75 };
+      const along = RIBBON_HEIGHT / (top.y - foot.y);
+      const at = foot.clone().lerp(top, along);
+      return { part: `ribbon_${side > 0 ? 'starboard' : 'port'}_${i}`, mast: i, ride: { top, along }, at, hoist: 0.12, tip: 0.07, fly: 0.75 };
     }),
   );
   return [flag, ...ribbons];
@@ -64,12 +68,13 @@ export function buildVanes(ctx: PartContext): void {
   }
 }
 
-/** Aponta os panos para onde o vento vai: `wind` é relativo à proa. */
-export function poseVanes(poses: PartPoses, vanes: readonly Vane[], wind: number, t: number): void {
+/** Aponta os panos para onde o vento vai: `wind` é relativo à proa, e `carry` diz para onde o mastro caindo levou cada um. */
+export function poseVanes(poses: PartPoses, vanes: readonly Vane[], wind: number, t: number, carry: (vane: Vane) => Matrix4): void {
   const billow = { fill: 1, flutter: 1, phase: rippleClock(t) };
-  for (const { part, at } of vanes) {
+  for (const vane of vanes) {
+    const { part, at } = vane;
     // Construídos para a popa (+Z), que é para onde vai o vento de frente.
-    poses.move(part, turnAbout(at, 'y', Math.PI - wind));
+    poses.move(part, turnAbout(at, 'y', Math.PI - wind).premultiply(carry(vane)));
     poses.blow(part, billow);
   }
 }

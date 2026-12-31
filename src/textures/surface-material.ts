@@ -155,6 +155,17 @@ const FRAGMENT_SLACK = /* glsl */ `
 }
 `;
 
+/** Cabo com uma ponta em peça sumida: o valor vai de uma ponta à outra, e só é zero no cabo inteiro. */
+const GONE_VARYING = 'varying float vGone;';
+const GONE_VERTEX = '\nvGone = poseTexel(4).w;\n';
+const FRAGMENT_GONE = '\nif (vGone > 0.0) discard;\n';
+
+/** Tira da tela os cabos soltos. Só nas malhas que os têm: o `discard` custa o descarte antecipado de pixels, e a de gente guarda outra coisa ali. */
+function dropLooseRopes(shader: WebGLProgramParametersWithUniforms): void {
+  shader.vertexShader = inject(inject(shader.vertexShader, 'common', GONE_VARYING, 'after'), 'begin_vertex', GONE_VERTEX, 'after');
+  shader.fragmentShader = inject(inject(shader.fragmentShader, 'common', GONE_VARYING, 'after'), 'clipping_planes_fragment', FRAGMENT_GONE, 'after');
+}
+
 /** Posição da peça e da vela, igual em todos os materiais de uma malha móvel. */
 function injectPose(vertexShader: string, kind: Posed): string {
   const [cloth, furled] = [kind === 'sail', kind !== 'solid'];
@@ -237,6 +248,7 @@ export function poseMaterial<M extends Material>(material: M, poses: Texture, ki
     compile.call(material, shader, renderer);
     shader.uniforms.partPoses = { value: poses };
     shader.vertexShader = injectPose(shader.vertexShader, kind);
+    if (kind === 'rope') dropLooseRopes(shader);
   };
   material.customProgramCacheKey = () => `${key}|posed-${kind}`;
   return material;
@@ -376,6 +388,8 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
       shader.vertexShader = injectPose(shader.vertexShader, sail ? 'sail' : 'solid');
       shader.vertexShader = inject(shader.vertexShader, 'begin_vertex', POSE_AO, 'after');
+      // De longe, os cabos vão na mesma malha das velas.
+      if (mixed) dropLooseRopes(shader);
       shader.vertexShader = inject(shader.vertexShader, 'common', PART_VARYINGS, 'after');
       shader.fragmentShader = inject(shader.fragmentShader, 'common', PART_VARYINGS, 'after');
       shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_GLOW + FRAGMENT_PART_GLOW, 'after');

@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { windAt } from '../climate/climate';
 import { trimsAt } from '../controls/sailing';
@@ -27,7 +27,7 @@ describe('bandeira e fitas', () => {
       expect(later).not.toBeCloseTo(0, 2);
     }
     for (let heading = -3; heading <= 3; heading += 0.5) {
-      poseVanes(poses, vanes, relativeWind({ x, z, heading }, t), 5);
+      poseVanes(poses, vanes, relativeWind({ x, z, heading }, t), 5, () => new Matrix4());
       for (const { part, at } of vanes) {
         const matrix = poses.matrix(part);
         expect(at.clone().applyMatrix4(matrix).distanceTo(at)).toBeLessThan(1e-4);

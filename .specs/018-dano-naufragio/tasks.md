@@ -166,3 +166,34 @@ Medidas:
 **Para a 019**: tipos novos entram em `CARGO_KINDS` (`src/cargo/kinds.ts`) e em `MODELS` (`src/ships/cargo-models.ts`), com até 150 triângulos de perto e 12 de longe, em 0,70 × 0,60 × 0,70 m. Um tipo desconhecido aparece como caixote. Achado no fundo é um volume `ground`; ele some em 30 min, contados de `since`.
 
 **`?dev`**: grupo **Carga**, com caixote nas mãos, à frente, no fundo, navio cheio e 48 em volta.
+### Fase 3: mastreamento que quebra
+
+**Concluída.** O que as próximas fases usam:
+
+- **Entrada do desenho**: `RigLook` (`src/ships/mast-fall.ts`), com `masts` (`hits`, `fell {at, side}`, `raisedAt` e `yard`) e `helm.broken`. O `ShipDamage` da fase 1 serve como está. `parts.pose(controls, place, t, mooring, damage)` o recebe por último, e `null` é navio inteiro.
+- **Ligação (fase 5)**: basta pôr o dano em `Vessel.damage`. `poseVessel`, `fighting` e `Battle` já o leem, também nos navios das outras tripulações. As lascas e as duas colunas de água da queda saem sozinhas do instante em `fell.at`, uma vez por tela. O golpe em verga e timão não tem instante no estado: as lascas dele vêm do evento.
+- **Tempos**: `fallAt(mastro, t)` diz em que segundo da queda ele está. Quem consertou grava `fell: null` e `raisedAt`; se ainda houver `fell`, vale o mais novo dos dois. O mastro volta pelo bordo em que caiu, enquanto o navio estiver na tela.
+- **Velas (fase 5)**: o desenho limita a vela à metade com a verga quebrada e a recolhe durante a queda, mas não mexe nos controles. Quem ergue o mastro precisa pôr a vela em 0, e a verga quebrada, em até 0,5: sem isso, a vela salta quando o mastro acaba de subir ou quando o limite some.
+- **Postos**: as peças da adriça e das lascas somem com o mastro; os braços ficam nos paus de amarração. Esconder ou responder "Mastro caído" é da fase 5. O pé do toco está livre em volta, fora o cepo e o lampião.
+
+Decisões:
+
+- **`side` é o bordo para onde o mastro cai**, como em `Blow.side`.
+- **Os cabos somem aos 2,6 s**, quando o tope bate na água, e não aos 4 s: esticados até o mastro no fundo, atravessariam o convés. `gone` marca isso, e o descarte só existe no cordame e na malha `mid`, onde os cabos são fitas. O cordame nunca entrou no mapa de sombras nem no reflexo; velas, vergas e mastro somem ali com a própria peça, em escala zero.
+- **As velas se recolhem enquanto o mastro tomba**, e a retranca, depois de abrir para o bordo da queda, é empurrada pela amurada de volta ao eixo do navio. Do jeito da spec, o pano e a retranca furariam o convés.
+- **O mastro para na amurada**, de 10° a 21° abaixo da horizontal, escorrega para fora e só então afunda.
+- **Timão quebrado**: dois segmentos do aro e dois manetes são uma peça à parte (`PartContext.detach`), sem triângulo novo.
+- Na malha `mid`, a rachadura e as lascas ficam de fora, por não se verem a 100 m. Queda, toco, meia vela e volta são iguais às do navio inteiro.
+
+Medidas:
+
+| | Chalupa | Bergantim | Galeão |
+|---|---|---|---|
+| Triângulos antes | 4.856 | 7.636 | 12.349 |
+| Triângulos agora | 4.882 (+26) | 7.704 (+68) | 12.465 (+116) |
+| Malha `mid` | 1.140 | 1.672 | 2.443 de 2.500 |
+
+- Continuam 5 draw calls, 6 nos cômodos. A Chalupa tem 118 triângulos livres: 48 para as 8 vagas de furo, e 70 para o resto.
+- **Textura**: camada `tackle`, `tornWood` em x 72 a 111 e `crack` em x 112 a 127, os dois em y 86 a 127. Continuam livres x 72 a 127 em y 0 a 63 (fase 4) e em y 64 a 85 (fase 5). Quem mexer na camada atualiza os dois valores de `island-surfaces.test.ts`.
+- **Bundle do começo**: JS de 460,16 para 463,42 KiB (+3,26), CSS igual, com gzip.
+- `?dev`, seletor **Mastros e timão**: racha, derruba, ergue e quebra, só na aparência, no navio do jogador e no de teste.
