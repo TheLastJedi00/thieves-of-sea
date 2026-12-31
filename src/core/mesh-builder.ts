@@ -63,6 +63,9 @@ export function planarBasis(normal: Vector3, tangent: Vector3, bitangent: Vector
 export interface CylinderOptions {
   /** Tampas com um vértice a cada tantos: as que quase ninguém vê ficam com menos triângulos. */
   readonly capStep?: number;
+  /** Volta da textura, em metros, e onde ela começa ao longo do eixo: um cilindro em trechos se vê como um só. */
+  readonly around?: number;
+  readonly along?: number;
 }
 
 interface Frame {
@@ -200,7 +203,7 @@ export class MeshBuilder {
    * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
    * 2 triângulos por segmento, mais tampas planas opcionais (as duas, ou só a de uma ponta).
    */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, sides: number, paint: Paint, caps: boolean | 'from' | 'to' = false, { capStep = 1 }: CylinderOptions = {}): void {
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, sides: number, paint: Paint, caps: boolean | 'from' | 'to' = false, { capStep = 1, around = Math.PI * (radiusFrom + radiusTo), along = 0 }: CylinderOptions = {}): void {
     const segments = Math.min(sides, this.maxSides);
     const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
@@ -208,7 +211,6 @@ export class MeshBuilder {
     const u = new Vector3().crossVectors(axis, helper).normalize();
     const w = new Vector3().crossVectors(axis, u).normalize();
     const slope = length > 0 ? (radiusFrom - radiusTo) / length : 0;
-    const circumference = Math.PI * (radiusFrom + radiusTo);
 
     const radial = Array.from({ length: segments + 1 }, (_, i) => {
       const angle = (i / segments) * Math.PI * 2;
@@ -219,8 +221,8 @@ export class MeshBuilder {
     const top = radial.map((r) => to.clone().addScaledVector(r, radiusTo));
 
     for (let i = 0; i < segments; i++) {
-      const u0 = (i / segments) * circumference;
-      const u1 = ((i + 1) / segments) * circumference;
+      const u0 = (i / segments) * around;
+      const u1 = ((i + 1) / segments) * around;
       const middle = (u0 + u1) / 2;
       // Cone aberto: cada face recebe o próprio trapézio, com a largura real em cada ponta, porque
       // a circunferência média esticaria a textura na ponta larga.
@@ -229,10 +231,10 @@ export class MeshBuilder {
       const height = steep ? Math.hypot(length, radiusFrom - radiusTo) : length;
       this.quad(bottom[i], bottom[i + 1], top[i + 1], top[i], paint, {
         uvs: [
-          [middle - half0, 0],
-          [middle + half0, 0],
-          [middle + half1, height],
-          [middle - half1, height],
+          [middle - half0, along],
+          [middle + half0, along],
+          [middle + half1, along + height],
+          [middle - half1, along + height],
         ],
         normals: [normals[i], normals[i + 1], normals[i + 1], normals[i]],
       });

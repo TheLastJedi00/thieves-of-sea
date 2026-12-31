@@ -26,6 +26,8 @@ export const FURLED_ATTRIBUTE = 'furledPosition';
 export const FURLED_NORMAL_ATTRIBUTE = 'furledNormal';
 export const FURLED_UV_ATTRIBUTE = 'furledUv';
 
+/** A parte do mastro que cai: tudo acima do toco, com o cesto. */
+export const mastPart = (mast: number): string => `mast_${mast}`;
 /** Vergas e velas de um mastro, que se movem juntas. */
 export const yardsPart = (mast: number): string => `yards_${mast}`;
 /** Bujarrona: abre com o mastro de proa, mas não gira com ele. */
@@ -193,6 +195,13 @@ export class PartContext {
 
   movingGeometry(): BufferGeometry {
     return this.moving.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(this.movingParts, 1));
+  }
+
+  /** Vértices de algumas peças móveis, no lugar em que foram construídas. */
+  partPositions(names: readonly string[]): number[] {
+    const rows = new Set(names.map((name) => this.partRow(name)));
+    const { array } = this.moving.toGeometry().getAttribute('position');
+    return Array.from(array).filter((_, k) => rows.has(this.movingParts[Math.floor(k / 3)]));
   }
 
   sailGeometry(): BufferGeometry {

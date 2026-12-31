@@ -3,7 +3,7 @@ import { v3 } from '../../core/mesh-builder';
 import { DECALS, TEXELS_PER_METER } from '../../textures/surfaces';
 import { PAINTS } from '../paints';
 import type { PartPoses } from '../part-poses';
-import type { PartContext, RopeEnd } from './context';
+import { mastPart, type PartContext, type RopeEnd } from './context';
 
 /** Raio das cordas perto da mão, e a altura em que passam a ser só uma linha. */
 const ROPE_RADIUS = 0.022;
@@ -85,7 +85,7 @@ export function buildHalyards(ctx: PartContext): void {
     // Na de carangueja, o alto da corda fica à vante, fora do arco da vela.
     const lead = config.masts[mast].sails[0].type === 'gaff' ? dir.clone().add(v3(0, 0, -1)).normalize() : dir;
     const top = v3(0, head, shape.z(config.masts[mast].s)).addScaledVector(lead, radius * 0.6);
-    for (const side of [-1, 1]) ctx.line(at(0, side * STRAND_GAP, lift), top);
+    for (const side of [-1, 1]) ctx.line(at(0, side * STRAND_GAP, lift), { at: top, part: mastPart(mast) });
     ctx.anchor(halyardPart(mast), position, dir);
   });
 }

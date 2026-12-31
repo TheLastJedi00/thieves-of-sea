@@ -1,5 +1,6 @@
 import { Object3D, Vector3, type BufferGeometry } from 'three';
-import { bakeAmbientOcclusion } from './ambient-occlusion';
+import { bakeAmbientOcclusion, joinOcclusion } from './ambient-occlusion';
+import { stumpTop } from './mast-fall';
 import { glowPoints } from './glow-points';
 import { hullCutout } from './hull-cutout';
 import { hullProfile } from './hull-profile';
@@ -13,7 +14,7 @@ import { shipStations } from './stations';
 import { buildGroundTackle } from './parts/anchor';
 import { buildBow } from './parts/bow';
 import { buildCannons } from './parts/cannons';
-import { PartContext } from './parts/context';
+import { mastPart, PartContext } from './parts/context';
 import { buildDoors } from './parts/doors';
 import { buildGlass } from './parts/glass';
 import { buildHatch, buildHelmAndRudder, buildStern } from './parts/fittings';
@@ -95,7 +96,9 @@ function createModel(config: ShipConfig): ShipModel {
   const moving = ctx.movingGeometry();
   const glass = buildGlass(ctx.layout.wallOpenings).toGeometry();
   // Portas medidas fechadas: a face de fora fica clara, e a de dentro, com a sombra do cômodo.
-  bakeAmbientOcclusion(hull.getAttribute('position').array, [hull, moving]);
+  bakeAmbientOcclusion([...hull.getAttribute('position').array, ...ctx.partPositions(config.masts.map((_, i) => mastPart(i)))], [hull, moving]);
+  const seams = config.masts.map((mast) => ({ y: stumpTop(shape, mast), z: shape.z(mast.s), radius: mast.radius }));
+  joinOcclusion([hull, moving], (x, y, z) => seams.some((seam) => Math.abs(y - seam.y) < 1e-3 && Math.hypot(x, z - seam.z) < seam.radius + 0.01));
   bakeLampZones(ctx.layout, shape, [hull, moving, glass]);
 
   const nav = shipNav(config, shape, ctx.layout);

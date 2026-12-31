@@ -1,11 +1,13 @@
 import { MathUtils, Vector3 } from 'three';
-import { v3 } from '../../core/mesh-builder';
+import { v3, type CylinderOptions, type MeshBuilder } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
 import { BOWSPRIT_HEEL_S, type ShipLayout } from '../layout';
 import { PAINTS, paint } from '../paints';
+import type { ShipLevel } from '../ship-level';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
+import { stumpTop } from '../mast-fall';
 import { leadBraces } from './tackle';
-import { JIB_PART, yardsPart, type PartContext } from './context';
+import { JIB_PART, mastPart, yardsPart, type PartContext } from './context';
 
 /** Lados dos cilindros de mastros, gurupés e vergas principais, com normais suaves. */
 const MAIN_SPAR_SEGMENTS = 12;
@@ -33,8 +35,9 @@ const FORESTAY = 0.97;
 
 interface MastFrame {
   index: number;
-  /** Peça móvel com as velas do mastro. */
+  /** Peças móveis: as velas do mastro, e a parte dele que cai. */
   part: string;
+  shaft: string;
   mast: MastConfig;
   /** Altura do convés principal no mastro, de onde se medem as alturas dele. */
   base: number;
@@ -62,6 +65,7 @@ export function mastTop(mast: MastConfig, detailScale: number): { height: number
 
 const mastFrame = (ctx: PartContext, mast: MastConfig, index: number): MastFrame => ({
   part: yardsPart(index),
+  shaft: mastPart(index),
   index,
   mast,
   base: ctx.shape.mainDeckY(mast.s),
@@ -90,9 +94,9 @@ export function buildRig(ctx: PartContext): void {
 }
 
 /** Ponto de amarração de um estai na face de vante (`dirZ` = -1) ou de ré (1) do mastro, a uma fração da altura. */
-function stayPoint({ mast, base, z }: MastFrame, fraction: number, dirZ: 1 | -1): Vector3 {
+function stayPoint({ mast, base, z, shaft }: MastFrame, fraction: number, dirZ: 1 | -1): { at: Vector3; part: string } {
   const height = mast.height * fraction;
-  return v3(0, base + height, z + dirZ * mastRadius(mast, height));
+  return { at: v3(0, base + height, z + dirZ * mastRadius(mast, height)), part: shaft };
 }
 
 /** Enxárcias de um bordo, da de vante à de ré, cada uma do mastro ao alcatrate. */
@@ -118,16 +122,23 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const head = base + mast.height;
   // Dividido nos conveses: cada trecho recebe a luz do cômodo em que está.
   const decks = [base, ...ctx.config.castles.filter((c) => mast.s > c.from && mast.s < c.to).map((c) => base + c.height)].filter((y) => y > foot + 0.5);
-  const levels = ctx.level === 'full' ? [foot, ...decks.sort((a, b) => a - b), head] : [base - 0.3, head];
+  // E no topo do toco, onde ele se parte. No vulto, o toco não se vê: o mastro cai inteiro.
+  const split = stumpTop(shape, mast);
+  const levels = ctx.level === 'full' ? [foot, ...decks.sort((a, b) => a - b), split, head] : ctx.level === 'mid' ? [base - 0.3, split, head] : [base - 0.3, head];
   const radiusAt = (y: number) => mast.radius * MathUtils.lerp(1, MAST_TAPER, (y - foot) / (head - foot));
-  for (let k = 0; k < levels.length - 1; k++) {
-    ctx.solid.cylinder(v3(0, levels[k], z), v3(0, levels[k + 1], z), radiusAt(levels[k]), radiusAt(levels[k + 1]), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, k === levels.length - 2 && 'to', ALOFT);
-  }
+  const shaft = (b: MeshBuilder, from: number, to: number, caps: 'to' | false, options?: CylinderOptions) =>
+    b.cylinder(v3(0, from, z), v3(0, to, z), radiusAt(from), radiusAt(to), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, caps, options);
+  const last = levels.length - 2;
+  // O toco e a parte que cai levam a mesma textura, sem emenda.
+  const stump = levels[Math.max(last - 1, 0)];
+  const wood = { around: Math.PI * (radiusAt(stump) + radiusAt(head)) };
+  for (let k = 0; k < last; k++) shaft(ctx.solid, levels[k], levels[k + 1], false, k === last - 1 ? wood : {});
+  ctx.part(frame.shaft, (b) => shaft(b, levels[last], head, 'to', { ...ALOFT, ...wood, along: levels[last] - stump }));
 
   buildTop(ctx, frame);
 
   // Enxárcias: do mastro ao alcatrate, três por bordo, abrindo para ré.
-  for (const side of [1, -1]) for (const [top, foot] of shroudLines(mast, shape, ctx.layout, ctx.detailScale, side)) ctx.line(top, foot);
+  for (const side of [1, -1]) for (const [top, foot] of shroudLines(mast, shape, ctx.layout, ctx.detailScale, side)) ctx.line({ at: top, part: frame.shaft }, foot);
 
   let below: SquareSailConfig | null = null;
   for (const sail of mast.sails) {
@@ -146,31 +157,32 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
  * Cesto da gávea: piso de tábuas com parapeito vazado (balaústres, corrimão e uma régua a meia
  * altura), as arreigadas que o prendem ao mastro por baixo e as enxárcias do mastaréu.
  */
-function buildTop(ctx: PartContext, { mast, base, z }: MastFrame): void {
+function buildTop(ctx: PartContext, { mast, base, z, shaft }: MastFrame): void {
   const top = mastTop(mast, ctx.detailScale);
   if (!top) return;
-  const { solid } = ctx;
   const trim = paint('trim', ctx.config.colors.trim);
   const y0 = base + top.height;
   const y1 = y0 + TOP_FLOOR;
-  if (ctx.level !== 'full') return buildFarTop(ctx, v3(0, y0, z + top.offset), top.radius);
+  if (ctx.level !== 'full') return ctx.part(shaft, (b) => buildFarTop(b, ctx.level, v3(0, y0, z + top.offset), top.radius));
   const center = v3(0, y1, z + top.offset);
   const corner = (k: number, radius: number, y: number) => {
     const angle = ((k + 0.5) / TOP_SIDES) * Math.PI * 2;
     return v3(Math.sin(angle) * radius, y, center.z + Math.cos(angle) * radius);
   };
   const corners = Array.from({ length: TOP_SIDES }, (_, k) => k);
-  solid.polygon(corners.map((k) => corner(k, top.radius, y1)), PAINTS.deck);
-  solid.polygon(corners.map((k) => corner(k, top.radius, y0)).reverse(), PAINTS.darkWood);
-  const railRadius = top.radius - 0.05;
-  for (const k of corners) {
-    solid.quad(corner(k, top.radius, y0), corner(k + 1, top.radius, y0), corner(k + 1, top.radius, y1), corner(k, top.radius, y1), PAINTS.darkWood);
-    solid.cylinder(corner(k, railRadius, y1), corner(k, railRadius, y1 + TOP_RAIL), 0.035, 0.035, 4, PAINTS.mastWood);
-    // Régua a meia altura: uma tira só, vista dos dois lados.
-    const [a, b] = [y1 + 0.38, y1 + 0.48];
-    solid.quad(corner(k, railRadius, a), corner(k + 1, railRadius, a), corner(k + 1, railRadius, b), corner(k, railRadius, b), PAINTS.darkWood);
-  }
-  solid.ring(center.clone().setY(y1 + TOP_RAIL), railRadius, 0.1, 0.07, TOP_SIDES, trim);
+  ctx.part(shaft, (solid) => {
+    solid.polygon(corners.map((k) => corner(k, top.radius, y1)), PAINTS.deck);
+    solid.polygon(corners.map((k) => corner(k, top.radius, y0)).reverse(), PAINTS.darkWood);
+    const railRadius = top.radius - 0.05;
+    for (const k of corners) {
+      solid.quad(corner(k, top.radius, y0), corner(k + 1, top.radius, y0), corner(k + 1, top.radius, y1), corner(k, top.radius, y1), PAINTS.darkWood);
+      solid.cylinder(corner(k, railRadius, y1), corner(k, railRadius, y1 + TOP_RAIL), 0.035, 0.035, 4, PAINTS.mastWood);
+      // Régua a meia altura: uma tira só, vista dos dois lados.
+      const [a, b] = [y1 + 0.38, y1 + 0.48];
+      solid.quad(corner(k, railRadius, a), corner(k + 1, railRadius, a), corner(k + 1, railRadius, b), corner(k, railRadius, b), PAINTS.darkWood);
+    }
+    solid.ring(center.clone().setY(y1 + TOP_RAIL), railRadius, 0.1, 0.07, TOP_SIDES, trim);
+  });
   const rim = top.radius * Math.cos(Math.PI / TOP_SIDES);
   const under = Math.max(top.height - 0.9, 0);
   const headHeight = mast.height - 0.4;
@@ -179,14 +191,16 @@ function buildTop(ctx: PartContext, { mast, base, z }: MastFrame): void {
       // Na borda do octógono, que se fecha depois do meio da face.
       const across = Math.min(rim, rim * Math.SQRT2 - Math.abs(dz) * top.radius);
       const edge = v3(side * across, y0, center.z + dz * top.radius);
-      ctx.line(v3(side * mastRadius(mast, under), base + under, z), edge);
-      ctx.line(edge.clone().setY(y1), v3(side * mastRadius(mast, headHeight), base + headHeight, z));
+      // As duas pontas caem com o mastro.
+      const tie = (from: Vector3, to: Vector3) => ctx.line({ at: from, part: shaft }, { at: to, part: shaft });
+      tie(v3(side * mastRadius(mast, under), base + under, z), edge);
+      tie(edge.clone().setY(y1), v3(side * mastRadius(mast, headHeight), base + headHeight, z));
     }
   }
 }
 
 /** O cesto visto de longe: o piso e, no nível médio, o corrimão. */
-function buildFarTop({ solid, level }: PartContext, { x, y, z }: Vector3, radius: number): void {
+function buildFarTop(solid: MeshBuilder, level: ShipLevel, { x, y, z }: Vector3, radius: number): void {
   const sides = level === 'mid' ? 6 : 4;
   solid.cylinder(v3(x, y, z), v3(x, y + TOP_FLOOR, z), radius, radius, sides, PAINTS.darkWood, level === 'mid' && 'to');
   if (level === 'mid') solid.cylinder(v3(x, y + TOP_RAIL, z), v3(x, y + TOP_RAIL + 0.12, z), radius, radius, sides, PAINTS.darkWood);
@@ -289,7 +303,7 @@ function buildBowsprit(ctx: PartContext): Vector3 {
 
 function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void {
   // No estai de proa, à vante do arco das velas redondas.
-  const top = stayPoint(fore, FORESTAY, -1);
+  const { at: top } = stayPoint(fore, FORESTAY, -1);
   const head = top.clone().lerp(bowspritTip, (top.y - fore.base - ctx.config.jib!.head) / (top.y - bowspritTip.y));
   const tack = bowspritTip.clone().lerp(top, 0.05);
   // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
