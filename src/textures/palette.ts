@@ -33,6 +33,11 @@ export const PALETTE = {
   /** Bases claras e neutro-quentes: a cor do navio vem da tinta do vértice. */
   paint: material('#4b4644', '#ded8cf', '#fbf8f3'),
   trim: material('#5a5046', '#d4cabd', '#fcf8f0'),
+  /** Gente: bases claras, que a tinta de cada um colore. A sombra da pele puxa para o vermelho. */
+  skin: material('#8a5a4c', '#eedccf', '#fff6ea'),
+  linen: material('#5c5450', '#dcd5ca', '#fbf8f0'),
+  hair: material('#544a46', '#c4bab0', '#f4ece0'),
+  leather: material('#463c38', '#c8bcb0', '#f2e9de'),
   /** Cinza de vulcão no ar. */
   ash: material('#372f2a', '#6d6259', '#a99c8d'),
   /** As Brasas: a rocha puxa para o violeta; a escória, para o vermelho; a brasa é a única cor viva. */
