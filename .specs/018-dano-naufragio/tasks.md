@@ -121,7 +121,7 @@ Decisões:
 - **`side` é o bordo para onde o mastro cai**, como em `Blow.side`.
 - **Os cabos somem aos 2,6 s**, quando o tope bate na água, e não aos 4 s: esticados até o mastro no fundo, atravessariam o convés. `gone` marca isso, e o descarte só existe no cordame e na malha `mid`, onde os cabos são fitas. O cordame nunca entrou no mapa de sombras nem no reflexo; velas, vergas e mastro somem ali com a própria peça, em escala zero.
 - **As velas se recolhem enquanto o mastro tomba**, e a retranca, depois de abrir para o bordo da queda, é empurrada pela amurada de volta ao eixo do navio. Do jeito da spec, o pano e a retranca furariam o convés.
-- **O mastro para na amurada**, cerca de 20° abaixo da horizontal, escorrega para fora e só então afunda.
+- **O mastro para na amurada**, de 10° a 21° abaixo da horizontal, escorrega para fora e só então afunda.
 - **Timão quebrado**: dois segmentos do aro e dois manetes são uma peça à parte (`PartContext.detach`), sem triângulo novo.
 - Na malha `mid`, a rachadura e as lascas ficam de fora, por não se verem a 100 m. Queda, toco, meia vela e volta são iguais às do navio inteiro.
 
