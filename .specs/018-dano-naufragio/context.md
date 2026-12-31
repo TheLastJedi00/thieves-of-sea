@@ -40,9 +40,9 @@ Módulo **puro**, como `src/controls/`: sem Three.js, DOM, sorteio nem leitura d
 ```ts
 interface ShipDamage {
   life: number;                                    // geração: sobe 1 a cada volta de naufrágio
-  holes: { slot: number; mend: Work }[];           // furos abertos
+  holes: { slot: number; source: Blow['source']; mend: Work }[]; // furos abertos, e de onde vieram
   patched: number[];                               // vagas com remendo
-  water: { amount: number; since: number };        // baldes no porão, no instante `since`
+  water: { amount: number; since: number };        // baldes no porão, no instante `since`: o da última mudança do dano
   masts: { hits: number; fell: { at: number; side: 1 | -1 } | null; planks: number; raisedAt: number | null; yard: boolean; mend: Work }[];
   helm: { broken: boolean; mend: Work };
   truceUntil: number | null;
@@ -53,11 +53,13 @@ interface Blow {
   source: 'ball' | 'bomb' | 'ground' | 'ram' | 'storm' | 'black';
   t: number;
   holes: number[]; masts: number[]; yards: number[]; helm: boolean;
+  side: 1 | -1;                                    // bordo para onde tomba o mastro que cair
 }
 ```
 
-- `strike(damage, blow, t)` aplica um golpe, uma vez só por `id`.
-- `waterAt(damage, t)` devolve os baldes, e `sinksAt(damage)`, o instante em que o porão enche, ou `null`.
+- `strike(damage, blow, hull, t)` aplica um golpe, uma vez só por `id`. `hull` é o tipo do navio (`DamagedHull`): capacidade, vazão, vagas e altura do convés.
+- `waterAt(damage, hull, t)` devolve os baldes, e `sinksAt(damage, hull)`, o instante em que o porão enche, ou `null`.
+- Identidade: a de um tiro é `<lugar>-<sequência>:<instante>`; a das outras origens, `<origem>:<passo do relógio>`. Delas saem também os descansos entre golpes, sem estado a mais.
 - Quem muda o estado antes grava em `water` o valor daquele instante, como `setRate` faz com o trabalho.
 
 ## Furos
