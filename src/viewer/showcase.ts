@@ -28,11 +28,11 @@ export class Showcase {
   }
 }
 
-/** Libera a geometria e os materiais do navio removido. As texturas do catálogo são de todos e ficam. */
+/** Libera a geometria e os materiais do navio removido. As malhas do tipo dele e as texturas do catálogo são de todos e ficam. */
 export function disposeModel(root: Object3D): void {
   root.traverse((object) => {
     const { geometry, material, customDepthMaterial, userData } = object as Partial<Mesh>;
-    if (geometry instanceof BufferGeometry) geometry.dispose();
+    if (geometry instanceof BufferGeometry && !geometry.userData.shared) geometry.dispose();
     for (const own of [material, customDepthMaterial, userData?.mask]) if (own instanceof Material) own.dispose();
   });
   (root.userData as Partial<ShipUserData>).parts?.poses.texture.dispose();

@@ -52,6 +52,20 @@ export function buildCannons(ctx: PartContext): void {
   });
 }
 
+/** Os canhões vistos de longe: o tubo num cone só e, no convés, a carreta numa caixa. */
+export function buildFarCannons(ctx: PartContext): void {
+  ctx.layout.guns.forEach((gun, i) => {
+    const { scale } = gun;
+    const frame = cannonFrame(gun);
+    const [[breech, r0], [muzzle, r1]] = [BARREL[0], BARREL[BARREL.length - 1]];
+    const radius = BARREL_RADIUS * scale;
+    ctx.part(barrelPart(i), (b) => b.with(frame, () => b.cylinder(v3(breech * scale, 0, 0), v3(muzzle * scale, 0, 0), r0 * radius, r1 * radius, 5, PAINTS.iron, 'to')));
+    if (ctx.config.cannons.style === 'port') return;
+    const [back, front] = [CARRIAGE.back * scale, CARRIAGE.front * scale];
+    ctx.part(carriagePart(i), (b) => b.with(frame, () => b.box(v3((back + front) / 2, -0.28 * scale, 0), v3(front - back, 0.3 * scale, 2 * CARRIAGE.inner * scale + 0.1), PAINTS.darkWood)));
+  });
+}
+
 /** Tubo escalonado ao longo de +X, com a culatra fechada, o botão dela, os munhões e a boca escura. */
 function buildBarrel(b: MeshBuilder, scale: number): void {
   const { iron } = PAINTS;

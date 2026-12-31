@@ -291,7 +291,7 @@ stage.onUpdate((dt) => {
   interaction.update(now);
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
 
-  fleet.show(atmosphere, eye);
+  fleet.show(atmosphere, eye, dt);
   setAfloat(fleet.afloat);
   cliffSpray.update(eye, sea, now);
   // Encalhado, o casco não bate nas ondas.

@@ -112,7 +112,7 @@ export function buildStern(ctx: PartContext): void {
   const carvingY = top.y - 0.3;
   const half = shape.transomHalfWidth(carvingY);
   const spacing = 0.6;
-  const count = Math.max(1, Math.floor((2 * half * 0.85) / spacing));
+  const count = ctx.level === 'full' ? Math.max(1, Math.floor((2 * half * 0.85) / spacing)) : 0;
   for (let k = 0; k < count; k++) {
     const x = (k - (count - 1) / 2) * spacing;
     transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim);

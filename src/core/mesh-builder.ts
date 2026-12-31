@@ -77,6 +77,10 @@ export class MeshBuilder {
   private readonly uvs: number[] = [];
   private readonly layers: number[] = [];
   private cuts: readonly CutVolume[] = [];
+
+  /** `maxSides`: teto dos lados das peças redondas, para o que se vê de longe. */
+  constructor(private readonly maxSides = Infinity) {}
+
   private readonly stack: Frame[] = [{ matrix: new Matrix4(), normalMatrix: new Matrix3() }];
 
   get triangleCount(): number {
@@ -190,7 +194,8 @@ export class MeshBuilder {
    * a luz o mostra redondo. A UV envolve a circunferência (u) e segue o eixo (v), em metros.
    * 2 triângulos por segmento, mais tampas planas opcionais (as duas, ou só a de uma ponta).
    */
-  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, segments: number, paint: Paint, caps: boolean | 'from' | 'to' = false): void {
+  cylinder(from: Vector3, to: Vector3, radiusFrom: number, radiusTo: number, sides: number, paint: Paint, caps: boolean | 'from' | 'to' = false): void {
+    const segments = Math.min(sides, this.maxSides);
     const length = from.distanceTo(to);
     const axis = to.clone().sub(from).normalize();
     const helper = Math.abs(axis.y) < 0.95 ? v3(0, 1, 0) : v3(1, 0, 0);

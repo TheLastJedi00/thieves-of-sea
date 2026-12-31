@@ -68,7 +68,7 @@ describe('frota', () => {
   });
 
   it('à noite, a água só reconhece os navios à vista', () => {
-    const show = (hour: 'noon' | 'night') => fleet.show(atmosphereAt(shownDay(steadyHour(hour), T), { coast: 1, open: 0, storm: 0 }, 0, 0), new Vector3());
+    const show = (hour: 'noon' | 'night') => fleet.show(atmosphereAt(shownDay(steadyHour(hour), T), { coast: 1, open: 0, storm: 0 }, 0, 0), new Vector3(), 1);
     show('noon');
     expect(fleet.afloat).toHaveLength(3);
     show('night');

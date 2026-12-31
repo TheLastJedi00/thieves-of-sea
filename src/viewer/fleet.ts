@@ -11,12 +11,10 @@ import type { SeaState } from '../sea/sea-state';
 import { waterHeight } from '../sea/waves';
 import { SHIPS, buildShip } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
+import { LEVEL_REACH } from '../ships/ship-level';
 import { groundHit } from '../world/ground-hit';
 import { disposeModel } from './showcase';
 import { createVessel, floatVessel, placeOf, poseVessel, type Vessel, type VesselState } from './vessel';
-
-/** O que some do navio de longe. */
-const SHIP_MESHES = ['hull', 'sails', 'rigging', 'glass', 'moving'];
 
 const STATE = ['controls', 'voyage', 'gear', 'chart'] as const satisfies readonly (keyof VesselState)[];
 
@@ -82,12 +80,12 @@ export class Fleet {
     }
   }
 
-  /** Mostra dos navios dos outros o que se vê de `eye`. */
-  show(atmosphere: Atmosphere, eye: Vessel['object']['position']): void {
+  /** Mostra dos navios dos outros o que se vê de `eye`, no detalhe que a distância pede. */
+  show(atmosphere: Atmosphere, eye: Vessel['object']['position'], dt: number): void {
     this.seen = this.others.filter(({ object, data }) => {
-      const sight = hullSight(atmosphere, eye.distanceTo(object.position));
-      data.sight.value = sight;
-      for (const name of SHIP_MESHES) object.getObjectByName(name)!.visible = sight > 0;
+      const distance = eye.distanceTo(object.position);
+      const sight = hullSight(atmosphere, distance);
+      data.levels!.show(sight, distance <= LEVEL_REACH.full ? 'full' : distance <= LEVEL_REACH.mid ? 'mid' : 'far', dt);
       return sight > 0;
     });
   }

@@ -1,6 +1,6 @@
-import { LineBasicMaterial, type Material, type Texture } from 'three';
+import { LineBasicMaterial, type Material, type Texture, type Vector2 } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { createPosedDepthMaterial, createPosedMaskMaterial, createSurfaceMaterial, poseMaterial, type LampUniforms } from '../textures/surface-material';
+import { createPosedDepthMaterial, createPosedMaskMaterial, createSurfaceMaterial, ditherMaterial, poseMaterial, type LampUniforms } from '../textures/surface-material';
 import { ROPE_COLOR } from './paints';
 
 export interface ShipMaterials {
@@ -32,3 +32,7 @@ export const createShipMaterials = (poses: Texture, lamps: LampUniforms): ShipMa
   sailsMask: createPosedMaskMaterial(poses, 'sail'),
   movingMask: createPosedMaskMaterial(poses),
 });
+
+/** Material do navio visto de longe: casco, mastros e velas numa malha só. */
+export const createOutlineMaterial = (poses: Texture, lamps: LampUniforms, sight: { readonly value: Vector2 }): Material =>
+  ditherMaterial(createSurfaceMaterial({ normalScale: 0.8, translucency: 0.7, poses, sail: true, mixed: true, lamps }), sight);
