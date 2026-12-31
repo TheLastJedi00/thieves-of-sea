@@ -30,6 +30,9 @@ export const FURLED_UV_ATTRIBUTE = 'furledUv';
 export const mastPart = (mast: number): string => `mast_${mast}`;
 /** Vergas e velas de um mastro, que se movem juntas. */
 export const yardsPart = (mast: number): string => `yards_${mast}`;
+/** Rachadura no pé do mastro e lascas da verga, à vista só quando se quebram. */
+export const crackPart = (mast: number): string => `crack_${mast}`;
+export const splintPart = (mast: number): string => `splint_${mast}`;
 /** Bujarrona: abre com o mastro de proa, mas não gira com ele. */
 export const JIB_PART = 'jib';
 
@@ -136,6 +139,16 @@ export class PartContext {
   part(name: string, build: (b: MeshBuilder) => void): void {
     build(this.moving);
     this.fill(this.movingParts, this.moving, name);
+  }
+
+  /** Passa a outra peça os triângulos de `name` cujo meio está em `where`: o que se solta dela não custa geometria nova. */
+  detach(name: string, piece: string, where: (center: Vector3) => boolean): void {
+    const [from, to] = [this.partRow(name), this.partRow(piece)];
+    const position = this.moving.toGeometry().getAttribute('position');
+    for (let i = 0; i < position.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k));
+      if (this.movingParts[i] === from && where(a.add(b).add(c).divideScalar(3))) this.movingParts.fill(to, i, i + 3);
+    }
   }
 
   /** Geometria solta em `sails` (bandeira e fitas), presa a uma peça e sem forma recolhida. `wave` dá a tremulação de cada ponto. */

@@ -1,4 +1,4 @@
-import type { BufferAttribute, BufferGeometry } from 'three';
+import { Vector3, type BufferAttribute, type BufferGeometry } from 'three';
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE } from '../core/mesh-builder';
 
 /** Direções fixas da meia esfera; cada uma vale também pela oposta. */
@@ -189,6 +189,15 @@ export function joinOcclusion(geometries: readonly BufferGeometry[], seam: (x: n
       const mean = group.reduce((sum, [geometry, i]) => sum + geometry.getAttribute(name).getX(i), 0) / group.length;
       for (const [geometry, i] of group) (geometry.getAttribute(name) as BufferAttribute).setX(i, mean);
     }
+  }
+}
+
+/** Céu aberto nos vértices escolhidos: os que outra peça cobria na medida e que só se veem sem ela. */
+export function clearOcclusion(geometry: BufferGeometry, bare: (p: Vector3, normal: Vector3, i: number) => boolean): void {
+  const { position, normal } = geometry.attributes as Record<string, BufferAttribute>;
+  for (let i = 0; i < position.count; i++) {
+    if (!bare(new Vector3().fromBufferAttribute(position, i), new Vector3().fromBufferAttribute(normal, i), i)) continue;
+    for (const name of [SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE]) (geometry.getAttribute(name) as BufferAttribute).setX(i, 1);
   }
 }
 

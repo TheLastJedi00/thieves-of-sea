@@ -1,11 +1,14 @@
 import { Box3, ShaderLib, Vector3, type BufferAttribute, type BufferGeometry, type Material, type Mesh, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createControls, haulSail, type ShipControls } from '../controls/ship-controls';
+import { SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
+import { surfaceLayer } from '../textures/surfaces';
 import type { ShipUserData } from './build-ship';
 import { SHIPS, buildShip } from './index';
 import { FALL_TIME, fallAt, intactRig, isAdrift, RAISE_TIME, SNAP_END, SOUND_MAST, STUMP_HEIGHT, TOPPLE_END, type MastLook, type RigLook } from './mast-fall';
 import { PART_ATTRIBUTE } from './part-poses';
-import { FURLED_ATTRIBUTE, JIB_PART, mastPart, yardsPart } from './parts/context';
+import { crackPart, FURLED_ATTRIBUTE, JIB_PART, mastPart, splintPart, yardsPart } from './parts/context';
+import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART } from './parts/fittings';
 import { halyardPart } from './parts/tackle';
 import { SAIL_BULGE_ATTRIBUTE } from './sail-shape';
 import { buildForeignShip } from './ship-levels';
@@ -186,6 +189,82 @@ describe.each(bodies)('mastro que cai: $name', ({ config }) => {
       }
     }
     expect(SNAP_END).toBeLessThan(TOPPLE_END);
+  });
+});
+
+describe.each(bodies)('rachadura, verga lascada e timão quebrado: $name', ({ config }) => {
+  const { parts } = buildShip(config).userData as ShipUserData;
+  const { poses } = parts;
+  const controls = openSails(config);
+  const none = intactRig(config.masts.length);
+  const pose = (damage: RigLook | null, with_ = controls) => parts.pose(with_, PLACE, T, undefined, damage);
+  const shown = (name: string) => Math.abs(poses.matrix(name).determinant()) > 0.5;
+  const each = (over: Partial<MastLook>): RigLook => ({ ...none, masts: none.masts.map((mast) => ({ ...mast, ...over })) });
+
+  it('nada disso aparece num navio inteiro', () => {
+    for (const damage of [null, none]) {
+      pose(damage);
+      config.masts.forEach((_, i) => expect([crackPart(i), splintPart(i)].some(shown)).toBe(false));
+      expect([HELM_PART, HELM_CHUNK_PART, HELM_SHARDS_PART].map(shown)).toEqual([true, true, false]);
+    }
+  });
+
+  it('o primeiro golpe racha o mastro, e a rachadura fica no toco até o conserto', () => {
+    pose(each({ hits: 1 }));
+    config.masts.forEach((_, i) => expect(shown(crackPart(i))).toBe(true));
+    pose(felled(config, 0, 1), controls);
+    expect(shown(crackPart(0))).toBe(true);
+    pose(each({ raisedAt: T }));
+    expect(shown(crackPart(0))).toBe(false);
+  });
+
+  it('com a verga quebrada, as lascas giram com ela e as velas não passam do meio', () => {
+    pose(each({ yard: true }));
+    config.masts.forEach((_, i) => {
+      expect(poses.matrix(splintPart(i))).toEqual(poses.matrix(yardsPart(i)));
+      expect(poses.get(yardsPart(i), 'open')).toBe(0.5);
+    });
+    if (config.jib) expect(poses.get(JIB_PART, 'open')).toBe(0.5);
+    // Recolhida, continua recolhida.
+    pose(each({ yard: true }), createControls(config, 0));
+    expect(poses.get(yardsPart(0), 'open')).toBe(0);
+  });
+
+  it('o timão quebrado perde um pedaço do aro, gira com as lascas e brilha inteiro na mira', () => {
+    const { geometries, partNames } = shipModel(config);
+    const rows = geometries.moving.getAttribute(PART_ATTRIBUTE).array;
+    const count = (name: string) => rows.filter((row) => row === partNames.indexOf(name)).length / 3;
+    // Dois segmentos do aro e dois manetes.
+    expect(count(HELM_CHUNK_PART)).toBe(2 * 8 + 2 * 10);
+    expect(count(HELM_SHARDS_PART)).toBe(4);
+    pose({ ...none, helm: { broken: true } });
+    expect([HELM_PART, HELM_CHUNK_PART, HELM_SHARDS_PART].map(shown)).toEqual([true, false, true]);
+    expect(poses.matrix(HELM_SHARDS_PART)).toEqual(poses.matrix(HELM_PART));
+    parts.highlight({ kind: 'helm', index: 0, position: new Vector3(), room: null });
+    expect([HELM_PART, HELM_CHUNK_PART, HELM_SHARDS_PART].map((name) => poses.get(name, 'glow'))).toEqual([1, 1, 1]);
+    parts.highlight(null);
+    expect(poses.get(HELM_CHUNK_PART, 'glow')).toBe(0);
+  });
+
+  it('as pontas do toco ficam dentro do mastro inteiro, e a rachadura, rente a ele, abaixo da divisão', () => {
+    const { geometries, partNames, shape } = shipModel(config);
+    const torn = surfaceLayer('tackle');
+    config.masts.forEach((mast, i) => {
+      const [split, z] = [shape.deckY(mast.s) + STUMP_HEIGHT, shape.z(mast.s)];
+      const position = geometries.hull.getAttribute('position');
+      const layer = geometries.hull.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+      const spikes = Array.from({ length: position.count }, (_, k) => new Vector3().fromBufferAttribute(position, k)).filter((p, k) => layer.getX(k) === torn && Math.hypot(p.x, p.z - z) < mast.radius && p.y > split - 0.01);
+      expect(spikes).toHaveLength(18);
+      const cracks = geometries.moving.getAttribute('position');
+      const own = geometries.moving.getAttribute(PART_ATTRIBUTE);
+      for (let k = 0; k < cracks.count; k++) {
+        if (partNames[own.getX(k)] !== crackPart(i)) continue;
+        expect(cracks.getY(k)).toBeLessThan(split);
+        const out = Math.hypot(cracks.getX(k), cracks.getZ(k) - z);
+        expect(out).toBeGreaterThan(mast.radius * 0.8);
+        expect(out).toBeLessThan(mast.radius + 0.02);
+      }
+    });
   });
 });
 

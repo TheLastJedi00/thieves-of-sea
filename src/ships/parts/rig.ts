@@ -7,7 +7,8 @@ import type { ShipLevel } from '../ship-level';
 import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
 import { stumpTop } from '../mast-fall';
 import { leadBraces } from './tackle';
-import { JIB_PART, mastPart, yardsPart, type PartContext } from './context';
+import { buildCrack, buildSpikes, buildSplint } from './breakage';
+import { crackPart, JIB_PART, mastPart, splintPart, yardsPart, type PartContext } from './context';
 
 /** Lados dos cilindros de mastros, gurupés e vergas principais, com normais suaves. */
 const MAIN_SPAR_SEGMENTS = 12;
@@ -126,14 +127,18 @@ function buildMast(ctx: PartContext, frame: MastFrame, index: number): void {
   const split = stumpTop(shape, mast);
   const levels = ctx.level === 'full' ? [foot, ...decks.sort((a, b) => a - b), split, head] : ctx.level === 'mid' ? [base - 0.3, split, head] : [base - 0.3, head];
   const radiusAt = (y: number) => mast.radius * MathUtils.lerp(1, MAST_TAPER, (y - foot) / (head - foot));
-  const shaft = (b: MeshBuilder, from: number, to: number, caps: 'to' | false, options?: CylinderOptions) =>
+  const shaft = (b: MeshBuilder, from: number, to: number, caps: 'to' | boolean, options?: CylinderOptions) =>
     b.cylinder(v3(0, from, z), v3(0, to, z), radiusAt(from), radiusAt(to), MAIN_SPAR_SEGMENTS, PAINTS.mastWood, caps, options);
   const last = levels.length - 2;
   // O toco e a parte que cai levam a mesma textura, sem emenda.
   const stump = levels[Math.max(last - 1, 0)];
   const wood = { around: Math.PI * (radiusAt(stump) + radiusAt(head)) };
-  for (let k = 0; k < last; k++) shaft(ctx.solid, levels[k], levels[k + 1], false, k === last - 1 ? wood : {});
-  ctx.part(frame.shaft, (b) => shaft(b, levels[last], head, 'to', { ...ALOFT, ...wood, along: levels[last] - stump }));
+  for (let k = 0; k < last; k++) shaft(ctx.solid, levels[k], levels[k + 1], k === last - 1 && 'to', k === last - 1 ? { ...ALOFT, ...wood } : {});
+  if (ctx.level === 'full') {
+    buildSpikes(ctx, v3(0, split, z), radiusAt(split));
+    buildCrack(ctx, crackPart(index), index, mast, radiusAt);
+  }
+  ctx.part(frame.shaft, (b) => shaft(b, levels[last], head, ctx.level === 'full' || 'to', { ...ALOFT, ...wood, along: levels[last] - stump }));
 
   buildTop(ctx, frame);
 
@@ -221,7 +226,10 @@ function buildSquareSail(ctx: PartContext, { index, part, mast, base, z }: MastF
   const r = sparRadius(ctx);
   ctx.part(part, (b) => b.cylinder(v3(-half - 0.3, y1, zYard), v3(half + 0.3, y1, zYard), r, r, below ? SPAR_SEGMENTS : MAIN_SPAR_SEGMENTS, PAINTS.mastWood, true));
   // Braços: do lais da verga mais baixa à amurada.
-  if (!below) leadBraces(ctx, index, (side) => ({ at: v3(side * (half + 0.2), y1, zYard + r), part }));
+  if (!below) {
+    leadBraces(ctx, index, (side) => ({ at: v3(side * (half + 0.2), y1, zYard + r), part }));
+    if (ctx.level === 'full') buildSplint(ctx, splintPart(index), v3(half * 0.4, y1, zYard), v3(1, 0, 0), r);
+  }
   const zSail = squareSailZ(mast, z);
   const clews = ctx.sail({
     part,
@@ -257,6 +265,7 @@ function buildGaffSail(ctx: PartContext, { index, part, mast, base, z }: MastFra
     b.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to', ALOFT);
   });
   ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.1, 0, 0), paint: PAINTS.canvas, furl: 'head', roll: rollRadius(ctx), edges: 'boomed' });
+  if (ctx.level === 'full') buildSplint(ctx, splintPart(index), tack.clone().lerp(clew, 0.35), v3(0, 0, 1), r);
   // Escotas: da amurada à retranca, junto ao mastro. Mais para ré, cruzariam a visão do timoneiro.
   const strap = v3(0, tack.y - r, z + sail.length * 0.16);
   leadBraces(ctx, index, () => ({ at: strap, part }));
@@ -272,6 +281,7 @@ function buildLateenSail(ctx: PartContext, { index, part, base, z }: MastFrame, 
   const r = sparRadius(ctx);
   ctx.part(part, (b) => b.cylinder(fore.clone().lerp(aft, -0.04), aft.clone().lerp(fore, -0.04), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, true));
   ctx.sail({ part, corners: [fore, clew, aft, aft], grid: [4, 4], bulge: v3(sail.length * 0.08, 0, 0), paint: PAINTS.canvas, furl: 'luff', roll: rollRadius(ctx), edges: 'loose' });
+  if (ctx.level === 'full') buildSplint(ctx, splintPart(index), fore.clone().lerp(aft, 0.2), aft.clone().sub(fore), r);
   // Ostais: ao alto da verga. O punho fica baixo demais sobre a popa para levar uma corda.
   const strap = fore.clone().lerp(aft, 0.75).add(v3(0, -r, 0));
   leadBraces(ctx, index, () => ({ at: strap, part }));

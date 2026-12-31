@@ -1,5 +1,7 @@
 import { Object3D, Vector3, type BufferGeometry } from 'three';
-import { bakeAmbientOcclusion, joinOcclusion } from './ambient-occlusion';
+import { SURFACE_LAYER_ATTRIBUTE } from '../core/mesh-builder';
+import { surfaceLayer } from '../textures/surfaces';
+import { bakeAmbientOcclusion, clearOcclusion, joinOcclusion } from './ambient-occlusion';
 import { stumpTop } from './mast-fall';
 import { glowPoints } from './glow-points';
 import { hullCutout } from './hull-cutout';
@@ -98,7 +100,15 @@ function createModel(config: ShipConfig): ShipModel {
   // Portas medidas fechadas: a face de fora fica clara, e a de dentro, com a sombra do cômodo.
   bakeAmbientOcclusion([...hull.getAttribute('position').array, ...ctx.partPositions(config.masts.map((_, i) => mastPart(i)))], [hull, moving]);
   const seams = config.masts.map((mast) => ({ y: stumpTop(shape, mast), z: shape.z(mast.s), radius: mast.radius }));
-  joinOcclusion([hull, moving], (x, y, z) => seams.some((seam) => Math.abs(y - seam.y) < 1e-3 && Math.hypot(x, z - seam.z) < seam.radius + 0.01));
+  const seamAt = (x: number, z: number) => seams.find((seam) => Math.hypot(x, z - seam.z) < seam.radius + 0.01);
+  const near = (a: number, b = Infinity) => Math.abs(a - b) < 1e-3;
+  joinOcclusion([hull, moving], (x, y, z) => near(y, seamAt(x, z)?.y));
+  // As pontas do toco e a madeira partida, que o mastro inteiro esconde.
+  const tops = (p: Vector3, normal: Vector3) => near(p.y, seamAt(p.x, p.z)?.y) && Math.abs(normal.y) > 0.9;
+  const spikes = surfaceLayer('tackle');
+  const layer = hull.getAttribute(SURFACE_LAYER_ATTRIBUTE);
+  clearOcclusion(moving, tops);
+  clearOcclusion(hull, (p, normal, i) => tops(p, normal) || (layer.getX(i) === spikes && p.y > (seamAt(p.x, p.z)?.y ?? Infinity) - 1e-3));
   bakeLampZones(ctx.layout, shape, [hull, moving, glass]);
 
   const nav = shipNav(config, shape, ctx.layout);

@@ -14,12 +14,12 @@ import { relativeWind } from '../sea/wind';
 import type { PartPoses } from './part-poses';
 import { ANCHOR_PART, CAPSTAN_PART, anchorPose, anchorRest, capstanPose, type Mooring } from './parts/anchor';
 import { fallAt, fallingAngle, canvasLeft, isAdrift, isGone, mastPose, mastStand, ridePose, type MastStand, type RigLook } from './mast-fall';
-import { JIB_PART, mastPart, yardsPart } from './parts/context';
+import { crackPart, JIB_PART, mastPart, splintPart, yardsPart } from './parts/context';
 import { chestsOf, FIRE_PART, fireSlide, lidPart, lidPose, PAN_PART, panPose, roastPart } from './parts/galley';
 import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
-import { HELM_PART, helmPose } from './parts/fittings';
+import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART, helmPose } from './parts/fittings';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
 import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
@@ -28,6 +28,8 @@ import type { ShipConfig } from './types';
 
 /** Peça que não está em uso: some num ponto. */
 export const NOWHERE = new Matrix4().makeScale(0, 0, 0);
+/** Até onde abrem as velas de um mastro com a verga quebrada. */
+const BROKEN_YARD_OPEN = 0.5;
 const UNMOVED = new Matrix4();
 /** Aberturas de tampa por segundo. */
 const LID_SPEED = 4;
@@ -64,9 +66,14 @@ export class ShipParts {
   highlight(station: Station | null): void {
     const part = station && stationPart(station);
     if (part === this.highlighted) return;
-    if (this.highlighted) this.poses.set(this.highlighted, 'glow', 0);
-    if (part) this.poses.set(part, 'glow', 1);
+    this.glow(this.highlighted, 0);
+    this.glow(part, 1);
     this.highlighted = part;
+  }
+
+  private glow(part: string | null, amount: number): void {
+    // O timão brilha inteiro, com o pedaço que pode faltar.
+    for (const name of part === HELM_PART ? [part, HELM_CHUNK_PART, HELM_SHARDS_PART] : part ? [part] : []) this.poses.set(name, 'glow', amount);
   }
 
   /** Um ponto da parte do mastro que cai, do toco (0) ao tope (1), `fall` segundos depois do golpe. */
@@ -137,12 +144,19 @@ export class ShipParts {
       poses.move(part, pose);
       poses.set(part, 'gone', isAdrift(falls[mast]) ? 1 : 0);
     };
+    /** Com a verga quebrada, a vela não passa do meio. */
+    const spread = (i: number) => Math.min(sailAt(controls, i, t), damage?.masts[i].yard ? BROKEN_YARD_OPEN : 1);
     masts.forEach((mast, i) => {
       const { square } = this.stands[i];
-      const open = sailAt(controls, i, t);
+      const open = spread(i);
       const angle = fallingAngle(mast, sailAngle(controls, masts, i, t), this.sides[i], falls[i]);
       settle(mastPart(i), i, fallen[i]);
-      settle(yardsPart(i), i, yardTurn(mast, this.stands[i].z, angle).premultiply(fallen[i]));
+      const yards = yardTurn(mast, this.stands[i].z, angle).premultiply(fallen[i]);
+      settle(yardsPart(i), i, yards);
+      const look = damage?.masts[i];
+      // As lascas vão com a verga. A rachadura fica no toco até o conserto.
+      poses.move(splintPart(i), look?.yard ? yards : NOWHERE);
+      poses.move(crackPart(i), look && look.hits > 0 ? UNMOVED : NOWHERE);
       poses.blow(yardsPart(i), billowOf(square, trims[i], angle, wind, t));
       poses.set(yardsPart(i), 'open', open * canvasLeft(falls[i]));
       runHalyard(poses, i, open);
@@ -151,12 +165,16 @@ export class ShipParts {
     });
     if (jib) {
       settle(JIB_PART, this.foremast, fallen[this.foremast]);
-      poses.set(JIB_PART, 'open', sailAt(controls, this.foremast, t) * canvasLeft(falls[this.foremast]));
+      poses.set(JIB_PART, 'open', spread(this.foremast) * canvasLeft(falls[this.foremast]));
       poses.blow(JIB_PART, billowOf(false, trims[this.foremast], 0, wind, t));
     }
     poseVanes(poses, this.vanes, wind, t, ({ mast, ride }) => (ride && !isAdrift(falls[mast]) ? ridePose(fallen[mast], ride.top, ride.along) : ride ? NOWHERE : fallen[mast]));
     this.lamps.update(controls.lamps, poses);
-    poses.move(HELM_PART, helmPose(this.config, this.shape, helmAt(controls, t)));
+    const helm = helmPose(this.config, this.shape, helmAt(controls, t));
+    const broken = damage?.helm.broken ?? false;
+    poses.move(HELM_PART, helm);
+    poses.move(HELM_CHUNK_PART, broken ? NOWHERE : helm);
+    poses.move(HELM_SHARDS_PART, broken ? helm : NOWHERE);
     const depth = anchorAt(controls, t);
     poses.move(ANCHOR_PART, anchorPose(this.anchorRest, depth, mooring));
     poses.move(CAPSTAN_PART, capstanPose(this.layout.capstan, depth));

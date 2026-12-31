@@ -744,6 +744,37 @@ export function drawRopeCoil(art: PixelArt, d: Rect): void {
   }
 }
 
+/** Madeira partida: feixes de fibras em pé, claras por dentro e escuras no vão entre um e outro. */
+export function drawTornWood(art: PixelArt, rng: Rng, d: Rect): void {
+  const { mast } = PALETTE;
+  for (let x = 0; x < d.w; ) {
+    const width = 3 + rng.int(3);
+    const tone = rng.range(0.25, 0.75);
+    for (let k = 0; k < width && x < d.w; k++, x++) {
+      const edge = k === 0 ? 0.35 : k === width - 1 ? -1.35 : 0;
+      for (let y = 0; y < d.h; y++) {
+        // A fibra escurece no pé, onde sai da madeira velha.
+        const level = tone + edge - 0.6 * Math.max(1 - y / 12, 0) - ((y + x * 5) % 13 === 0 ? 0.3 : 0);
+        art.pixel(d.x + x, d.y + y, { color: shiftRGB(mast.base, level, mast), height: 0.5 + edge * 0.3 });
+      }
+    }
+  }
+}
+
+/** Fundo de uma rachadura: preto no meio, com a borda de lascas claras que se abriu. */
+export function drawCrack(art: PixelArt, rng: Rng, d: Rect): void {
+  const { mast } = PALETTE;
+  for (let y = 0; y < d.h; y++) {
+    const shift = rng.chance(0.3) ? 1 : 0;
+    for (let x = 0; x < d.w; x++) {
+      const across = Math.abs(x + 0.5 + shift - d.w / 2);
+      // As fibras claras da borda variam ao longo dela.
+      const level = across > 2 ? 0.7 - 0.12 * ((x * 3 + y) % 5) : across > 1 ? -0.5 - 0.1 * (y % 3) : -1.1;
+      art.pixel(d.x + x, d.y + y, { color: shiftRGB(mast.base, level, mast), height: across > 2 ? 0.8 : across > 1 ? 0.35 : 0 });
+    }
+  }
+}
+
 /** Vidraça de lampião: caixilho de ferro e, atrás do vidro, a chama sobre o pavio. */
 export function drawLampPane(art: PixelArt, d: Rect): void {
   const { amber, ember, iron } = PALETTE;
