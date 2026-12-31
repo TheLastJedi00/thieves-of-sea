@@ -1,3 +1,4 @@
+import type { HealthReply } from '../../src/net/api';
 import { ROOT, type Quota } from '../../src/net/schema';
 import type { Bank } from './bank';
 import { Refusal } from './errors';
@@ -6,6 +7,22 @@ import { Refusal } from './errors';
 export const MAX_REQUESTS = 20;
 export const MAX_WRONG_CODES = 10;
 const WINDOW = 60_000;
+
+/**
+ * Das 100 conexões do plano, a partir de quantas não se criam tripulações, e a partir de quantas só volta quem já tem
+ * lugar. A folga cobre as caídas que o servidor ainda não percebeu.
+ */
+const BUSY_FROM = 85;
+const FULL_FROM = 95;
+/** Quanto esperar antes de tentar de novo, em segundos. */
+const FULL_WAIT = 10;
+
+export const seaOf = (connections: number): HealthReply['sea'] => (connections >= FULL_FROM ? 'full' : connections >= BUSY_FROM ? 'busy' : 'open');
+/** Recusa quem não tem lugar, conforme o que o mar ainda aceita. */
+export function checkRoom(connections: number, wants: 'create' | 'join'): void {
+  const sea = seaOf(connections);
+  if (sea === 'full' || (sea === 'busy' && wants === 'create')) throw new Refusal('sea-full', FULL_WAIT);
+}
 
 /** O que uma conta já pediu neste minuto. */
 export class Meter {

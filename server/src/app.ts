@@ -3,10 +3,11 @@ import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type
 import { SCHEMA_VERSION } from '../../src/net/schema';
 import { Crews } from './crews';
 import { Refusal } from './errors';
-import { Meter } from './limits';
+import { Meter, seaOf } from './limits';
 import { Profiles } from './profiles';
 import { Sea } from './sea';
 import type { Services } from './services';
+import { connectionsIn } from './survey';
 
 /** Por quanto tempo a resposta de `/v1/health`, que não pede conta, serve a todos, em segundos. */
 const HEALTH_AGE = 10;
@@ -56,7 +57,7 @@ export function createApp(services: Services): Express {
     if (!health || now() >= health.at + HEALTH_AGE * 1000) {
       health = {
         at: now(),
-        reply: bank.get('slots', 'shallow=true').then((): HealthReply => ({ sea: 'open', version: SCHEMA_VERSION }), (error: unknown) => {
+        reply: bank.get('on').then((on): HealthReply => ({ sea: seaOf(connectionsIn(on)), version: SCHEMA_VERSION }), (error: unknown) => {
           if (error instanceof Refusal && error.code === 'sea-closed') return { sea: 'closed', version: SCHEMA_VERSION };
           health = null;
           throw error;

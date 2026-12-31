@@ -4,7 +4,7 @@ import { CODE_ALPHABET, CODE_PATTERN, CREW_SIZE, mapNodes, ROOT, type Crew, type
 import type { Changes } from '../../src/net/transport';
 import type { Bank } from './bank';
 import { Refusal } from './errors';
-import type { Meter } from './limits';
+import { checkRoom, type Meter } from './limits';
 import type { Profiles } from './profiles';
 import { LETTERS, randomId, randomText } from './random';
 import { SEAT_TIME, seatNodes, wiped, type Sea } from './sea';
@@ -46,6 +46,7 @@ export class Crews {
       const crew = await this.change(id, (it) => (it.members[uid] ? (Object.keys(it.members).length <= CREW_SIZE[ship] ? this.fit(it, ship) : it) : null));
       if (crew) return this.reply(uid, id, await this.claimCode(id, crew));
     }
+    checkRoom(survey.connections, 'create');
     await this.quit(uid, survey);
     const now = this.now();
     const fresh = (): Crew => ({ code: randomText(CODE_ALPHABET, CODE_LENGTH), ship, captain: uid, createdAt: now, members: { [uid]: { nickname, place: 0, joinedAt: now } }, sailing: null });
@@ -67,6 +68,7 @@ export class Crews {
     let crew = found;
     if (found.members[uid]) crew = (await this.change(id, (it) => ({ ...it, captain: survey.captainOf(id, it, uid, now) }))) ?? found;
     else {
+      checkRoom(survey.connections, 'join');
       const nickname = await this.profiles.nicknameOf(uid);
       await this.quit(uid, survey);
       const joined = await this.change(id, (it) => {

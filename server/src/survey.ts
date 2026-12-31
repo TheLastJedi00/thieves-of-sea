@@ -24,6 +24,12 @@ const readEach = <T>(raw: unknown, read: (value: unknown, key: string) => T | nu
 type Exits = ReadonlyMap<string, number>;
 const readExits = (raw: unknown): Exits => readEach(raw, (value) => ROOT.leftAt('x', 0).read(value));
 
+const readPlaces = (raw: unknown): Map<string, Presences> => readEach(raw, (value, place) => mapNodes(place).presences.read(value));
+/** Conexões em uso, pelas presenças: cada uma se registra ao entrar no cais ou no mapa. */
+const countOf = (places: ReadonlyMap<string, Presences>): number =>
+  [...places.values()].flatMap((seats) => [...seats.values()]).reduce((sum, connections) => sum + Object.keys(connections).length, 0);
+export const connectionsIn = (on: unknown): number => countOf(readPlaces(on));
+
 /** O banco como estava no começo de um pedido: tripulações, vagas e quem está presente. */
 export class Survey {
   readonly moorings: readonly Mooring[];
@@ -54,12 +60,11 @@ export class Survey {
       const [ships, exits] = await Promise.all([bank.get(`${root}/b`), bank.get(`${root}/off`)]);
       return [map, { ships: readEach(ships, (raw, slot) => ship(Number(slot) as ShipSlot).read(raw)), exits: readExits(exits) }] as const;
     }));
-    return new Survey(readEach(on, (raw, place) => mapNodes(place).presences.read(raw)), readEach(off, readExits), crews, slots, new Map(fleets));
+    return new Survey(readPlaces(on), readEach(off, readExits), crews, slots, new Map(fleets));
   }
 
-  /** Conexões em uso, pelas presenças: cada uma se registra ao entrar no cais ou no mapa. */
   get connections(): number {
-    return [...this.places.values()].flatMap((seats) => [...seats.values()]).reduce((sum, connections) => sum + Object.keys(connections).length, 0);
+    return countOf(this.places);
   }
 
   /** Quantos jogadores estão num mapa. */
