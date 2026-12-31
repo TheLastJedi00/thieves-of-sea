@@ -47,6 +47,22 @@ export function together(fleet: readonly Sailing[], t: number, seabed: Seabed = 
   }
 }
 
+/** O mesmo, com um responsável por navio: cada um só conhece dos outros o que publicaram há `delay` passos. */
+export function each(fleet: readonly Sailing[], t: number, delay: number, seabed: Seabed = DEEP, watch?: (t: number) => void): void {
+  const last = Math.floor(t / VOYAGE_TICK);
+  const sent = [fleet.map(known)];
+  for (let tick = Math.min(...fleet.map(({ voyage }) => voyage.tick)) + 1; tick <= last; tick++) {
+    const seen = sent[Math.max(0, sent.length - 1 - delay)];
+    fleet.forEach((it, i) => {
+      const { voyage, groundings } = advance(it.voyage, it.controls, it.ship, (tick + 0.5) * VOYAGE_TICK, seabed, undefined, { id: it.id, others: seen.filter((_, k) => k !== i) });
+      it.voyage = voyage;
+      it.groundings.push(...groundings);
+    });
+    sent.push(fleet.map(known));
+    watch?.(tick * VOYAGE_TICK);
+  }
+}
+
 /** Um lugar a `away` metros de `from`, no rumo `toward`. */
 export const off = ({ x, z }: Pick<ShipPlace, 'x' | 'z'>, toward: number, away: number): { x: number; z: number } => {
   const to = velocityTo(toward, away);

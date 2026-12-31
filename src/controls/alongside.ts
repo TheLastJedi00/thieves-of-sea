@@ -159,6 +159,12 @@ export function fenced(seabed: Seabed, hull: HullProfile, place: ShipPlace, { id
   return { ...seabed, isFree: (mine, at, room = 0) => seabed.isFree(mine, at, room) && hulls.every(({ other, there }) => meeting(id, mine, at, other, there).gap > 0) };
 }
 
+/** O mar com os cascos dos outros onde estão em `t`: um navio que volta não aparece dentro deles. */
+export function amid(seabed: Seabed, { id, others }: Company, t: number): Seabed {
+  const hulls = others.map((other) => ({ other, there: courseAt(other.voyage.course, t) }));
+  return { ...seabed, isFree: (hull, at, room = 0) => seabed.isFree(hull, at, room) && hulls.every(({ other, there }) => meeting(id, hull, at, other, there).gap > room) };
+}
+
 export interface Meet {
   readonly course: ShipCourse;
   readonly touches: readonly Touch[];
