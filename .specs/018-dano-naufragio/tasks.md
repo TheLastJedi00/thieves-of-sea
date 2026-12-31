@@ -103,3 +103,37 @@ Sem Three.js nem DOM, menos a última task.
    - dois navegadores: combate, colisão, saque, naufrágio, carga recolhida por outra tripulação e troca de responsável;
    - FPS, tempo de GPU, triângulos e draw calls, comparados com a spec 017.
 4. Abrir o PR `release/018-dano-naufragio` → `main`, com as decisões tomadas, as medidas por nível, o tráfego e o aviso de que não houve teste em celular real no topo.
+
+## Andamento
+
+### Fase 2: Carga
+
+**Concluída no modo sozinho.** A lógica é pura, em `src/cargo/`; a rede é da fase 8.
+
+- **`cargo.ts`**: a lista de volumes e o que se faz com ela. `fulfil(lista, pedido, t)` atende `take`, `put` ou `raise` e devolve a lista nova, ou `null` se alguém chegou antes ou o lugar está ocupado. `add` põe um volume, e `settle` tira o que sumiu e o que passa dos limites. Tudo são instantes: nada se grava por quadro.
+- **`drop.ts`** diz onde um volume fica ao sair das mãos (`dropPlace`) e onde está em `t` (`lie`). Quem boia não deriva; um casco que passa por cima o afasta para o costado, só no desenho.
+- **`hands.ts`**: o que as mãos veem (`cargoStations`), pedem (`askCargo`), leem (`cargoPrompt`) e largam sem escolher (`abandon`: morte e corrente de volta).
+- **Lugares**: são dados em `ShipConfig.cargo`, resolvidos em `layout.cargoSpots`, e a **ordem é a identidade deles**. Chalupa: 2 no porão, 1 na sala e 3 no convés; Bergantim: 4, 2 e 4; Galeão: 6, 3 e 6, mais 1 no alojamento. `cargo-spots.test.ts` confere vagas de furo, móveis, folhas das portas, velas em todo o giro e a circulação com todos cheios, como se barrassem o corpo.
+- **Mãos**: alvos novos `cargo` e `cargoSpot`. Quem leva um volume só acha o que aceita `'cargo'`: lugares e escadas. O alcance são 2 m dos olhos ao meio do volume: no chão, a até 1,4 m dos pés. Com um item na mão, a carga não se oferece.
+- **Desenho**: `CargoView`, 1 draw call, com o material das pessoas. O caixote tem 120 triângulos, e 10 de longe. Medido no nível Alto com 48 volumes à vista: **+2,2 mil triângulos e +1 draw call**. Desenhar 48 custa 0,47 ms de CPU no desktop, quase tudo a altura da água de quem boia: conferir no celular.
+- **Bundle**, com gzip: começo de 460,16 para 461,75 KiB (**+1,6**, já com as vagas de furo da fase 1); CSS igual. Depois do começo, sozinho, +7,4, dos quais 0,7 saíram do pedaço das pessoas.
+
+**Decisões**, onde a spec não dizia:
+
+- No Galeão, um dos lugares fica no alojamento.
+- Morrer ou voltar pela corrente a bordo usa o lugar livre mais próximo, em qualquer cômodo; com o navio cheio, o volume vai ao mar.
+- `E` só solta do fundo quem nada ou mergulha, com mais de 1 m de água sobre a base do volume.
+- O volume carregado não esbarra em nada: atravessa a parede de quem encosta nela.
+
+**Para a fase 7**: ao naufragar, troque cada `{ in: 'ship' }` por `{ in: 'water', x, z, depth, since }`; com `since` no futuro, ele espera no fundo até lá, e só se pega em cima.
+
+**Para a fase 8**:
+
+- Faça um `CargoDesk` (`src/cargo/desk.ts`: `me`, `all`, `ask`) sobre a sessão, com `fulfil` como transação, e passe-o a `Freight` no lugar de `LocalCargoDesk`, em `haul()` de `main.ts`. Hoje só `sailAlone` a chama.
+- Dê a `Freight.carrierOf` a pose dos outros jogadores: sem ela, o que eles levam não aparece. O gesto de braços cheios no corpo deles ainda não existe.
+- A queda da rede precisa chamar `dropPlace(..., forced = true)` por quem caiu. Quem mede o lugar é outro cliente.
+- Espaços dos navios são `ship-<lugar no mapa>` (`shipKey`).
+
+**Para a 019**: tipos novos entram em `CARGO_KINDS` (`src/cargo/kinds.ts`) e em `MODELS` (`src/ships/cargo-models.ts`), com até 150 triângulos de perto e 12 de longe, em 0,70 × 0,60 × 0,70 m. Um tipo desconhecido aparece como caixote. Achado no fundo é um volume `ground`; ele some em 30 min, contados de `since`.
+
+**`?dev`**: grupo **Carga**, com caixote nas mãos, à frente, no fundo, navio cheio e 48 em volta.
