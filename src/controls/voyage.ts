@@ -7,7 +7,7 @@ import { isStill, runAground, struggle, type Aground } from './aground';
 import { settle, type Seat } from './seat';
 import { SEABED, shockOf, type Grounding, type Seabed } from './grounding';
 import { yieldsAt } from './sailing';
-import { anchorGrip, driveAt, movedSince, type ShipControls } from './ship-controls';
+import { anchorGrip, driveAt, movedSince, type ShipControls, type Wounds } from './ship-controls';
 
 /** Passos da rota por segundo, e a duração de um: a taxa de quadros não muda a rota. */
 const TICKS = 20;
@@ -61,10 +61,10 @@ export const postpone = ({ course, tick, aground, seat }: Voyage, seconds: numbe
 const steppedWind = ({ x, z }: ShipPlace, t: number): number => Math.round(windHeading(windAt(x, z, t)) / DRIFT_STEP) * DRIFT_STEP;
 
 /** A rota com o que os controles e o vento pedem em `t`: âncora, velas e timão, e a deriva. */
-function obey(course: ShipCourse, controls: ShipControls, { handling, motion, masts }: SailingShip, { terrainAt }: Seabed, t: number): ShipCourse {
+function obey(course: ShipCourse, controls: ShipControls, { handling, motion, masts }: SailingShip, { terrainAt }: Seabed, t: number, wounds?: Wounds): ShipCourse {
   const place = courseAt(course, t);
   const grip = anchorGrip(controls, -terrainAt(place.x, place.z), t);
-  const drive = driveAt(controls, handling, yieldsAt(controls, masts, place, t), t, grip);
+  const drive = driveAt(controls, handling, yieldsAt(controls, masts, place, t), t, grip, wounds);
   const drift = grip === 'hold' ? { x: 0, z: 0 } : velocityTo(steppedWind(place, t), DRIFT_SPEED);
   let next = course;
   if (drive.speed * motion.speed !== next.speed) next = changeSpeed(next, drive.speed * motion.speed, t);
@@ -79,9 +79,10 @@ function obey(course: ShipCourse, controls: ShipControls, { handling, motion, ma
  * lugar e com a hora. Os controles só são relidos se o navio vira, se algo se mexeu a bordo desde o passo anterior
  * ou a cada segundo cheio: a regra não olha os quadros, então os degraus de velocidade caem no mesmo
  * instante em todo cliente. O contato é visto um passo adiante: o casco para no último lugar livre, e ninguém chega
- * a vê-lo dentro da terra.
+ * a vê-lo dentro da terra. O dano (`wounds`) vale como os controles: leve a rota até a mudança dele com o de antes. A água
+ * que sobe no porão é ouvida a cada segundo cheio.
  */
-export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED): Passage {
+export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShip, t: number, seabed: Seabed = SEABED, wounds?: Wounds): Passage {
   const last = Math.floor(t / VOYAGE_TICK);
   if (last <= voyage.tick) return { voyage, groundings: [] };
   const { profile } = ship;
@@ -94,9 +95,9 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
     const before = (tick - 1) * VOYAGE_TICK;
     /** Passos até o próximo segundo cheio: até lá, os controles só trocam entre duas chamadas. */
     const quiet = TICKS - 1 - (tick % TICKS);
-    let stirred = tick % TICKS === 0 || movedSince(controls, before);
+    let stirred = tick % TICKS === 0 || movedSince(controls, before) || (wounds !== undefined && wounds.since >= before);
     if (aground) {
-      ({ course, aground } = struggle({ course, aground }, controls, ship, seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind }));
+      ({ course, aground } = struggle({ course, aground }, controls, ship, seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind, wounds }));
       if (aground) {
         if (!stirred && aground.effort.rate === 0 && isStill(course, time)) tick += quiet;
         continue;
@@ -106,7 +107,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
     }
 
     const due = stirred || isTurning(course, before);
-    if (due) course = obey(course, controls, ship, seabed, time);
+    if (due) course = obey(course, controls, ship, seabed, time, wounds);
     if (isStill(course, time)) {
       if (!due) tick += quiet;
       continue;

@@ -52,3 +52,7 @@ export const BLACK = { every: 5, deep: 0.5 } as const;
 
 /** Parte da velocidade e do giro que o porão cheio tira. */
 export const WATER_DRAG = { speed: 0.5, turn: 0.3 } as const;
+/** Parte da velocidade da roda e do giro do navio que sobra com o timão quebrado. */
+export const BROKEN_HELM = 0.5;
+/** Até onde abre a vela de uma verga quebrada. */
+export const BROKEN_YARD = 0.5;

@@ -3,7 +3,7 @@ import { velocityTo, wrapAngle } from '../sea/wind';
 import type { HullProfile } from '../ships/hull-profile';
 import type { HandlingConfig } from '../ships/types';
 import { freePlaceNear, freeRun, type Contact, type Seabed } from './grounding';
-import { anchorAt, driveAt, isManned, spreadAt, type ShipControls } from './ship-controls';
+import { anchorAt, driveAt, isManned, spreadAt, type ShipControls, type Wounds } from './ship-controls';
 import { atRest, setRate, workAt, type Work, type WorkSpec } from './work';
 
 /**
@@ -63,9 +63,9 @@ interface Push {
 }
 
 /** O que a tripulação pede ao navio encalhado. A âncora vale mais que o vento. `wind` é o rumo para onde ele vai. */
-function pushOf(controls: ShipControls, handling: HandlingConfig, { heading }: ShipPlace, { seaward }: Aground, wind: number, t: number, tick: number): Push {
-  const { x, z } = isKedging(controls, t) ? velocityTo(seaward, -controls.anchor.rate * KEDGE) : velocityTo(wind, spreadAt(controls, t) * SAIL_SPEED);
-  const turn = driveAt(controls, handling, controls.sails.map(() => 0), t).turn * HELM_SHARE;
+function pushOf(controls: ShipControls, handling: HandlingConfig, { heading }: ShipPlace, { seaward }: Aground, wind: number, t: number, tick: number, wounds?: Wounds): Push {
+  const { x, z } = isKedging(controls, t) ? velocityTo(seaward, -controls.anchor.rate * KEDGE) : velocityTo(wind, spreadAt(controls, t, wounds) * SAIL_SPEED);
+  const turn = driveAt(controls, handling, controls.sails.map(() => 0), t, 'home', wounds).turn * HELM_SHARE;
   // Com a proa para a água livre, girar mais só a tiraria de lá.
   return { x, z, turn: Math.abs(wrapAngle(heading - seaward)) <= Math.abs(turn) * tick ? 0 : turn };
 }
@@ -117,7 +117,7 @@ export function struggle(
   controls: ShipControls,
   { handling, profile }: { readonly handling: HandlingConfig; readonly profile: HullProfile },
   seabed: Seabed,
-  { n, tick, stirred, windAt }: { readonly n: number; readonly tick: number; readonly stirred: boolean; readonly windAt: (place: ShipPlace, t: number) => number },
+  { n, tick, stirred, windAt, wounds }: { readonly n: number; readonly tick: number; readonly stirred: boolean; readonly windAt: (place: ShipPlace, t: number) => number; readonly wounds?: Wounds },
 ): Struggle {
   const t = n * tick;
   if (aground.tide !== null) return n < aground.tide ? { course, aground } : { course: haltAt(course, t), aground: null };
@@ -136,7 +136,7 @@ export function struggle(
   }
   if (!moving && !stirred) return { course, aground: next };
 
-  const asked = pushOf(controls, handling, place, aground, windAt(place, t), t, tick);
+  const asked = pushOf(controls, handling, place, aground, windAt(place, t), t, tick, wounds);
   const { x, z, turn } = asked;
   // Se o casco não cabe onde os dois juntos o levariam, vale um só.
   const push = [asked, { x, z, turn: 0 }, { x: 0, z: 0, turn }].find((p) => isPush(p) && seabed.isFree(profile, { x: place.x + p.x * tick, z: place.z + p.z * tick, heading: place.heading + p.turn * tick })) ?? STILL;
