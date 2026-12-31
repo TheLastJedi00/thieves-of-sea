@@ -242,8 +242,8 @@ Só o que se **baixa** conta. Tamanho calculado pelo formato das mensagens do SD
 | Posição de um jogador | 106 |
 | Confirmação de cada escrita própria | 73 |
 | Rota de um navio, com deriva (016) | 244; com encalhe ou choque, 371 |
-| Vela, verga, timão ou âncora | 122 |
-| Tiro | 180 |
+| Vela, verga, timão ou âncora | até 130 |
+| Tiro | 180; com o pavio aceso, 205 |
 | Mãos | 112 |
 | Vida e fôlego | 151 |
 | Dano ao navio (018) | 260 |
