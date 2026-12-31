@@ -123,7 +123,7 @@ Consequências:
 ## Deploy
 
 - `.github/workflows/verificacao.yml` confere cada PR (tipos, build, testes do front em 4 partes, regras e API nos emuladores), sem segredo algum.
-- `.github/workflows/deploy.yml` publica as regras e depois o Hosting: a branch `main` vai para o ambiente `producao` do GitHub, e a `teste`, para o `teste`. A conta de serviço fica no secret `FIREBASE_DEPLOY_ACCOUNT`, nunca em `firebase login:ci`, que está obsoleto. `firebase/deploy-config.mjs` confere a configuração: o que falta pula o deploy com um aviso; o que está errado o reprova.
+- `.github/workflows/deploy.yml` publica as regras e depois o Hosting: a branch `main` vai para o ambiente `producao` do GitHub, e a `teste`, para o `teste`, que ainda não existe: no beta há um projeto só, `gamethievesofsea`. A conta de serviço fica no secret `FIREBASE_DEPLOY_ACCOUNT`, nunca em `firebase login:ci`, que está obsoleto. `firebase/deploy-config.mjs` confere a configuração: o que falta pula o deploy com um aviso; o que está errado o reprova.
 - A versão do `firebase-tools` é fixa e aparece nos dois workflows: mude as duas juntas.
 - **Cabeçalhos do Hosting** (`firebase.json`): a CSP vale só para a página. Endereço externo novo no jogo entra nela, ou o navegador o bloqueia só depois de publicado: `npm run dev` não a usa. O emulador do Hosting ignora os cabeçalhos com `source` no Windows.
 - A Vercel publica `server/` por conta própria: `main` em produção, as demais em prévia (`feat/` e `fix/` não). `build-vercel.mjs` entrega a função já pronta. Não crie `server/vercel.mjs`: a Vercel o lê como configuração.

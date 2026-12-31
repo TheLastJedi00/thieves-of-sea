@@ -45,11 +45,12 @@ Os dois do meio usam as mesmas portas: rode um de cada vez.
 
 ## Como se publica
 
-| Você faz | Regras e jogo (GitHub Actions) | API (Vercel) | Projeto do Firebase |
-|---|---|---|---|
-| Abre um PR | Só confere: tipos, testes e build | Prévia | Teste |
-| Envia à branch `teste` | Publica no ambiente `teste` | Prévia, em endereço fixo | Teste |
-| Faz o merge na `main` | Publica no ambiente `producao` | Produção | Produção |
+| Você faz | Regras e jogo (GitHub Actions) | API (Vercel) |
+|---|---|---|
+| Abre um PR | Só confere: tipos, testes e build | Prévia, sem acesso ao banco |
+| Faz o merge na `main` | Publica | Publica |
+
+O jogo está em beta e usa **um projeto só** no Firebase. Os testes antes do merge rodam nos emuladores.
 
 Enquanto faltar algum segredo ou variável, o deploy **se pula com um aviso** e nada é publicado.
 
@@ -61,9 +62,7 @@ Faça na ordem: cada passo usa algo do anterior.
 
 Nos exemplos, troque `meu-jogo` pelo nome que escolher.
 
-### 1. Dois projetos no Firebase
-
-Faça tudo isto **duas vezes**: uma para teste (`meu-jogo-teste`) e outra para produção (`meu-jogo`).
+### 1. Projeto no Firebase
 
 1. Abra o [console do Firebase](https://console.firebase.google.com) e crie o projeto. Fique no plano **Spark**, o gratuito. O Google Analytics não é preciso.
 2. **Realtime Database > Criar banco de dados**. Local: **Estados Unidos (us-central1)**. Comece no **modo bloqueado**.
@@ -71,9 +70,9 @@ Faça tudo isto **duas vezes**: uma para teste (`meu-jogo-teste`) e outra para p
 4. **Authentication > Método de login**: ative **Anônimo** e **Google**.
 5. **Hosting > Começar**: avance até o fim, sem rodar os comandos que ele mostra.
 6. **Configurações do projeto > Geral > Seus apps**: crie um app da **Web**. Guarde o `firebaseConfig` que aparece: ele vai no passo 5. Se faltar o `databaseURL`, copie-o do topo da página do Realtime Database.
-7. **Authentication > Configurações > Domínios autorizados**: confira se estão lá `meu-jogo.web.app` e `meu-jogo.firebaseapp.com`. Um domínio próprio também entra aqui. No projeto de teste, acrescente `localhost`.
+7. **Authentication > Configurações > Domínios autorizados**: confira se estão lá `meu-jogo.web.app` e `meu-jogo.firebaseapp.com`. Um domínio próprio também entra aqui.
 
-### 2. Conta de serviço de deploy, uma em cada projeto
+### 2. Conta de serviço de deploy
 
 Ela publica as regras e o jogo.
 
@@ -92,7 +91,7 @@ Ela publica as regras e o jogo.
 
 4. Abra a conta criada, vá em **Chaves > Adicionar chave > Criar nova chave > JSON** e guarde o arquivo até o passo 5.
 
-### 3. Conta de serviço da API, uma em cada projeto
+### 3. Conta de serviço da API
 
 Repita o passo 2 com o nome `api` e só estes papéis:
 
@@ -106,60 +105,54 @@ Guarde o JSON até o passo 4.
 
 ### 4. API na Vercel
 
-Um projeto só: a produção usa o Firebase de produção, e as prévias, o de teste.
-
 1. Na [Vercel](https://vercel.com/new), no plano **Hobby**, importe este repositório, com o nome `meu-jogo-api`.
 2. Em **Root Directory**, escolha `server`. Se a pasta ainda não aparece, porque a `main` não a tem, conclua a importação, escreva `server` em **Settings > Build and Deployment > Root Directory** e ignore a primeira publicação.
 3. Ainda em **Root Directory**, deixe ligada a opção de **incluir arquivos de fora da pasta** no build: a API usa código do jogo. O resto da configuração vem de `server/vercel.json`.
-4. Em **Environment Variables**, crie as três variáveis **duas vezes**, uma marcada só como **Production** e outra só como **Preview**. Deixe ligado o acesso às variáveis de sistema (**System Environment Variables**).
+4. Em **Environment Variables**, crie as três variáveis, marcadas só como **Production**. Deixe ligado o acesso às variáveis de sistema (**System Environment Variables**).
 
-   | Variável | Production | Preview |
-   |---|---|---|
-   | `FIREBASE_SERVICE_ACCOUNT` (marque **Sensitive**) | JSON da conta `api` de produção | JSON da conta `api` de teste |
-   | `FIREBASE_DATABASE_URL` | `databaseURL` de produção | `databaseURL` de teste |
-   | `ALLOWED_ORIGINS` | `https://meu-jogo.web.app,https://meu-jogo.firebaseapp.com` | `https://meu-jogo-teste.web.app,https://meu-jogo-teste.firebaseapp.com` |
+   | Variável | Valor |
+   |---|---|
+   | `FIREBASE_SERVICE_ACCOUNT` (marque **Sensitive**) | JSON da conta `api` |
+   | `FIREBASE_DATABASE_URL` | o `databaseURL` do passo 1 |
+   | `ALLOWED_ORIGINS` | `https://meu-jogo.web.app,https://meu-jogo.firebaseapp.com` |
 
-5. Dê um endereço fixo à API de teste: em **Settings > Domains**, acrescente `meu-jogo-api-teste.vercel.app` e ligue-o a **Preview**, com a branch `teste`.
-6. Libere esse endereço: em **Settings > Deployment Protection > Deployment Protection Exceptions**, acrescente `meu-jogo-api-teste.vercel.app`. Sem isto, a Vercel pede login e o jogo de teste não alcança a API.
-7. Variável nova só vale na publicação seguinte. Depois de criá-las, use **Redeploy**.
+5. Variável nova só vale na publicação seguinte. Se a `main` já tem a pasta `server`, use **Redeploy** depois de criá-las.
 
-### 5. Ambientes no GitHub
+### 5. Ambiente no GitHub
 
-No repositório, abra **Settings > Environments** e crie dois ambientes, com estes nomes exatos: `teste` e `producao`. Em cada um:
+No repositório, abra **Settings > Environments** e crie um ambiente com este nome exato: `producao`. Nele:
 
-1. **Deployment branches and tags > Selected branches and tags**: só `teste` no ambiente `teste`, e só `main` no `producao`.
-2. **Environment secrets**: `FIREBASE_DEPLOY_ACCOUNT`, com o conteúdo inteiro do JSON da conta `deploy` daquele projeto.
+1. **Deployment branches and tags > Selected branches and tags**: só `main`.
+2. **Environment secrets**: `FIREBASE_DEPLOY_ACCOUNT`, com o conteúdo inteiro do JSON da conta `deploy`.
 3. **Environment variables**:
 
    | Variável | Valor |
    |---|---|
-   | `FIREBASE_PROJECT_ID` | id do projeto, como `meu-jogo-teste` |
+   | `FIREBASE_PROJECT_ID` | id do projeto, como `meu-jogo` |
    | `VITE_FIREBASE_CONFIG` | o `firebaseConfig` do passo 1, em JSON (abaixo) |
-   | `VITE_API_URL` | `https://meu-jogo-api-teste.vercel.app` em `teste` e `https://meu-jogo-api.vercel.app` em `producao`, sem barra no fim |
+   | `VITE_API_URL` | `https://meu-jogo-api.vercel.app`, sem barra no fim |
 
 O console mostra o `firebaseConfig` como código. Em JSON, as chaves também levam aspas duplas, e não há vírgula depois do último valor:
 
 ```json
-{ "apiKey": "...", "authDomain": "meu-jogo-teste.firebaseapp.com", "databaseURL": "https://meu-jogo-teste-default-rtdb.firebaseio.com", "projectId": "meu-jogo-teste", "appId": "..." }
+{ "apiKey": "...", "authDomain": "meu-jogo.firebaseapp.com", "databaseURL": "https://meu-jogo-default-rtdb.firebaseio.com", "projectId": "meu-jogo", "appId": "..." }
 ```
 
 Estes valores vão dentro do jogo e não são segredo: quem protege os dados são as regras. O arquivo [.env.example](.env.example) lista todas as variáveis.
 
-### 6. Primeira publicação, no teste
+### 6. Primeira publicação
 
-1. Envie a versão a testar à branch `teste`:
-
-   ```bash
-   git push origin HEAD:teste
-   ```
-
+1. Faça o merge na `main`. Ele publica as regras, o jogo e a API.
 2. Em **Actions > Deploy**, veja se a execução terminou sem o aviso **Deploy pulado**. O aviso diz o que falta.
-3. Abra `https://meu-jogo-api-teste.vercel.app/v1/health`. A resposta deve ser parecida com `{"sea":"open","version":1}`.
-4. Abra `https://meu-jogo-teste.web.app` e jogue.
-5. Deu certo? O merge na `main` publica a produção.
+3. Abra `https://meu-jogo-api.vercel.app/v1/health`. A resposta deve ser parecida com `{"sea":"open","version":1}`.
+4. Abra `https://meu-jogo.web.app` e jogue.
 
 Depois de criar o que faltava, use **Re-run jobs** na execução pulada.
 
 ### 7. Recomendado: proteger a `main`
 
 Em **Settings > Rules > Rulesets**, exija PR na `main` e, como verificações obrigatórias, **Tipos e build**, as quatro de **Testes do front** e **Regras e API**.
+
+### Depois do beta: um projeto só para testes
+
+Repita os passos 1 a 3 num segundo projeto e crie no GitHub o ambiente `teste`, restrito à branch `teste`, com os valores dele. A partir daí, `git push origin HEAD:teste` publica nesse projeto. A API de teste também precisa de um endereço próprio na Vercel, com as variáveis do segundo projeto em **Preview**.
