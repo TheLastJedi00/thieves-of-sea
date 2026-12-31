@@ -288,7 +288,7 @@ stage.onUpdate((dt) => {
     const { reading } = deckhand.operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const loads = freight?.look(decks, (x, z, t) => waterAt(x, z, t), now);
+    const loads = freight?.look(fleet.ships.filter(({ flood }) => now < (flood?.spillsAt ?? Infinity)), (x, z, t) => waterAt(x, z, t), now);
     const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: freight?.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt, adrift });
     hands = turn.actions;
     if (turn.fate === 'died') deckhand.fallDead(own, now);
@@ -516,7 +516,7 @@ async function sailAlone(id: string): Promise<void> {
     if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
   });
   flooding = new Flooding(wounds, ocean.ripples);
-  shipwreck = new Shipwreck({ player, deckhand, wounds, bench, moved: relocate, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
+  shipwreck = new Shipwreck({ player, deckhand, wounds, bench, freight: () => freight, moved: relocate, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
   repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls), jolt: (strength) => battle.jolt(strength, clock.now()) });
 }
 

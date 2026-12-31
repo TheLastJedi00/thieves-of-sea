@@ -7,6 +7,7 @@ import type { Item } from '../items/items';
 import { abandon, type Sea } from '../player/abandon';
 import type { ShipPlace } from '../sea/ship-motion';
 import { hullOf } from './flooding';
+import type { Freight } from './freight';
 import type { Seafarer } from './seafarer';
 import type { SoloBench } from './solo-bench';
 import type { SoloDamage } from './solo-damage';
@@ -24,6 +25,7 @@ export interface WreckPort extends Sea {
   readonly deckhand: { readonly grip: { readonly item: Item | null }; letGo(): void };
   readonly wounds: Pick<SoloDamage, 'renew' | 'endTruce'>;
   readonly bench: Pick<SoloBench, 'renew'>;
+  readonly freight: () => Pick<Freight, 'spill' | 'letGo'> | null;
   /** O jogador vai para longe: o que voava e as ilhas dali ficam para trás. */
   moved(): void;
   announce(text: string, seconds: number): void;
@@ -77,6 +79,7 @@ export class Shipwreck {
     const truce = inTruce(own.damage, t);
     if (this.truce && !truce && t < sunk) this.port.announce('Fim da trégua', 3);
     this.truce = truce;
+    for (const each of ships) if (t >= sinksAt(each)) this.port.freight()?.spill(each, t);
     const ship = ships.find((it) => it === player.deck);
     if (!ship || t < sinksAt(ship)) return;
     const { data, frame } = ship;
@@ -99,9 +102,11 @@ export class Shipwreck {
 
   /** O navio voltou: quem estava nele ou na água por perto aparece no convés. */
   private welcome(own: Vessel, t: number): void {
-    const { player, groundAt, moved, announce } = this.port;
+    const { player, freight, groundAt, moved, announce } = this.port;
     const { survival } = player;
     if (!survival.dead && isRescued(player.body, own.frame.id, this.wreck!, groundAt)) {
+      // A carga não volta com ninguém.
+      freight()?.letGo(t);
       moved();
       survival.vitals = revived(survival.vitals, t);
       toHelm(player, own, t);

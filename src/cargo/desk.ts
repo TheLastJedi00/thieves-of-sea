@@ -1,4 +1,5 @@
 import { add, fulfil, settle, type Cargo, type CargoOrder } from './cargo';
+import { spill, type Spilling } from './spill';
 
 /**
  * De onde se lê a carga do mapa e a quem se pede para mexer nela. Hoje só há a de quem está sozinho; em rede, a sessão
@@ -11,6 +12,8 @@ export interface CargoDesk {
   readonly all: readonly Cargo[];
   /** `false`: alguém chegou antes, ou o lugar está ocupado. */
   ask(order: CargoOrder): Promise<boolean>;
+  /** Solta o que há num navio que afunda. Só muda o que está nele: pode ser chamada a cada quadro. */
+  spill(wreck: Spilling): void;
 }
 
 /** A carga de quem está sozinho, na memória. */
@@ -26,6 +29,11 @@ export class LocalCargoDesk implements CargoDesk {
 
   async ask(order: CargoOrder): Promise<boolean> {
     return this.accept(fulfil(this.list, order, this.now()));
+  }
+
+  spill(wreck: Spilling): void {
+    const now = this.now();
+    this.list = spill(this.list, wreck, now);
   }
 
   /** Põe no mapa um volume que ninguém trouxe: o painel de desenvolvimento. */

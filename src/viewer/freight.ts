@@ -10,10 +10,12 @@ import type { Fate } from '../player/survival';
 import type { Station } from '../player/targeting';
 import type { WaterAt } from '../player/water';
 import { lampAt } from '../ships/lamp-at';
+import { terrainAt } from '../world/land';
 import { landSpace } from '../world/land-space';
 import { carriedPose, restingPose, type Carrier } from './cargo-poses';
 import { CargoView, type Load } from './cargo-view';
 import type { Deck, Seafarer } from './seafarer';
+import { placeOf, sinksAt, type Vessel } from './vessel';
 
 /** Tempo em que um volume vai de um lugar a outro, em segundos, e a distância a partir da qual ele só aparece lá, em metros. */
 const HANDOVER = 0.25;
@@ -92,6 +94,19 @@ export class Freight {
     }
     const { order, refusal } = askCargo(desk.all, porter, target, actions, free, around, t);
     if (refusal) this.announce(refusal);
+    if (order) this.ask(order);
+  }
+
+  /** O que `ship`, que afunda, levava. */
+  spill(ship: Vessel, t: number): void {
+    const { desk, player } = this;
+    desk.spill({ ship: ship.frame.id, aboard: player.deck === ship ? [desk.me] : [], ...placeOf(ship, t), sinksAt: sinksAt(ship), groundAt: terrainAt });
+  }
+
+  /** Larga o volume onde o jogador está: ele vai para longe sem ele. */
+  letGo(t: number): void {
+    const { desk, player, around } = this;
+    const order = abandon(desk.all, { me: desk.me, body: player.body, room: player.room }, around, t);
     if (order) this.ask(order);
   }
 

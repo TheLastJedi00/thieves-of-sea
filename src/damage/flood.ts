@@ -10,9 +10,10 @@ export interface Flood {
   readonly damage: ShipDamage;
   /** Instante em que a água apaga o fogão, se nada mudar no dano. `Infinity`: não apaga. */
   readonly fireOutAt: number;
-  /** Instantes do naufrágio, `Infinity` se a água não sobe: porão cheio; hora de sair dele; nada mais à vista. */
+  /** Instantes do naufrágio, `Infinity` se a água não sobe: porão cheio; hora de sair dele; a carga se solta; nada mais à vista. */
   readonly sinksAt: number;
   readonly leaveAt: number;
+  readonly spillsAt: number;
   readonly goneAt: number;
   /** O navio que o mar deixaria em `pose`, com a água que leva em `t`: o calado e, afundando, a descida. */
   carry(pose: ShipPose, t: number): ShipPose;
@@ -56,6 +57,7 @@ export function floodOf(damage: ShipDamage, hull: DamagedHull, floor: number, be
     damage,
     sinksAt: sinks,
     leaveAt: sinks + STAGES.leave,
+    spillsAt: sinks + STAGES.tilted,
     goneAt: sinks + STAGES.gone,
     carry: (pose, t) => {
       const y = pose.y - draughtAt(t);

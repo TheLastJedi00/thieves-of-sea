@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from 'three';
+import { PerspectiveCamera, Scene } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { STAGES } from '../damage/sinking';
 import { fullStock, type Item } from '../items/items';
@@ -17,6 +17,8 @@ import type { ShipUserData } from '../ships/build-ship';
 import { WorldFixtures } from '../world/fixtures';
 import { terrainAt } from '../world/land';
 import { bodyAt } from './first-person';
+import { LocalCargoDesk } from '../cargo/desk';
+import { Freight } from './freight';
 import { Flooding } from './flooding';
 import { Seafarer } from './seafarer';
 import { Shipwreck } from './shipwreck';
@@ -35,6 +37,7 @@ function sinking(index: number, others: Vessel[] = []) {
   const [config, object] = [SHIPS[index], objects.get(index)!];
   const { parts, guns } = object.userData as ShipUserData;
   const own: Vessel = createVessel(object, config, 0, false, freshState(config, { lamps: parts.lamps.spots, guns }, { x: 1500, z: 1500, heading: 0.7 }, T), () => SEA);
+  let t = T;
   const wounds = new SoloDamage(own, () => own);
   const flooding = new Flooding(wounds, createWaterUniforms());
   const player = new Seafarer(new PerspectiveCamera(), new WorldFixtures([]));
@@ -44,9 +47,10 @@ function sinking(index: number, others: Vessel[] = []) {
   /** O que o banco devolve no quadro seguinte. */
   let fresh: Partial<Vessel> | null = null;
   const bench = { renew: (state: Pick<Vessel, 'controls' | 'voyage' | 'gear'>) => void (fresh = state) };
-  const wreck = new Shipwreck({ player, deckhand, wounds, bench, moved, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
+  const desk = new LocalCargoDesk(() => t);
+  const freight = new Freight(new Scene(), desk, player, () => {});
+  const wreck = new Shipwreck({ player, deckhand, wounds, bench, freight: () => freight, moved, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
   wounds.fill(own, 1, T);
-  let t = T;
   const step = (): void => {
     t += 1 / FPS;
     if (fresh) Object.assign(own, fresh);
@@ -56,6 +60,7 @@ function sinking(index: number, others: Vessel[] = []) {
     floatVessel(own, t);
     wreck.update(own, [own], t);
     const decks = [own].filter((ship) => t < (ship.flood?.leaveAt ?? Infinity) || ship === player.deck);
+    freight.look([own].filter(({ flood }) => t < (flood?.spillsAt ?? Infinity)), waterAt, t);
     player.update({ t, dt: 1 / FPS, read: NO_INPUT, look: NO_LOOK, post: null, burden: 'free', own, decks, fought: false, waterAt, adrift: t >= sinksAt(own) });
   };
   const run = (until: number, each: () => void = () => {}): void => {
@@ -64,7 +69,7 @@ function sinking(index: number, others: Vessel[] = []) {
       each();
     }
   };
-  return { own, player, wounds, deckhand, wreck, letGo, moved, said, run, now: () => t };
+  return { own, player, desk, wounds, deckhand, wreck, letGo, moved, said, run, now: () => t };
 }
 
 describe('naufrágio com o jogador a bordo', () => {
@@ -191,5 +196,30 @@ describe('volta do navio', () => {
     run(STAGES.back + 5.2);
     expect(inTruce(own.damage, now())).toBe(false);
     expect(said.at(-1)).toBe('Fim da trégua');
+  });
+});
+
+describe('carga do navio que afunda', () => {
+  it.each(SHIPS.map(({ name }, i) => [name, i] as const))('%s: a dos lugares e a das mãos boiam, e nada volta com o navio', async (_name, index) => {
+    const { own, player, desk, run, now } = sinking(index);
+    const spots = own.data.cargoSpots.length;
+    own.data.cargoSpots.forEach((_, spot) => desk.add({ id: `guardada:${spot}`, kind: 'crate', at: { in: 'ship', ship: own.frame.id, spot } }));
+    desk.add({ id: 'nas mãos', kind: 'crate', at: { in: 'hands', player: desk.me } });
+    const count = (where: string) => desk.all.filter(({ at }) => at.in === where).length;
+    run(STAGES.leave - 0.1);
+    expect([count('ship'), count('hands')]).toEqual([spots, 1]);
+    run(STAGES.leave + 0.1);
+    expect([count('ship'), count('hands'), count('water')]).toEqual([spots, 0, 1]);
+    run(STAGES.gone);
+    expect(count('water')).toBe(spots + 1);
+    // O que se pega na água fica nela quando o jogador volta com o navio.
+    await desk.ask({ kind: 'take', id: 'guardada:0', player: desk.me });
+    expect(count('hands')).toBe(1);
+    run(STAGES.back + 1);
+    await Promise.resolve();
+    expect(player.deck).toBe(own);
+    expect([count('ship'), count('hands'), count('water')]).toEqual([0, 0, spots + 1]);
+    expect(new Set(desk.all.map(({ id }) => id)).size).toBe(spots + 1);
+    expect(now()).toBeGreaterThan(T);
   });
 });
