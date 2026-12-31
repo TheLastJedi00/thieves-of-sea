@@ -172,6 +172,53 @@ body {
   }
 }
 
+/* Tela cheia: abaixo de Opções, onde ele existe, e acima das telas de entrada. */
+.fullscreen {
+  position: absolute;
+  top: max(12px, var(--safe-top));
+  left: max(12px, var(--safe-left));
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  padding: 7px;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.fullscreen path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+@media (max-width: 600px), (max-height: 480px) {
+  .fullscreen {
+    top: calc(max(12px, var(--safe-top)) + 56px);
+  }
+
+  .hud-open ~ .fullscreen {
+    display: none;
+  }
+
+  /* Sem Opções à vista, o lugar é dele. */
+  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .fullscreen {
+    display: block;
+    top: max(12px, var(--safe-top));
+  }
+}
+
+/* Deitado, a folha das telas de entrada ocupa a esquerda. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .fullscreen {
+    inset: auto max(8px, var(--safe-right)) max(12px, var(--safe-bottom)) auto;
+  }
+}
+
 /* Mira, aviso de ação e indicador do timão. */
 .interaction {
   position: absolute;
