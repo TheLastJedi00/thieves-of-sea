@@ -185,7 +185,11 @@ function hear(event: SessionEvent): void {
   const { own } = fleet;
   if (!own) return;
   if (event.kind === 'grounding') {
-    if (player.deck === own) battle.jolt(event.shock.strength, event.shock.t);
+    const { shock } = event;
+    const aboard = player.deck === own;
+    if (shock.kind !== 'ship') return void (aboard && battle.jolt(shock.strength, shock.t));
+    battle.ram(fighting(own), shock, aboard);
+    if (aboard && shock.jolt! >= 1) interaction.announce('Batemos noutro navio!', clock.now(), 3);
   } else if (event.kind === 'burst') {
     const ship = fleet.at(event.slot);
     if (ship) battle.burst(fighting(ship), event.gun, event.t, player.deck === ship ? player.room : null);
@@ -235,6 +239,7 @@ stage.onUpdate((dt) => {
   quality.frame((frame - lastFrame) / 1000);
   lastFrame = frame;
   const { session } = boarding;
+  dev?.sail(now);
   fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
@@ -432,7 +437,7 @@ async function sailAlone(id: string): Promise<void> {
   // Fica fora do começo, que só desenha o navio parado.
   const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
-  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED }, server);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, company: dev ? () => dev.company : undefined }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);

@@ -1,4 +1,5 @@
 import { changeHour } from '../atmosphere/day';
+import { companyOf } from '../controls/alongside';
 import { SEABED } from '../controls/grounding';
 import { postpone, startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
@@ -19,6 +20,7 @@ import { deathNotice } from '../crew/notices';
 import type { Battle } from './battle';
 import type { Company } from './company';
 import type { Deckhand } from './deckhand';
+import { neighbourOf, orderRival, rivalAt, sailRival, type Approach } from './dev-rival';
 import type { DevHooks } from './dev-panel';
 import type { Fleet } from './fleet';
 import { HullProbes } from './hull-probes';
@@ -75,6 +77,9 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   };
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
+  /** Navio que se conduz contra o do jogador, e de onde ele vem. */
+  let rival: ShipState | null = null;
+  let approach: Approach = 'side';
   let lit = true;
   const rehearsal = new Rehearsal();
   const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
@@ -87,7 +92,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     return company;
   };
   const showStranger = (): void => {
-    if (stranger || rehearsal.cast !== 'none') void ready();
+    if (stranger || rival || rehearsal.cast !== 'none') void ready();
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
   };
   /** Leva o navio do jogador a `place`, com ele a bordo. */
@@ -98,13 +103,44 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     const voyage = startVoyage(place, t);
     bench.sail({ ...voyage, course: { ...voyage.course, fromSpeed: speed, speed } });
   });
+  const launch = (ship: ShipState['ship'] | null): void => {
+    const { own } = fleet;
+    if (!own) return;
+    const now = clock.now();
+    rival = ship && rivalAt(ship, approach, placeOf(own, now), own.data.profile, now);
+    showStranger();
+  };
+  /** O navio do jogador e o de teste, como o rival os encontra. */
+  const facing = () => {
+    const { own } = fleet;
+    return [...(own ? [{ id: String(own.slot), voyage: own.voyage, controls: own.controls, profile: own.data.profile }] : []), ...(stranger ? [neighbourOf(stranger)] : [])];
+  };
+  hud.stats.setLine('ram', () => {
+    const shock = fleet.own?.voyage.touches?.find((touch) => touch.shock)?.shock;
+    return shock ? `Choque a ${shock.speed.toFixed(1)} m/s` : '';
+  });
   return {
+    rival: launch,
+    approach: (from) => {
+      approach = from;
+      if (rival) launch(rival.ship);
+    },
+    order: (order) => {
+      if (rival) rival = orderRival(rival, order, clock.now());
+    },
+    sail: (t) => {
+      if (rival) rival = sailRival(rival, facing(), t);
+    },
+    get company() {
+      return rival || stranger ? companyOf(String(fleet.own?.slot ?? 0), [rival, stranger].flatMap((ship) => (ship ? [neighbourOf(ship)] : []))) : undefined;
+    },
     get traffic() {
       const current = session();
       return current && current.status !== 'alone' ? current.traffic : null;
     },
     get ships() {
-      return stranger ? [stranger] : rehearsal.ships;
+      const others = stranger ? [stranger] : rehearsal.ships;
+      return rival ? [...others.filter(({ slot }) => slot !== rival!.slot), rival] : others;
     },
     help: (count) => {
       if (solo()) onBench((bench) => bench.help(count, deckhand.hand));
@@ -133,6 +169,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       battle.reset();
       skip(minutes * 60_000);
       for (const ship of fleet.others) ship.voyage = postpone(ship.voyage, minutes * 60);
+      rival &&= { ...rival, voyage: postpone(rival.voyage, minutes * 60) };
       bench.sail(postpone(own.voyage, minutes * 60));
     }),
     testShip: (distance) => {

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { anchored, FLEET, known, NOW, sailing, SHELF, together } from './ram-suite';
+import { companyOf } from './alongside';
 import { advance } from './voyage';
 
 it('com quatro navios juntos, um passo da colisão custa até 0,1 ms', () => {
@@ -12,7 +13,7 @@ it('com quatro navios juntos, um passo da colisão custa até 0,1 ms', () => {
   while ((fleet[0].voyage.touches ?? []).filter(({ near }) => near).length < 3 && end < NOW + 15) together(fleet, (end += 0.1), SHELF);
   const [me, ...others] = fleet;
   expect(me.voyage.touches!.length).toBe(3);
-  const company = { id: '0', others: others.map(known) };
+  const company = companyOf('0', others.map(known));
   const TICKS = 40;
   const time = (among?: typeof company): number =>
     Math.min(...Array.from({ length: 60 }, () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { courseAt } from '../sea/ship-motion';
 import { lot, seedOf } from '../world/random';
 import { DEEP, each, FLEET, gapOf, known, NOW, off, placeAt, sailing, together, type Sailing } from './ram-suite';
-import { encounter } from './alongside';
+import { companyOf, encounter } from './alongside';
 import { steer } from './ship-controls';
 import { advance } from './voyage';
 
@@ -34,8 +34,8 @@ describe.each([0, 1, 2].flatMap((a) => [0, 1, 2].filter((b) => b >= a).map((b) =
       const [one, two] = pair;
       const [forOne, forTwo] = [known(two), known(one)];
       const [mine, his] = [
-        advance(one.voyage, one.controls, one.ship, t + 0.8, DEEP, undefined, { id: '0', others: [forOne] }),
-        advance(two.voyage, two.controls, two.ship, t + 0.8, DEEP, undefined, { id: '1', others: [forTwo] }),
+        advance(one.voyage, one.controls, one.ship, t + 0.8, DEEP, undefined, companyOf('0', [forOne])),
+        advance(two.voyage, two.controls, two.ship, t + 0.8, DEEP, undefined, companyOf('1', [forTwo])),
       ];
       expect(mine.groundings.length, `${n}`).toBe(his.groundings.length);
       // Nem cada lado com o que adivinhou do outro, nem um com o outro, se sobrepõem.
@@ -88,14 +88,14 @@ it('um raspão visto por um só lado vale para os dois, uma vez', () => {
   const one = sailing('0', FLEET[0], { x: 9.5, z: 18, heading: -0.2 }, 7, 1);
   const two = sailing('1', FLEET[2], { x: 0, z: 0, heading: 0 }, 0, 0);
   const wide = { ...known(one), voyage: { ...one.voyage, course: { ...one.voyage.course, x: 11.5 } } };
-  const others = { id: '1', others: [wide] };
-  const seen = advance(one.voyage, one.controls, one.ship, NOW + 4, DEEP, undefined, { id: '0', others: [known(two)] });
+  const others = companyOf('1', [wide]);
+  const seen = advance(one.voyage, one.controls, one.ship, NOW + 4, DEEP, undefined, companyOf('0', [known(two)]));
   const [shock] = seen.groundings;
   expect(advance(two.voyage, two.controls, two.ship, NOW + 4, DEEP, undefined, others).groundings).toEqual([]);
   // Agora chega a rota dele, com o choque.
   const at = Math.floor((shock.t - NOW) * 20) / 20 + 0.3;
-  const before = advance(one.voyage, one.controls, one.ship, NOW + at, DEEP, undefined, { id: '0', others: [known(two)] });
-  const told = { id: '1', others: [{ ...known(one), voyage: before.voyage }] };
+  const before = advance(one.voyage, one.controls, one.ship, NOW + at, DEEP, undefined, companyOf('0', [known(two)]));
+  const told = companyOf('1', [{ ...known(one), voyage: before.voyage }]);
   const first = advance(advance(two.voyage, two.controls, two.ship, NOW + at, DEEP, undefined, others).voyage, two.controls, two.ship, NOW + at + 0.1, DEEP, undefined, told);
   expect(first.groundings).toHaveLength(1);
   const [mirror] = first.groundings;
@@ -123,7 +123,7 @@ it('um navio que segue a rota sem ninguém não prende o outro', () => {
     // O segundo nunca responde: a rota dele continua por dentro do primeiro.
     const one = sailing('0', FLEET[a], { x: 0, z: 0, heading: 0 }, 0, 0);
     const ghost = sailing('1', FLEET[b], { x: -40, z: 0, heading: Math.PI / 2 }, 3, 1);
-    const company = { id: '0', others: [known(ghost)] };
+    const company = companyOf('0', [known(ghost)]);
     const { voyage, groundings } = advance(one.voyage, one.controls, one.ship, NOW + 60, DEEP, undefined, company);
     expect(groundings.length).toBeGreaterThan(0);
     expect(voyage.touches).toBeUndefined();

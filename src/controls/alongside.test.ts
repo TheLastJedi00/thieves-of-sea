@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { courseAt } from '../sea/ship-motion';
 import { anchored, DEEP, FLEET, gapOf, known, NOW, off, placeAt, sailing, SHELF, together, type Sailing } from './ram-suite';
+import { companyOf } from './alongside';
 import { steer } from './ship-controls';
 import { advance, VOYAGE_TICK } from './voyage';
 import { underSail } from './arrival-suite';
@@ -119,11 +120,11 @@ it('a mesma rota a qualquer taxa de quadros, contra um navio parado e contra um 
         const groundings = [];
         const end = NOW + 20;
         for (let frame = 1; frame <= 20 * fps; frame++) {
-          const passage = advance(voyage, one.controls, one.ship, Math.min(NOW + frame / fps, end), DEEP, undefined, { id: '0', others: [other] });
+          const passage = advance(voyage, one.controls, one.ship, Math.min(NOW + frame / fps, end), DEEP, undefined, companyOf('0', [other]));
           voyage = passage.voyage;
           groundings.push(...passage.groundings);
         }
-        const passage = advance(voyage, one.controls, one.ship, end, DEEP, undefined, { id: '0', others: [other] });
+        const passage = advance(voyage, one.controls, one.ship, end, DEEP, undefined, companyOf('0', [other]));
         return { voyage: passage.voyage, groundings: [...groundings, ...passage.groundings] };
       });
       if (speed === 0) expect(plays[0].groundings.length).toBeGreaterThan(0);
@@ -138,8 +139,8 @@ it('sem navio por perto, a rota sai idêntica', () => {
     const start = sailing('0', ship, { x: 0, z: 0, heading: 0 }, 0, 1).voyage;
     const far = known(sailing('1', GALLEON, { x: 3000, z: 0, heading: 0 }, 5, 1));
     const alone = advance(start, controls, ship, NOW + 100, DEEP);
-    expect(advance(start, controls, ship, NOW + 100, DEEP, undefined, { id: '0', others: [] })).toEqual(alone);
-    expect(advance(start, controls, ship, NOW + 100, DEEP, undefined, { id: '0', others: [far] })).toEqual(alone);
+    expect(advance(start, controls, ship, NOW + 100, DEEP, undefined, companyOf('0', []))).toEqual(alone);
+    expect(advance(start, controls, ship, NOW + 100, DEEP, undefined, companyOf('0', [far]))).toEqual(alone);
     expect(courseAt(alone.voyage.course, NOW + 100)).not.toEqual(courseAt(start.course, NOW));
   }
   expect(VOYAGE_TICK).toBe(0.05);

@@ -4,7 +4,7 @@ import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { velocityTo, wrapAngle } from '../sea/wind';
 import { lot, seedOf } from '../world/random';
 import { FLEET, underSail, underWay, type TestShip } from './arrival-suite';
-import type { Neighbour } from './alongside';
+import { companyOf, type Neighbour } from './alongside';
 import { seabedOf, type Grounding, type Seabed } from './grounding';
 import { anchorAt, dropAnchor, raiseAnchor, steer, type ShipControls } from './ship-controls';
 import { advance, startVoyage, VOYAGE_TICK, type Voyage } from './voyage';
@@ -39,7 +39,7 @@ export function together(fleet: readonly Sailing[], t: number, seabed: Seabed = 
     // No meio do passo, para o arredondamento não o perder.
     const time = (tick + 0.5) * VOYAGE_TICK;
     fleet.forEach((it, i) => {
-      const { voyage, groundings } = advance(it.voyage, it.controls, it.ship, time, seabed, undefined, { id: it.id, others: seen.filter((_, k) => k !== i) });
+      const { voyage, groundings } = advance(it.voyage, it.controls, it.ship, time, seabed, undefined, companyOf(it.id, seen.filter((_, k) => k !== i)));
       it.voyage = voyage;
       it.groundings.push(...groundings);
     });
@@ -54,7 +54,7 @@ export function each(fleet: readonly Sailing[], t: number, delay: number, seabed
   for (let tick = Math.min(...fleet.map(({ voyage }) => voyage.tick)) + 1; tick <= last; tick++) {
     const seen = sent[Math.max(0, sent.length - 1 - delay)];
     fleet.forEach((it, i) => {
-      const { voyage, groundings } = advance(it.voyage, it.controls, it.ship, (tick + 0.5) * VOYAGE_TICK, seabed, undefined, { id: it.id, others: seen.filter((_, k) => k !== i) });
+      const { voyage, groundings } = advance(it.voyage, it.controls, it.ship, (tick + 0.5) * VOYAGE_TICK, seabed, undefined, companyOf(it.id, seen.filter((_, k) => k !== i)));
       it.voyage = voyage;
       it.groundings.push(...groundings);
     });

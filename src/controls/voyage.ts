@@ -3,7 +3,7 @@ import { changeDrift, changeSpeed, changeTurn, courseAt, haltAt, isTurning, topS
 import { velocityTo, windHeading } from '../sea/wind';
 import type { HullProfile } from '../ships/hull-profile';
 import type { MastConfig, ShipConfig } from '../ships/types';
-import { fenced, meet, type Ask, type Company, type Touch } from './alongside';
+import type { Ask, Company, Touch } from './alongside';
 import { isStill, runAground, struggle, type Aground } from './aground';
 import { settle, type Seat } from './seat';
 import { SEABED, shockOf, type Grounding, type Seabed } from './grounding';
@@ -114,7 +114,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
     const quiet = Math.max(0, Math.min(TICKS - 1 - (tick % TICKS), watch - tick - 1));
     let stirred = isStirred(tick);
     if (aground) {
-      ({ course, aground } = struggle({ course, aground }, controls, ship, watch <= tick ? fenced(seabed, profile, courseAt(course, time), company!, touches ?? [], time) : seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind, wounds }));
+      ({ course, aground } = struggle({ course, aground }, controls, ship, watch <= tick ? company!.fenced(seabed, profile, courseAt(course, time), company!, touches ?? [], time) : seabed, { n: tick, tick: VOYAGE_TICK, stirred, windAt: steppedWind, wounds }));
       if (aground) {
         if (!stirred && aground.effort.rate === 0 && isStill(course, time)) tick += quiet;
         return;
@@ -162,7 +162,7 @@ export function advance(voyage: Voyage, controls: ShipControls, ship: SailingShi
       obey: (from: ShipCourse, ask: Ask) => obey(from, ask, time),
     };
     const was = course;
-    const met = meet({ course, tick, aground, ...(touches ? { touches } : {}) }, company!, seabed, steering, tick);
+    const met = company!.meet({ course, tick, aground, ...(touches ? { touches } : {}) }, company!, seabed, steering, tick);
     ({ course, watch } = met);
     touches = met.touches.length > 0 ? met.touches : undefined;
     groundings.push(...met.groundings);

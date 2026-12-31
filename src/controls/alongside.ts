@@ -22,7 +22,14 @@ export interface Neighbour {
 export interface Company {
   readonly id: string;
   readonly others: readonly Neighbour[];
+  /** A conta da colisão vem junto, para o começo do jogo, sem mais ninguém no mapa, não a baixar. */
+  readonly meet: typeof meet;
+  readonly fenced: typeof fenced;
+  readonly amid: typeof amid;
 }
+type Around = Pick<Company, 'id' | 'others'>;
+
+export const companyOf = (id: string, others: readonly Neighbour[]): Company => ({ id, others, meet, fenced, amid });
 
 interface Flat {
   readonly x: number;
@@ -60,8 +67,8 @@ const STEP = 1 / 20;
 const SECOND = 20;
 /** Velocidade com que o par se afasta, em m/s; a água que sobra entre os dois, e aquela em que deixam de estar encostados, em metros. */
 const PUSH = 1;
-export const SPARE = 0.5;
-export const CLEAR = 1;
+const SPARE = 0.5;
+const CLEAR = 1;
 /** Parte da velocidade ao longo do casco que o choque deixa, e do giro com que o timão responde encostado. */
 const GLIDE = 0.8;
 const HELM_SHARE = 1 / 3;
@@ -151,7 +158,7 @@ const isHeld = ({ aground }: Pick<Voyage, 'aground'>, controls: ShipControls, { 
   aground !== null || anchorGrip(controls, -terrainAt(x, z), t) === 'hold';
 
 /** O mar com os cascos dos outros em volta: um navio encalhado não se arrasta para dentro deles. Os que já se sobrepõem não contam. */
-export function fenced(seabed: Seabed, hull: HullProfile, place: ShipPlace, { id, others }: Company, touches: readonly Touch[], t: number): Seabed {
+export function fenced(seabed: Seabed, hull: HullProfile, place: ShipPlace, { id, others }: Around, touches: readonly Touch[], t: number): Seabed {
   const hulls = others
     .map((other) => ({ other, there: courseAt(other.voyage.course, t) }))
     .filter(({ other, there }) => Math.hypot(there.x - place.x, there.z - place.z) < hull.radius + other.profile.radius + CLEAR && !touches.some((touch) => touch.other === other.id && touch.off) && meeting(id, hull, place, other, there).gap > 0);
@@ -160,7 +167,7 @@ export function fenced(seabed: Seabed, hull: HullProfile, place: ShipPlace, { id
 }
 
 /** O mar com os cascos dos outros onde estão em `t`: um navio que volta não aparece dentro deles. */
-export function amid(seabed: Seabed, { id, others }: Company, t: number): Seabed {
+export function amid(seabed: Seabed, { id, others }: Around, t: number): Seabed {
   const hulls = others.map((other) => ({ other, there: courseAt(other.voyage.course, t) }));
   return { ...seabed, isFree: (hull, at, room = 0) => seabed.isFree(hull, at, room) && hulls.every(({ other, there }) => meeting(id, hull, at, other, there).gap > room) };
 }
@@ -185,7 +192,7 @@ export interface Steering {
 }
 
 /** Um passo do relógio, o de número `n`, com os outros navios por perto, depois do contato com o fundo. */
-export function meet({ course, aground, touches = [] }: Voyage, { id, others }: Company, seabed: Seabed, ship: Steering, n: number): Meet {
+export function meet({ course, aground, touches = [] }: Voyage, { id, others }: Around, seabed: Seabed, ship: Steering, n: number): Meet {
   const t = n * STEP;
   const next = t + STEP;
   const { profile, controls } = ship;

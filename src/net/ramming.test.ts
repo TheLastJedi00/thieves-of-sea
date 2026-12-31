@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { companyOf } from '../controls/alongside';
 import { DEEP, FLEET, gapOf, known, NOW, placeAt, sailing, type Sailing } from '../controls/ram-suite';
 import { dropAnchor } from '../controls/ship-controls';
 import { advance } from '../controls/voyage';
@@ -21,7 +22,7 @@ describe('quem assume um navio que tocou noutro', () => {
   it('refaz os passos, com o choque, em vez de seguir a rota por dentro do casco', () => {
     const it = lone();
     const t = NOW + 10;
-    const company = { id: '0', others: [wall] };
+    const company = companyOf('0', [wall]);
     const taken = takeOver(it.voyage, it.controls, it.ship, t, DEEP, company);
     const { voyage, groundings } = advance(taken, it.controls, it.ship, t, DEEP, undefined, company);
     expect(groundings).toHaveLength(1);
@@ -29,7 +30,7 @@ describe('quem assume um navio que tocou noutro', () => {
     const after = { ...it, voyage };
     expect(apart({ plan: SLOOP.profile.plan, place: placeAt(after, t) }, { plan: GALLEON.profile.plan, place: courseAt(wall.voyage.course, t) }).gap).toBeGreaterThan(0);
     // Sem o outro no caminho, segue de onde se via.
-    const away = { id: '0', others: [known(sailing('1', GALLEON, { x: 200, z: 0, heading: 0 }, 0, 0))] };
+    const away = companyOf('0', [known(sailing('1', GALLEON, { x: 200, z: 0, heading: 0 }, 0, 0))]);
     expect(courseAt(takeOver(it.voyage, it.controls, it.ship, t, DEEP, away).course, t)).toEqual(courseAt(it.voyage.course, t));
     expect(takeOver(it.voyage, it.controls, it.ship, t, DEEP, away)).toEqual(takeOver(it.voyage, it.controls, it.ship, t, DEEP));
   });
@@ -42,7 +43,7 @@ describe('quem assume um navio que tocou noutro', () => {
       const seen = courseAt(layUp(voyage, controls, ship, gone, back, DEEP).voyage.course, back);
       const parked = known(sailing('2', GALLEON, { x: seen.x + 2, z: seen.z, heading: 1 }, 0, 0, back));
       for (const others of [[parked], [parked, wall]]) {
-        const rest = layUp(voyage, controls, ship, gone, back, DEEP, { id: '0', others });
+        const rest = layUp(voyage, controls, ship, gone, back, DEEP, companyOf('0', others));
         for (const other of others) expect(gapOf({ ...it, voyage: rest.voyage }, { ...it, ship: GALLEON, voyage: other.voyage }, back)).toBeGreaterThanOrEqual(0.5);
         expect(rest.controls.sails.every(({ value }) => value === 0)).toBe(true);
       }
@@ -57,10 +58,10 @@ describe('dois responsáveis, no transporte em memória', () => {
       { ship: 'brigantine', crew: 1, place: { ...OPEN, heading: Math.PI / 2 } },
     ]);
     const [a, b] = fleet.sailors;
-    const company = (me: typeof a) => () => ({
-      id: String(me.slot),
-      others: me.session ? me.session.ships.filter(({ slot }) => slot !== me.slot).map(({ slot, ship, voyage, controls }) => ({ id: String(slot), voyage, controls, profile: modelOf(ship).profile })) : [],
-    });
+    const company = (me: typeof a) => () => companyOf(
+      String(me.slot),
+      me.session ? me.session.ships.filter(({ slot }) => slot !== me.slot).map(({ slot, ship, voyage, controls }) => ({ id: String(slot), voyage, controls, profile: modelOf(ship).profile })) : [],
+    );
     await fleet.wait(Promise.all([a, b].map((sailor) => sailor.open({ delay: 120 }, undefined, company(sailor)))));
     await fleet.run(1000);
     a.session.work({ post: 'sail', index: 0, dir: 1 });
