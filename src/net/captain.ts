@@ -1,0 +1,147 @@
+import { aimOf, BOMB_FUSE, IDLE_CANNON, settle } from '../combat/cannon';
+import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
+import type { Grounding, Seabed } from '../controls/grounding';
+import { trimsAt } from '../controls/sailing';
+import type { ShipControls } from '../controls/ship-controls';
+import { advance, startVoyage, type Voyage } from '../controls/voyage';
+import { courseAt, type ShipPlace } from '../sea/ship-motion';
+import { workTogether } from './crew-hands';
+import { resume } from './route';
+import { settled, type Hands, type MapNodes, type NodeRef, type ShotReport } from './schema';
+import type { ShipLink } from './ship-link';
+import type { ShipModel } from './ship-model';
+import type { Changes } from './transport';
+import { isLaidUp, layUp } from './vacancy';
+import type { Wire } from './wire';
+
+/** Pavio vencido há mais que isto antes de se assumir o navio, em segundos: o canhão se esvazia sem tiro. */
+const LATE_FUSE = 2;
+/** A rota se publica de novo ao menos neste intervalo, em segundos: quem assume não refaz um caminho longo. */
+const REFRESH_TIME = 60;
+/** Intervalo mínimo entre dois degraus de velocidade publicados, em segundos: o erro dos outros até lá é de centímetros. */
+const STEP_INTERVAL = 1;
+
+/** A posição das vergas de cada mastro em que o vento pega melhor as velas. */
+export const idealsOf = (controls: ShipControls, { masts }: ShipModel, place: ShipPlace, t: number): number[] =>
+  trimsAt(controls, masts, place, t).map(({ ideal }, i) => ideal / masts[i].swing);
+
+export interface CaptainOptions {
+  readonly seabed?: Seabed;
+  /** Dá a identidade a um tiro: o caminho e o valor a gravar, e o que fazer com ele depois. */
+  shoot(shot: Omit<ShotReport, 'seq'>): { readonly changes: Changes; tell(): void };
+  grounded(shock: Grounding): void;
+}
+
+/** O que só o responsável faz pelo navio: leva a rota adiante, soma as mãos e dispara os canhões. */
+export class Captain {
+  /** A viagem de quem está no comando, ou `null`. */
+  voyage: Voyage | null = null;
+  /** A viagem do banco que corresponde à daqui. */
+  private echo: Voyage | null = null;
+  private since = 0;
+  private publishedAt = -Infinity;
+  /** A rota mudou e ainda não se publicou. */
+  private due = false;
+
+  constructor(
+    private readonly wire: Wire,
+    private readonly nodes: MapNodes,
+    private readonly ship: ShipLink,
+    private readonly options: CaptainOptions,
+  ) {}
+
+  /** Assume o navio em `t`, a partir só do que está no banco. Se ele tinha sumido sem ninguém, acorda-o onde sumiu. */
+  take(t: number): void {
+    const { ship } = this;
+    const { vanishedAt } = ship;
+    const { controls } = ship.parts;
+    const voyage = ship.voyage.value;
+    if (!voyage) this.voyage = startVoyage(courseAt(ship.official.course, t), t);
+    else if (vanishedAt !== null && t > vanishedAt && isLaidUp(voyage, vanishedAt)) {
+      const rest = layUp(voyage, controls, ship.model, vanishedAt, t, this.options.seabed);
+      this.voyage = rest.voyage;
+      // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
+      void this.wire.write(this.changesOf(controls, rest.controls));
+    } else this.voyage = resume(voyage, controls, t);
+    this.echo = voyage;
+    this.since = t;
+    this.publishedAt = -Infinity;
+    ship.rigging.reset();
+  }
+
+  leave(): void {
+    this.voyage = null;
+  }
+
+  run(t: number, hands: readonly Hands[]): void {
+    const { ship, nodes } = this;
+    const { slot, model } = ship;
+    // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
+    if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
+    const was = this.voyage!;
+    const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed);
+    this.voyage = voyage;
+    for (const shock of groundings) if (shock.t >= this.since - LATE_FUSE) this.options.grounded(shock);
+    ship.show(t, voyage);
+    this.fire(t);
+    const { controls } = ship.parts;
+    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(voyage.course, t), t), t);
+    const { course } = voyage;
+    const { speed, turn, driftX, driftZ } = course;
+    this.due ||= course !== was.course;
+    // Os degraus de velocidade, que o vento muda a toda hora numa curva, esperam um pouco. O resto vai já, e a rota
+    // nunca fica atrás dos controles: quem assumir a refaz com eles.
+    const urgent = next !== controls || voyage.aground !== was.aground || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
+    const changes: Record<string, Changes[string]> = {};
+    if (urgent || t >= this.publishedAt + (this.due ? STEP_INTERVAL : REFRESH_TIME)) {
+      const node = nodes.voyage(slot);
+      const read = settled(node, voyage);
+      // Os alvos ficam exatos: arredondados, o próximo passo os veria como outra ordem.
+      this.voyage = { ...read, course: { ...read.course, speed, turn, driftX, driftZ } };
+      this.publishedAt = t;
+      this.due = false;
+      changes[node.path] = node.write(voyage);
+    }
+    Object.assign(changes, this.changesOf(controls, next));
+    void this.wire.write(changes).then((done) => {
+      if (!done) this.publishedAt = -Infinity;
+    });
+    // Quem grava já escuta o que gravou.
+    this.echo = ship.voyage.value;
+    // O efeito aparece neste quadro.
+    if (next !== controls) ship.show(t, this.voyage!);
+  }
+
+  /** O que mudou nos controles, por nó. */
+  private changesOf(was: ShipControls, now: ShipControls): Changes {
+    const { nodes, ship: { slot } } = this;
+    const changes: Record<string, Changes[string]> = {};
+    const put = <T>(node: NodeRef<T>, before: T, after: T): void => {
+      if (after !== before) changes[node.path] = node.write(after);
+    };
+    now.sails.forEach((work, i) => put(nodes.sail(slot, i), was.sails[i], work));
+    now.yards.forEach((yard, i) => put(nodes.yard(slot, i), was.yards[i], yard));
+    put(nodes.helm(slot), was.helm, now.helm);
+    put(nodes.anchor(slot), was.anchor, now.anchor);
+    return changes;
+  }
+
+  /** Dispara o que tem o pavio no fim. */
+  private fire(t: number): void {
+    const { ship, nodes, wire } = this;
+    const { slot, model, frame } = ship;
+    ship.parts.gear.cannons.forEach((cannon, gun) => {
+      const { outcome, cannon: after } = settle(cannon, t);
+      if (!outcome) return;
+      const { kind, t: at, ammo } = outcome;
+      const charge = nodes.charge(slot, gun);
+      if (at < this.since - LATE_FUSE) return void wire.write({ [charge.path]: charge.write({ ...IDLE_CANNON, firedAt: cannon.firedAt }) });
+      if (kind === 'burst') return void wire.write({ [charge.path]: charge.write(after) });
+      const { position, direction } = model.muzzle(gun, aimOf(cannon, model.traverse, at));
+      const start = launchFrom((when) => frame.poseAt(when), position, direction, MUZZLE_SPEED, at);
+      const { changes, tell } = this.options.shoot({ ...start, item: ammo, explodesAt: ammo.litAt === null ? null : ammo.litAt + BOMB_FUSE, from: slot, thrown: false });
+      void wire.write({ [charge.path]: charge.write(after), ...changes });
+      tell();
+    });
+  }
+}

@@ -69,6 +69,8 @@ const HARBOR_PATTERN = /^[a-z0-9-]{1,40}$/;
 const time = num(0, 4e9, 3);
 /** Hora do servidor, em milissegundos. */
 const serverTime = num(SEA_EPOCH, SEA_EPOCH + 4e12, 0);
+/** Uma hora do servidor lida do banco, ou `null`. */
+export const serverTimeOf = (raw: unknown): number | null => serverTime.read(raw) ?? null;
 const seat = int(0, MAX_PLAYERS - 1);
 const slot = oneOf(SHIP_SLOTS);
 const plane = num(-WORLD_LIMIT, WORLD_LIMIT, 3);
@@ -331,6 +333,19 @@ const node = <T>(path: string, { write, read }: Codec<T>): NodeRef<T> => ({ path
 export const settled = <T>({ write, read }: Pick<NodeRef<T>, 'write' | 'read'>, value: T): T => read(write(value)) ?? value;
 
 const postKey = (post: Post): string => (post === 'helm' ? 'h' : post === 'table' ? 'm' : `c${post.slice(3)}`);
+/** Horas de cada conexão de cada lugar, em milissegundos: tudo o que há em `on/{mapa}`. */
+export type Presences = ReadonlyMap<number, Readonly<Record<string, number>>>;
+const connections = dictionary(/^[^/]+$/, serverTime, 32);
+/** Marca, no nome da conexão, o nó em que ela mede o relógio: não é presença. */
+const CLOCK_MARK = '_t';
+/** Um lugar que não passa na leitura não esconde os outros. */
+function readPresences(raw: unknown): Presences {
+  const seats = typeof raw === 'object' && raw !== null ? Object.entries(raw) : [];
+  return new Map(seats.flatMap(([seat, value]) => {
+    const read = Object.entries(connections.read(value) ?? {}).filter(([connection]) => !connection.endsWith(CLOCK_MARK));
+    return read.length > 0 ? [[Number(seat), Object.fromEntries(read)] as const] : [];
+  }));
+}
 const presence = (place: string, seat: number, connection: string): NodeRef<number> => node(`on/${place}/${seat}/${connection}`, serverTime);
 
 /** Nós que não são de um mapa. */
@@ -355,8 +370,10 @@ export function mapNodes(id: string) {
     player: (uid: string) => node(at('u', uid), player),
     ship: (n: ShipSlot) => node(at('b', n), shipInfo),
     presence: (j: number, connection: string) => presence(id, j, connection),
+    /** Onde uma conexão grava a hora do servidor para medir o relógio. */
+    clock: (j: number, connection: string) => presence(id, j, connection + CLOCK_MARK),
     /** Tudo o que há de presença no mapa, para escutar. */
-    presences: `on/${id}`,
+    presences: { path: `on/${id}`, read: readPresences },
     leftAt: (j: number) => node(at('off', j), serverTime),
 
     /** `now`: instante no relógio do mar, para achar a volta do instante de cada amostra. */
