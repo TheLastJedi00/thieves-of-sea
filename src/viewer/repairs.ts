@@ -139,7 +139,7 @@ export class Repairs {
     this.filling = isFilling(filling, now, hull, t);
     this.port.gauge.show(label, this.filling);
     this.seen = now;
-    const notices = now === before ? [] : noticesOf(before, now, hull);
+    const notices = now === before ? [] : noticesOf(before?.life === now.life ? before : null, now, hull);
     if (this.filling && !filling) notices.push('O porão está enchendo');
     if (notices.length > 0) this.port.announce(notices.join(' · '), 3);
   }
