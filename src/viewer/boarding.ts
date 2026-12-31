@@ -70,7 +70,7 @@ const models = new Map<ShipId, ShipModel>();
 /** Cada tipo de navio como a sessão o vê, medido uma vez. */
 export function modelOf(ship: ShipId): ShipModel {
   let model = models.get(ship);
-  if (!model) models.set(ship, (model = sessionModel(buildShip(SHIPS.find(({ id }) => id === ship)!, { foreign: true }).userData as ShipUserData)));
+  if (!model) models.set(ship, (model = sessionModel(buildShip(SHIPS.find(({ id }) => id === ship)!).userData as ShipUserData)));
   return model;
 }
 
@@ -79,8 +79,11 @@ export async function inSlices(steps: Iterable<unknown>): Promise<void> {
   for (const _ of steps) await new Promise((resolve) => setTimeout(resolve));
 }
 
-/** Um trabalho que se faz uma vez só, por mais que se peça. */
+/** Um trabalho que se faz uma vez só, por mais que se peça. O que falhou se refaz no próximo pedido. */
 export function once<T>(work: () => Promise<T>): () => Promise<T> {
   let done: Promise<T> | null = null;
-  return () => (done ??= work());
+  return () => (done ??= work().catch((error: unknown) => {
+    done = null;
+    throw error;
+  }));
 }

@@ -175,11 +175,6 @@
   border-left: 6px solid var(--accent);
 }
 
-.lobby-done {
-  padding: 8px 12px;
-  border-left: 6px solid var(--brass);
-}
-
 .lobby-toast:empty {
   display: none;
 }
@@ -232,97 +227,10 @@
   width: 76px;
 }
 
-/* Cais. */
-.lobby-dock .lobby-sheet {
-  width: min(760px, 100%);
-}
-
-div.lobby-dock:not(.lobby) {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 16px 24px;
-}
-
 .lobby section {
   display: grid;
   align-content: start;
   gap: 8px;
-}
-
-.lobby .lobby-wide {
-  grid-column: 1 / -1;
-}
-
-.lobby-invite {
-  display: grid;
-  gap: 12px;
-}
-
-/* As bandeiras pendem de um cabo. */
-.lobby-hoist {
-  display: flex;
-  justify-content: space-between;
-  max-width: 300px;
-  padding-top: 5px;
-  background: linear-gradient(var(--ink) 0 0) 0 2px / 100% 3px no-repeat;
-}
-
-.lobby-hoist span {
-  display: grid;
-  justify-items: center;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.lobby-hoist .pixels {
-  width: 42px;
-}
-
-.lobby-roll {
-  padding: 0;
-  list-style: none;
-}
-
-.lobby-roll li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 34px;
-  border-bottom: 2px solid var(--parchment-dark);
-}
-
-.lobby-roll li span {
-  overflow: hidden;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lobby-roll .away span,
-.lobby-roll .free {
-  font-weight: 400;
-  color: #6b5744;
-}
-
-/* Dois progressos. */
-.lobby-choice .lobby-sheet {
-  width: min(640px, 100%);
-}
-
-.lobby-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 16px;
-}
-
-.lobby-pair .lobby-progress {
-  padding: 12px;
-  border: 3px dashed var(--ink);
-}
-
-.lobby-progress strong {
-  font-size: 18px;
 }
 
 /* No mar e sozinho, sobra só um botão, e o resto da tela é do jogo. */
@@ -363,17 +271,6 @@ div.lobby-dock:not(.lobby) {
   min-height: 44px;
   font-size: 13px;
   background: var(--parchment);
-}
-
-.lobby .lobby-status {
-  position: fixed;
-  left: 50%;
-  top: calc(var(--safe-top) + 72px);
-  transform: translateX(-50%);
-  padding: 6px 14px;
-  font-weight: 700;
-  color: var(--parchment);
-  background: var(--accent);
 }
 
 /* Em pé, a folha fica embaixo, perto do polegar. */

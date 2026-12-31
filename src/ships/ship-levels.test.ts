@@ -9,8 +9,9 @@ import { FURLED_ATTRIBUTE } from './parts/context';
 import { PART_ATTRIBUTE } from './part-poses';
 import { SAIL_BULGE_ATTRIBUTE } from './sail-shape';
 import { chooseLevels, LEVEL_REACH, LEVEL_SLACK, type SeenShip, type ShipLevel } from './ship-level';
-import { LEVEL_FADE } from './ship-levels';
-import { outlineOf, prepareModels, shipModel } from './ship-model';
+import { buildForeignShip, LEVEL_FADE } from './ship-levels';
+import { shipModel } from './ship-model';
+import { outlineOf, prepareModels } from './ship-outline';
 import type { ShipConfig } from './types';
 
 const BUDGET = { mid: 2500, far: 400 } as const;
@@ -59,7 +60,7 @@ const solids = (config: ShipConfig): BufferGeometry[] => {
 
 describe.each(SHIPS.map((config) => [config.name, config] as const))('%s visto de longe', (_, config) => {
   it('cabe no orçamento de cada nível, com 1 draw call', () => {
-    const ship = buildShip(config, { foreign: true });
+    const ship = buildForeignShip(config);
     const { levels } = ship.userData as ShipUserData;
     for (const level of ['mid', 'far'] as const) {
       levels!.level = null;
@@ -120,7 +121,7 @@ describe.each(SHIPS.map((config) => [config.name, config] as const))('%s visto d
 describe('modelos divididos', () => {
   it('navios do mesmo tipo usam as mesmas malhas, com poses, luzes e pontos próprios', () => {
     const [config] = SHIPS;
-    const [a, b] = [buildShip(config), buildShip(config, { foreign: true })];
+    const [a, b] = [buildShip(config), buildForeignShip(config)];
     const meshOf = (ship: typeof a, name: string) => ship.getObjectByName(name) as Mesh;
     for (const name of ['hull', 'sails', 'moving', 'glass']) {
       expect(meshOf(a, name).geometry).toBe(meshOf(b, name).geometry);
@@ -137,7 +138,7 @@ describe('modelos divididos', () => {
   it('a preparação anda em passos e deixa tudo pronto', () => {
     expect([...prepareModels(SHIPS)]).toHaveLength(SHIPS.length * 3);
     const started = performance.now();
-    buildShip(SHIPS[2], { foreign: true });
+    buildForeignShip(SHIPS[2]);
     expect(performance.now() - started, 'ms para um navio que chega').toBeLessThan(30);
   });
 });
@@ -176,7 +177,7 @@ describe('nível de cada navio', () => {
 });
 
 describe('troca de nível', () => {
-  const levelsOf = () => (buildShip(SHIPS[0], { foreign: true }).userData as ShipUserData).levels!;
+  const levelsOf = () => (buildForeignShip(SHIPS[0]).userData as ShipUserData).levels!;
   const shown = (levels: ReturnType<typeof levelsOf>) => (['full', 'mid', 'far'] as const).filter((level) => levels.draws(level));
 
   it('começa direto no nível e, ao trocar, mostra os dois só enquanto um dá lugar ao outro', () => {

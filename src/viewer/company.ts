@@ -1,0 +1,74 @@
+import { Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { toShip } from '../combat/flight';
+import { Crew, prepareCrew, type CrewFrame } from '../crew/crew';
+import { clearLine, namesFor } from '../crew/names';
+import { MAX_PLAYERS, SHIP_SLOTS } from '../net/names';
+import type { Vec3 } from '../player/nav';
+import type { SeaState } from '../sea/sea-state';
+import { SHIPS } from '../ships';
+import { buildForeignShip } from '../ships/ship-levels';
+import { prepareModels } from '../ships/ship-outline';
+import { groundHit } from '../world/ground-hit';
+import { CrewHud } from './crew-hud';
+import type { Fleet } from './fleet';
+import { Strangers } from './strangers';
+import type { Vessel } from './vessel';
+
+/** De onde se leem os nomes. `ship`: o navio em que se está. */
+export interface Outlook {
+  readonly camera: PerspectiveCamera;
+  readonly ship: Vessel | null;
+  readonly room: string | null;
+  readonly t: number;
+}
+
+/**
+ * O que só existe com outras pessoas no mapa: os corpos, os nomes, os avisos e a montagem dos navios das outras
+ * tripulações. Baixa-se na espera antes de entrar nele, e quem joga sozinho nunca o baixa.
+ */
+export class Company {
+  readonly crew = new Crew();
+  readonly hud = new CrewHud();
+  private sample: Object3D | null = null;
+  private readonly look = new Vector3();
+
+  constructor(private readonly fleet: Fleet, scene: Scene, sea: () => SeaState, onLeave: (ship: Vessel) => void) {
+    scene.add(this.crew);
+    fleet.strangers = new Strangers(scene, sea, onLeave);
+  }
+
+  /**
+   * Apronta, em passos, tudo o que quem chega pede: as malhas de cada navio e de cada pessoa e os programas da GPU. O
+   * navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora.
+   */
+  *prepare(compile: (sample: Object3D) => void): Generator<void> {
+    if (this.sample) return;
+    yield* prepareModels(SHIPS);
+    const sample = buildForeignShip(SHIPS[0]);
+    // Só o que está visível é compilado.
+    sample.traverse((object) => (object.visible = true));
+    compile(sample);
+    this.sample = sample;
+    yield* prepareCrew(SHIP_SLOTS.flatMap((ship) => Array.from({ length: MAX_PLAYERS }, (_, seat) => ({ ship, seat }))));
+  }
+
+  update(frame: Omit<CrewFrame, 'shipAt'>): void {
+    this.crew.update({ ...frame, shipAt: (slot) => this.fleet.at(slot) });
+  }
+
+  /** Escreve os nomes de quem se pode reconhecer, e os avisos. */
+  label({ camera, ship, room, t }: Outlook): void {
+    const { crew, fleet, hud } = this;
+    const reader = { crew: fleet.own!.slot, eye: camera.position, look: camera.getWorldDirection(this.look), ship: ship?.slot ?? null, room };
+    const names = namesFor(crew.people, reader, (from, to, { mate }) => {
+      const within = ship && mate.place?.ship === ship.slot ? ship : null;
+      return clearLine(from, to, (a, b) => groundHit(a, b) !== null || this.hides(b, within, t));
+    });
+    hud.update(names, camera, t);
+  }
+
+  /** Se um casco corta a vista neste ponto. `within`: o navio em que estão os dois, que não os separa. */
+  private hides(point: Vec3, within: Vessel | null, t: number): boolean {
+    return this.fleet.ships.some((ship) => ship !== within && ship.object.position.distanceTo(point as Vector3) < ship.data.length && ship.data.hit(toShip(ship.frame.poseAt(t), point)));
+  }
+}

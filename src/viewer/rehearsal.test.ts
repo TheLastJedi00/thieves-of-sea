@@ -8,6 +8,7 @@ import { POSTURES } from '../net/position';
 import { LIVE_SEA } from '../sea/sea-state';
 import { SHIPS } from '../ships';
 import { Fleet } from './fleet';
+import { Strangers } from './strangers';
 import { Rehearsal } from './rehearsal';
 
 const T = 4000;
@@ -32,7 +33,8 @@ describe('ensaio', () => {
     const rehearsal = new Rehearsal();
     rehearsal.stage('full', HERE, T);
     const scene = new Scene();
-    const fleet = new Fleet(scene, () => LIVE_SEA);
+    const fleet = new Fleet(() => LIVE_SEA);
+    const strangers = (fleet.strangers = new Strangers(scene, () => LIVE_SEA));
     const crew = new Crew();
     scene.add(crew);
     fleet.sync(rehearsal.ships);
@@ -44,7 +46,7 @@ describe('ensaio', () => {
     // Os do navio do jogador, que não existe neste teste, ficam em volta dele.
     const placed = mates.map((mate) => (mate.place!.ship === 0 ? { ...mate, place: { ...mate.place!, ship: null } } : mate));
     for (let i = 0; i < 40; i++) {
-      fleet.show(atmosphere, eye, null, 0.05);
+      strangers.show(atmosphere, eye, null, 0.05);
       crew.update({ mates: placed, shipAt: (slot) => fleet.at(slot), shaded: 0, ladders: [], eye, atmosphere, t: T, dt: 0.05 });
     }
     expect(fleet.others.map(({ data }) => data.levels!.level)).toEqual(['full', 'mid', 'mid']);

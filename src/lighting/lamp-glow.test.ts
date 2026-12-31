@@ -5,14 +5,15 @@ import { shownDay, steadyHour, type HourId } from '../atmosphere/day';
 import { mixAt, steadySea } from '../sea/sea-state';
 import type { SeaStateId } from '../sea/waves';
 import type { ShipUserData } from '../ships/build-ship';
-import { SHIPS, buildShip } from '../ships';
+import { SHIPS } from '../ships';
+import { buildForeignShip } from '../ships/ship-levels';
 import { volcanoes } from '../world/volcano';
 import { LampGlow, MAX_BEACONS, MAX_GLOWS, type Beacon } from './lamp-glow';
 
 const at = (hour: HourId, sea: SeaStateId) => atmosphereAt(shownDay(steadyHour(hour), 0), mixAt(steadySea(sea), 0));
 
 describe.each(SHIPS.map((config) => ({ name: config.name, config })))('luzes de longe: $name', ({ config }) => {
-  const object = buildShip(config, { foreign: true });
+  const object = buildForeignShip(config);
   const { parts, glow } = object.userData as ShipUserData;
   const lamps = parts.lamps;
   const all = lamps.spots.map(() => true);
@@ -58,7 +59,7 @@ describe('luzes avulsas', () => {
   };
 
   it('quatro Galeões acesos, os vulcões e o farol cabem', () => {
-    const object = buildShip(SHIPS.find(({ id }) => id === 'galleon')!, { foreign: true });
+    const object = buildForeignShip(SHIPS.find(({ id }) => id === 'galleon')!);
     const { parts, glow } = object.userData as ShipUserData;
     parts.lamps.update(parts.lamps.spots.map(() => true), parts.poses);
     const count = (beacons: Beacon[]) => {

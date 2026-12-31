@@ -11,12 +11,13 @@ import { SHIPS, buildShip } from '../ships';
 import { WorldFixtures } from '../world/fixtures';
 import { toWorld } from '../combat/flight';
 import { Fleet } from './fleet';
+import { Strangers } from './strangers';
 import { Seafarer } from './seafarer';
 import { createVessel, floatVessel, placeOf, type Vessel } from './vessel';
 
 /** O que a tela de um jogador faz com a sessão dele, sem WebGL: a frota, os outros e o próprio corpo. */
 class Screen {
-  readonly fleet = new Fleet(new Scene(), () => LIVE_SEA);
+  readonly fleet = new Fleet(() => LIVE_SEA);
   readonly crew = new Crew();
   readonly player = new Seafarer(new PerspectiveCamera(), new WorldFixtures([]));
   private last: number;
@@ -25,6 +26,7 @@ class Screen {
     const { slot, ship, posts: manned, controls, voyage, gear, chart } = sailor.shipOf();
     const config = SHIPS.find(({ id }) => id === ship)!;
     this.fleet.own = createVessel(buildShip(config), config, slot, false, { controls, voyage, gear, chart, manned }, () => LIVE_SEA);
+    this.fleet.strangers = new Strangers(new Scene(), () => LIVE_SEA);
     this.last = sailor.t;
     const { x, y, z } = this.own.data.ladders[0].landing;
     this.sync();

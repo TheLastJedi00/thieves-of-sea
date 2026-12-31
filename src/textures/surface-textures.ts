@@ -9,7 +9,7 @@ import {
   UnsignedByteType,
 } from 'three';
 import { heightToNormals } from './normal-map';
-import { LAYER_SIZE, SURFACES, drawSurface, type SurfaceDef } from './surfaces';
+import { LAYER_SIZE, SURFACES, drawSurface, surfaceLayer, type SurfaceDef, type SurfaceName } from './surfaces';
 
 export interface SurfaceData {
   /** RGBA sRGB, camadas em sequência. */
@@ -79,4 +79,14 @@ export function getSurfaceTextures(): SurfaceTextures {
     };
   }
   return shared;
+}
+
+/** Troca o desenho de uma camada já em uso. A textura inteira sobe de novo: faça-o numa espera. */
+export function repaint(def: SurfaceDef): void {
+  const textures = getSurfaceTextures();
+  const data = generateSurfaceData([def]);
+  for (const key of ['color', 'normal'] as const) {
+    (textures[key].image.data as Uint8Array).set(data[key], surfaceLayer(def.name as SurfaceName) * data[key].length);
+    textures[key].needsUpdate = true;
+  }
 }

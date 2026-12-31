@@ -12,6 +12,7 @@ import type { ShipUserData } from '../ships/build-ship';
 import { HullShape } from '../ships/hull-shape';
 import { ShipLayout } from '../ships/layout';
 import { Fleet } from './fleet';
+import { Strangers } from './strangers';
 import { createVessel, floatVessel, freshState, placeOf, primed, type Vessel } from './vessel';
 
 const T = 1000;
@@ -26,7 +27,8 @@ function stateOf(slot: ShipSlot, ship: ShipId, x: number): ShipState {
 describe('frota', () => {
   const left: Vessel[] = [];
   const scene = new Scene();
-  const fleet = new Fleet(scene, () => LIVE_SEA, (ship) => left.push(ship));
+  const fleet = new Fleet(() => LIVE_SEA);
+  const strangers = (fleet.strangers = new Strangers(scene, () => LIVE_SEA, (ship) => left.push(ship)));
   const near = stateOf(1, 'sloop', 100);
   const far = stateOf(2, 'brigantine', 200);
   beforeAll(() => {
@@ -76,7 +78,7 @@ describe('frota', () => {
   });
 
   it('à noite, a água só reconhece os navios à vista', () => {
-    const show = (hour: 'noon' | 'night') => fleet.show(atmosphereAt(shownDay(steadyHour(hour), T), { coast: 1, open: 0, storm: 0 }, 0, 0), new Vector3(), null, 1);
+    const show = (hour: 'noon' | 'night') => strangers.show(atmosphereAt(shownDay(steadyHour(hour), T), { coast: 1, open: 0, storm: 0 }, 0, 0), new Vector3(), null, 1);
     show('noon');
     expect(fleet.afloat).toHaveLength(3);
     show('night');
@@ -86,16 +88,16 @@ describe('frota', () => {
   it('desenha um só navio inteiro, mesmo enquanto um dá a vez ao outro', () => {
     const noon = atmosphereAt(shownDay(steadyHour('noon'), T), { coast: 1, open: 0, storm: 0 }, 0, 0);
     const whole = () => fleet.others.filter(({ data }) => data.levels!.draws('full')).map(({ slot }) => slot);
-    fleet.show(noon, new Vector3(100, 5, 20), null, 1);
-    fleet.show(noon, new Vector3(100, 5, 20), null, 1);
+    strangers.show(noon, new Vector3(100, 5, 20), null, 1);
+    strangers.show(noon, new Vector3(100, 5, 20), null, 1);
     expect(whole()).toEqual([1]);
     for (let i = 0; i < 40; i++) {
-      fleet.show(noon, new Vector3(200, 5, 20), null, 0.05);
+      strangers.show(noon, new Vector3(200, 5, 20), null, 0.05);
       expect(whole().length).toBeLessThanOrEqual(1);
     }
     expect(whole()).toEqual([2]);
     // Quem está a bordo vê o navio em que está, ainda que outro esteja mais perto dos olhos.
-    for (let i = 0; i < 40; i++) fleet.show(noon, new Vector3(200, 5, 20), fleet.at(1), 0.05);
+    for (let i = 0; i < 40; i++) strangers.show(noon, new Vector3(200, 5, 20), fleet.at(1), 0.05);
     expect(whole()).toEqual([1]);
   });
 

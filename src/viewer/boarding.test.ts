@@ -4,7 +4,7 @@ import { CREW_SIZE, type ShipId } from '../net/schema';
 import type { SelfReport, Session } from '../net/session';
 import { SeaClock } from '../sea/clock';
 import type { Posture } from '../net/position';
-import { Boarding, bodyOf, modelOf } from './boarding';
+import { Boarding, bodyOf, modelOf, once } from './boarding';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -52,10 +52,18 @@ it('quem volta tem o corpo na postura em que estava, e da escada se solta', () =
   expect((['swim', 'dive', 'air', 'ladder'] as const).map(modeOf)).toEqual(['swim', 'dive', 'air', 'air']);
 });
 
-it('o navio de fora, mais barato de montar, dá à sessão as mesmas medidas do inteiro', () => {
+it('o navio medido no jogo dá à sessão as mesmas medidas do inteiro', () => {
   for (const id of Object.keys(CREW_SIZE) as ShipId[]) {
     const [light, full] = [modelOf(id), whole(id)];
     expect(JSON.stringify(light)).toBe(JSON.stringify(full));
     expect(light.muzzle(0, { yaw: 0.1, pitch: 0.1 })).toEqual(full.muzzle(0, { yaw: 0.1, pitch: 0.1 }));
   }
+});
+
+it('o que se faz uma vez só se refaz se falhou', async () => {
+  const work = vi.fn(async () => 'pronto').mockRejectedValueOnce(new Error('sem rede'));
+  const ready = once(work);
+  await expect(ready()).rejects.toThrow('sem rede');
+  expect(await Promise.all([ready(), ready()])).toEqual(['pronto', 'pronto']);
+  expect(work).toHaveBeenCalledTimes(2);
 });

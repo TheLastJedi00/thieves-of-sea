@@ -14,7 +14,9 @@ import type { ShipUserData } from '../ships/build-ship';
 import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
 import { zoneOf } from '../ships/lamp-zones';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
+import { FOLK } from '../textures/folk-art';
 import { createPosedDepthMaterial, createSurfaceMaterial, type LampUniforms } from '../textures/surface-material';
+import { repaint } from '../textures/surface-textures';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
 import { lookOf } from './looks';
@@ -111,8 +113,10 @@ const itemOf = (kind: ItemKind) =>
     return b.toGeometry().setAttribute(PART_ATTRIBUTE, new BufferAttribute(new Float32Array(b.vertexCount).fill(ITEM_PART), 1));
   });
 
-/** Faz antes as malhas de quem pode aparecer: chegar alguém não trava o quadro. */
+/** Faz antes a textura e as malhas de quem pode aparecer: chegar alguém não trava o quadro. */
 export function* prepareCrew(people: readonly Pick<MateState, 'ship' | 'seat'>[]): Generator<void> {
+  repaint(FOLK);
+  yield;
   for (const kind of ITEM_KINDS) itemOf(kind);
   for (const { ship, seat } of people) {
     bodyOf(ship, seat, 'near');

@@ -9,17 +9,12 @@ import type { ShipLadder } from './ladder';
 import type { Gun, RoomId } from './layout';
 import type { CoverSpan } from './rain-cover';
 import { PartPoses } from './part-poses';
-import { ShipLevels } from './ship-levels';
+import type { ShipLevels } from './ship-levels';
 import { createShipMaterials } from './ship-materials';
 import { shipModel } from './ship-model';
 import { ShipParts } from './ship-parts';
 import { buildShafts } from './parts/shafts';
 import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig, StoresConfig } from './types';
-
-export interface BuildOptions {
-  /** Navio que não é o do jogador: muda de detalhe com a distância e some de longe, conforme `userData.levels`. */
-  foreign?: boolean;
-}
 
 /** O que se sabe de um navio pelo tipo dele. */
 export interface ShipData {
@@ -61,7 +56,7 @@ export interface ShipData {
 export interface ShipUserData extends ShipData {
   /** Portas, velas, timão, cabrestante e âncora. */
   parts: ShipParts;
-  /** O que se desenha dele conforme a distância. Só nos construídos com `foreign`. */
+  /** O que se desenha dele conforme a distância. Só nos de `buildForeignShip`. */
   levels: ShipLevels | null;
 }
 
@@ -74,12 +69,11 @@ export interface ShipUserData extends ShipData {
  * - `glass`: vidraças translúcidas, fora dos renders extras da água;
  * - `moving`: portas, roda do timão, cabrestante e âncora, movidos por `userData.parts`;
  * - `shafts`: feixes de luz das janelas, visíveis só com o jogador num cômodo;
- * - `mid` e `far`, só com `foreign`: o navio visto de longe, cada um numa malha só;
  * - `anchors`: objetos vazios nomeados (timão, convés, topo dos mastros, canhões, cabrestante, âncoras,
  *   pontos de impacto nas ondas),
  *   cujo +Z local aponta para a direção do ponto (ex.: para fora, na boca do canhão).
  */
-export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions = {}): Group {
+export function buildShip(config: ShipConfig): Group {
   const { shape, layout, partNames, data, geometries, shafts, anchors: spots } = shipModel(config);
   const poses = new PartPoses(partNames);
   const parts = new ShipParts(config, shape, layout, poses);
@@ -114,8 +108,6 @@ export function buildShip(config: ShipConfig, { foreign = false }: BuildOptions 
   const ship = new Group();
   ship.name = config.id;
   ship.add(hull, sails, rigging, glass, moving, buildShafts(shafts), anchors);
-  const levels = foreign ? new ShipLevels(config, [hull, sails, rigging, glass, moving], poses.texture, parts.lamps.uniforms) : null;
-  if (levels) ship.add(...levels.outlines);
-  ship.userData = { ...data, parts, levels } satisfies ShipUserData;
+  ship.userData = { ...data, parts, levels: null } satisfies ShipUserData;
   return ship;
 }
