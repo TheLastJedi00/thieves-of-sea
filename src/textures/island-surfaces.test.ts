@@ -15,7 +15,7 @@ describe('texturas dos navios', () => {
     // A camada dos jogadores é a última, e não conta aqui.
     expect(SURFACES.at(-1)!.name).toBe('folk');
     const { color, normal } = generateSurfaceData(SURFACES.slice(0, -1));
-    expect([hash(color), hash(normal)]).toEqual(['cd95c2b', '1d6eba68']);
+    expect([hash(color), hash(normal)]).toEqual(['a82a097e', '580c071c']);
   });
 });
 

@@ -11,7 +11,7 @@ import {
   drawDeskTop,
   drawDoorLeaf,
   drawGlass,
-  drawLampPane,
+  drawHole, drawLampPane, drawPatch,
   drawMapTop,
   drawRope,
   drawRopeCoil,
@@ -108,6 +108,9 @@ export const DECALS = {
   lampPane: { surface: 'tackle', x: 40, y: 0, w: 12, h: 16 },
   /** Vidraça dos lampiões de fora: 0,25 m × ~0,31 m. */
   lampPaneLarge: { surface: 'tackle', x: 56, y: 0, w: 16, h: 20 },
+  /** Furo no costado, com tábuas partidas em volta do escuro, e o remendo que o fecha: 0,5 m. Um em cima do outro: a peça corre a textura. */
+  hole: { surface: 'tackle', x: 72, y: 0, w: 32, h: 32 },
+  patch: { surface: 'tackle', x: 72, y: 32, w: 32, h: 32 },
   /** Mantimentos vistos de cima, sob a tampa do baú: 0,5 m × 0,75 m. */
   foodTop: { surface: 'quarters', x: 56, y: 72, w: 32, h: 48 },
   /** Peles das carnes, em oito passos de cozimento empilhados de baixo para cima. */
@@ -212,12 +215,14 @@ export const SURFACES = [
     drawCarving(art, DECALS.shortCarving);
   }),
   /** Atlas do aparelho do navio: cordas e lampiões. */
-  surface('tackle', 151, 1.2, (art) => {
+  surface('tackle', 151, 1.2, (art, rng) => {
     art.fill({ color: PALETTE.rope.shadow, height: 0.3 });
     drawRope(art, DECALS.rope);
     drawRopeCoil(art, DECALS.ropeCoil);
     drawLampPane(art, DECALS.lampPane);
     drawLampPane(art, DECALS.lampPaneLarge);
+    drawHole(art, rng, DECALS.hole);
+    drawPatch(art, rng, DECALS.patch);
   }),
   /** Atlas dos itens que se carregam e do fogão aceso. */
   surface('items', 157, 1.0, (art, rng) => {

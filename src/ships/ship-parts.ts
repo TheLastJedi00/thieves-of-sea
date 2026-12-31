@@ -2,6 +2,7 @@ import { browning, PAN_TIME, roasting, type Stove } from '../items/galley';
 import { MEATS, type ChestKind } from '../items/items';
 import { Matrix4, type Vector3 } from 'three';
 import { aimOf, recoilAt, type Cannon } from '../combat/cannon';
+import type { ShipDamage } from '../damage/damage';
 import { ANCHOR_CABLE, anchorAt, helmAt, sailAt, yardAt, type ShipControls } from '../controls/ship-controls';
 import { cannonPoses, type CannonPose } from './cannon-geometry';
 import type { HullShape } from './hull-shape';
@@ -19,6 +20,7 @@ import { browningSlide } from './item-models';
 import { barrelPart, carriagePart } from './parts/cannons';
 import { Doors } from './parts/doors';
 import { HELM_PART, helmPose } from './parts/fittings';
+import { holePart, PATCH_SLIDE } from './parts/holes';
 import { poseVanes, windVanes, type Vane } from './parts/vanes';
 import { runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
@@ -27,6 +29,7 @@ import type { ShipConfig } from './types';
 
 /** Peça que não está em uso: some num ponto. */
 export const NOWHERE = new Matrix4().makeScale(0, 0, 0);
+const IN_PLACE = new Matrix4();
 /** Aberturas de tampa por segundo. */
 const LID_SPEED = 4;
 
@@ -51,6 +54,16 @@ export class ShipParts {
     this.vanes = windVanes(config, shape, layout);
     this.anchorRest = anchorRest(config, shape);
     this.foremast = config.masts.reduce((best, mast, i) => (mast.s > config.masts[best].s ? i : best), 0);
+    this.poseHoles({ holes: [], patched: [] });
+  }
+
+  /** Mostra os furos abertos e os remendos. A vaga nunca furada não aparece. Só muda com o dano. */
+  poseHoles({ holes, patched }: Pick<ShipDamage, 'holes' | 'patched'>): void {
+    this.layout.holeSlots.forEach((_, i) => {
+      const open = holes.some(({ slot }) => slot === i);
+      this.poses.move(holePart(i), open || patched.includes(i) ? IN_PLACE : NOWHERE);
+      this.poses.set(holePart(i), 'slide', open ? 0 : PATCH_SLIDE);
+    });
   }
 
   /** Destaca o posto que está na mira, e só ele. */
