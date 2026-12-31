@@ -108,3 +108,17 @@ TDD, nos emuladores.
    - FPS, tempo de GPU, triângulos e draw calls com quatro navios e 12 jogadores, comparados com a spec 016.
 5. No projeto de teste real: uma sessão de 30 min com dois aparelhos em redes diferentes, latência medida e tráfego do contador comparado com o do console.
 6. Abrir o PR `release/017-multiplayer` → `main`, com as decisões tomadas, o tráfego medido, o que se aceita de trapaça, o que o usuário precisa criar, as medidas por nível e o aviso de que não houve teste em celular real no topo. O merge dispara o primeiro deploy: só com os segredos criados.
+
+## Andamento
+
+**Fase 1, concluída.** Decisões que as próximas fases seguem:
+
+- `src/net/schema.ts` é a única fonte de caminhos e formatos. Os números vão em listas de posição fixa, sem nomes: as regras os leem por índice, na ordem escrita ali.
+- O que se publica é arredondado. Quem publica passa a usar o valor de `settled()`, para fazer a mesma conta que os outros: vale para tiros, rota e controles.
+- **Soltar a âncora** é uma marca à parte nas mãos, e não um trabalho: quem mandou soltá-la pode pegar uma corda enquanto a ordem espera.
+- O canhão ocupa dois nós: a **carga** (transação) e a **mira** (direto, de quem o assumiu).
+- O **farol**, a concessão e as presenças guardam a hora do servidor em milissegundos; `seaTime()` a leva ao relógio do mar.
+- O arremesso leva o **item inteiro**, porque carnes também se arremessam. `Shot.ammo` só diz respeito a balas e bombas.
+- Transação interrompida por uma queda **falha sem se saber se valeu**: o item se perde, e nunca se duplica.
+- Ids: mapa com 6 caracteres e tripulação com 12. Com isso, a posição custa os 106 bytes da conta. O tiro de bomba acesa custa até 205, e a verga, até 130.
+- `transport-suite.ts` é a suíte que todo transporte cumpre. A do Firebase a roda na fase 5.
