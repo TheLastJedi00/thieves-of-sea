@@ -1,5 +1,6 @@
 import type { Landing } from '../combat/projectiles';
 import { sailAngle } from '../controls/sailing';
+import { dip, pourBack } from '../damage/bucket';
 import { bail, intact, settle, strike, waterAt, type Blow, type ShipDamage } from '../damage/damage';
 import type { DamagedHull } from '../damage/hull';
 import { mendTogether, type Job, type Mender } from '../damage/repair';
@@ -12,6 +13,10 @@ import type { Vessel } from './vessel';
 export interface DamageDesk extends DamageSource {
   /** Diz a cada quadro o que ele prega no navio dele, ou `null`. Devolve se a tábua dele acaba de entrar. */
   work(job: Job | null, t: number): boolean;
+  /** Enche um balde no porão dele: devolve quanto veio, de 0 a 1. */
+  dip(t: number): number;
+  /** A água de um balde, despejada a bordo, volta ao porão. */
+  pourBack(water: number, t: number): void;
 }
 
 /** O lugar de quem está sozinho no trabalho dividido; os ajudantes do painel vêm depois. */
@@ -45,6 +50,19 @@ export class SoloDamage implements DamageDesk {
     const { damage: next, spent } = mendTogether(damage, hullOf(own.config), menders, this.menders, t);
     if (next !== damage) this.put(own, next, t);
     return spent.includes(SELF);
+  }
+
+  dip(t: number): number {
+    const { own } = this;
+    const damage = this.damages.get(own);
+    if (!damage) return 0;
+    const { damage: next, water } = dip(damage, hullOf(own.config), t);
+    if (next !== damage) this.put(own, next, t);
+    return water;
+  }
+
+  pourBack(water: number, t: number): void {
+    this.change(this.own, t, (damage, hull) => pourBack(damage, hull, water, t));
   }
 
   /** Um golpe em `ship`, se ele quebra alguma coisa. A identidade é a dele, ou uma nova. */

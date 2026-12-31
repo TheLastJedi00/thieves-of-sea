@@ -34,7 +34,9 @@ const SHORE_JETS: Record<'wall' | 'blowhole', { count: Span; height: Span; width
 const SHORE_SIZE = 2.2;
 /** O jato de um corpo que passa pela superfície, em metros, da entrada de mansinho à queda do convés. */
 const PLUNGE = { count: [9, 36], height: [0.35, 1.6], width: [0.15, 0.4], lean: 0.7 } as const;
-/** Lado das partículas dele, em metros. */
+/** Partículas da água de um balde. */
+const POURED = 14;
+/** Lado das partículas miúdas, em metros. */
 const PLUNGE_SIZE = 0.45;
 /** Lados em que ele se abre. */
 const PETALS = 3;
@@ -219,6 +221,21 @@ export class Spray extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       const heading = (i * 2 * Math.PI) / PETALS + (seed % 7);
       this.launch(this.hull, { origin, outward: new Vector3(Math.sin(heading), 0, Math.cos(heading)), carry: STILL, seed: seed + i, time }, jet);
     }
+  }
+
+  /** A água de um balde, que sai de `origin` com `velocity` e se desfaz `fall` segundos depois. */
+  pour({ origin, velocity: flight, fall, seed, time }: { readonly origin: Vector3; readonly velocity: Vector3; readonly fall: number; readonly seed: number; readonly time: number }): void {
+    const rng = new Rng(seed);
+    const { origin: from, velocity, life } = this.geometry.attributes;
+    for (let n = 0; n < POURED; n++) {
+      const i = this.hull.first + this.hull.next;
+      this.hull.next = (this.hull.next + 1) % this.hull.size;
+      const spread = (value: number): number => value * rng.range(0.85, 1.05) + rng.range(-0.4, 0.4);
+      from.setXYZ(i, origin.x - this.position.x, origin.y, origin.z - this.position.z);
+      velocity.setXYZ(i, spread(flight.x), spread(flight.y), spread(flight.z));
+      life.setXYZ(i, time - this.start + rng.next() * 0.12, fall, rng.int(SPRITES) + SMALL);
+    }
+    for (const attribute of [from, velocity, life]) attribute.needsUpdate = true;
   }
 
   private launch(band: Band, { origin, outward, carry, seed, time }: Pick<SprayBurst, 'origin' | 'outward' | 'carry' | 'seed' | 'time'>, { count, speed, width, lean, small }: Jet): void {

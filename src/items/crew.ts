@@ -292,7 +292,8 @@ export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, fi
     lightFuse: 'Acender o pavio', lightBomb: 'Acender a bomba', throw: 'Arremessar', take: 'Pegar', mend: 'Pregar', fill: 'Encher', pour: 'Despejar',
   };
   const sideVerb = side && (side !== 'throw' || gun === null) ? verbs[side] : undefined;
-  const title = titleOf(gear, at, item, t, doused, buckets);
+  // Encher e despejar são do balde, e não do que estiver na mira.
+  const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, item, t, doused, buckets);
   if (!title) return null;
   return { title, ...(main === 'eat' ? { interact: eatOffer(item as Meat) } : main && verbs[main] ? { interact: { label: verbs[main], hold: main === 'mend' } } : {}), ...(sideVerb ? { interactAlt: offer(sideVerb) } : {}) };
 }

@@ -1,18 +1,23 @@
 import type { Object3D } from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { atRest } from '../controls/work';
 import { FALL_TIME } from '../damage/balance';
 import { NO_ACTIONS } from '../input/actions';
 import { EMPTY_GRIP, type Grip } from '../items/crew';
 import { freshItem, type ItemKind } from '../items/items';
 import { createWaterUniforms } from '../ocean/water-material';
+import type { Spray } from '../ocean/spray';
 import type { StationKind } from '../player/targeting';
 import { steadySea } from '../sea/sea-state';
 import { buildShip, SHIPS } from '../ships';
+import { shipModel } from '../ships/ship-model';
 import type { ShipUserData } from '../ships/build-ship';
+import { START } from '../world/start';
 import type { Deckhand } from './deckhand';
-import { Flooding } from './flooding';
+import { Fleet } from './fleet';
+import { floorOf, Flooding } from './flooding';
 import { Repairs } from './repairs';
+import type { Seafarer } from './seafarer';
 import { SoloDamage } from './solo-damage';
 import { createVessel, freshState, type Vessel } from './vessel';
 
@@ -24,22 +29,31 @@ beforeAll(() => {
   object = buildShip(config);
 }, 60_000);
 const E = { ...NO_ACTIONS, interact: { held: true, pressed: true } };
+const Q = { ...NO_ACTIONS, interactAlt: { held: true, pressed: true } };
 const HOLD = { ...NO_ACTIONS, interact: { held: true, pressed: false } };
 
 /** Um jogador na Chalupa, com o dano de quem está sozinho e as mãos dele. */
 function aboard() {
   const { lamps, guns } = { lamps: (object.userData as ShipUserData).parts.lamps.spots, guns: (object.userData as ShipUserData).guns };
-  const own: Vessel = createVessel(object, config, 0, false, freshState(config, { lamps, guns }, { x: 0, z: 0, heading: 0 }, T), () => steadySea('coast'));
+  const own: Vessel = createVessel(object, config, 0, false, freshState(config, { lamps, guns }, START, T), () => steadySea('coast'));
   own.controls = { ...own.controls, sails: own.controls.sails.map(() => atRest(1)) };
   const wounds = new SoloDamage(own, () => own);
   const flooding = new Flooding(wounds, createWaterUniforms());
   const said: string[] = [];
   const hands = { grip: EMPTY_GRIP as Grip, mending: null as Deckhand['mending'] };
-  const repairs = new Repairs(wounds, hands as unknown as Deckhand, { announce: (text) => said.push(text), rig: (controls) => (own.controls = controls) });
+  const fleet = new Fleet(() => steadySea('coast'));
+  fleet.own = own;
+  const floor = floorOf(config);
+  const player = {
+    deck: own as Vessel | null, room: 'hold' as string | null, busy: false, body: { mode: 'walk', x: 0, y: floor, z: 0 },
+    origin: { key: own.frame.id, poseAt: own.frame.poseAt }, view: { sight: { eye: { x: 0, y: floor + 1.7, z: 0 }, look: { x: 0, y: -1, z: 0 } } },
+  };
+  const spray = { pour: vi.fn(), plunge: vi.fn() };
+  const repairs = new Repairs(wounds, hands as unknown as Deckhand, player as unknown as Seafarer, spray as unknown as Spray, { worldOf: fleet.worldOf, announce: (text) => said.push(text), rig: (controls) => (own.controls = controls) });
   let t = T;
   const targetOf = (kind: StationKind | null, index = 0) => (kind && own.posts.stations.find((station) => station.kind === kind && station.index === index)) || null;
   return {
-    own, wounds, said, hands, repairs, targetOf,
+    own, player, floor, spray, wounds, said, hands, repairs, targetOf,
     get t() { return t; },
     give: (kind: ItemKind | null) => (hands.grip = { ...EMPTY_GRIP, item: kind && freshItem(kind) }),
     /** Um quadro com as mãos neste posto. */
@@ -146,5 +160,74 @@ describe('consertos nas mãos', () => {
     it.run(4.1, 'stump', HOLD);
     expect(it.hands.grip.item).toBeNull();
     expect(it.wounds.damageOf(0)!.masts[0].planks).toBe(1);
+  });
+});
+
+describe('balde nas mãos', () => {
+  const over = (it: ReturnType<typeof aboard>) => {
+    const { shape } = shipModel(config);
+    it.player.room = null;
+    it.player.view.sight = { eye: { x: shape.halfWidthAt(0.5, shape.gunwaleY(0.5)) - 0.4, y: shape.deckY(0.5) + 1.7, z: shape.z(0.5) }, look: { x: 1, y: 0, z: 0 } };
+  };
+  const wet = () => {
+    const it = aboard();
+    it.wounds.fill(it.own, 0.25, T);
+    it.give('bucket');
+    it.run(2);
+    return it;
+  };
+
+  it('um toque o enche em 0,6 s, e despejado para fora some do navio', () => {
+    const it = wet();
+    it.frame(null, E);
+    it.run(0.5);
+    expect(it.hands.mending).toMatchObject({ hand: null, progress: { duration: 0.6 } });
+    expect(it.hands.grip.item).toEqual({ kind: 'bucket', water: 0 });
+    it.run(0.15);
+    expect(it.hands.grip.item).toEqual({ kind: 'bucket', water: 1 });
+    expect(it.wounds.damageOf(0)!.water.amount).toBe(9);
+    over(it);
+    it.frame(null, Q);
+    expect(it.hands.grip.item).toEqual({ kind: 'bucket', water: 0 });
+    expect(it.wounds.damageOf(0)!.water.amount).toBe(9);
+    expect([it.spray.pour.mock.calls.length, it.spray.plunge.mock.calls.length, it.said]).toEqual([1, 1, []]);
+    // Vazio, `Q` não faz nada.
+    it.frame(null, Q);
+    expect([it.hands.grip.item, it.spray.pour.mock.calls.length]).toEqual([{ kind: 'bucket', water: 0 }, 1]);
+  });
+
+  it('despejado no próprio navio, volta ao porão', () => {
+    const it = wet();
+    it.frame(null, E);
+    it.run(0.7);
+    it.frame(null, Q);
+    expect(it.wounds.damageOf(0)!.water.amount).toBe(10);
+    expect(it.said).toEqual(['A água voltou ao porão']);
+  });
+
+  it('sem água nos pés, fora do porão ou de outro navio, não enche', () => {
+    const it = wet();
+    const tries = (change: () => void) => {
+      change();
+      it.frame(null, E);
+      it.run(0.7);
+      return it.wounds.damageOf(0)!.water.amount;
+    };
+    expect(tries(() => (it.player.body.y = it.floor + 0.35))).toBe(10);
+    expect(tries(() => Object.assign(it.player, { room: 'cabin', body: { ...it.player.body, y: it.floor } }))).toBe(10);
+    expect(tries(() => Object.assign(it.player, { room: 'hold', deck: null }))).toBe(10);
+    expect(tries(() => (it.player.deck = it.own))).toBe(9);
+  });
+
+  it('seca o porão até a última gota', () => {
+    const it = wet();
+    for (let i = 0; i < 10; i++) {
+      it.give('bucket');
+      it.frame(null, E);
+      it.run(0.7);
+    }
+    expect(it.wounds.damageOf(0)!.water.amount).toBe(0);
+    it.run(5);
+    expect(it.repairs.wet(it.own, it.t)).toBe(false);
   });
 });

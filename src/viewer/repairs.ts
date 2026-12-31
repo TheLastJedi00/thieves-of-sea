@@ -1,12 +1,21 @@
 import { lowerSails, sailAt, type ShipControls } from '../controls/ship-controls';
+import { Vector3 } from 'three';
+import type { World } from '../combat/flight';
+import { tossed } from '../combat/toss';
 import type { Prompt } from '../controls/operator';
 import { BROKEN_YARD } from '../damage/balance';
+import { DIP_TIME, reaches, whereFalls } from '../damage/bucket';
 import type { ShipDamage } from '../damage/damage';
 import { handOf, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
 import type { ActionStates } from '../input/actions';
+import { targetState } from '../items/crew';
+import type { Bucket } from '../items/items';
+import { mainDeed, sideDeed } from '../items/rules';
+import type { Spray } from '../ocean/spray';
+import type { Seafarer } from './seafarer';
 import type { Station } from '../player/targeting';
 import type { Deckhand } from './deckhand';
-import { hullOf } from './flooding';
+import { floorOf, hullOf } from './flooding';
 import type { DamageDesk } from './solo-damage';
 import type { Vessel } from './vessel';
 
@@ -23,6 +32,8 @@ export interface RepairPort {
   announce(text: string, seconds: number): void;
   /** Os controles do navio do jogador mudam: o dano não deixa as velas tão abertas. */
   rig(controls: ShipControls): void;
+  /** O que a água despejada encontra. */
+  worldOf(from: { readonly from: string; readonly thrown: boolean }): World;
 }
 
 /**
@@ -33,7 +44,18 @@ export class Repairs {
   private job: Job | null = null;
   private seen: ShipDamage | null = null;
 
-  constructor(readonly desk: DamageDesk, private readonly deckhand: Deckhand, private readonly port: RepairPort) {}
+  /** O balde que se enche, e desde quando. */
+  private dipping: { readonly bucket: Bucket; readonly startedAt: number } | null = null;
+
+  constructor(readonly desk: DamageDesk, private readonly deckhand: Deckhand, private readonly player: Seafarer, private readonly spray: Spray, private readonly port: RepairPort) {}
+
+  /** Se há água do porão aos pés do jogador, ao alcance do balde. */
+  wet({ flood, config, frame }: Vessel, t: number): boolean {
+    const { player } = this;
+    if (!flood || player.deck?.frame !== frame || player.room !== 'hold' || player.body.mode !== 'walk') return false;
+    const level = flood.shownAt(t);
+    return reaches(level - floorOf(config), level - player.body.y);
+  }
 
   /** Um quadro das mãos no navio do jogador, depois das de `Deckhand`. */
   update({ own, target, actions }: RepairFrame, t: number): void {
@@ -45,10 +67,13 @@ export class Repairs {
       deckhand.nailed = true;
       this.job = null;
     }
+    this.bail(own, target, actions, t);
     const now = desk.damageOf(own.slot);
     const progress = now && this.job && progressOf(now, this.job, t);
     const duration = this.job ? timeOf(this.job, hullOf(own.config)) : 0;
-    deckhand.mending = this.job && { hand: handOf(this.job), progress: { startedAt: t - (progress ?? 0) * duration, duration } };
+    deckhand.mending = this.job
+      ? { hand: handOf(this.job), progress: { startedAt: t - (progress ?? 0) * duration, duration } }
+      : this.dipping && { hand: null, progress: { startedAt: this.dipping.startedAt, duration: DIP_TIME } };
     if (!now) return;
     const lowered = lowerSails(own.controls, { sails: sailRoom(now, t) }, t);
     if (lowered !== own.controls) this.port.rig(lowered);
@@ -61,6 +86,41 @@ export class Repairs {
     const job = jobAt(damage, target, t);
     if (!job) return null;
     return interact.pressed || (this.job && sameJob(this.job, job)) ? job : null;
+  }
+
+  /** O balde: um toque o enche em 0,6 s, e outro o despeja para onde se olha. */
+  private bail(own: Vessel, target: Station | null, { interact, interactAlt }: ActionStates, t: number): void {
+    const { deckhand, desk, dipping, player } = this;
+    const { item } = deckhand.grip;
+    if (dipping && (item !== dipping.bucket || !this.wet(own, t))) this.dipping = null;
+    if (item?.kind !== 'bucket') return;
+    if (this.dipping) {
+      if (t < this.dipping.startedAt + DIP_TIME) return;
+      this.dipping = null;
+      const water = desk.dip(t);
+      if (water > 0) deckhand.grip = { ...deckhand.grip, item: { kind: 'bucket', water } };
+      return;
+    }
+    const state = targetState(own.gear, target, t);
+    if (interact.pressed && mainDeed(item, state, { wet: this.wet(own, t) }) === 'fill') this.dipping = { bucket: item, startedAt: t };
+    else if (interactAlt.pressed && sideDeed(item, state) === 'pour' && !player.busy) this.pour(own, item, t);
+  }
+
+  private pour(own: Vessel, { water }: Bucket, t: number): void {
+    const { deckhand, desk, player, spray, port } = this;
+    const { origin } = player;
+    const start = tossed(origin, player.view.sight!, t);
+    const { impact, aboard } = whereFalls(start, port.worldOf({ from: origin.key, thrown: true }), { id: own.frame.id, poseAt: own.frame.poseAt, holds: own.data.hit });
+    deckhand.grip = { ...deckhand.grip, item: { kind: 'bucket', water: 0 } };
+    if (aboard) {
+      desk.pourBack(water, t);
+      port.announce('A água voltou ao porão', 2);
+    }
+    const seed = Math.floor(t * 1000) % 2 ** 31;
+    const { position: from, velocity: v } = start;
+    spray.pour({ origin: new Vector3(from.x, from.y, from.z), velocity: new Vector3(v.x, v.y, v.z), fall: impact.t - t, seed, time: t });
+    const { x, y, z } = impact.position;
+    if (!aboard && impact.kind === 'water') spray.plunge({ origin: new Vector3(x, y, z), strength: 0.1, seed: seed + 1, time: impact.t });
   }
 
   private report(own: Vessel, now: ShipDamage): void {

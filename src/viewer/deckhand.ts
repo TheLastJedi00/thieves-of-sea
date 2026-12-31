@@ -54,8 +54,8 @@ export class Deckhand {
   /** Um canhão do navio disparou desde o último quadro. */
   fired = false;
   session: Session | null = null;
-  /** O que as mãos pregam (`Repairs`), e quanto já se fez dele. */
-  mending: { readonly hand: Hand; readonly progress: Pick<HoldTask, 'startedAt' | 'duration'> } | null = null;
+  /** O que as mãos pregam (`Repairs`), ou nada para quem enche um balde, e quanto já se fez dele. */
+  mending: { readonly hand: Hand | null; readonly progress: Pick<HoldTask, 'startedAt' | 'duration'> } | null = null;
   /** A tábua entrou com a tecla ainda apertada: até soltá-la, ela não puxa a corda que está ali. */
   nailed = false;
   /** Segurando para acender o farol. */
