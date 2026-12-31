@@ -55,7 +55,10 @@ export class Boarding {
 
 /** Faz os passos com a tela viva entre eles. */
 export async function inSlices(steps: Iterable<unknown>): Promise<void> {
-  for (const _ of steps) await new Promise((resolve) => setTimeout(resolve));
+  for (const step of steps) {
+    await step;
+    await new Promise((resolve) => setTimeout(resolve));
+  }
 }
 
 /** Um trabalho que se faz uma vez só, por mais que se peça. O que falhou se refaz no próximo pedido. */

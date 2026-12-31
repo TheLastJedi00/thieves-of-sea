@@ -114,6 +114,15 @@ export class WaterPasses {
     scene.background = background;
   }
 
+  /** Compila `sample` para a tela e para os alvos daqui, que pedem outros programas. Não bloqueia: a promessa espera a GPU. */
+  async compile(renderer: WebGLRenderer, sample: Object3D, scene: Scene, camera: PerspectiveCamera): Promise<void> {
+    const shown = renderer.compileAsync(sample, camera, scene);
+    renderer.setRenderTarget(this.submerged);
+    const auxiliary = renderer.compileAsync(sample, camera, scene);
+    renderer.setRenderTarget(null);
+    await Promise.all([shown, auxiliary]);
+  }
+
   private toWorld = (): Matrix4 => new Matrix4().makeTranslation(this.center);
 
   private resize(renderer: WebGLRenderer, camera: PerspectiveCamera): void {

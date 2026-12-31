@@ -200,4 +200,22 @@ describe('o mesmo combate em três telas', () => {
     expect(await told(0, 'lava', null)).toEqual([['Você caiu na lava'], [`${ana} caiu na lava`], []]);
     expect(await told(2, 'drown', null)).toEqual([[], [], ['Você se afogou']]);
   }, 60_000);
+  it('a bomba acesa na mão dos outros solta faíscas, e o pé na lava, fumaça, em qualquer taxa de quadros', () => {
+    const point = { x: 0, y: 5, z: 0 };
+    const count = (fps: number, show: (battle: Battle, t: number) => void): number => {
+      const screen = screens[0];
+      const { t } = screen.sailor;
+      const battle = new Battle(new Scene(), new Spray(t), t);
+      const emit = vi.spyOn(battle.effects, 'emit');
+      for (let i = 1; i <= fps; i++) {
+        battle.update(t + i / fps, screen.camera, noon(t), fighting(screen.own), [], screen.fleet.worldOf, null);
+        show(battle, t + i / fps);
+      }
+      return emit.mock.calls.length;
+    };
+    for (const fps of [20, 60, 144]) {
+      expect(Math.abs(count(fps, (battle, t) => battle.fizz(point, t, 0)) - 40), `${fps} por segundo`).toBeLessThanOrEqual(1);
+      expect(Math.abs(count(fps, (battle, t) => battle.scorch(point, t)) - 16)).toBeLessThanOrEqual(1);
+    }
+  });
 });

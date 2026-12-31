@@ -49,7 +49,7 @@ export interface Workings {
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
   /** Compila os programas do que ainda vai aparecer. */
-  readonly compile: (sample: Object3D) => void;
+  readonly compile: (sample: Object3D) => unknown;
   /** A câmera saiu dos olhos do jogador ou voltou a eles. */
   readonly watching: DevHooks['watching'];
 }

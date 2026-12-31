@@ -54,13 +54,15 @@ export class Battle {
   private shocks: readonly Shock[] = [];
   private flashes = new Map<string, { spot: { room: RoomId | null; position: Vector3 }; until: number }>();
   private last: number;
+  /** O quadro antes de `last`: o que se emite depois de `update` conta dele. */
+  private before: number;
   private count = 0;
   private readonly eye = new Vector3();
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(scene: Scene, private readonly spray: Spray, start: number) {
     this.effects = new Effects(start);
-    this.last = start;
+    this.last = this.before = start;
     scene.add(this.effects);
   }
 
@@ -162,17 +164,18 @@ export class Battle {
     }
     this.shocks = settleShocks(this.shocks, t);
     this.effects.update(t, atmosphere);
+    this.before = this.last;
     this.last = t;
   }
 
-  /** O pé na lava viva: fumaça escura e faíscas. */
+  /** O pé na lava viva: fumaça escura e faíscas. Depois de `update`, como `fizz`. */
   scorch(feet: Vec3, t: number): void {
-    this.ticks(RATES.scorch, t, (at) => this.effects.emit([...cookingSmoke(feet, STILL, at, seedOf(at, 7), true), ...fuseSpark(feet, STILL, at, seedOf(at, 8))]));
+    this.ticks(RATES.scorch, t, (at) => this.effects.emit([...cookingSmoke(feet, STILL, at, seedOf(at, 7), true), ...fuseSpark(feet, STILL, at, seedOf(at, 8))]), this.before);
   }
 
   /** Pavio aceso na mão de outra pessoa, num ponto do mundo. */
   fizz(point: Vec3, t: number, salt: number): void {
-    this.ticks(RATES.fuse, t, (at) => this.effects.emit(fuseSpark(point, STILL, at, seedOf(at, 200 + salt))));
+    this.ticks(RATES.fuse, t, (at) => this.effects.emit(fuseSpark(point, STILL, at, seedOf(at, 200 + salt))), this.before);
   }
 
   /** Uma batida do casco em que se está. `strength` de 0 a 1. */
@@ -228,9 +231,9 @@ export class Battle {
   /** Ponto do navio no mundo, com a velocidade dele. */
   private moving = (ship: FightingShip, point: Vec3, t: number) => launchFrom((at) => ship.poseAt(at), point, { x: 0, y: 0, z: 0 }, 0, t);
 
-  private ticks(rate: number, t: number, emit: (t: number) => void): void {
+  private ticks(rate: number, t: number, emit: (t: number) => void, since = this.last): void {
     const to = Math.floor(t * rate);
-    for (let k = Math.max(Math.floor(this.last * rate) + 1, to - MAX_TICKS); k <= to; k++) emit(k / rate);
+    for (let k = Math.max(Math.floor(since * rate) + 1, to - MAX_TICKS); k <= to; k++) emit(k / rate);
   }
 
   private fly(id: string, { item, t, position, velocity }: Flown, from: Omit<Airborne, 'flight' | 'item'>): void {

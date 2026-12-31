@@ -47,14 +47,18 @@ export class Company {
    * Apronta, em passos, tudo o que quem chega pede: as malhas de cada navio e de cada pessoa e os programas da GPU. O
    * navio de amostra fica guardado, porque sem ninguém a usá-los o Three.js joga os programas fora.
    */
-  *prepare(compile: (sample: Object3D) => void): Generator<void> {
+  *prepare(compile: (sample: Object3D) => unknown): Generator<unknown> {
     if (this.sample) return;
     yield* prepareModels(SHIPS);
     const sample = buildForeignShip(SHIPS[0]);
     // Só o que está visível é compilado.
     sample.traverse((object) => (object.visible = true));
-    compile(sample);
     this.sample = sample;
+    yield compile(sample);
+    this.crew.visible = true;
+    const ready = compile(this.crew);
+    this.crew.visible = false;
+    yield ready;
     yield* prepareCrew(SHIP_SLOTS.flatMap((ship) => Array.from({ length: MAX_PLAYERS }, (_, seat) => ({ ship, seat }))));
   }
 

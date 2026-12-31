@@ -1,3 +1,4 @@
+import type { Object3D } from 'three';
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { QualitySettings } from './atmosphere/quality';
@@ -210,6 +211,8 @@ const boarding = new Boarding(clock, () => ({
   item: deckhand.grip.item,
 }), hear);
 
+const compile = (sample: Object3D): Promise<void> => ocean.passes.compile(stage.renderer, sample, stage.scene, stage.camera);
+
 const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
     ? new DevPanel(stage, hud, devHooks({
@@ -217,7 +220,7 @@ const dev =
         session: () => boarding.session,
         solo: () => solo,
         skip: (ms) => (ahead += ms),
-        compile: (sample) => stage.renderer.compile(sample, stage.camera, stage.scene),
+        compile,
         watching: (view) => {
           input.enabled = view !== 'orbit';
           interaction.visible = vitalsHud.visible = view === null;
@@ -471,7 +474,7 @@ const port: GamePort = {
   prepare: once(async () => {
     const company = await gather();
     // As malhas que falharem se fazem quando alguém chegar.
-    await inSlices(company.prepare((sample) => stage.renderer.compile(sample, stage.camera, stage.scene))).catch(() => undefined);
+    await inSlices(company.prepare(compile)).catch(() => undefined);
   }),
   preview: (ship) => {
     if (fleet.own?.config.id !== ship) shipSelector.select(ship);
