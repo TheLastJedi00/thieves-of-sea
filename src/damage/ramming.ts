@@ -49,6 +49,22 @@ export function apart(a: Placed, b: Placed): Meeting {
   return ofA.gap > ofB.gap ? { gap: ofA.gap, x: -ofA.x, z: -ofA.z } : ofB;
 }
 
+/** Se um trecho reto passa por cima de um casco. */
+export function reaches(hull: Placed, a: PlanPoint, b: PlanPoint): boolean {
+  const outline = outlineOf(hull);
+  let [from, to] = [0, 1];
+  for (let i = 0; i < outline.length; i++) {
+    const [p, q] = [outline[i], outline[(i + 1) % outline.length]];
+    const side = ({ x, z }: PlanPoint): number => (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
+    const [here, there] = [side(a), side(b)];
+    if (here < 0 && there < 0) return false;
+    const cut = here / (here - there);
+    if (here < 0) from = Math.max(from, cut);
+    else if (there < 0) to = Math.min(to, cut);
+  }
+  return from <= to;
+}
+
 /** O meio da parte comum a dois cascos que se sobrepõem, no mundo. */
 export function touchPoint(a: Placed, b: Placed): PlanPoint {
   let shared = outlineOf(a, a.place);
