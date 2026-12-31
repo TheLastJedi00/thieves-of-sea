@@ -235,3 +235,53 @@ Medidas:
 - **Triângulos**: Chalupa 4.888, Bergantim 7.692 e Galeão 12.429 (+32, +56 e +80). A água tem até 124, em 1 draw call.
 - **Bundle**: começo + 1,3 KiB nesta fase (463,22 de JS e 2,60 de CSS), + 3,1 KiB na spec.
 - O hash das texturas dos navios (`island-surfaces.test.ts`) mudou, e muda de novo na junção com as fases 3 e 5.
+
+### Fase 5: reparo (concluída)
+
+Tábuas, baldes e ganchos já estão no jogo normal. **Pregar, encher, despejar, avisos e indicador** só se baixam em desenvolvimento, porque ainda é só o painel `?dev` que quebra navios.
+
+O que as próximas fases usam:
+
+- **Itens**: `plank` (entra no estoque: 10, 16 e 24) e `bucket`, com `water` de 0 a 1. `STOCK_KINDS` é o que se guarda; `ITEM_KINDS`, o que cabe na mão. O balde nunca passa pelo estoque: `bucketsLeft(total, mãos)` diz quantos estão nos ganchos, e `droppedBy(grip)`, o que cai de quem morre (nunca ele).
+- **`damage/repair.ts`**, puro: `Job` é o serviço (`hole`, `mast`, `yard`, `stump` ou `helm`), e `jobAt(dano, posto, t)`, o que um posto pede. `mendTogether(dano, hull, antes, agora, t)` leva tudo até `t`, com quem trabalhou até ali e quem trabalha dali em diante; devolve o dano e os lugares de quem gastou a tábua. As tábuas entram no instante exato e em ordem, a qualquer taxa de quadros. `handOf` e `jobOf` traduzem serviço e mão publicada (`HAND_POSTS`).
+- **`damage/bucket.ts`**, puro: `dip` enche, `pourBack` devolve, `whereFalls` diz onde cai a água despejada, e `reaches`, se o balde alcança a água.
+- **`viewer/repairs.ts`** (`Repairs`): as mãos deste jogador, os avisos e o indicador (`BilgeGauge`). Só pede a uma `DamageDesk` (`damageOf`, `work`, `dip`, `pourBack`).
+- **`Flooding.sync`** agora também põe o dano em `Vessel.damage` e troca os postos do navio (`stationsOf`): furos abertos, toco no lugar da adriça, braços que só dizem "Mastro caído" (`Station.idle`) e o que está quebrado (`Station.broken`).
+- **`SoloDamage`** guarda o dano do navio do jogador e o do de teste. `hurt` aplica um golpe, e `land`, o fim de um voo (`Battle.landings`).
+
+Decisões:
+
+- **O último palmo de água se tira onde ele está mais fundo.** Com a regra dos 10 cm nos pés, o porão nunca secaria. Vale o menor entre 10 cm e metade da profundidade do ponto mais baixo.
+- **Água despejada dentro do porão conta como a bordo**, mesmo abaixo do nível do mar. O voo dos arremessos a daria como caída na água, e o balde esvaziaria o porão sem sair dele.
+- Mastro rachado e verga quebrada se consertam na adriça, um de cada vez, primeiro o mastro.
+- Enquanto o mastro cai (4 s), o toco ainda não aceita tábua: "O mastro está caindo".
+- A vela do mastro caído só vai a zero no fim da queda, para não saltar na tela.
+- Depois de pregar, a tecla ainda apertada não puxa a corda ao lado: é preciso soltá-la.
+- "O porão está enchendo" aparece com 25% de água e furo aberto, uma vez por subida.
+- Títulos curtos, para não ficarem sob o botão Saltar em retrato: "Mastro caído · 0/3", "Furo · traga uma tábua" e "Fogão · apagado", que era "apagado pela água".
+- Os baldes ficam nos degraus ao pé da escada, do lado de fora da zanca: 8 triângulos cada. A pilha de tábuas baixa conforme o estoque e não tem triângulo novo.
+
+Medidas:
+
+- **Triângulos**: Chalupa 4.930, Bergantim 7.784 e Galeão 12.577 (+16, +24 e +32 nesta fase). Continuam 5 draw calls. A Chalupa tem 70 livres. Modelos na mão: tábua com 12 e balde com 54.
+- **Textura**: na `tackle`, os recortes do balde e da água dele ficam em x de 72 a 127, y de 64 a 81.
+- **Bundle do começo**, com gzip: JS de 467,37 para 470,19 (+2,8), CSS igual (2,61). Desde a `main` anterior à spec, +10,0 de 14.
+- **O que baixa depois**: mudando o `if (!import.meta.env.DEV)` de `sailAlone`, dano, água e reparo dariam 9,6: `flooding` 7,3, `repairs` 1,6, `bucket` 0,4 e o indicador 0,4. Somados à carga (7,5), são **17,1 de 12**: a fase 8 precisa cortar ou rever o limite.
+
+Para a fase 7:
+
+- Com o porão cheio, `mendTogether`, `dip` e `pourBack` já não fazem nada. Falta parar os postos.
+- "O navio está afundando!" entra em `Repairs.report`, ao lado de "O porão está enchendo". Um dano com outro `life` recomeça os avisos.
+- Os suprimentos básicos já incluem as tábuas (`fullStock`).
+
+Para a fase 8:
+
+- Fazer uma `DamageDesk` sobre a sessão e baixar `Flooding`, `Repairs` e `BilgeGauge` também fora do `?dev`.
+- **Pregar**: `Deckhand.hand` já publica o serviço (`handOf`). O responsável chama `mendTogether` com as mãos de todos, por `jobOf`, só de quem tem `plank` no nó de jogador, na ordem dos lugares. `work` responde `true` a quem gastou a tábua.
+- **Balde**: `Hands.buckets` é o saldo de cada um: some o que `dip` deu e subtraia o que `pourBack` devolveu. O responsável aplica a diferença com `bail`.
+- Gravar o fogão com `rest(...)` na mesma escrita de cada mudança do dano, como faz `sailAlone`.
+- Passar `woundsOf` ao responsável: hoje, sozinho, a água não atrasa o navio, e o timão quebrado não gira mais devagar. `lowerSails` com `sailRoom` já roda a cada quadro em `Repairs` e deve ir para o responsável.
+- Transformar em golpe o que falta: bomba na mão e no canhão (`blastBlow`), encalhe, Tempestade e Águas Negras. Sozinho, só `shotBlow` está ligado.
+- Os baldes nas mãos dos outros vêm do nó de cada jogador, que já aceita `plank` e `bucket`. Um cliente antigo não conhece esses itens nem `plank` no estoque: suba `SCHEMA_VERSION`.
+
+**`?dev`**: o grupo **Itens** dá tábua e balde e repõe as tábuas; **Mastros e timão** agora muda o dano de verdade, no navio do jogador e no de teste; **Ajudantes** também pregam; e o navio de teste se quebra com tiros.
