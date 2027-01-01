@@ -1,6 +1,8 @@
-import { BufferGeometry, type BufferAttribute, type Color, type Mesh, type Object3D } from 'three';
+import { BufferGeometry, Color, type BufferAttribute, type Mesh, type Object3D } from 'three';
 import { paintRunsOf } from '../core/mesh-builder';
-import type { LiveryPaint } from './paints';
+import type { Livery } from '../economy/livery';
+import { SWATCHES } from './livery-looks';
+import { rungTint, type LiveryPaint } from './paints';
 
 /** As malhas pintadas de um navio, nos três níveis de distância. */
 const PAINTED = ['hull', 'sails', 'moving', 'mid', 'far'] as const;
@@ -27,12 +29,23 @@ function ownGeometry(mesh: Mesh): BufferGeometry {
 /** A tinta de cada parte, ou `null` na cor com que o navio foi feito. */
 export type Tints = Readonly<Record<LiveryPaint, Color | null>>;
 
+function tintsOf(livery: Livery): Tints {
+  const tint = (part: keyof typeof SWATCHES): Color | null => (livery[part] ? new Color(SWATCHES[part][livery[part] - 1].color) : null);
+  const trim = tint('trim');
+  return { hull: tint('hull'), trim, rungs: trim && rungTint(trim), sails: tint('sails'), flag: tint('flag') };
+}
+
 /** Pinta as partes de um navio, nos três níveis. Reescreve só as cores: nenhuma malha se refaz. */
 export function paintShip(ship: Object3D, tints: Tints): void {
   for (const name of PAINTED) {
     const mesh = ship.getObjectByName(name) as Mesh | undefined;
     if (mesh) paintMesh(mesh, tints);
   }
+}
+
+/** Veste um navio com as cores de uma aparência. */
+export function applyLivery(ship: Object3D, livery: Livery): void {
+  paintShip(ship, tintsOf(livery));
 }
 
 function paintMesh(mesh: Mesh, tints: Tints): void {

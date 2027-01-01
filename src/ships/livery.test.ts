@@ -1,48 +1,118 @@
-import { Color, type BufferAttribute, type BufferGeometry, type Group, type Mesh } from 'three';
-import { describe, expect, it } from 'vitest';
+import { Color, Mesh, type BufferAttribute, type BufferGeometry, type Group } from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { paintRunsOf } from '../core/mesh-builder';
+import { PLAIN_LIVERY, wear, type Livery } from '../economy/livery';
 import { disposeModel } from '../viewer/showcase';
-import { paintShip, type Tints } from './livery';
+import { applyLivery } from './livery';
+import { SWATCHES } from './livery-looks';
 import { SHIPS } from './index';
-import { rungTint } from './paints';
+import { rungTint, type LiveryPaint } from './paints';
 import { buildForeignShip } from './ship-levels';
 import { outlineOf } from './ship-outline';
 import { shipModel } from './ship-model';
 import type { ShipConfig } from './types';
 
 const LEVELS = ['hull', 'sails', 'moving', 'mid', 'far'] as const;
-const PLAIN: Tints = { hull: null, trim: null, rungs: null, sails: null, flag: null };
 const meshOf = (ship: Group, name: string): Mesh => ship.getObjectByName(name) as Mesh;
+const colorsOf = (geometry: BufferGeometry): Float32Array => geometry.getAttribute('color').array as Float32Array;
 const plainOf = (config: ShipConfig, name: (typeof LEVELS)[number]): BufferGeometry =>
   name === 'mid' || name === 'far' ? outlineOf(config, name) : shipModel(config).geometries[name];
-const hexAt = (geometry: BufferGeometry, i: number): string => new Color().fromBufferAttribute(geometry.getAttribute('color') as BufferAttribute, i).getHexString();
+
+/** Para cada vértice, a parte da pintura em que ele está. */
+function partsOf(geometry: BufferGeometry): (string | null)[] {
+  const parts = Array.from<string | null>({ length: geometry.getAttribute('position').count }).fill(null);
+  for (const { part, start, count } of paintRunsOf(geometry)) parts.fill(part, start, start + count);
+  return parts;
+}
 
 describe.each(SHIPS)('pintura: $name', (config) => {
-  it('a cor de fábrica é a da configuração, e a malha é a de todos', () => {
-    const ship = buildForeignShip(config);
-    paintShip(ship, PLAIN);
+  let ship: Group;
+  beforeAll(() => {
+    ship = buildForeignShip(config);
+  });
+
+  it('cada nível sabe onde estão as partes que se pintam', () => {
+    const wanted: Record<(typeof LEVELS)[number], LiveryPaint[]> = {
+      hull: ['hull', 'trim', 'rungs'],
+      sails: ['sails', 'flag'],
+      moving: ['trim'],
+      mid: ['hull', 'trim', 'sails', 'flag'],
+      far: ['hull', 'sails', 'flag'],
+    };
+    for (const name of LEVELS) expect([...new Set(partsOf(plainOf(config, name)))], name).toEqual(expect.arrayContaining(wanted[name]));
+  });
+
+  it('a cor de graça é a da configuração, e não cria malha alguma', () => {
     const { paint, trim } = config.colors;
-    const made: Record<string, Color> = { hull: new Color(paint), trim: new Color(trim), rungs: rungTint(trim), sails: new Color('#ffffff') };
+    const made = { hull: new Color(paint), trim: new Color(trim), rungs: rungTint(trim), sails: new Color('#ffffff') };
+    applyLivery(ship, PLAIN_LIVERY);
     for (const name of LEVELS) {
       const geometry = plainOf(config, name);
       expect(meshOf(ship, name).geometry).toBe(geometry);
-      for (const { part, start, count } of paintRunsOf(geometry)) if (made[part]) for (const i of [start, start + count - 1]) expect(hexAt(geometry, i), `${name}: ${part}`).toBe(made[part].getHexString());
+      const colors = geometry.getAttribute('color') as BufferAttribute;
+      partsOf(geometry).forEach((part, i) => {
+        if (!part || part === 'flag') return;
+        const tint = made[part as keyof typeof made];
+        if (Math.abs(colors.getX(i) - tint.r) + Math.abs(colors.getY(i) - tint.g) + Math.abs(colors.getZ(i) - tint.b) > 1e-5) throw new Error(`${name}: ${part} no vértice ${i}`);
+      });
     }
-    disposeModel(ship);
   });
 
-  it('pintar o costado só muda as faces dele, sem refazer a malha nem tocar no navio igual', () => {
-    const [ship, other] = [buildForeignShip(config), buildForeignShip(config)];
-    paintShip(ship, { ...PLAIN, hull: new Color('#204060') });
-    paintShip(other, { ...PLAIN, hull: new Color('#806020') });
+  it.each(['hull', 'trim', 'sails', 'flag'] as const)('trocar %s só muda as faces dela', (look) => {
+    applyLivery(ship, wear(PLAIN_LIVERY, look, 1));
+    const tint = new Color(SWATCHES[look][0].color);
+    const wanted: Partial<Record<string, Color>> = look === 'trim' ? { trim: tint, rungs: rungTint(tint) } : { [look]: tint };
     for (const name of LEVELS) {
-      const [plain, own] = [plainOf(config, name), meshOf(ship, name).geometry];
-      const painted = new Set(paintRunsOf(plain).filter(({ part }) => part === 'hull').flatMap(({ start, count }) => Array.from({ length: count }, (_, k) => start + k)));
-      for (let i = 0; i < plain.getAttribute('color').count; i++) if (hexAt(own, i) !== (painted.has(i) ? '204060' : hexAt(plain, i))) throw new Error(`${name}: vértice ${i}`);
-      if (painted.size) expect(hexAt(meshOf(other, name).geometry, [...painted][0])).toBe('806020');
-      expect(own.getAttribute('position')).toBe(plain.getAttribute('position'));
+      const before = colorsOf(plainOf(config, name));
+      const after = colorsOf(meshOf(ship, name).geometry);
+      partsOf(plainOf(config, name)).forEach((part, i) => {
+        const now = [...after.subarray(3 * i, 3 * i + 3)];
+        const expected = (part && wanted[part]?.toArray()) || [...before.subarray(3 * i, 3 * i + 3)];
+        if (now.some((value, k) => Math.abs(value - expected[k]) > 1e-5)) throw new Error(`${name}: ${part} no vértice ${i}`);
+      });
     }
-    disposeModel(ship);
+    applyLivery(ship, PLAIN_LIVERY);
+    for (const name of LEVELS) expect(colorsOf(meshOf(ship, name).geometry)).toEqual(colorsOf(plainOf(config, name)));
+  });
+
+  it('a malha não se refaz: só a cor é deste navio, e sai da memória com ele', () => {
+    const own = buildForeignShip(config);
+    applyLivery(own, wear(PLAIN_LIVERY, 'set', 1));
+    const first = LEVELS.map((name) => meshOf(own, name).geometry);
+    applyLivery(own, wear(PLAIN_LIVERY, 'set', 2));
+    LEVELS.forEach((name, i) => {
+      const plain = plainOf(config, name);
+      expect(meshOf(own, name).geometry).toBe(first[i]);
+      expect(Object.keys(first[i].attributes).sort()).toEqual(Object.keys(plain.attributes).sort());
+      for (const [key, attribute] of Object.entries(first[i].attributes)) expect(attribute === plain.attributes[key], key).toBe(key !== 'color');
+    });
+    // Quem ouve depois, como o Three.js, só encontra a cor: o resto é dos outros navios.
+    const left: string[][] = [];
+    for (const geometry of first) geometry.addEventListener('dispose', () => left.push(Object.keys(geometry.attributes)));
+    disposeModel(own);
+    expect(left).toEqual(LEVELS.map(() => ['color']));
+    for (const name of LEVELS) expect(Object.keys(plainOf(config, name).attributes).length).toBeGreaterThan(5);
+  });
+
+  it('dois navios iguais têm cores diferentes', () => {
+    const other = buildForeignShip(config);
+    applyLivery(ship, wear(PLAIN_LIVERY, 'hull', 2));
+    applyLivery(other, wear(PLAIN_LIVERY, 'hull', 5));
+    expect(colorsOf(meshOf(ship, 'hull').geometry)).not.toEqual(colorsOf(meshOf(other, 'hull').geometry));
     disposeModel(other);
   });
+});
+
+it('vestir o Galeão inteiro leva até 5 ms', () => {
+  const config = SHIPS.find(({ id }) => id === 'galleon')!;
+  const ship = buildForeignShip(config);
+  const sets: Livery[] = [1, 2, 3, 4].map((n) => wear(PLAIN_LIVERY, 'set', n));
+  const times = Array.from({ length: 24 }, (_, i) => {
+    const from = performance.now();
+    applyLivery(ship, sets[i % 4]);
+    return performance.now() - from;
+  });
+  const middle = [...times].sort((a, b) => a - b)[12];
+  console.log(`Vestir o Galeão: ${times[0].toFixed(2)} ms na primeira vez, ${middle.toFixed(2)} ms nas seguintes`);
+  expect(middle).toBeLessThan(5);
 });
