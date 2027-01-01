@@ -51,7 +51,7 @@ const SIZES: Record<PartKind, readonly [width: number, height: number, depth: nu
   deck: [2, DECK_THICK, 2], base: [6, 0.6, 5], stake: [2 * STAKE_RADIUS, 2, 2 * STAKE_RADIUS], ladder: [0.6, 3.5, 0.15], rail: [2, 1, 0.1],
   wall: [2, 3, 0.2], post: [0.2, 3, 0.2], counter: [3.8, COUNTER.height, COUNTER.depth], shelf: [2, 1.8, 0.4], roof: [6.8, 1.6, 5.8], awning: [6.4, 0.1, 1.4], sign: [1.6, 0.8, 0.1],
   lamp: [0.3, 0.45, 0.3], lampPost: [0.2, 2.8, 0.2], flag: [0.14, 5.5, 0.14], crates: [1.7, 1.5, 0.8], barrels: [1.4, 0.95, 0.7], bench: [1.8, 0.45, 0.45], laundry: [4, 2.2, 0.14], hoist: [0.3, 3.6, 0.3],
-  bellTower: [3.6, 11, 3.6], thatchLookout: [3.6, 9.5, 3.6], carvedHeron: [1, 10, 1], stiltRow: [16, 5, 4], forge: [5, 9.5, 5], crookedChimneys: [8, 11, 2], pigmentMill: [4.6, 10, 4.6], greatCrane: [3, 12, 3], shipRibs: [5, 7, 13],
+  bellTower: [3.6, 15, 3.6], thatchLookout: [3.6, 12, 3.6], carvedHeron: [1, 12, 1], stiltRow: [16, 5, 4], forge: [5, 12, 5], crookedChimneys: [8, 13, 2], pigmentMill: [4.6, 12, 4.6], greatCrane: [3, 13, 3], shipRibs: [5, 7.5, 13],
 };
 
 export const part = (kind: PartKind, x: number, y: number, z: number, more: Partial<Omit<Part, 'kind' | 'x' | 'y' | 'z'>> = {}): Part => {
@@ -91,20 +91,20 @@ function solidOf({ kind, width: w, height: h, depth: d }: Part): NavBlock[] {
     case 'laundry':
       return [centred(d, d, 0, h, -w / 2), centred(d, d, 0, h, w / 2)];
     case 'bellTower':
-      return [...corners(w, d, 0.7, 0, h - 3), centred(w, d, h - 3, h)];
+      return [...corners(w, d, 0.7, 0, 3.2), centred(w, d, 3.2, h - 5.3), ...corners(w, d, 0.6, h - 5.3, h - 3.2), centred(w, d, h - 3.2, h - 2), centred(w * 0.4, d * 0.4, h - 2, h)];
     case 'thatchLookout':
-      return [...corners(w, d, 0.25, 0, h - 4.5), centred(w, d, h - 4.5, h - 4.2), ...corners(w, d, 0.2, h - 4.2, h - 2), centred(w, d, h - 2, h)];
+      return [...corners(w, d, 0.3, 0, h - 5.2), centred(w, d, h - 5.2, h - 5), ...corners(w, d, 0.3, h - 5, h - 2.9), centred(w, d, h - 2.9, h - 1.5), centred(w * 0.4, d * 0.4, h - 1.5, h)];
     case 'carvedHeron':
-      return [centred(w, d, 0, 0.5), centred(0.45, 0.45, 0.5, h - 2.5), centred(w, d, h - 2.5, h)];
+      return [centred(w, d, 0, 0.6), centred(0.6, 0.6, 0.6, h - 4.4), centred(1.6, 0.8, h - 3.4, h - 2.2, 0.2), centred(0.5, 0.4, h - 2.2, h - 0.3, -0.5)];
     case 'stiltRow':
       // Três casas: o piso fica fora do alcance de quem salta da água.
       return [-1, 0, 1].map((n) => centred(3.8, d, 2.4, h, n * (w / 3)));
     case 'forge':
-      return [centred(w, d, 0, 3.2), centred(1.6, 1.6, 3.2, h, w / 4, d / 4)];
+      return [centred(w, d, 0, 3.2), centred(1.7, 1.7, 3.2, h, w / 4, d / 4)];
     case 'crookedChimneys':
       return [-1, 0, 1].map((n) => centred(d * 0.9, d * 0.9, 0, h - 1.5 * Math.abs(n) - 0.5 * (n + 1), n * (w / 2 - d / 2)));
     case 'pigmentMill':
-      return [centred(w, d, 0, h * 0.4), centred(w * 0.8, d * 0.8, h * 0.4, h * 0.75), centred(w * 0.5, d * 0.5, h * 0.75, h)];
+      return [centred(w, d, 0, h * 0.4), centred(w * 0.76, d * 0.76, h * 0.4, h * 0.85), centred(w * 0.4, d * 0.4, h * 0.85, h)];
     case 'greatCrane':
       return [centred(w, d, 0, 0.6), centred(0.7, 0.7, 0.6, h)];
     case 'shipRibs':
