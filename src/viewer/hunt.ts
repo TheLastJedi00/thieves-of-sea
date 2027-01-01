@@ -8,7 +8,7 @@ import { isDigTool } from '../items/items';
 import { ShovelRack } from '../items/shovels';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import type { MateState, Session } from '../net/session';
-import { DIG_REACH, digPlace, EMPTY_TIME, NOWHERE, stepDig, withHole, type Digging, type DigPlace, type Hole } from '../player/digging';
+import { DIG_REACH, DIG_TIME, digPlace, EMPTY_TIME, NOWHERE, stepDig, withHole, type Digging, type DigPlace, type Hole } from '../player/digging';
 import type { Vec3 } from '../player/nav';
 import { lampAt } from '../ships/lamp-at';
 import { SHOVELS } from '../ships/parts/rack';
@@ -211,7 +211,8 @@ export class Hunt {
     this.holes = withHole(this.holes, before!.place, t);
     const buried = this.buriedAt(before!.place);
     if (buried) void this.claim(buried);
-    else this.port.announce('Nada aqui', 2);
+    // Cavava um baú, e ele sumiu do mapa no caminho: outra tripulação terminou antes.
+    else this.port.announce(before!.time === DIG_TIME ? 'Outras mãos o tiraram antes' : 'Nada aqui', before!.time === DIG_TIME ? 4 : 2);
   }
 
   /** Tirou o baú: a sessão diz se foi o primeiro, e ele chega às mãos. A pá fica no buraco, e volta sozinha ao suporte. */

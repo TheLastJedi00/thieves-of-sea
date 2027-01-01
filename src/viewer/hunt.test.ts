@@ -156,6 +156,20 @@ describe('cavar um tesouro em rede', () => {
     expect(chests(caio.sailor)).toEqual([expect.objectContaining({ at: { in: 'hands', player: String(caio.sailor.seat) } })]);
   });
 
+  it('quem cavava um baú que outro tirou sabe por quê', async () => {
+    const { hunters: [ana], give, dig } = await open(1);
+    const map = mapOf('abcDEF012348');
+    await give(map);
+    ana.hold('shovel');
+    ana.stand(spotOf(map));
+    await dig([ana], 6000);
+    ana.said = [];
+    await give(null);
+    for (let past = 0; past < 8000 && ana.said.length === 0; past += 500) await give(null);
+    expect(ana.said).toEqual(['Outras mãos o tiraram antes']);
+    expect(chests(ana.sailor)).toEqual([]);
+  });
+
   it('sem mapa, ou fora do lugar, são 4 s e um buraco vazio', async () => {
     const { hunters: [ana], run, give, dig } = await open(1);
     const map = mapOf('abcDEF012345');

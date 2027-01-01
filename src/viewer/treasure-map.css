@@ -152,3 +152,8 @@
     display: none;
   }
 }
+
+/* O aviso do topo passa por cima do mapa. */
+#app:has(.treasure-map:not([hidden])) .toast {
+  z-index: 4;
+}
