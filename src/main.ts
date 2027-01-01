@@ -175,7 +175,11 @@ const hire = once(async () => {
   const [{ Vendors }, { openShops }, { openHunt }] = await Promise.all([import('./viewer/vendors'), import('./viewer/shop-floor'), import('./viewer/hunt-floor')]);
   vendors = new Vendors(stage, battle, interaction);
   openCounters = (session, trade) => openShops({ container: app, bars: vitalsHud.bars, vendors, own: () => fleet.own, announce: aboardPort.announce, mapTaken: (coming) => hunt?.promise(coming) }, session, trade);
-  seek = (session) => openHunt({ container: app, scene: stage.scene, player, deckhand, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) }, session);
+  seek = (session) => {
+    const it = openHunt({ container: app, scene: stage.scene, player, deckhand, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) }, session);
+    void it.prepare(stage.renderer, stage.camera);
+    return it;
+  };
 });
 /** A pá e o mapa do tesouro. Baixam-se com os vendedores. */
 let hunt: Hunt | null = null;
