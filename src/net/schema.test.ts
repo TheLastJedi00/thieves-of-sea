@@ -15,6 +15,7 @@ import { ISLANDS } from '../world/islands';
 import { harborOf } from '../world/places';
 import type { Json } from './codec';
 import {
+  findFrom, findId,
   CODE_ALPHABET, CREW_SIZE, IDLE_HANDS, isHeld, isTimely, keyOf, LEASE_TIME, mapNodes, MAX_PLAYERS, messageBytes, reportVitals, restoreVitals, ROOT, seaTime, serverMs, settled, SHOT_RING, shotId,
   type DamageReport, type NodeRef, type ShotReport,
 } from './schema';
@@ -169,9 +170,27 @@ describe('esquema', () => {
 
   it('os nós das specs têm o nome combinado', () => {
     expect([m.damage(0).path, m.cargo('a').path, m.quests(1).path]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1']);
-    expect(m.find('papagaio-rei.gruta.1')).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
+    expect(m.claim('papagaio-rei.gruta.1').path).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
     const finds = ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`));
     expect(new Set(finds.map(keyOf)).size).toBe(finds.length);
+  });
+
+  it('a identidade de um achado diz de onde ele veio, e cabe no que as regras aceitam', () => {
+    const spots = [...ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`)), 'mar.12'];
+    for (const spot of spots) {
+      const id = findId('aB3dE9', spot, 10_764);
+      expect(id).toMatch(/^[A-Za-z0-9_:-]{1,80}$/);
+      expect(findFrom(id)).toEqual({ map: 'aB3dE9', spot, cycle: 10_764 });
+      expect(keyOf(spot)).toMatch(/^[A-Za-z0-9_-]{1,60}$/);
+    }
+    for (const id of ['abcdefghijkl:1', 'abcdefghijkl:bau', 'arca', 'aB3dE9:mar_1:01', 'aB3dE9:mar_1:1.5', 'aB3dE9:mar.1:1', 'aB3dE9:mar:1']) expect(findFrom(id), id).toBeNull();
+  });
+
+  it('quem ficou com um achado', () => {
+    const claim = { cycle: 10_764, uid: 'x'.repeat(28), at: serverMs(NOW) };
+    expect(trip(m.claim('mar.3'), claim)).toEqual(claim);
+    expect([...m.claims.read({ mar_3: m.claim('mar.3').write(claim), mar_4: 'x' })]).toEqual([['mar_3', claim]]);
+    expect(messageBytes(m.claim('papagaio-rei.gruta.1').path, m.claim('mar.3').write(claim))).toBeLessThanOrEqual(190);
   });
 
   it('o dano guarda todos os furos e mastros de qualquer navio, e a carga, todos os lugares', () => {

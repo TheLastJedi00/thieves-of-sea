@@ -426,6 +426,21 @@ const contract: Codec<ActiveContract> = as(
   ({ id, from, to, value, dueAt, crates }) => ({ i: id, f: from, t: to, v: value, d: dueAt, l: crates }),
 );
 
+/** Quem ficou com o que havia num ponto de achado, ou com um baú enterrado. */
+export interface Claim {
+  /** O ciclo do ponto. Um baú só tem o 0. */
+  readonly cycle: number;
+  readonly uid: string;
+  /** Hora do servidor, em milissegundos. */
+  readonly at: number;
+}
+const claim: Codec<Claim> = as(fields({ c: int(0, 1e7), u: uid, at: serverTime }), ({ c, u, at }) => ({ cycle: c, uid: u, at }), (it) => ({ c: it.cycle, u: it.uid, at: it.at }));
+/** Até quando quem ficou com um achado pode pôr o volume no mapa, em milissegundos: a conexão pode cair entre as duas gravações. */
+export const CLAIM_TIME = 60_000;
+/** Um ponto que não passa na leitura não esconde os outros. */
+const readClaims = (raw: unknown): ReadonlyMap<string, Claim> =>
+  new Map(typeof raw === 'object' && raw !== null ? Object.entries(raw).flatMap(([key, value]) => { const it = claim.read(value); return it ? [[key, it] as const] : []; }) : []);
+
 /** Pedidos de uma conta no minuto que começou em `since`. */
 export interface Quota {
   readonly since: number;
@@ -542,14 +557,25 @@ export function mapNodes(id: string) {
     quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract) })),
     contract: (n: ShipSlot) => node(at('k', n, 'contract'), contract),
 
-    // Reservado: o conteúdo e as regras chegam com a entrega C da 019.
-    find: (spot: string) => at('x', keyOf(spot)),
+    /** Quem ficou com um achado (`papagaio-rei.gruta.1`, `mar.3`) ou com um baú (`chestSpot`). */
+    claim: (spot: string) => node(at('x', keyOf(spot)), claim),
+    /** Todos, pela chave do ponto, para escutar. */
+    claims: { path: at('x'), read: readClaims },
   } as const;
 }
 export type MapNodes = ReturnType<typeof mapNodes>;
 
 /** O RTDB não aceita ponto em chave: `papagaio-rei.gruta.1` vira `papagaio-rei_gruta_1`. */
 export const keyOf = (name: string): string => name.replaceAll('.', '_');
+/** A identidade do volume que sai de um ponto num ciclo, e o contrário, ou `null` se o volume é outra coisa. */
+export const findId = (map: string, spot: string, cycle: number): string => `${map}:${keyOf(spot)}:${cycle}`;
+export function findFrom(id: string): { readonly map: string; readonly spot: string; readonly cycle: number } | null {
+  const parts = /^([A-Za-z0-9]{6}):([a-z0-9-]+(?:_[a-z0-9-]+)+):(0|[1-9][0-9]{0,6})$/.exec(id);
+  return parts && { map: parts[1], spot: parts[2].replaceAll('_', '.'), cycle: Number(parts[3]) };
+}
+/** O ponto que registra quem desenterrou o baú de uma missão: nenhuma ilha tem este nome. */
+const CHEST_SPOT = 'bau.';
+export const chestSpot = (mission: string): string => CHEST_SPOT + mission;
 
 /** Limites que as regras do banco repetem. */
 export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, maxHoles: MAX_HOLES, itemKinds: STOCK_KINDS } as const;
