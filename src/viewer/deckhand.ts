@@ -4,7 +4,7 @@ import { MAX_MARKERS } from '../controls/chart-markers';
 import { askChart, type ChartHands } from '../controls/chart-table';
 import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
 import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
-import { askGear, droppedBy, EMPTY_GRIP, workTarget, type Gear, type GearEvent, type Grip } from '../items/crew';
+import { askGear, droppedBy, EMPTY_GRIP, workTarget, type Fitness, type Gear, type GearEvent, type Grip } from '../items/crew';
 import { meatLabel } from '../items/galley';
 import { isMeat, type Item } from '../items/items';
 import { receive, usesHand, type GearOrder, type GearReply } from '../items/orders';
@@ -40,6 +40,8 @@ export interface DeckInput {
   readonly hungry: boolean;
   /** Baldes nos ganchos do navio. */
   readonly buckets: number;
+  /** Pás no suporte e o mapa do tesouro. */
+  readonly kit?: Pick<Fitness, 'shovels' | 'charted' | 'seeking'>;
 }
 
 /**
@@ -58,6 +60,8 @@ export class Deckhand {
   mending: { readonly hand: Hand | null; readonly progress: Pick<HoldTask, 'startedAt' | 'duration'> } | null = null;
   /** A tábua entrou com a tecla ainda apertada: até soltá-la, ela não puxa a corda que está ali. */
   nailed = false;
+  /** Abre na tela o mapa do tesouro (`Hunt`). */
+  openMap: () => void = () => undefined;
   /** Segurando para acender o farol. */
   private tending: HoldTask | null = null;
   private seated: Seated | null = null;
@@ -119,6 +123,7 @@ export class Deckhand {
     else if (event.kind === 'thrown') this.toss(ship, event.item, tossed(player.origin, player.view.sight!, event.t));
     else if (event.kind === 'dropped') this.toss(ship, event.item, dropped(player.origin, player.view.sight!, event.t));
     else if (event.kind === 'eaten') player.survival.vitals = heal(player.survival.vitals, event.amount, event.t);
+    else if (event.kind === 'read') this.openMap();
     else if (event.kind === 'handBurst') this.toss(ship, { kind: 'bomb', litAt: null }, inHand(player.origin, player.view.sight!, event.t), event.t);
   }
 
@@ -153,7 +158,7 @@ export class Deckhand {
   }
 
   /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */
-  update(own: Vessel, { target, hands, input, look, hungry, buckets }: DeckInput, t: number, dt: number): void {
+  update(own: Vessel, { target, hands, input, look, hungry, buckets, kit }: DeckInput, t: number, dt: number): void {
     const { session } = this;
     this.now = t;
     if (!session) return;
@@ -162,7 +167,7 @@ export class Deckhand {
     this.confirm(own, t);
     // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
     const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);
-    this.handle(session, own, { target, hands, input, hungry, buckets }, t);
+    this.handle(session, own, { target, hands, input, hungry, buckets, kit }, t);
     this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 }, t, dt);
   }
 
@@ -185,11 +190,11 @@ export class Deckhand {
   }
 
   /** Baús, fogão, canhões, luminárias e o que está na mão. */
-  private handle(session: Session, own: Vessel, { target, hands, input, hungry, buckets }: Omit<DeckInput, 'look'>, t: number): void {
+  private handle(session: Session, own: Vessel, { target, hands, input, hungry, buckets, kit }: Omit<DeckInput, 'look'>, t: number): void {
     const { player, waiting } = this;
     const { mode } = player.body;
     const before = this.grip;
-    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry, buckets }, t);
+    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry, buckets, ...kit }, t);
     const { gun } = asked.grip;
     // O canhão só é de quem o navio disser.
     this.grip = { ...asked.grip, gun: before.gun === null ? null : gun };
