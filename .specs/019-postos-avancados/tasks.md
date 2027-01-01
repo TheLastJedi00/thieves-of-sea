@@ -88,6 +88,7 @@ Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3
 - A luz dos vendedores segue `Outposts.lit`, a mesma dos lampiões.
 - No Chrome, com a tela emulada: as escadas dos dez postos, metade deles na Tempestade; as três lojas de dia e à noite; bala na loja; a Chalupa contra a ponta do cais, que para nas estacas com um furo.
 - No Porto da Quilha, o que tem mais triângulos: 120 FPS nos três níveis, com 56,3, 74,9 e 77,8 mil triângulos e de 22 a 25 draw calls, em mais ou menos 4 ms de GPU, no computador.
+- Em rede, nos emuladores, com dois navegadores: a mesma fala para os dois, e a bomba de um assusta a vendedora na tela do outro.
 - Começo do jogo: 477,56 kB com gzip, 5,2 a mais que antes da spec.
 
 # Entrega A: Postos
