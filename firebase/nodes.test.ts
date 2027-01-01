@@ -81,14 +81,35 @@ describe('só a API escreve', () => {
       set(ROOT.slots, {}), { slots: { x: 1 } }, set(ROOT.code('NPQRST'), CREW), set(ROOT.quota('ana'), { since: at, requests: 0, wrongCodes: 0 }),
       { [`t/${CREW}/k`]: 'bia' }, { [`t/${CREW}/u/eva`]: { k: 'Eva', j: 1, at } }, { [`t/${CREW}`]: null }, { 't/crew00000009': { c: 'NPQRST' } },
       set(m.info, { version: SCHEMA_VERSION, seed: 8, createdAt: at }), { [`m/${MAP}/a/seed`]: 1 },
-      set(m.player('ana'), { ship: FOE, seat: 3, nickname: 'Ana', joinedAt: at }), { [`m/${MAP}/u/ana/k`]: 'Outro' }, { [`m/${MAP}/u/ana`]: null }, { [`m/${MAP}/u/ana/outfit`]: 'capa' },
-      { [`m/${MAP}/b/0/k`]: 'galleon' }, { [m.livery(OWN)]: 'azul' }, { [`m/${MAP}`]: null }, { [`m/${MAP}/z`]: 1 },
+      set(m.player('ana'), { ship: FOE, seat: 3, nickname: 'Ana', joinedAt: at }), { [`m/${MAP}/u/ana/k`]: 'Outro' }, { [`m/${MAP}/u/ana`]: null }, { [`m/${MAP}/z`]: 0 },
+      { [`m/${MAP}/b/0/k`]: 'galleon' }, { [`m/${MAP}`]: null }, { [`m/${MAP}/z`]: 1 },
     ];
     for (const it of changes) await denied('ana', it);
   });
 
-  it('o que é da 019 continua fechado', async () => {
-    for (const path of [m.find('ilha.gruta.1'), m.quests(OWN)]) await denied('ana', { [path]: 1 });
+  /** Dados no formato certo: o que barra é quem grava. */
+  const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: now() + 900, crates: [1, 2] };
+  const economy: [string, string, Json][] = [
+    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract })],
+    ['o contrato', m.contract(OWN).path, m.contract(OWN).write(contract)],
+    ['o prazo do contrato', `${m.contract(OWN).path}/d`, now() + 9000],
+    ['o valor do contrato', `${m.contract(OWN).path}/v`, 9000],
+    ['a aparência', `${m.ship(OWN).path}/livery`, '1.0.3.0.12'],
+    ['o navio com a aparência', m.ship(OWN).path, m.ship(OWN).write({ ship: 'sloop', crew: CREW, harbor: 'porto-do-meio', livery: '1.0.0.0.0' })],
+    ['a roupa', `${m.player('ana').path}/outfit`, 3],
+    ['o jogador com a roupa', m.player('ana').path, m.player('ana').write({ ship: OWN, seat: 0, nickname: 'Marujo 0', joinedAt: Date.now(), outfit: 3 })],
+    ['os achados, até a entrega C', m.find('ilha.gruta.1'), 1],
+  ];
+  it.each(economy)('%s: ninguém grava, muda nem apaga', async (_, path, value) => {
+    for (const uid of ['ana', 'bia', 'caio', 'eva', null]) await denied(uid, { [path]: value });
+    await put({ [path]: value });
+    for (const uid of ['ana', 'caio', null]) await denied(uid, { [path]: null });
+  });
+
+  it('a aparência, a roupa e as missões se leem com o mapa', async () => {
+    for (const path of [m.quests(OWN).path, `${m.ship(OWN).path}/livery`, `${m.player('ana').path}/outfit`]) {
+      for (const uid of ['ana', 'caio', 'eva', null]) expect(await bench.reads(uid, path), `${uid} lê ${path}`).toBe(uid === 'ana' || uid === 'caio');
+    }
   });
 });
 

@@ -62,6 +62,8 @@ export const MAP_ID_PATTERN = /^[A-Za-z0-9]{6}$/;
 export const CREW_ID_PATTERN = /^[A-Za-z0-9]{12}$/;
 export const UID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
 const HARBOR_PATTERN = /^[a-z0-9-]{1,40}$/;
+/** Uma missão da Feitoria. */
+export const MISSION_PATTERN = /^[A-Za-z0-9]{12}$/;
 
 // Peças comuns.
 /** Instante no relógio do mar, em segundos, com milissegundos. */
@@ -93,6 +95,9 @@ const item: Codec<Item> = {
   write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : bucket.write(value)),
   read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw),
 };
+
+/** O que só enfeita: estranho, vale como ausente, e não esconde o resto do nó. */
+const extra = <T>(codec: Codec<T>): Codec<T | null> => ({ write: (value) => (value === null ? null : codec.write(value)), read: (raw) => codec.read(raw) ?? null });
 
 // O que cada jogador diz de si.
 
@@ -371,28 +376,55 @@ export interface MapInfo {
 /** `seed` por extenso: a 019 o lê por este nome. */
 const mapInfo: Codec<MapInfo> = as(fields({ v: version, seed: int(0, 2 ** 32 - 1), at: serverTime }), ({ v, seed, at }) => ({ version: v, seed, createdAt: at }), (it) => ({ v: it.version, seed: it.seed, at: it.createdAt }));
 
-/** Um jogador do mapa. A roupa (`outfit`) chega com a 019. */
+/** Um jogador do mapa. */
 export interface Player {
   readonly ship: ShipSlot;
   readonly seat: number;
   readonly nickname: string;
   readonly joinedAt: number;
+  /** Roupa comprada, de 1 a 6. Sem ela, a de graça. */
+  readonly outfit?: number;
 }
 const player: Codec<Player> = as(
-  fields({ n: slot, j: seat, k: nickname, at: serverTime }),
-  ({ n, j, k, at }) => ({ ship: n, seat: j, nickname: k, joinedAt: at }),
-  (it) => ({ n: it.ship, j: it.seat, k: it.nickname, at: it.joinedAt }),
+  fields({ n: slot, j: seat, k: nickname, at: serverTime, outfit: extra(int(1, 6)) }),
+  ({ n, j, k, at, outfit }) => ({ ship: n, seat: j, nickname: k, joinedAt: at, ...(outfit && { outfit }) }),
+  (it) => ({ n: it.ship, j: it.seat, k: it.nickname, at: it.joinedAt, outfit: it.outfit ?? null }),
 );
-/** Um navio do mapa e o posto onde nasceu. A aparência (`livery`) chega com a 019. */
+/** Um navio do mapa e o posto onde nasceu. */
 export interface ShipInfo {
   readonly ship: ShipId;
   readonly crew: string;
   readonly harbor: string;
+  /** Como `economy/livery.ts` a escreve. Sem ela, a de graça. */
+  readonly livery?: string;
 }
 const shipInfo: Codec<ShipInfo> = as(
-  fields({ k: oneOf(SHIP_IDS), t: text(CREW_ID_PATTERN), p: text(HARBOR_PATTERN) }),
-  ({ k, t, p }) => ({ ship: k, crew: t, harbor: p }),
-  ({ ship, crew, harbor }) => ({ k: ship, t: crew, p: harbor }),
+  fields({ k: oneOf(SHIP_IDS), t: text(CREW_ID_PATTERN), p: text(HARBOR_PATTERN), livery: extra(text(/^\d{1,2}(\.\d{1,2}){4}$/)) }),
+  ({ k, t, p, livery }) => ({ ship: k, crew: t, harbor: p, ...(livery && { livery }) }),
+  ({ ship, crew, harbor, livery }) => ({ k: ship, t: crew, p: harbor, livery: livery ?? null }),
+);
+
+/** O contrato que uma tripulação aceitou. */
+export interface ActiveContract {
+  readonly id: string;
+  /** Ids dos postos. */
+  readonly from: string;
+  readonly to: string;
+  /** O que paga cada caixote no prazo. */
+  readonly value: number;
+  /** Fim do prazo, no relógio do mar. */
+  readonly dueAt: number;
+  /** Números dos caixotes que ainda não foram vendidos. */
+  readonly crates: readonly number[];
+}
+/** As missões de um navio. O mapa do tesouro chega com a entrega C da 019. */
+export interface Quests {
+  readonly contract: ActiveContract | null;
+}
+const contract: Codec<ActiveContract> = as(
+  fields({ i: text(MISSION_PATTERN), f: text(HARBOR_PATTERN), t: text(HARBOR_PATTERN), v: int(1, 1e5), d: time, l: list(int(1, 9), 9) }),
+  ({ i, f, t, v, d, l }) => ({ id: i, from: f, to: t, value: v, dueAt: d, crates: l }),
+  ({ id, from, to, value, dueAt, crates }) => ({ i: id, f: from, t: to, v: value, d: dueAt, l: crates }),
 );
 
 /** Pedidos de uma conta no minuto que começou em `since`. */
@@ -507,11 +539,12 @@ export function mapNodes(id: string) {
     /** Toda a carga do mapa, para escutar. */
     cargoes: { path: at('g'), read: readCargoes },
 
-    // Reservados: o conteúdo e as regras chegam com a 019.
+    /** As missões do navio, e o contrato dele. Só a API as escreve. */
+    quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract) })),
+    contract: (n: ShipSlot) => node(at('k', n, 'contract'), contract),
+
+    // Reservado: o conteúdo e as regras chegam com a entrega C da 019.
     find: (spot: string) => at('x', keyOf(spot)),
-    quests: (n: ShipSlot) => at('k', n),
-    livery: (n: ShipSlot) => at('b', n, 'livery'),
-    outfit: (uid: string) => at('u', uid, 'outfit'),
   } as const;
 }
 export type MapNodes = ReturnType<typeof mapNodes>;
