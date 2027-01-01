@@ -1,7 +1,7 @@
 import { aim } from '../combat/cannon';
 import { MAX_FLIGHT, toWorld } from '../combat/flight';
 import type { Chart } from '../controls/chart-table';
-import { companyOf, type Company } from '../controls/alongside';
+import { companyOf, type Company, type Neighbour } from '../controls/alongside';
 import type { Wounds } from '../controls/ship-controls';
 import type { Seabed } from '../controls/grounding';
 import type { Item } from '../items/items';
@@ -9,6 +9,7 @@ import { refusal, usesHand, type GearOrder, type GearReply } from '../items/orde
 import { WORLD } from '../player/frames';
 import type { WaterAt } from '../player/water';
 import { LIVE_SEA, type SeaState } from '../sea/sea-state';
+import { courseAt } from '../sea/ship-motion';
 import { waterHeight } from '../sea/waves';
 import { lighthouseLit, type LitAt } from '../world/lighthouse';
 import { quadrantAt } from '../world/map';
@@ -225,6 +226,7 @@ class LiveSession implements Session {
       seabed,
       company: () => (alone ? options.company?.() : this.companyOf(this.slot)),
       wounds: () => this.wounds,
+      others: () => this.neighbours(this.slot).map(({ voyage }) => courseAt(voyage.course, this.t)),
       ...(!alone && {
         keeper: this.keeper,
         hurting: (t: number) => {
@@ -554,11 +556,15 @@ class LiveSession implements Session {
     return link;
   }
 
-  /** Os navios em que o do lugar `slot` pode tocar: os que estão no mapa e não afundam. */
-  private companyOf(slot: ShipSlot): Company {
+  /** Os outros navios que estão no mapa e não afundam, para o do lugar `slot`. */
+  private neighbours(slot: ShipSlot): Neighbour[] {
     const { t } = this;
     const others = [...this.links.values()].filter((link) => link.slot !== slot && !link.gone && !(link.hurt && isSunk(link.hurt, link.model.hull, t)));
-    return companyOf(String(slot), others.map(({ slot: other, official: voyage, parts: { controls }, model: { profile } }) => ({ id: String(other), voyage, controls, profile })));
+    return others.map(({ slot: other, official: voyage, parts: { controls }, model: { profile } }) => ({ id: String(other), voyage, controls, profile }));
+  }
+
+  private companyOf(slot: ShipSlot): Company {
+    return companyOf(String(slot), this.neighbours(slot));
   }
 
   /** Um navio chegou ao mapa ou saiu dele. */

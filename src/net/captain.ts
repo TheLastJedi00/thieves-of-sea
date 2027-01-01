@@ -3,15 +3,18 @@ import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
 import type { Company } from '../controls/alongside';
 import type { Grounding, Seabed } from '../controls/grounding';
 import { trimsAt } from '../controls/sailing';
-import { isSunk } from '../damage/damage';
+import { isSunk, sinksAt } from '../damage/damage';
+import { harborFor, renewed } from '../damage/homecoming';
 import { sailRoom } from '../damage/repair';
+import { STAGES } from '../damage/sinking';
+import { fullStock, STOCK_KINDS } from '../items/items';
 import { lowerSails, type ShipControls, type Wounds } from '../controls/ship-controls';
 import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
 import type { Crewman, DamageKeeper } from './damage-keeper';
 import { resume, takeOver } from './route';
-import { LEASE_TIME, settled, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
+import { LEASE_TIME, settled, type DamageReport, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
 import type { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import type { Changes } from './transport';
@@ -24,6 +27,8 @@ const LATE_FUSE = 2;
 const REFRESH_TIME = 60;
 /** Intervalo mínimo entre dois degraus de velocidade publicados, em segundos: o erro dos outros até lá é de centímetros. */
 const STEP_INTERVAL = 1;
+/** Entre duas tentativas de trazer o navio de volta, em segundos. */
+const RETURN_RETRY = 1;
 /** Página parada há mais que isto, em segundos: os outros já viram o navio seguir a rota publicada. */
 const STALL_TIME = 1;
 
@@ -43,6 +48,8 @@ export interface CaptainOptions {
   company?(): Company | undefined;
   /** O dano do navio, como a rota e as mãos o sentem. */
   wounds?(): Wounds | undefined;
+  /** Onde estão os outros navios, para a volta ser num porto livre. */
+  others?(): readonly ShipPlace[];
   /** Quem guarda o dano em rede. Sozinho, ele é de quem chama. */
   readonly keeper?: DamageKeeper;
   /** O dano vai mudar em `t`. */
@@ -60,6 +67,7 @@ export class Captain {
   private ranAt = 0;
   /** O último a assumir cada canhão: o tiro é dele, mesmo que já o tenha largado com o pavio aceso. */
   private gunners: (number | undefined)[] = [];
+  private returnedAt = -Infinity;
   /** A rota mudou e ainda não se publicou. */
   private due = false;
 
@@ -101,7 +109,10 @@ export class Captain {
 
   run(t: number, crew: readonly Crewman[]): void {
     const { ship, nodes, options: { keeper } } = this;
-    const hands = crew.flatMap((it) => it.hands ?? []);
+    if (keeper && this.comeBack(t)) return;
+    const sunk = keeper !== undefined && ship.hurt !== null && isSunk(ship.hurt, ship.model.hull, t);
+    // No fundo, nenhuma corda responde.
+    const hands = sunk ? [] : crew.flatMap((it) => it.hands ?? []);
     const { slot, model } = ship;
     // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
     if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
@@ -148,6 +159,39 @@ export class Captain {
     this.echo = ship.voyage.value;
     // O efeito aparece neste quadro.
     if (next !== controls) ship.show(t, this.voyage!);
+  }
+
+  /**
+   * 30 s depois do porão cheio, o navio volta inteiro num porto livre, com o básico nos baús. Tudo numa gravação só: ou ele
+   * volta de vez, ou continua no fundo. É o único salto de rota que as regras aceitam.
+   */
+  private comeBack(t: number): boolean {
+    const { ship, nodes, options } = this;
+    const { slot, model } = ship;
+    const at = ship.hurt && sinksAt(ship.hurt, model.hull);
+    if (at === null || t < at + STAGES.back || t < this.returnedAt + RETURN_RETRY) return false;
+    this.returnedAt = t;
+    const { place } = harborFor(courseAt(ship.official.course, t), options.others?.() ?? []);
+    const { voyage, controls } = ship.moored(place, t);
+    const { damage, tally }: DamageReport = ship.damage.value!;
+    const { fresh } = fullStock(model.stores);
+    const report = { damage: renewed(damage, model.hull, t), tally };
+    void this.wire.write({
+      [nodes.voyage(slot).path]: nodes.voyage(slot).write(voyage),
+      [nodes.damage(slot).path]: nodes.damage(slot).write(report),
+      ...this.changesOf(ship.parts.controls, controls),
+      ...Object.fromEntries(STOCK_KINDS.map((kind) => [nodes.stock(slot, kind).path, nodes.stock(slot, kind).write(fresh[kind])])),
+      [nodes.cooked(slot).path]: null,
+      [nodes.stove(slot).path]: null,
+      ...Object.fromEntries(ship.parts.gear.cannons.map(({ firedAt }, gun) => [nodes.charge(slot, gun).path, nodes.charge(slot, gun).write({ ...IDLE_CANNON, firedAt })])),
+    });
+    this.voyage = this.echo = ship.voyage.value;
+    this.since = this.publishedAt = this.ranAt = t;
+    this.due = false;
+    options.keeper!.take();
+    ship.rigging.reset();
+    ship.show(t, this.voyage!);
+    return true;
   }
 
   /** O que mudou nos controles, por nó. */

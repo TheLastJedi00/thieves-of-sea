@@ -170,6 +170,13 @@ export class ShipLink {
     for (const topic of this.everything) topic.listen(false);
   }
 
+  /** Este navio parado em `place`, com as velas recolhidas e a âncora no fundo. As luminárias ficam como estavam. */
+  moored(place: ShipPlace, t: number): { readonly voyage: Voyage; readonly controls: ShipControls } {
+    const still = <T extends Work>(work: T): T => ({ ...work, since: t });
+    const { sails, yards, helm, anchor } = moor(createControls(this.model, this.model.lamps), moorDepth(place));
+    return { voyage: startVoyage(place, t), controls: { sails: sails.map(still), yards: yards.map(still), helm: still(helm), anchor: still(anchor), lamps: this.parts.controls.lamps } };
+  }
+
   /** A viagem como está no banco. */
   get official(): Voyage {
     return this.voyage.value ?? this.start.voyage;
