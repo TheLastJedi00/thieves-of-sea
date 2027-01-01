@@ -23,6 +23,7 @@ import type { Cast } from './rehearsal';
 import { FAIR, RoughNetwork, type Weather } from './rough-network';
 import type { Stage } from './stage';
 import type { Vessel } from './vessel';
+import type { DevWardrobe } from './dev-wardrobe';
 
 const ORBIT_FOV = 50;
 /** Salto do navio que leva junto a câmera livre, e a altura dela na chegada, em metros. */
@@ -47,6 +48,8 @@ const NETWORKS: Readonly<Record<string, { readonly label: string; readonly weath
 export type Wreck = 'crack' | 'fell' | 'raise' | 'yards' | 'helm' | 'mend';
 
 export interface DevHooks {
+  /** As roupas e as cores do Ateliê, para provar. */
+  readonly wardrobe: DevWardrobe;
   /** O que a sessão em rede já baixou, ou `null` sozinho. */
   readonly traffic: TrafficReport | null;
   /** Os navios de mentira. */
@@ -203,6 +206,7 @@ export class DevPanel {
       hud.dev,
       '',
     );
+    hud.dev.append(...hooks.wardrobe.lists());
     const network = new RoughNetwork();
     network.install(window);
     hud.createSelector(

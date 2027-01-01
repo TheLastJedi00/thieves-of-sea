@@ -51,6 +51,15 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(entry.dynamicImports).toContain(chunkOf('viewer/vendors.ts')!.fileName);
   });
 
+  it.each(['viewer/wardrobe.ts', 'ships/livery.ts', 'ships/livery-looks.ts', 'textures/emblem-art.ts'])('%s, da aparência comprada, está lá, num pedaço fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const wardrobe = chunkOf('viewer/wardrobe.ts')!;
+    expect(chunkOf(file)!.fileName).toBe(wardrobe.fileName);
+    expect(withImports(entry)).not.toContain(wardrobe.fileName);
+    expect(entry.dynamicImports).toContain(wardrobe.fileName);
+    for (const clothes of ['crew/outfits.ts', 'textures/outfit-art.ts']) expect(withImports(entry)).not.toContain(chunkOf(clothes)!.fileName);
+  });
+
   it('o desenho dos postos fica fora do começo, num pedaço de até 20 KiB', () => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const outposts = chunkOf('islands/outposts/outposts.ts')!;
@@ -61,6 +70,6 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
   });
 
   it('nada do painel de desenvolvimento vai junto', () => {
-    for (const file of ['viewer/dev-panel.ts', 'viewer/dev-hooks.ts', 'viewer/dev-rival.ts', 'viewer/dev-cargo.ts']) expect(chunkOf(file)).toBeUndefined();
+    for (const file of ['viewer/dev-panel.ts', 'viewer/dev-hooks.ts', 'viewer/dev-rival.ts', 'viewer/dev-cargo.ts', 'viewer/dev-wardrobe.ts']) expect(chunkOf(file)).toBeUndefined();
   });
 });

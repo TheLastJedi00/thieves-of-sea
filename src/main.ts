@@ -62,6 +62,7 @@ import type { Company } from './viewer/company';
 import type { Vendors } from './viewer/vendors';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
+import { Dresser } from './viewer/dresser';
 import { Fleet } from './viewer/fleet';
 import { addFullscreenButton } from './viewer/fullscreen';
 import { Hud } from './viewer/hud';
@@ -164,6 +165,8 @@ const gather = once(async () => {
   vitalsHud.root.after(company.hud.root);
   return company;
 });
+/** As cores e os emblemas comprados. Baixam-se com o primeiro navio que os usa ou, em rede, antes do mapa. */
+const dresser = new Dresser();
 /** Os vendedores dos postos. Baixam-se depois do começo ou, em rede, antes do mapa; sem eles, o jogo segue. */
 let vendors: Vendors | null = null;
 const hire = once(async () => {
@@ -264,6 +267,7 @@ stage.onUpdate((dt) => {
   dev?.sail(now);
   const states = [...(session?.ships ?? []), ...(dev?.ships ?? [])];
   fleet.sync(states);
+  dresser.update(fleet.ships, now);
   aboard?.sync(states, now);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
@@ -445,7 +449,7 @@ function takeShip(id: string, berth: ShipState | null): Vessel {
   const before = fleet.own;
   // O navio novo recomeça parado, no rumo do anterior e no lugar dele ou, se não couber, no mais próximo.
   const place = before ? freePlaceNear(SEABED, data.profile, placeOf(before, now), FREE_ROOM) : START;
-  const state = berth ? { controls: berth.controls, voyage: berth.voyage, gear: berth.gear, chart: berth.chart, manned: berth.posts } : freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now);
+  const state = berth ? { controls: berth.controls, voyage: berth.voyage, gear: berth.gear, chart: berth.chart, manned: berth.posts, livery: berth.livery } : freshState(config, { lamps: data.parts.lamps.spots, guns: data.guns }, place, now);
   const own = createVessel(object, config, berth?.slot ?? 0, false, state, () => skies.sea);
   fleet.own = own;
   deckhand.reset();
@@ -561,7 +565,7 @@ const port: GamePort = {
   modelOf: (ship) => company!.modelOf(ship),
   seabed: SEABED,
   prepare: once(async () => {
-    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard'), hire().catch(() => undefined)]);
+    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard'), hire().catch(() => undefined), dresser.ready().catch(() => undefined)]);
     crewed = parts;
     // As malhas que falharem se fazem quando alguém chegar.
     await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);

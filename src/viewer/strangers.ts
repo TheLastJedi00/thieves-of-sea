@@ -55,11 +55,11 @@ export class Strangers {
     });
   }
 
-  private launch({ slot, ship, controls, voyage, gear, chart, posts }: ShipState): void {
+  private launch({ slot, ship, controls, voyage, gear, chart, posts, livery }: ShipState): void {
     const config = SHIPS.find(({ id }) => id === ship)!;
     const object = buildForeignShip(config);
     (object.userData as ShipUserData).parts.poseStove(EMPTY_STOVE, 0);
-    const vessel = createVessel(object, config, slot, true, { controls, voyage, gear, chart, manned: posts }, this.sea);
+    const vessel = createVessel(object, config, slot, true, { controls, voyage, gear, chart, manned: posts, livery }, this.sea);
     this.ships = [...this.ships, vessel].sort((a, b) => a.slot - b.slot);
     this.scene.add(object);
   }
