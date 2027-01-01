@@ -475,8 +475,11 @@ function leaveVoyage(): boolean {
 }
 
 /** O que o dano, a carga e o naufrágio alcançam do jogo. */
+/** Quantos da tripulação têm um lugar antes do deste jogador. */
+const rank = (): number => boarding.session?.mates.filter(({ crewmate, seat }) => crewmate && seat < boarding.session!.seat).length ?? 0;
+
 const aboardPort: AboardPort = {
-  scene: stage.scene, fleet, player, deckhand, battle, spray, ripples: ocean.ripples, bars: vitalsHud.bars, moved: relocate, waterAt, groundAt: terrainAt,
+  scene: stage.scene, fleet, player, deckhand, battle, spray, ripples: ocean.ripples, bars: vitalsHud.bars, moved: relocate, rank, waterAt, groundAt: terrainAt,
   people: () => company?.crew.people ?? [],
   announce: (text, seconds) => interaction.announce(text, clock.now(), seconds),
   now: () => clock.now(),
@@ -553,6 +556,7 @@ const port: GamePort = {
     aboard = new Aboard(aboardPort, new CrewDamage(session), session.cargo, null);
     void aboard.prepare(stage.renderer, stage.camera);
     fleet.sync(ships);
+    crewed!.muster(player, own, rank(), clock.now());
     resume(own, resumed);
     shipSelector.visible = false;
   },

@@ -22,6 +22,7 @@ import type { Deckhand } from './deckhand';
 import type { Fleet } from './fleet';
 import { Flooding } from './flooding';
 import { Freight } from './freight';
+export { muster } from './muster';
 import { Repairs, type RepairPort } from './repairs';
 import type { Seafarer } from './seafarer';
 import { Shipwreck, type WreckPort } from './shipwreck';
@@ -82,7 +83,7 @@ export class CrewDamage implements Wounding {
 }
 
 /** O que esta parte do jogo precisa do resto. */
-export interface AboardPort extends Pick<WreckPort, 'moved' | 'waterAt' | 'groundAt'> {
+export interface AboardPort extends Pick<WreckPort, 'moved' | 'rank' | 'waterAt' | 'groundAt'> {
   readonly scene: Scene;
   readonly fleet: Fleet;
   readonly player: Seafarer;
@@ -114,12 +115,12 @@ export class Aboard {
   readonly shipwreck: Shipwreck;
 
   constructor(private readonly port: AboardPort, readonly damage: Wounding, private readonly cargo: CargoDesk & Partial<Pick<Session['cargo'], 'tend'>>, private readonly alone: AloneParts | null) {
-    const { scene, fleet, player, deckhand, battle, spray, ripples, bars, moved, waterAt, groundAt, now } = port;
+    const { scene, fleet, player, deckhand, battle, spray, ripples, bars, moved, rank, waterAt, groundAt, now } = port;
     const announce = (text: string, seconds?: number): void => port.announce(text, seconds);
     this.freight = new Freight(scene, cargo, player, announce);
     this.freight.carrierOf = (seat) => this.carrierOf(Number(seat));
     this.flooding = new Flooding(damage, ripples);
-    this.shipwreck = new Shipwreck({ player, deckhand, alone, freight: () => this.freight, moved, waterAt, groundAt, announce });
+    this.shipwreck = new Shipwreck({ player, deckhand, alone, freight: () => this.freight, moved, rank, waterAt, groundAt, announce });
     // Em rede, quem recolhe a vela sem mastro é o responsável.
     this.repairs = new Repairs(damage, deckhand, player, spray, { gauge: new BilgeGauge(bars), worldOf: fleet.worldOf, announce, rig: alone?.rig ?? (() => {}), jolt: (strength) => battle.jolt(strength, now()) });
   }

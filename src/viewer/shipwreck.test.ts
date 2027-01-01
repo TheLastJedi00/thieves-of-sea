@@ -17,6 +17,8 @@ import type { ShipUserData } from '../ships/build-ship';
 import { WorldFixtures } from '../world/fixtures';
 import { terrainAt } from '../world/land';
 import { bodyAt } from './first-person';
+import { CREW_SIZE, type ShipId } from '../net/schema';
+import { overlaps } from '../player/nav';
 import { LocalCargoDesk } from '../cargo/desk';
 import { Freight } from './freight';
 import { Flooding } from './flooding';
@@ -33,7 +35,7 @@ const objects = new Map<number, ReturnType<typeof buildShip>>();
 beforeAll(() => SHIPS.forEach((config, i) => objects.set(i, buildShip(config))), 120_000);
 
 /** Um jogador num navio de verdade, no Alto mar, e o porão cheio em `T`. */
-function sinking(index: number, others: Vessel[] = []) {
+function sinking(index: number, others: Vessel[] = [], rank = 0) {
   const [config, object] = [SHIPS[index], objects.get(index)!];
   const { parts, guns } = object.userData as ShipUserData;
   const own: Vessel = createVessel(object, config, 0, false, freshState(config, { lamps: parts.lamps.spots, guns }, { x: 1500, z: 1500, heading: 0.7 }, T), () => SEA);
@@ -49,7 +51,7 @@ function sinking(index: number, others: Vessel[] = []) {
   const bench = { renew: (state: Pick<Vessel, 'controls' | 'voyage' | 'gear'>) => void (fresh = state) };
   const desk = new LocalCargoDesk(() => t);
   const freight = new Freight(new Scene(), desk, player, () => {});
-  const wreck = new Shipwreck({ player, deckhand, alone: { wounds, bench }, freight: () => freight, moved, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
+  const wreck = new Shipwreck({ player, deckhand, alone: { wounds, bench }, freight: () => freight, moved, rank: () => rank, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
   wounds.fill(own, 1, T);
   const step = (): void => {
     t += 1 / FPS;
@@ -136,6 +138,18 @@ describe('volta do navio', () => {
     expect(said.at(-1)).toBe('Fim da trégua');
     // Volta uma vez só, e naufraga de novo com outro aviso.
     expect(own.flood!.damage.life).toBe(1);
+  });
+
+  it.each(SHIPS.map(({ name }, i) => [name, i] as const))('%s: quem volta junto não aparece dentro de ninguém', (_name, index) => {
+    const places = [0, 1, 2, 3].slice(0, CREW_SIZE[SHIPS[index].id as ShipId]).map((rank) => {
+      const { own, player, run } = sinking(index, [], rank);
+      run(STAGES.back + 0.5);
+      expect(player.deck).toBe(own);
+      expect(player.room).toBeNull();
+      expect(overlaps(own.data.nav, player.body.x, player.body.z, player.body.y)).toBe(false);
+      return player.body;
+    });
+    for (const [i, a] of places.entries()) for (const b of places.slice(0, i)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.7);
   });
 
   it('com o porto ocupado, vai ao seguinte', () => {
