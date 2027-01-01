@@ -198,7 +198,7 @@ Além das tempestades, o céu ganha nuvens comuns, determinísticas a partir do 
 
 - **Desenho**: os tufos de `puffs`, nos pixels de `CLOUD_PIXEL`, com base reta, beira recortada e luz em 6 degraus. São nuvens **separadas e com silhueta própria**, como num cenário de pixel art; não um véu contínuo nem faixas esticadas no horizonte.
 - **Tamanho**: de 15 a 60 pixels de largura, sem pixels soltos de ruído. Junto ao horizonte ficam menores e somem na névoa.
-- **Onde se calculam**: só no `Sky` e no reflexo do céu. `atmosphereSky`, que todo material usa na névoa, continua sem nuvens.
+- **Onde se calculam**: cada nuvem tem um lugar no mundo (`climate/clouds.ts`), e é dele que saem o desenho, a sombra e o reflexo. O desenho é uma malha à parte (`CloudBank`, 1 draw call, baixada depois do começo), atrás das tempestades. `atmosphereSky`, que todo material usa na névoa, continua sem nuvens.
 
 | Região | Aparência das nuvens | Cobertura aproximada |
 |---|---|---|
@@ -229,6 +229,8 @@ Além das tempestades, o céu ganha nuvens comuns, determinísticas a partir do 
 | **Médio** | **Sem shadow map em tempo real**: projeção 2D pré-computada/tileável em espaço de mundo modulada pela cobertura da região (mais esparsa nas Palmeiras, mais fechada nos Rochedos e Brasas), aplicada em água, terreno, construções e navio | 1 leitura de textura / poucas instruções de ALU; mantém orçamento móvel |
 | **Alto** | **Projeção sincronizada** com o campo de nuvens do céu: avalia a densidade das nuvens no ponto interceptado pelo raio em direção a `atmosphereSun`, fazendo cada nuvem projetar sombra coerente sobre mar, ilhas, construções e navio | Sem shadow map extra, mas coerente 1:1 com a posição das nuvens e do sol |
 | **Ultra** | Projeção sincronizada de alta definição integrada com a cobertura real (incluindo nuvens de tempestade), com penumbra suave e recorte na luz volumétrica | Coerência total entre nuvens no céu, sombras no mar/ilhas e feixes de luz no ar |
+
+**Decisão da execução:** os quatro perfis leem o mesmo mapa (64 × 64, 4 KiB, refeito na CPU a cada quadro com as nuvens do céu), com 1 leitura de textura. Assim a sombra é coerente com o céu também no Baixo e no Médio, sem máscara à parte; o que muda é a força (30%, 45% e 55% da luz direta) e o degrau da beira.
 
 Em todos os perfis a sombra tem **beira recortada em blocos**, na grade da superfície, com um degrau intermediário no Alto e dois no Ultra: nada de mancha desfocada. A textura da máscara, se houver, entra no orçamento dos efeitos: a das ilhas está cheia (2.047,5 de 2.048 KiB), e a da água se enche com a camada da esteira.
 
