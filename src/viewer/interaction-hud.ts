@@ -196,6 +196,11 @@ export class InteractionHud {
     this.toastUntil = t + duration;
   }
 
+  /** Se há um aviso no alto. */
+  get busy(): boolean {
+    return !this.toast.hidden;
+  }
+
   update(t: number): void {
     if (!this.toast.hidden && t >= this.toastUntil) this.toast.hidden = true;
   }

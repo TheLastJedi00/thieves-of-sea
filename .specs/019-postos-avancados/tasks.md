@@ -23,6 +23,25 @@ Decisões, onde a spec não fechava com o código:
 - Entre uma coisa solta e outra, ou nada ou espaço de sobra: num vão de 35 cm, quem saltava ficava entalado.
 - Os balcões só se montam com alguém a até 70 m do meio da esplanada: ler o terreno dos dez ao abrir o jogo custava de 18 a 34 ms no computador.
 
+### Fase 3: vendedores (concluída)
+
+O que as próximas fases usam:
+
+- **`src/viewer/vendors.ts`** (`Vendors`), baixado depois do começo (`hire`, em `main.ts`): os três do posto mais perto, em 1 draw call. `sold(loja, posto, t)` faz o gesto de venda, e quem o chama na entrega B é a confirmação da compra ou da venda.
+- **`src/outposts/talk.ts`**: nomes, falas e quando se fala. `spoken(loja, 'sell', posto, t)` dá a fala de quem vendeu, já com quem a disse; hoje ninguém a pede.
+- **`src/outposts/gestures.ts`**: `vendorPose`, a pose tirada só do relógio, de quem está perto e dos instantes dos tiros e da venda. A conta é a do corpo do jogador (`crew/pose.ts`).
+- **`vendors.prompt(alvo)`** é o título do balcão na mira. A entrega B acrescenta ali as ações.
+- **`Battle.onBang`** avisa de cada disparo, fim de bala e explosão, com lugar e instante, também dos que chegam pela rede.
+
+Decisões, onde a spec não fechava com o código:
+
+- **Avental e faixa couberam na faixa de y 16 a 31** da `folk`, com quatro rostos e quatro detalhes (avental, pano listrado, palha, papel e fita). A tabela da 017 os punha na área das roupas: as oito células de y 64 a 127 ficam livres para a entrega B.
+- As células deles ficam em `VENDOR_CELLS` (`textures/vendor-art.ts`), e não em `DECALS`, que entra no começo do jogo.
+- **A bala que cai a até 30 m também assusta**, e não só o disparo: um navio atira nas lojas de mais longe que isso.
+- Uma fala só entra com o alto da tela livre, e qualquer aviso novo a substitui. Na mesma explosão, só o vendedor mais perto grita.
+
+Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3 ms para montar um posto e 0,04 ms por quadro, no computador. Começo do jogo: +0,23 kB (gzip). O pedaço dos vendedores tem 7,8 kB, acima dos 6 pretendidos, e divide com o dos outros jogadores o corpo e a pose (8,6 kB), que quem joga sozinho passa a baixar.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
