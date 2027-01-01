@@ -40,19 +40,18 @@ export class PauseSheet {
   private fading = 0;
 
   constructor(container: HTMLElement, private readonly port: SheetPort) {
-    const screen = h('section', {}, h('h2', {}, 'Tela'));
+    let screen: HTMLElement | null = null;
     if (document.fullscreenEnabled) {
       const toggle = button('fullscreen', '', toggleFullscreen);
       const name = (): void => void (toggle.textContent = document.fullscreenElement ? 'Sair da tela cheia' : 'Entrar em tela cheia');
       document.addEventListener('fullscreenchange', name, { signal: this.stop.signal });
       name();
-      screen.append(toggle);
+      screen = h('section', {}, h('h2', {}, 'Tela'), toggle);
     }
     const stats = button('stats', 'Mostrar estatísticas', () => {
       port.hud.showsStats = !port.hud.showsStats;
       stats.setAttribute('aria-pressed', String(port.hud.showsStats));
     }, '', { 'aria-pressed': String(port.hud.showsStats) });
-    screen.append(stats);
     const settings = port.settings.map(({ label, options, now, pick }) => {
       const section = h('section', {}, h('h2', {}, label));
       // Ao nascer, o seletor só mostra o que já vale.
@@ -64,7 +63,7 @@ export class PauseSheet {
     const keep = button('continue', 'Continuar', () => port.close(), 'lobby-main');
     const title = heading('Pausa');
     this.root = h('div', { className: 'lobby lobby-pause' },
-      h('main', { className: 'lobby-sheet' }, h('div', { className: 'pause-head' }, title, keep), h('div', { className: 'pause-parts' }, h('div', {}, ...settings, screen), this.voyage)), this.toast);
+      h('main', { className: 'lobby-sheet' }, h('div', { className: 'pause-head' }, title, keep), h('div', { className: 'pause-parts' }, h('div', {}, ...settings, screen, h('section', {}, h('h2', {}, 'Diagnóstico'), stats)), this.voyage)), this.toast);
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', 'Pausa');
