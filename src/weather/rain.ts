@@ -29,8 +29,8 @@ import { PALETTE } from '../textures/palette';
 import { Rng, type RGB } from '../textures/pixel-art';
 import { RAIN_ATLAS, STREAK, TUFT, TUFT_BASE, generateRainAtlas } from '../textures/rain-art';
 
-/** Gotas no nível Alto e tufos de maresia, todos no mesmo draw call. */
-export const MAX_DROPS = 512;
+/** Gotas no Ultra e tufos de maresia, todos no mesmo draw call. */
+export const MAX_DROPS = 1024;
 export const MAX_TUFTS = 64;
 /** Flocos de cinza das Brasas: usam os lugares que a maresia deixa vagos. */
 export const MAX_FLAKES = MAX_TUFTS;

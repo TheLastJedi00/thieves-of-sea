@@ -55,12 +55,25 @@ describe('receitas dos efeitos', () => {
       }
     }
     const effects = new Effects(0);
+    effects.limit = QUALITY.high.particles;
     const [spark] = explosion(burst('full')).filter(({ sprite }) => sprite === 'spark');
     const [puff] = explosion(burst('full')).filter(({ wind }) => wind > 0);
     effects.emit([spark, puff]);
     const { wind } = effects.geometry.attributes;
-    expect([wind.getX(0), wind.getY(0)]).toEqual([0, 0]);
-    expect([wind.getX(1), wind.getY(1)]).toEqual([expect.closeTo(windOn(puff).x, 5), expect.closeTo(windOn(puff).z, 5)]);
+    expect([wind.getX(MAX_WORDS), wind.getY(MAX_WORDS)]).toEqual([0, 0]);
+    expect([wind.getX(MAX_WORDS + 1), wind.getY(MAX_WORDS + 1)]).toEqual([expect.closeTo(windOn(puff).x, 5), expect.closeTo(windOn(puff).z, 5)]);
+  });
+
+  it('só o Ultra dá outra faísca a cada uma, e os outros níveis desenham o mesmo de antes', () => {
+    const [spark] = explosion(burst('full')).filter(({ sprite }) => sprite === 'spark');
+    const alive = (['high', 'ultra'] as const).map((level) => {
+      const effects = new Effects(0);
+      effects.limit = QUALITY[level].particles;
+      expect(effects.geometry.instanceCount).toBe(QUALITY[level].particles + MAX_WORDS);
+      effects.emit([spark]);
+      return effects.aliveAt(spark.birth);
+    });
+    expect(alive).toEqual([1, 2]);
   });
 
   it('a palavra cresce com a distância, para continuar legível', () => {

@@ -1,4 +1,4 @@
-import { QUALITY, startAuto, stepAuto, type AutoQuality, type QualityLevel, type QualitySettings } from '../atmosphere/quality';
+import { QUALITY, startAuto, stepAuto, type AutoLevel, type AutoQuality, type QualityLevel, type QualitySettings } from '../atmosphere/quality';
 
 export type QualityChoice = 'auto' | QualityLevel;
 
@@ -15,7 +15,7 @@ export class QualityControl {
 
   constructor(
     /** Nível em que o Auto começa neste aparelho. */
-    private readonly start: QualityLevel,
+    private readonly start: AutoLevel,
     private readonly apply: (settings: QualitySettings) => void,
   ) {
     this.auto = startAuto(start);

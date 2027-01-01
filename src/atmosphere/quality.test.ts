@@ -24,6 +24,13 @@ describe('qualidade automática', () => {
     expect(run(state, 1 / 60, 10).level).toBe('high');
   });
 
+  it('o Ultra é o Alto com o pedaço dele, e nenhum outro o baixa', () => {
+    const { ultra, high } = QUALITY;
+    expect({ ...ultra, label: high.label, ultra: false, shadowMap: high.shadowMap, wet: high.wet, rainDrops: high.rainDrops, particles: high.particles }).toEqual(high);
+    for (const more of ['shadowMap', 'rainDrops', 'particles'] as const) expect(ultra[more]).toBeGreaterThan(high[more]);
+    expect(Object.values(QUALITY).filter((level) => level.ultra)).toEqual([ultra]);
+  });
+
   it('cada nível custa pelo menos o do anterior', () => {
     const { low, medium, high } = QUALITY;
     expect([low.shadowMap, medium.shadowMap, high.shadowMap]).toEqual([0, 1024, 2048]);

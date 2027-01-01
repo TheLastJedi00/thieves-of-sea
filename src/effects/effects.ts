@@ -10,7 +10,9 @@ import { BLUSH_HEIGHT, COLUMN_FADE } from '../world/volcano';
 import { MAX_WORDS, WORD_GLOW, windOn, type Particle } from './recipes';
 
 /** Partículas ao mesmo tempo, no nível Alto. As palavras têm lugares próprios. */
-export const MAX_EFFECTS = 256;
+export const MAX_EFFECTS = 512;
+/** A partir de quantas partículas cada faísca vai com outra. */
+const RICH = 512;
 /** Nascimento de lugar vazio: um futuro que nunca chega. */
 const UNUSED = 2 ** 30;
 
@@ -120,7 +122,7 @@ void main() {
 #else
   vec3 fogged = atmosphereFogged(color, vAtmosphereRay);
 #endif
-  gl_FragColor = vec4(mix(fogged, color, seen), 1.0);
+  gl_FragColor = vec4(mix(fogged, color, seen), 1.0 + seen * (1.0 - vState.z)); // o que brilha, sem as palavras: só o Ultra lê
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -138,14 +140,16 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   /** Partículas do nível de qualidade. */
   private capacity: number;
   private readonly most: number;
-  private readonly volcanic: boolean;
   private next = 0;
   private nextWord = 0;
+  /** As palavras vêm antes das partículas: os lugares que sobram no fim nem são desenhados. */
+  private readonly base: number;
   private readonly ends: Float64Array;
 
   /** `start`: instante a partir do qual a GPU conta o tempo (o relógio absoluto não cabe em 32 bits). */
   constructor(private readonly start: number, { capacity = MAX_EFFECTS, volcanic = false }: EffectsOptions = {}) {
-    const slots = capacity + (volcanic ? 0 : MAX_WORDS);
+    const base = volcanic ? 0 : MAX_WORDS;
+    const slots = base + capacity;
     const geometry = new InstancedBufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
@@ -172,7 +176,7 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
       }),
     );
     this.most = this.capacity = capacity;
-    this.volcanic = volcanic;
+    this.base = base;
     this.ends = new Float64Array(slots);
     this.name = volcanic ? 'volcanoes' : 'effects';
     this.frustumCulled = false;
@@ -182,11 +186,11 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
   set limit(count: number) {
     this.capacity = Math.min(count, this.most);
     this.next %= this.capacity;
-    // Sem as palavras no fim da lista, os lugares que sobram nem são desenhados.
-    if (this.volcanic) this.geometry.instanceCount = this.capacity;
-    this.ends.fill(0, this.capacity, this.most);
+    const { base } = this;
+    this.geometry.instanceCount = base + this.capacity;
+    this.ends.fill(0, base + this.capacity);
     const span = this.geometry.getAttribute('span');
-    for (let i = this.capacity; i < this.most; i++) span.setX(i, UNUSED);
+    for (let i = base + this.capacity; i < base + this.most; i++) span.setX(i, UNUSED);
     span.needsUpdate = true;
   }
 
@@ -196,10 +200,11 @@ export class Effects extends Mesh<InstancedBufferGeometry, ShaderMaterial> {
 
   /** Lança partículas, reaproveitando as mais antigas. */
   emit(particles: readonly Particle[]): void {
-    this.put(particles.map((particle) => {
-      let i = this.next;
+    const all = this.capacity < RICH ? particles : particles.flatMap((it) => (it.sprite === 'spark' ? [it, { ...it, velocity: { x: -it.velocity.z, y: it.velocity.y * 0.8, z: it.velocity.x } }] : [it]));
+    this.put(all.map((particle) => {
+      let i = this.base + this.next;
       if (particle.glow >= WORD_GLOW) {
-        i = this.most + this.nextWord;
+        i = this.nextWord;
         this.nextWord = (this.nextWord + 1) % MAX_WORDS;
       } else this.next = (this.next + 1) % this.capacity;
       return { slot: i, particle };

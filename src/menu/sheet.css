@@ -61,3 +61,7 @@
     background: rgba(239, 226, 196, 0.4);
   }
 }
+
+.lobby-pause section[hidden] {
+  display: none;
+}

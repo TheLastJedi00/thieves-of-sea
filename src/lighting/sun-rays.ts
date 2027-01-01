@@ -11,6 +11,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderTarget,
+  type IUniform,
   type Material,
   type Object3D,
   type PerspectiveCamera,
@@ -97,6 +98,10 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
   enabled = false;
   /** Quanto do astro o relevo encobre, de 0 a 1. */
   covered = 0;
+  /** Outro passe desenha os raios, com `beam` e a cor deste. */
+  taken = false;
+  /** Se há raios neste quadro. */
+  shining = false;
   private readonly mask = createTarget(true);
   private readonly blurred = createTarget(false);
   private readonly black = new MeshBasicMaterial({ color: 0x000000, fog: false });
@@ -136,9 +141,14 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
     this.visible = false;
   }
 
+  /** Lugar do astro na tela, proporção dela e altura do olhar. */
+  get beam(): Record<'sun' | 'aspect' | 'climb', IUniform> {
+    return this.blur.material.uniforms as Record<'sun' | 'aspect' | 'climb', IUniform>;
+  }
+
   /** Memória dos alvos: cor nos dois e profundidade no da máscara, com 4 bytes cada. */
   get bytes(): number {
-    return this.enabled ? this.mask.width * this.mask.height * 12 : 0;
+    return this.enabled && !this.taken ? this.mask.width * this.mask.height * 12 : 0;
   }
 
   setShip(ship: Object3D): void {
@@ -154,12 +164,10 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
     const forward = new Vector3(0, 0, -1).transformDirection(camera.matrixWorld);
     const ndc = direction.clone().multiplyScalar(camera.far * 0.5).add(new Vector3().setFromMatrixPosition(camera.matrixWorld)).project(camera);
     const visibility = this.enabled ? raysVisibility(ndc, forward.dot(direction) > 0.05) * atmosphereSunClear.value * (1 - this.covered) : 0;
-    this.visible = visibility > 0.01;
-    if (!this.visible) return;
+    this.shining = visibility > 0.01;
+    this.visible = this.shining && !this.taken;
+    if (!this.shining) return;
 
-    renderer.getDrawingBufferSize(this.size).multiplyScalar(SCALE).ceil();
-    this.mask.setSize(this.size.x, this.size.y);
-    this.blurred.setSize(this.size.x, this.size.y);
     this.material.uniforms.color.value.copy(atmosphereGlow.value).multiplyScalar(STRENGTH * visibility);
 
     const { uniforms } = this.blur.material;
@@ -171,6 +179,10 @@ export class SunRays extends Mesh<BufferGeometry, ShaderMaterial> {
     const [middle, du, dv] = [-e[9], e[1] * halfX * 2, e[5] * halfY * 2];
     uniforms.climb.value.set(middle - du / 2 - dv / 2, du, dv);
 
+    if (this.taken) return;
+    renderer.getDrawingBufferSize(this.size).multiplyScalar(SCALE).ceil();
+    this.mask.setSize(this.size.x, this.size.y);
+    this.blurred.setSize(this.size.x, this.size.y);
     const { mask } = camera.layers;
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.clearColor);
