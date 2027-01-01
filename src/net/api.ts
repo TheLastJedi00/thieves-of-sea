@@ -80,6 +80,8 @@ export interface ProfileReply {
   /** Em milissegundos, ou `null` sem perfil. */
   readonly createdAt: number | null;
   readonly updatedAt: number | null;
+  /** O ouro e as compras. Os ganhos dos colegas não se anunciam: quem mostra o saldo relê o perfil. */
+  readonly wallet: WalletReply;
 }
 export interface NicknameRequest {
   readonly nickname: string;

@@ -15,6 +15,8 @@ import { Dock } from './dock';
 import { Lobby, type Address, type LobbyOptions } from './lobby';
 import { linkGoogle } from './progress';
 
+const WALLET: ProfileReply['wallet'] = { gold: 0, owned: [], livery: '0.0.0.0.0', outfit: 0 };
+
 const CREW = 'crew00000000';
 const CODE = 'ABC234';
 const MAP = 'aB3dE9';
@@ -50,7 +52,7 @@ class World {
     const may = async (what: string): Promise<void> => {
       if (this.refuse?.what === what) throw this.refuse.error;
     };
-    const empty: ProfileReply = { nickname: null, lastShip: null, createdAt: null, updatedAt: null };
+    const empty: ProfileReply = { nickname: null, lastShip: null, createdAt: null, updatedAt: null, wallet: WALLET };
     const { server } = this;
     return {
       profile: async () => this.profiles.get(uid) ?? empty,
@@ -113,7 +115,7 @@ class Player {
   readonly server: MemoryServer;
 
   constructor(readonly world: World, readonly uid: string, { code = null, nickname = uid, connection = `aba-${uid}`, load }: { code?: string | null; nickname?: string | null; connection?: string; load?: null } = {}) {
-    if (nickname) world.profiles.set(uid, { nickname, lastShip: null, createdAt: 1, updatedAt: 1 });
+    if (nickname) world.profiles.set(uid, { nickname, lastShip: null, createdAt: 1, updatedAt: 1, wallet: WALLET });
     this.server = world.server;
     this.address = { code };
     const accounts = {

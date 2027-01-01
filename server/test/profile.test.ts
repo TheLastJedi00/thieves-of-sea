@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Accounts } from '../src/accounts';
+import { EMPTY_WALLET, Purse, replyOf, walletPath } from '../src/purse';
+import { MAX_WRITES } from '../src/vault';
 import { ApiBench, googleAccount, signUp, type Account } from './bench';
 
 let bench: ApiBench;
@@ -17,6 +19,7 @@ beforeAll(async () => {
     vault: Object.assign(Object.create(vault) as typeof vault, {
       write: async (edits: Parameters<typeof vault.write>[0]) => {
         if (edits.some(({ path, fields }) => path.startsWith('profiles/') && fields === null)) fail('wipe');
+        expect(edits.length).toBeLessThanOrEqual(MAX_WRITES);
         await vault.write(edits);
       },
     }),
@@ -31,6 +34,12 @@ const named = async (account: Account, nickname: string): Promise<Account> => {
   expect(await bench.refusal('PUT', 'profile', account, { nickname })).toBeNull();
   return account;
 };
+/** Uma carteira com tantos lançamentos. */
+const earn = async ({ uid }: Account, gold: number, entries = 1): Promise<void> => {
+  await new Purse(bench.services.vault, Date.now).order(uid, `ganho-${uid}`, { reason: 'sale', ref: 'caixote', map: null }, (it) => ({ ...it, gold, owned: ['hull.3'], livery: '0.0.0.3.0', outfit: 0 }));
+  for (let i = 1; i < entries; i += 400) await bench.services.vault.write(Array.from({ length: Math.min(400, entries - i) }, (_, k) => ({ path: `${walletPath(uid)}/ledger/antigo-${i + k}`, fields: { gold: 0 } })));
+};
+const ledgerOf = ({ uid }: Account) => bench.services.vault.list(`${walletPath(uid)}/ledger`);
 const nicknameOf = async (account: Account) => (await bench.services.vault.read(`profiles/${account.uid}`))?.nickname ?? null;
 const exists = async ({ uid }: Account) => (await bench.services.accounts.find(uid)) !== null;
 let sub = 0;
@@ -39,7 +48,7 @@ const google = (): Promise<Account> => googleAccount(`g${Date.now()}${sub++}`);
 describe('perfil', () => {
   it('nasce vazio, ganha apelido e guarda as datas', async () => {
     const account = await signUp();
-    expect((await bench.call('GET', 'profile', account)).body).toEqual({ nickname: null, lastShip: null, createdAt: null, updatedAt: null });
+    expect((await bench.call('GET', 'profile', account)).body).toEqual({ nickname: null, lastShip: null, createdAt: null, updatedAt: null, wallet: replyOf(EMPTY_WALLET) });
     const first = (await bench.call('PUT', 'profile', account, { nickname: '  João   Pé ' })).body;
     expect(first).toMatchObject({ nickname: 'João Pé', createdAt: expect.closeTo(Date.now(), -5) });
     bench.ahead += 5000;
@@ -58,15 +67,23 @@ describe('perfil', () => {
   it('apagar leva o perfil, a carteira e a conta, também se falha no meio e se pede de novo', async () => {
     for (const what of [null, 'wipe', 'remove'] as const) {
       const account = await named(await signUp(), 'Barba Azul');
-      await bench.services.vault.write([{ path: `wallets/${account.uid}`, fields: { gold: 10 } }]);
+      await earn(account, 10, what === null ? 650 : 2);
       broken = what;
       if (what) {
         expect((await bench.call('DELETE', 'profile', account)).status).toBe(500);
         expect(await exists(account)).toBe(true);
       }
       expect((await bench.call('DELETE', 'profile', account)).status).toBe(204);
-      expect([await nicknameOf(account), await bench.services.vault.read(`wallets/${account.uid}`), await exists(account)]).toEqual([null, null, false]);
+      expect([await nicknameOf(account), await bench.services.vault.read(walletPath(account.uid)), await ledgerOf(account), await exists(account)]).toEqual([null, null, [], false]);
     }
+  });
+
+  it('traz a carteira, também ao mudar o apelido', async () => {
+    const account = await named(await signUp(), 'Barba Azul');
+    await earn(account, 320);
+    const wallet = { gold: 320, owned: ['hull.3'], livery: '0.0.0.3.0', outfit: 0 };
+    expect((await bench.call('GET', 'profile', account)).body).toMatchObject({ nickname: 'Barba Azul', wallet });
+    expect((await bench.call('PUT', 'profile', account, { nickname: 'Barba Ruiva' })).body).toMatchObject({ nickname: 'Barba Ruiva', wallet });
   });
 });
 
@@ -80,6 +97,16 @@ describe('dois progressos', () => {
     expect([status, body.nickname]).toEqual([200, which === 'anonymous' ? 'Anônimo' : 'Do Google']);
     expect([await exists(kept), await exists(drop), await nicknameOf(drop)]).toEqual([true, false, null]);
     expect(await bench.services.vault.read(`choices/${[kept.uid, drop.uid].sort().join('_')}`)).toBeNull();
+  });
+
+  it('fica a carteira da escolhida, sem somar a outra, que some com os lançamentos', async () => {
+    const { anonymous, linked } = await pair();
+    await earn(anonymous, 700);
+    await earn(linked, 90, 3);
+    const { body } = await bench.call('POST', 'profile/keep', anonymous, { drop: linked.token });
+    expect(body.wallet).toMatchObject({ gold: 700 });
+    expect(await bench.services.vault.read(walletPath(anonymous.uid))).toMatchObject({ gold: 700 });
+    expect([await bench.services.vault.read(walletPath(linked.uid)), await ledgerOf(linked), (await ledgerOf(anonymous)).length]).toEqual([null, [], 1]);
   });
 
   it('sem a prova de posse da outra conta, nada muda', async () => {
