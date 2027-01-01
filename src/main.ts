@@ -26,6 +26,8 @@ import type { Outposts } from './islands/outposts/outposts';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
 import { HullSpray } from './ocean/hull-spray';
+import { setWetLook } from './textures/wet-surface';
+import { Soaking } from './viewer/soaking';
 import { Ocean } from './ocean/ocean';
 import { waterColorAt } from './ocean/shallows';
 import { SHORE_MAP_BYTES } from './ocean/shore-map';
@@ -162,6 +164,7 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   islands.quality = settings;
   if (clouds) clouds.effects = settings.clouds;
   if (outposts) outposts.low = settings.fewPlumes;
+  setWetLook(settings.wet);
   effects = settings;
 });
 hud.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
@@ -175,6 +178,7 @@ const deviceNow = (): number => systemTime() + ahead;
 const clock = new SeaClock(deviceNow);
 const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
+const soaking = new Soaking();
 const cliffSpray = new CliffSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
@@ -471,9 +475,11 @@ stage.onUpdate((dt) => {
   setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
   // Encalhado ou afundando, o casco não bate nas ondas.
-  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, aboard ? (it, slams) => {
-    if (it.key === own.frame.id) aboard!.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
-  } : undefined);
+  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, (it, slams) => {
+    soaking.splash(afloat.find((ship) => ship.frame.id === it.key)!, slams);
+    if (it.key === own.frame.id) aboard?.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
+  });
+  soaking.update(afloat, (x, z) => seaWeather(sea, now, x, z).mix, atmosphere, dt);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   outposts?.update({ eye, atmosphere, mix: weather.mix, t: now, dt });

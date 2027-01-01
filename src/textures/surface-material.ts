@@ -4,6 +4,7 @@ import { EMBLEM_SIZE, SAIL_EMBLEM_ATTRIBUTE, SAIL_SHAPE_GLSL } from '../ships/sa
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, surfaceLayer, TEXELS_PER_METER } from './surfaces';
+import { WET_DARKEN, WET_GLOSS, WET_LOOK, WET_PARS, type WetUniforms } from './wet-surface';
 
 /**
  * Uniforms de luz comuns a todos os materiais de superfície. `surfaceSunOcclusion`: quanto a oclusão
@@ -39,6 +40,8 @@ export interface SurfaceMaterialOptions {
   mixed?: boolean;
   /** Luminárias do navio. */
   lamps?: LampUniforms;
+  /** Umidade do navio, menos no pano. Precisa de `lamps`, que dizem o cômodo de cada lado. */
+  wet?: WetUniforms;
   /** O que um material baixado à parte acrescenta ao shader. `name` separa os programas. */
   extra?: { readonly name: string; readonly uniforms: Readonly<Record<string, { value: unknown }>>; apply(shader: WebGLProgramParametersWithUniforms): void };
   /** Parte da luz direta que atravessa a superfície e aparece do outro lado (velas), de 0 a 1. */
@@ -384,7 +387,7 @@ export function inject(source: string, chunk: string, code: string, mode: 'after
  */
 export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): MeshLambertMaterial {
   const textures = options.textures ?? getSurfaceTextures();
-  const { transparent = false, poses, sail = false, translucency = 0, mixed = false, extra, lamps } = options;
+  const { transparent = false, poses, sail = false, translucency = 0, mixed = false, extra, lamps, wet } = options;
   const onCloth = (code: string): string => (mixed ? `if (${CLOTH}) ${code.trim()}\n` : code);
   const material = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide, transparent, depthWrite: !transparent });
   // Sem isto, o Three.js desenha as faces de trás e as da frente em dois draw calls.
@@ -398,6 +401,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     ...SURFACE_LIGHTING,
     ...lamps,
     ...(lamps ? { surfaceLampLight: { value: LAMP_LIGHT } } : {}),
+    ...(wet ? { ...wet, ...WET_LOOK } : {}),
     ...extra?.uniforms,
     ...(poses ? { partPoses: { value: poses } } : {}),
     ...(sail ? ({ sailEmblem: { value: new Vector3() }, sailEmblemInk: { value: new Color() } } satisfies EmblemUniforms) : {}),
@@ -440,10 +444,17 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
       shader.fragmentShader = inject(shader.fragmentShader, 'common', pars, 'after');
       shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', main, 'after');
     }
+    if (wet) {
+      // O último dos `include` de declarações: os varyings de que a umidade depende já estão lá.
+      shader.fragmentShader = inject(shader.fragmentShader, 'clipping_planes_pars_fragment', WET_PARS, 'after');
+      // Com a cor e o relevo prontos, antes das luzes.
+      shader.fragmentShader = inject(shader.fragmentShader, 'emissivemap_fragment', WET_DARKEN(mixed ? CLOTH : 'false'), 'after');
+      shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', WET_GLOSS, 'after');
+    }
     extra?.apply(shader);
     // Depois no código, e antes no shader: a oclusão não escurece a luz das luminárias.
     shader.fragmentShader = inject(shader.fragmentShader, 'aomap_fragment', FRAGMENT_AO, 'after');
   };
-  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${translucency > 0 ? '-translucent' : ''}${mixed ? '-mixed' : ''}${extra ? `-${extra.name}` : ''}`;
+  material.customProgramCacheKey = () => `surface-material${poses ? '-posed' : ''}${sail ? '-sail' : ''}${lamps ? '-lamps' : ''}${wet ? '-wet' : ''}${translucency > 0 ? '-translucent' : ''}${mixed ? '-mixed' : ''}${extra ? `-${extra.name}` : ''}`;
   return applyAtmosphere(material);
 }
