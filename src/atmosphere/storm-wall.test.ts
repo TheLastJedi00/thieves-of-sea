@@ -99,30 +99,31 @@ describe('trecho do olhar dentro da tempestade', () => {
 });
 
 describe('tempestades desenhadas', () => {
-  const see = (storms: Storm[], fogEnd = 5000, share = 1) => wallsInSight(storms, 0, 0, fogEnd, share);
+  const see = (storms: Storm[], share = 1) => wallsInSight(storms, 0, 0, share);
   const placed = (walls: readonly Wall[]) => walls.map(({ x, y }) => [x, y]);
 
   it('são as duas mais próximas, da mais longe à mais perto', () => {
-    expect(placed(see([storm(1, 0, -4000), storm(2, 0, -2000), storm(3, 3000, 0)]))).toEqual([[3, 0], [0, -2]]);
+    expect(placed(see([storm(1, 0, -2400), storm(2, 0, -1500), storm(3, 2000, 0)]))).toEqual([[2, 0], [0, -1.5]]);
     expect(see([])).toEqual([]);
   });
 
-  it('além da névoa, sem força ou com um mar imposto, nenhuma', () => {
-    expect(see([storm(1, 0, -2000)], 1000)).toEqual([]);
-    expect(see([storm(1, 0, -2000)], 1001)).toHaveLength(1);
+  it('além de 2,5 km do centro, sem força ou com um mar imposto, nenhuma', () => {
+    expect(see([storm(1, 0, -2500)])).toEqual([]);
+    expect(see([storm(1, 0, -2499)])[0].density).toBeLessThan(0.01);
+    expect(see([storm(1, 0, -2300)])[0].density).toBe(see([storm(1, 0, -1500)])[0].density);
     expect(see([storm(1, 0, -2000, 0)])).toEqual([]);
-    expect(see([storm(1, 0, -2000)], 5000, 0)).toEqual([]);
+    expect(see([storm(1, 0, -2000)], 0)).toEqual([]);
   });
 
   it('a troca da segunda pela terceira não se vê', () => {
-    const density = (d: number) => see([storm(1, 0, -1500), storm(2, 0, -3000), storm(3, 0, d)])[0].density;
-    expect(density(3000.1)).toBeLessThan(0.01);
-    expect(density(2999.9)).toBeLessThan(0.01);
-    expect(density(3600)).toBe(see([storm(1, 0, -1500)])[0].density);
+    const density = (d: number) => see([storm(1, 0, -500), storm(2, 0, -1500), storm(3, 0, d)])[0].density;
+    expect(density(1500.1)).toBeLessThan(0.01);
+    expect(density(1499.9)).toBeLessThan(0.01);
+    expect(density(2100)).toBe(see([storm(1, 0, -1500)])[0].density);
   });
 
   it('o paredão tapa o que está atrás dele, e não o que está ao lado', () => {
-    const walls = see([storm(1, 0, -2500)]);
+    const walls = see([storm(1, 0, -2200)]);
     expect(coverAlong(walls, unit(0, 0.05, -1), 0.695)).toBeGreaterThan(0.95);
     expect(coverAlong(walls, unit(1, 0.05, -1), 0.695)).toBe(0);
   });

@@ -31,6 +31,10 @@ export function applyAtmosphere<M extends Material>(material: M, { unlit = false
     // Vetor × matriz de rotação = pela inversa: do espaço da câmera para os eixos do mundo.
     shader.vertexShader = insert(shader.vertexShader, 'project_vertex', 'vAtmosphereRay = mvPosition.xyz * mat3(viewMatrix);', 'after');
     shader.fragmentShader = insert(shader.fragmentShader, 'common', `varying vec3 vAtmosphereRay;\n${ATMOSPHERE_GLSL}${landmark ? LANDMARK_GLSL : ''}`, 'after');
+    if (shader.fragmentShader.includes('#include <lights_fragment_begin>')) {
+      // Só a luz do astro passa pelas nuvens: a do céu e a das luminárias ficam.
+      shader.fragmentShader = insert(shader.fragmentShader, 'lights_fragment_begin', 'atmosphereSunShare = atmosphereShadeAt(cameraPosition + vAtmosphereRay);\nreflectedLight.directDiffuse *= atmosphereSunShare;', 'after');
+    }
     const lit = unlit ? 'gl_FragColor.rgb *= atmosphereFlatLight;\n' : '';
     const fogged = 'atmosphereFogged(gl_FragColor.rgb, vAtmosphereRay)';
     const seen = landmark ? `(${landmark}) ? landmarkFogged(gl_FragColor.rgb, vAtmosphereRay) : ${fogged}` : fogged;

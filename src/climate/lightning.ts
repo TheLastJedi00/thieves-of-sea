@@ -21,7 +21,7 @@ export const FLASH_TIME = 0.9;
 const DARK: Flash = { strength: 0, across: 0, height: 0.5 };
 
 /** Número de 0 a 1 que só depende dos três inteiros. */
-function draw(id: number, slot: number, what: number): number {
+export function draw(id: number, slot: number, what: number): number {
   let h = Math.imul(id, 0x9e3779b1) ^ Math.imul(slot, 0x85ebca77) ^ Math.imul(what, 0xc2b2ae3d);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);

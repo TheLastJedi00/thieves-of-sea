@@ -34,6 +34,12 @@ export function prevailingWind(id: RegionId, t: number): number {
   return ((heading + sway * (SHARES[0] * wave(t, periods[0]) + SHARES[1] * wave(t, periods[1]))) * Math.PI) / 180;
 }
 
+/** Para onde vai o vento dominante de um mar, sem o giro. */
+export function windOf(id: RegionId): { readonly x: number; readonly z: number } {
+  const heading = (WINDS[id].heading * Math.PI) / 180;
+  return { x: Math.sin(heading), z: -Math.cos(heading) };
+}
+
 /** Valor que oscila entre dois extremos, com período em minutos. */
 interface Swing {
   readonly range: readonly [low: number, high: number];

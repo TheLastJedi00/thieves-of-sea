@@ -338,10 +338,10 @@ outgoingLight = mix(outgoingLight, atmosphereMirrored(mirroredSky), (0.02 + 0.24
 // Caminho de luz sob o astro, em degraus como a cor da água.
 float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
 glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);
-outgoingLight += atmosphereSunLight * atmosphereSunClear * 0.35 * glint * (1.0 - foamCover);
+outgoingLight += atmosphereSunLight * atmosphereSunClear * atmosphereSunShare * 0.35 * glint * (1.0 - foamCover);
 // Contraluz: a luz atravessa a crista e a deixa esverdeada, mais com o astro baixo.
 float backlit = pow(max(dot(-toEye, atmosphereSun), 0.0), 3.0) * (1.0 - atmosphereSun.y) * clamp(waterPoint.y / waterCrestHeight, 0.0, 1.0);
-outgoingLight += waterCrest * vec3(0.5, 1.15, 0.85) * atmosphereSunLight * atmosphereSunClear * 0.3 * backlit * waterDetailLeft * (1.0 - foamCover);
+outgoingLight += waterCrest * vec3(0.5, 1.15, 0.85) * atmosphereSunLight * atmosphereSunClear * atmosphereSunShare * 0.3 * backlit * waterDetailLeft * (1.0 - foamCover);
 if (waterPasses > 0.0 && waterDetailLeft > 0.0) {
   vec4 mirrored = mirrorMatrix * vec4(waterPoint + vec3(waterNormal.x, 0.0, waterNormal.z) * 1.4, 1.0);
   vec2 mirrorUv = mirrored.xy / mirrored.w;
