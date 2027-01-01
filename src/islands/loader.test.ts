@@ -1,3 +1,4 @@
+import { reachOf } from './sight';
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, type Island } from '../world/islands';
 import { LAND, landWith } from '../world/land';
@@ -41,7 +42,7 @@ describe('carga das ilhas', () => {
     for (let x = -5000; x <= 5000; x += 125) {
       for (let z = -5000; z <= 5000; z += 125) {
         const away = ISLANDS.map((one) => ({ one, away: Math.hypot(x - one.x, z - one.z) - one.radius }));
-        const seen = away.filter((a) => a.away < Math.min(1000 + 70 * a.one.height, 5000));
+        const seen = away.filter((a) => a.away < reachOf(a.one));
         [away.filter((a) => a.away < RANGES.sheet), seen.filter((a) => a.away < RANGES.second), seen].forEach(({ length }, size) => (most[size] = Math.max(most[size], length)));
       }
     }
@@ -49,7 +50,7 @@ describe('carga das ilhas', () => {
     most.forEach((count, size) => expect(count).toBeLessThanOrEqual(FORMS[size].slots));
     // Num lugar cheio, toda ilha que se pode ver tem uma forma.
     load(loader, -2600, 2600);
-    for (const { away, island: one, forms } of loader.seen) if (away < Math.min(1000 + 70 * one.height, 5000)) expect(forms[2]?.ground, one.name).toBeTruthy();
+    for (const { away, island: one, forms } of loader.seen) if (away < reachOf(one)) expect(forms[2]?.ground, one.name).toBeTruthy();
   });
 
   it('ir e voltar 50 vezes não aumenta a memória nem deixa folha para trás', () => {

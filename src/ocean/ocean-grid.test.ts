@@ -96,7 +96,7 @@ describe('cortes pela névoa', () => {
   });
 
   it('com alcance intermediário, tira só a saia', () => {
-    const fog = atmosphereAt(NOON, mixOf(0.8));
+    const fog = atmosphereAt(NOON, mixOf(0.7));
     expect(fog.visibility).toBeGreaterThan(300);
     expect(drawnIndices(grid, fog, 20, -20, 5)).toBe(wavesCount);
   });

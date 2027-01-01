@@ -5,7 +5,7 @@ import type { Island } from '../world/islands';
 /** Até onde uma ilha é desenhada, em metros da costa: 1.000, mais 70 por metro de altura. */
 const BASE = 1000;
 const PER_HEIGHT = 70;
-export const FARTHEST = 5000;
+export const FARTHEST = 2000;
 /** Parte final do alcance em que a ilha se desfaz em pontilhado. */
 const FADE = 0.1;
 /** Névoa que já esconde o alto da ilha. */

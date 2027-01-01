@@ -132,7 +132,12 @@ vec3 stormSky(vec3 color, vec3 air, vec3 dir) {
       depth = max(depth, 1.5 * storm.z * there);
     }
     cloud += FLASH_COLOR * 0.75 * stormDetail * spark;
-    color = atmosphereCloud(color, air, cloud, ray, chord, depth);
+    // O alto da nuvem passa da bruma, já desbotado; no horizonte, ela some com a mesma névoa do mar.
+    float gone = chord.x * ${STORM_RADIUS}.0;
+    float low = exp(-10.0 * ray.y);
+    float mist = low * atmosphereVeil(ray * gone);
+    float haze = 0.6 * (1.0 - low) * smoothstep(300.0, 1700.0, gone);
+    color = mix(color, mix(cloud, air, 1.0 - (1.0 - haze) * (1.0 - mist)), atmosphereAmount * (1.0 - exp(-depth)));
   }
   return color;
 }

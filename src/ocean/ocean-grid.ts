@@ -17,8 +17,8 @@ export const INNER_REACH = WAVES_REACH / 2;
 /** Saia plana dali até depois do fim da névoa: contornos, do centro para fora, e em quantas partes cada lado deles se divide. */
 const SKIRT = [
   { reach: WAVES_REACH, parts: CELLS },
-  { reach: 1600, parts: 10 },
-  { reach: 5300, parts: 10 },
+  { reach: 1000, parts: 10 },
+  { reach: 2200, parts: 10 },
 ] as const;
 /** Do centro à borda da malha. */
 export const OCEAN_REACH = SKIRT[2].reach;

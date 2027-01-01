@@ -28,7 +28,7 @@ export interface Atmosphere {
   readonly sunDisc: number;
   readonly moonDisc: number;
   readonly stars: number;
-  /** Alcance da visão, em metros: onde a névoa rente à água chega a 98% (ver `visibilityAt`). */
+  /** Alcance da visão, em metros: onde a névoa rente à água já cobre tudo (ver `visibilityAt`). */
   readonly visibility: number;
   /** Densidade da névoa por metro, rente à água. */
   readonly fogDensity: number;
@@ -81,8 +81,8 @@ interface Climate {
 }
 
 const CLIMATES: Record<SeaStateId, Climate> = {
-  coast: { light: 1, ambient: 1, cover: 0, fogHeight: 45, rain: 0 },
-  open: { light: 1, ambient: 1, cover: 0, fogHeight: 70, rain: 0 },
+  coast: { light: 1, ambient: 1, cover: 0, fogHeight: 90, rain: 0 },
+  open: { light: 1, ambient: 1, cover: 0, fogHeight: 90, rain: 0 },
   storm: { light: 0.2, ambient: 0.9, cover: 1, fogHeight: 250, rain: 1 },
 };
 /** Cinza das nuvens em relação à claridade do céu limpo da mesma hora. */
@@ -105,6 +105,9 @@ const ASH_WASHED = 0.6;
 /** Além da borda do mapa (`borderAt` = 1): quanto sobra da luz e do céu, e a altura da névoa. */
 const BLACK_WATERS = { light: 0.25, ambient: 0.6, sky: 0.12, fogHeight: 250 };
 
+/** Bruma do mar: quanto o horizonte, e com ele a névoa, clareia e perde a cor em tempo limpo. */
+const MIST = { share: 0.4, light: 1.12 };
+
 const HOUR_IDS = Object.keys(LOOKS) as HourId[];
 const SEA_IDS = Object.keys(CLIMATES) as SeaStateId[];
 export const luma = ([r, g, b]: LinearRGB): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -114,7 +117,14 @@ export function atmosphereAt(day: DayMoment, sea: SeaMix, border = 0, ash = 0): 
   const clean = insideMap(day, sea);
   const inside = ash > 0 ? ashen(clean, ash * (1 - ASH_WASHED * sea.storm)) : clean;
   const visibility = visibilityAt({ mix: sea, ash }, day, border);
-  return { ...(border > 0 ? blackened(inside, border) : inside), visibility, ...fogOf(visibility) };
+  const hazy = { ...inside, horizon: misty(inside.horizon, 1 - sea.storm) };
+  return { ...(border > 0 ? blackened(hazy, border) : hazy), visibility, ...fogOf(visibility, 1 - (1 - sea.storm) * (1 - border)) };
+}
+
+/** A cor do horizonte com a bruma por cima, `clear` (0 a 1) de tempo limpo. */
+function misty(horizon: LinearRGB, clear: number): LinearRGB {
+  const pale = MIST.light * luma(horizon);
+  return [0, 1, 2].map((i) => lerp(horizon[i], pale, MIST.share * clear)) as unknown as LinearRGB;
 }
 
 /** O que não depende do alcance da visão. */
