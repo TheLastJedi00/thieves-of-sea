@@ -77,6 +77,9 @@ const speedRamp = ({ fromSpeed, speed, startedAt, speedAt = startedAt }: ShipCou
 const turnRamp = ({ fromTurn = 0, turn = 0, startedAt, turnAt = startedAt }: ShipCourse): Ramp => ({ from: fromTurn, to: turn, at: turnAt });
 const rampAt = ({ from, to, at }: Ramp, t: number): number => lerp(from, to, clamp((t - at) / SPEED_CHANGE, 0, 1));
 
+/** Velocidade da marcha em `t`, sem a deriva. */
+export const paceAt = (course: ShipCourse, t: number): number => rampAt(speedRamp(course), t);
+
 /** Integral da rampa do seu início até `t`, com sinal. */
 function rampSum({ from, to, at }: Ramp, t: number): number {
   const elapsed = t - at;

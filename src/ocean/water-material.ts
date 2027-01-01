@@ -1,4 +1,4 @@
-import { MeshLambertMaterial, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
+import { MeshLambertMaterial, ShaderChunk, Vector2, Vector3, Vector4, type IUniform, type Texture, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Weather } from '../climate/climate';
 import { CAVE_SHADE_GLSL, CAVE_UNIFORMS } from './cave-shade';
 import { regionWeights } from '../climate/regions';
@@ -38,6 +38,8 @@ const BED_TINT = 0.75;
 const MIRROR_STRENGTH: Record<SeaStateId, number> = { coast: 1, open: 0.5, storm: 0.3 };
 /** Quanto a água perde de cor e de brilho nas Águas Negras: o que sobra deixa ver a espuma e as ondas. */
 const BLACKNESS = 0.96;
+/** Inclinação da água na crista mais íngreme da esteira, somada à da onda. */
+const WAKE_TILT = 1.5;
 /** Degraus de cor entre o vale e a crista. */
 const TONES = 9;
 /** E entre uma cor do baixio e a seguinte. */
@@ -65,6 +67,9 @@ export function createWaterUniforms() {
     /** Profundidade em que a água já é opaca, em metros. */
     waterOpaqueDepth: { value: REGION_WATER.middle.opaqueDepth },
     mirrorStrength: { value: 1 },
+    /** Mapa da esteira (`wake-map.ts`): o centro, a partir do da malha, o inverso do lado e se há detalhe. Lado 0 = sem esteira. */
+    wakeMap: { value: null as Texture | null },
+    wakeFrame: { value: new Vector4() },
     foamShadow: { value: linear(PALETTE.foam.shadow) },
     foamBase: { value: linear(PALETTE.foam.base) },
     foamLight: { value: linear(PALETTE.foam.light) },
@@ -154,6 +159,8 @@ uniform float waterPasses;
 uniform highp sampler2D mirrorMap;
 uniform mat4 mirrorMatrix;
 uniform float mirrorStrength;
+uniform sampler2D wakeMap;
+uniform vec4 wakeFrame;
 uniform mat4 waterViewProjection;
 uniform vec2 waterDepthRange;
 uniform vec3 foamShadow;
@@ -263,7 +270,34 @@ if (waterBed < ${float(SHALLOW_STOPS[3])}) {
   waterCrest = mix(mix(shoalColor, shoalLight, 0.45), waterCrest, openShare);
 }
 
-vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45);
+// Esteira: inclinação, espuma e força, lidas uma vez no mapa. Sem navio em marcha, só um desvio por uniform.
+vec2 wakeSlope = vec2(0.0);
+float wakeFoam = 0.0;
+float waterGloss = 90.0;
+if (wakeFrame.z > 0.0) {
+  vec2 wakeAt = (waterPoint.xz - wakeFrame.xy) * wakeFrame.z;
+  float wakeShare = (1.0 - smoothstep(0.42, 0.5, max(abs(wakeAt.x), abs(wakeAt.y)))) * smoothstep(0.6, 1.4, waterBed) * smoothstep(0.9, 1.0, caveSky) * waterDetailLeft;
+  vec4 wake = wakeShare > 0.0 ? textureLod(wakeMap, wakeAt + 0.5, 0.0) : vec4(0.0);
+  float wakeForce = wake.a * wakeShare;
+  if (wakeForce > 0.004) {
+    wakeSlope = (wake.xy - 128.0 / 255.0) * 2.0 * wakeShare;
+    wakeFoam = 1.5 * wake.z * wakeShare;
+    // Nas cristas, a água se quebra; na faixa da popa, onde nada se inclina, ela fica mais lisa que o mar em volta.
+    float churn = clamp(3.0 * length(wakeSlope) + wakeFoam, 0.0, 1.0);
+    float roughness = mix(0.1, 0.6, churn);
+    if (wakeFrame.w > 0.0) {
+      vec4 broken = readWater(2.0, waterMeters, vec2(0.0), waterDensity, waterDx, waterDy);
+      if (bandShare > 0.0) broken = mix(broken, readWater(2.0, waterMeters, vec2(0.0), WATER_DENSITIES[waterBandIndex + 1], waterDx, waterDy), bandShare);
+      ripples.xy = mix(ripples.xy, (broken.xy * 2.0 - 1.0) * 1.6, 0.7 * churn * wakeForce);
+      wakeFoam *= 0.55 + 0.9 * broken.z;
+      roughness = mix(0.1, broken.a, churn);
+    }
+    ripples.xy *= 1.0 - 0.65 * wakeForce * (1.0 - churn);
+    waterGloss = mix(90.0, mix(160.0, 24.0, roughness), min(2.0 * wakeForce, 1.0));
+  }
+}
+
+vec3 waterNormal = normalize(waveNormal + vec3(ripples.x, 0.0, ripples.y) * 0.45 - vec3(wakeSlope.x, 0.0, wakeSlope.y) * WAKE_TILT);
 // Ao longe sobra o azul médio da rampa; as marolas e as ondas só aparecem pela luz.
 float waterTone = 0.5 + waterDetailLeft * (0.34 * clamp(waterPoint.y / waterCrestHeight, -1.0, 1.0) + 0.55 * (ripple - RIPPLE_MEAN));
 float steppedTone = floor(waterTone * ${TONES}.0 + 0.5) / ${TONES}.0;
@@ -300,6 +334,7 @@ if (vOceanRegions.w > 0.0 && waterBed < ${float(CLIFF_SHELF)}) {
     if (cliff > 0.0) foamAmount = max(foamAmount, cliff * cliffBeside(waterPoint.xz, away) * vOceanRegions.w * (1.0 - smoothstep(1.0, 5.0, waterPixel)));
   }
 }
+foamAmount = max(foamAmount, wakeFoam);
 float foamCover = 0.0;
 if (foamAmount > 0.0) {
   vec3 pattern = readWater(1.0, waterMeters, vec2(0.0), waterDensity, waterDx, waterDy).xyz;
@@ -336,7 +371,7 @@ vec3 mirroredSky = reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.6)))
 mirroredSky.y = abs(mirroredSky.y);
 outgoingLight = mix(outgoingLight, atmosphereMirrored(mirroredSky), (0.02 + 0.24 * grazing) * (1.0 - foamCover));
 // Caminho de luz sob o astro, em degraus como a cor da água.
-float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), 90.0);
+float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), waterGloss);
 glint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);
 outgoingLight += atmosphereSunLight * atmosphereSunClear * atmosphereSunShare * 0.35 * glint * (1.0 - foamCover);
 // Contraluz: a luz atravessa a crista e a deixa esverdeada, mais com o astro baixo.
@@ -375,7 +410,7 @@ export function createWaterMaterial(uniforms: Record<string, IUniform>): MeshLam
     vertex = inject(vertex, 'project_vertex', '#include <project_vertex>\nvOceanPoint = transformed;');
     shader.vertexShader = vertex;
     let fragment = shader.fragmentShader;
-    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}${CAVE_SHADE_GLSL}`);
+    fragment = inject(fragment, 'common', `#include <common>\n#define RIPPLE_MEAN ${RIPPLE_MEAN}\n#define WAKE_TILT ${float(WAKE_TILT)}\n#define FOAM_STRENGTH vec3(1.0, ${FOAM_TRAIL.map((f) => f.strength).join(', ')})\n${FRAGMENT_PARS}${CAVE_SHADE_GLSL}`);
     fragment = inject(fragment, 'map_fragment', FRAGMENT_COLOR);
     fragment = inject(fragment, 'normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(waterNormal, 0.0)).xyz);');
     fragment = inject(fragment, 'opaque_fragment', FRAGMENT_SURFACE);

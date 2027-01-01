@@ -16,6 +16,20 @@ describe('textura da água', () => {
     expect(WATER_TEXTURE_BYTES).toBeLessThanOrEqual(WATER_TEXTURE_BUDGET);
   });
 
+  it('a camada da esteira não mexeu no desenho das marolas nem no da espuma', () => {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < 2 * layerBytes; i++) if (i % 4 !== 3) hash = Math.imul(hash ^ data[i], 0x01000193);
+    expect(hash >>> 0).toBe(467144010);
+  });
+
+  it('o alfa é a rugosidade: marolas lisas por igual, espuma fosca e cristas da esteira ásperas', () => {
+    const roughness = (layer: number) => Array.from({ length: WATER_SIZE ** 2 }, (_, i) => data[layer * layerBytes + i * 4 + 3] / 255);
+    const [ripples, foam, wake] = [0, 1, 2].map(roughness);
+    expect(new Set(ripples).size).toBe(1);
+    expect(foam.every((value) => value > 2 * ripples[0])).toBe(true);
+    expect(wake.reduce((a, b) => a + b) / wake.length).toBeGreaterThan(1.3 * ripples[0]);
+  });
+
   it('é determinística', () => {
     expect(generateWaterData()).toEqual(data);
   });

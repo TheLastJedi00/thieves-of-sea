@@ -26,6 +26,17 @@ export interface WetEffects {
   readonly sky: number;
 }
 
+/** Esteira dos navios: o mapa em volta do foco e o que a água faz com ele. */
+export interface WakeEffects {
+  /** Lado do mapa, em texels e em metros. */
+  readonly size: number;
+  readonly reach: number;
+  /** Segundos de caminho que se veem. */
+  readonly seconds: number;
+  /** Lê a camada `wake` da água, com as cristas quebradas. */
+  readonly detail: boolean;
+}
+
 export interface QualitySettings {
   readonly label: string;
   /** Lado do mapa de sombras, em texels; 0 = sem sombras. */
@@ -50,12 +61,13 @@ export interface QualitySettings {
   readonly pieceTriangles: number;
   readonly clouds: CloudEffects;
   readonly wet: WetEffects;
+  readonly wake: WakeEffects;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, fewPlumes: true, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 }, pieceTriangles: 6_500, clouds: { plain: true, shade: 0.3, stepped: false, mirror: 0 }, wet: { dark: 0.14, sun: 0, sky: 0 } },
-  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, fewPlumes: false, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 }, pieceTriangles: 11_000, clouds: { plain: false, shade: 0.45, stepped: false, mirror: 0 }, wet: { dark: 0.28, sun: 0.5, sky: 0 } },
-  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, fewPlumes: false, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 16_500, clouds: { plain: false, shade: 0.55, stepped: true, mirror: 0.6 }, wet: { dark: 0.4, sun: 1, sky: 1 } },
+  low: { label: 'Baixo', shadowMap: 0, shafts: false, sunRays: false, rainDrops: 256, particles: 128, fewPlumes: true, terrainDetail: 24, seabedReach: 80, plants: { large: 70, small: 250, card: 2000 }, plantReach: { large: 45, small: 110 }, pieceTriangles: 6_500, clouds: { plain: true, shade: 0.3, stepped: false, mirror: 0 }, wet: { dark: 0.14, sun: 0, sky: 0 }, wake: { size: 256, reach: 96, seconds: 10, detail: false } },
+  medium: { label: 'Médio', shadowMap: 1024, shafts: true, sunRays: false, rainDrops: 256, particles: 256, fewPlumes: false, terrainDetail: 40, seabedReach: 150, plants: { large: 140, small: 600, card: 3000 }, plantReach: { large: 65, small: 170 }, pieceTriangles: 11_000, clouds: { plain: false, shade: 0.45, stepped: false, mirror: 0 }, wet: { dark: 0.28, sun: 0.5, sky: 0 }, wake: { size: 512, reach: 192, seconds: 20, detail: true } },
+  high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, fewPlumes: false, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 16_500, clouds: { plain: false, shade: 0.55, stepped: true, mirror: 0.6 }, wet: { dark: 0.4, sun: 1, sky: 1 }, wake: { size: 512, reach: 192, seconds: 20, detail: true } },
 };
 
 const MIN_FPS = 30;
