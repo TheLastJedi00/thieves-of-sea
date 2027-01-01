@@ -8,16 +8,14 @@ import type { RegionId } from '../world/map';
 import { harborOf, type Harbor, type Place } from '../world/places';
 import type { Obstacle, SolidPiece } from '../world/solids';
 import { OUTPOSTS, type ClutterKind, type OutpostData, type Spot } from './data';
-import { blocksOf, COUNTER, DECK_THICK, part, partPoint, type Part, type Quarter } from './parts';
+import { blocksOf, COUNTER, DECK_THICK, part, partPoint, SHOPS, type Part, type Quarter, type Shop } from './parts';
+
+export { SHOPS, type Shop };
 
 /**
  * Os postos avançados como peças do mapa: entram em `SOLID_SOURCES`, e dali saem piso, colisão, balas e o espaço que
  * as plantas deixam. Tudo é fixo: a pose de cada construção vem dos dados e do terreno.
  */
-
-/** As três lojas de um posto, com o tipo do balcão de cada uma. */
-export const SHOPS = ['buyer', 'grocer', 'dyer'] as const;
-export type Shop = (typeof SHOPS)[number];
 
 /** O cais: piso a 1,5 m da água, com 3 m de largura, do raso à ponta, a 40 m da linha da água se os dados não dizem outra coisa. */
 export const PIER = { height: 1.5, width: 3, length: 40, bay: 4, ladderDepth: 1.2, side: 5 } as const;
@@ -30,6 +28,12 @@ const ROOT = 0.5;
 /** Altura das mãos no alto da escada, acima do piso, e quanto para dentro se pisa. */
 const HANDRAIL = 0.8;
 const INBOARD = 0.7;
+/** Altura da cumeeira acima do beiral: palha alta, chapa baixa, ardósia íngreme e telha no meio-termo. */
+const RIDGE: Record<RegionId, number> = { palms: 2.6, embers: 1.1, crags: 2.9, middle: 1.7 };
+/** Lojas com toldo na frente; com ele, e debaixo da palha, a placa sobe para cima do beiral. */
+const AWNINGS: Partial<Record<RegionId, readonly Shop[]>> = { palms: ['grocer', 'dyer'], middle: ['grocer'] };
+/** Se a placa fica em pé sobre o beiral, e não pendurada nele. */
+export const signRaised = (region: RegionId, shop: Shop): boolean => region === 'palms' || (AWNINGS[region]?.includes(shop) ?? false);
 /** Altura das luzes penduradas, debaixo do beiral. */
 const HUNG = 2.45;
 
@@ -83,22 +87,25 @@ const span = (from: number, to: number, step: number): number[] => {
 };
 
 /** Uma loja, com o meio da frente do balcão em (x, z) e o piso em `y`. A frente é -Z antes do giro. */
-function shopParts(shop: Shop, x: number, y: number, z: number, turn: Quarter): Part[] {
+function shopParts(shop: Shop, region: RegionId, x: number, y: number, z: number, turn: Quarter): Part[] {
   const { width: w, depth: d, eaves } = SHOP;
   const origin = part('base', x, y, z, { turn });
   const put = (kind: Part['kind'], px: number, py: number, pz: number, more: Partial<Part> = {}): Part => {
     const [ax, ay, az] = partPoint(origin, px, py, pz);
-    return part(kind, ax, ay, az, { ...more, turn: ((turn + (more.turn ?? 0)) % 4) as Quarter });
+    return part(kind, ax, ay, az, { shop, ...more, turn: ((turn + (more.turn ?? 0)) % 4) as Quarter });
   };
+  const shaded = AWNINGS[region]?.includes(shop) ?? false;
+  const raised = signRaised(region, shop);
   return [
     put('wall', 0, 0, d / 2 - 0.1, { width: w, height: eaves }),
     // As paredes dos lados param no balcão: por ali também se sai.
     ...[-1, 1].map((side) => put('wall', side * (w / 2 - 0.1), 0, d / 4 - 0.1, { turn: 1, width: d / 2 - 0.2, height: eaves })),
-    ...[-1, 1].map((side) => put('post', side * (w / 2 - 0.15), 0, -d / 2 + 0.15, { height: eaves })),
+    ...[-1, 1].map((side) => put('post', side * (w / 2 - 0.15), 0, -d / 2 + 0.15, { height: eaves, turn: side < 0 ? 0 : 2 })),
     put('counter', 0, 0, -0.5),
     put('shelf', shop === 'dyer' ? 1.3 : -1.3, 0, d / 2 - 0.4, { width: 2.2 }),
-    put('roof', 0, eaves, 0),
-    put('sign', 0, eaves - 0.75, -d / 2 - 0.1),
+    put('roof', 0, eaves, 0, { height: RIDGE[region] }),
+    put('sign', 0, raised ? eaves + 0.3 : eaves - 0.75, raised ? -d / 2 - 0.5 : -d / 2 - 0.1),
+    ...(shaded ? [put('awning', 0, 2.15, -d / 2 - 1.15)] : []),
     put('lamp', 1.2, HUNG, -0.9),
   ];
 }
@@ -182,7 +189,7 @@ function pierOf(site: Site, harbor: Harbor): OutpostPiece {
   const middle = out * (half + deep / 2);
   parts.push(part('deck', middle, top, (from + to) / 2, { width: deep, depth: to - from }));
   for (const z of span(from + 0.3, to - 0.3, 3)) for (const away of [deep / 2, deep - 0.3]) stake(out * (half + away), z);
-  parts.push(...shopParts('buyer', out * (half + deep - SHOP.depth / 2), top, (from + to) / 2, out > 0 ? 3 : 1));
+  parts.push(...shopParts('buyer', site.island.region, out * (half + deep - SHOP.depth / 2), top, (from + to) / 2, out > 0 ? 3 : 1));
 
   // Luzes, guindaste e carga ao longo do piso, sem tomar a passagem.
   parts.push(
@@ -234,7 +241,7 @@ function outpostOf(island: Island, index: number, land: Pick<Land, 'terrainAt'>)
     const { low, high } = underOf(site, place, SHOP.width, SHOP.depth);
     const y = high + SHOP.sill;
     const base = part('base', 0, 0, 0, { width: SHOP.width, depth: SHOP.depth, height: y - low + ROOT });
-    pieces.push(building(site, shop === 'grocer' ? 'armazem' : 'atelie', 'shop', place, y, [base, ...shopParts(shop, 0, 0, 0, 0)]));
+    pieces.push(building(site, shop === 'grocer' ? 'armazem' : 'atelie', 'shop', place, y, [base, ...shopParts(shop, island.region, 0, 0, 0, 0)]));
   }
 
   const { landmark } = data;

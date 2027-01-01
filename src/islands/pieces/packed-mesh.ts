@@ -101,7 +101,7 @@ function* addLevel(rows: VertexTable, geometry: BufferGeometry, piece: IslandPie
 }
 
 /** Vértices sem repetição, já nos números que vão para a placa de vídeo. */
-class VertexTable {
+export class VertexTable {
   low = Infinity;
   high = -Infinity;
   private count = 0;

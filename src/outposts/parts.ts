@@ -14,6 +14,10 @@ export type PartKind =
   | 'lamp' | 'lampPost' | 'flag' | 'crates' | 'barrels' | 'bench' | 'laundry' | 'hoist'
   | LandmarkKind;
 
+/** As três lojas de um posto, com o tipo do balcão de cada uma. */
+export const SHOPS = ['buyer', 'grocer', 'dyer'] as const;
+export type Shop = (typeof SHOPS)[number];
+
 /** Quartos de volta no sentido do relógio, vistos de cima. */
 export type Quarter = 0 | 1 | 2 | 3;
 
@@ -30,6 +34,8 @@ export interface Part {
   readonly width: number;
   readonly height: number;
   readonly depth: number;
+  /** A loja de que a peça faz parte: o desenho tira daqui placa, mercadoria e cores. */
+  readonly shop?: Shop;
 }
 
 /** Espessura do estrado, e meia largura das estacas. */
