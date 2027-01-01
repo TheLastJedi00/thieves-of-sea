@@ -49,7 +49,7 @@ function sinking(index: number, others: Vessel[] = []) {
   const bench = { renew: (state: Pick<Vessel, 'controls' | 'voyage' | 'gear'>) => void (fresh = state) };
   const desk = new LocalCargoDesk(() => t);
   const freight = new Freight(new Scene(), desk, player, () => {});
-  const wreck = new Shipwreck({ player, deckhand, wounds, bench, freight: () => freight, moved, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
+  const wreck = new Shipwreck({ player, deckhand, alone: { wounds, bench }, freight: () => freight, moved, waterAt, groundAt: terrainAt, announce: (text) => said.push(text) });
   wounds.fill(own, 1, T);
   const step = (): void => {
     t += 1 / FPS;

@@ -74,7 +74,7 @@ export class Repairs {
     const { deckhand, desk } = this;
     const damage = own.flood?.damage ?? null;
     this.job = damage && this.hammer(damage, target, actions, t);
-    if (desk.work(this.job, t)) {
+    if (desk.work(this.job, t, deckhand.grip.item?.kind === 'plank')) {
       deckhand.grip = { ...deckhand.grip, item: null };
       deckhand.nailed = true;
       this.job = null;

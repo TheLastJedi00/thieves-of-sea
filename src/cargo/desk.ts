@@ -2,8 +2,8 @@ import { add, fulfil, settle, type Cargo, type CargoOrder } from './cargo';
 import { spill, type Spilling } from './spill';
 
 /**
- * De onde se lê a carga do mapa e a quem se pede para mexer nela. Hoje só há a de quem está sozinho; em rede, a sessão
- * responde pelo mesmo contrato, com uma transação por pedido.
+ * De onde se lê a carga do mapa e a quem se pede para mexer nela. A de quem está sozinho fica
+ * na memória; em rede, `CargoKeeper` responde pelo mesmo contrato, com uma transação por pedido.
  */
 export interface CargoDesk {
   /** Quem este jogador é, em `at.player`. */

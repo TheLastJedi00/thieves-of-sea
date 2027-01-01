@@ -6,6 +6,7 @@ import { inTruce } from '../damage/truce';
 import type { Item } from '../items/items';
 import { abandon, type Sea } from '../player/abandon';
 import type { ShipPlace } from '../sea/ship-motion';
+import { HARBORS } from '../world/harbors';
 import { hullOf } from '../ships/damage-model';
 import type { Freight } from './freight';
 import type { Seafarer } from './seafarer';
@@ -17,14 +18,16 @@ import { freshState, placeOf, sinksAt, toHelm, type Vessel } from './vessel';
 const TRUCE_SIGHT = 400;
 /** Até onde o navio pode estar do porto para se dizer que já chegou, em metros. */
 const ARRIVED = 30;
+/** Quanto se espera pela rota nova, em segundos. */
+const NEWS_TIME = 2;
 const TRUCE: Prompt = { title: 'Em trégua' };
 
 /** O que o naufrágio pede ao jogo. */
 export interface WreckPort extends Sea {
   readonly player: Seafarer;
   readonly deckhand: { readonly grip: { readonly item: Item | null }; letGo(): void };
-  readonly wounds: Pick<SoloDamage, 'renew' | 'endTruce'>;
-  readonly bench: Pick<SoloBench, 'renew'>;
+  /** Sozinho, quem muda o dano e o navio. Em rede é o responsável, dentro da sessão. */
+  readonly alone: { readonly wounds: Pick<SoloDamage, 'renew' | 'endTruce'>; readonly bench: Pick<SoloBench, 'renew'> } | null;
   readonly freight: () => Pick<Freight, 'spill' | 'letGo'> | null;
   /** O jogador vai para longe: o que voava e as ilhas dali ficam para trás. */
   moved(): void;
@@ -39,6 +42,8 @@ export class Shipwreck {
   private wreck: ShipPlace | null = null;
   private harbor: ReturnType<typeof harborFor> | null = null;
   private truce = false;
+  /** O último quadro em que ele estava no fundo. */
+  private backAt = 0;
 
   constructor(private readonly port: WreckPort) {}
 
@@ -47,7 +52,7 @@ export class Shipwreck {
    * nova só chega no quadro seguinte, e o dano espera por ela: até lá, o navio segue no fundo.
    */
   bringBack(own: Vessel, ships: readonly Vessel[], t: number): void {
-    const { wounds, bench } = this.port;
+    const { wounds, bench } = this.port.alone!;
     for (const ship of ships) {
       if (t < sinksAt(ship) + STAGES.back) continue;
       // Os navios de mentira voltam onde estavam.
@@ -66,16 +71,16 @@ export class Shipwreck {
 
   /** Chamar antes de mover o corpo, com os navios já na água de `t`. */
   update(own: Vessel, ships: readonly Vessel[], t: number): void {
-    const { player, deckhand, wounds } = this.port;
+    const { player, deckhand, alone } = this.port;
     const sunk = sinksAt(own);
-    if (t >= sunk) this.wreck = placeOf(own, t);
-    else if (this.wreck) this.welcome(own, t);
+    if (t >= sunk) [this.wreck, this.backAt] = [placeOf(own, t), t];
+    else if (this.wreck && this.hasLeft(own, t)) this.welcome(own, t);
     if (t >= sunk && this.mourned !== sunk) {
       this.mourned = sunk;
       deckhand.letGo();
       this.port.announce('Abandonar o navio! Ele volta num porto', 5);
     }
-    for (const ship of ships) if (inTruce(ship.damage, t) && isArmed(ship.gear.cannons, ship === own ? [deckhand.grip.item] : [])) wounds.endTruce(ship, t);
+    if (alone) for (const ship of ships) if (inTruce(ship.damage, t) && isArmed(ship.gear.cannons, ship === own ? [deckhand.grip.item] : [])) alone.wounds.endTruce(ship, t);
     const truce = inTruce(own.damage, t);
     if (this.truce && !truce && t < sunk) this.port.announce('Fim da trégua', 3);
     this.truce = truce;
@@ -100,6 +105,12 @@ export class Shipwreck {
     return aimed ? TRUCE : null;
   }
 
+  /** Se a rota nova já chegou: em rede, ela e o dano são dois nós. */
+  private hasLeft(own: Vessel, t: number): boolean {
+    const { x, z } = placeOf(own, t);
+    return Math.hypot(x - this.wreck!.x, z - this.wreck!.z) > 1 || t > this.backAt + NEWS_TIME;
+  }
+
   /** O navio voltou: quem estava nele ou na água por perto aparece no convés. */
   private welcome(own: Vessel, t: number): void {
     const { player, freight, groundAt, moved, announce } = this.port;
@@ -111,7 +122,9 @@ export class Shipwreck {
       survival.vitals = revived(survival.vitals, t);
       toHelm(player, own, t);
     } else if (survival.dead) moved();
-    announce(`O navio voltou inteiro${this.harbor ? `: ${this.harbor.name}` : ''} · trégua de 1 minuto`, 6);
+    const { x, z } = placeOf(own, t);
+    const harbor = HARBORS.find(({ place }) => Math.hypot(place.x - x, place.z - z) < ARRIVED);
+    announce(`O navio voltou inteiro${harbor ? `: ${harbor.name}` : ''} · trégua de 1 minuto`, 6);
     this.wreck = this.harbor = null;
   }
 }

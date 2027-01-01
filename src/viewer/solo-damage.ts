@@ -21,10 +21,10 @@ import { hullOf } from '../ships/damage-model';
 import type { DamageSource } from './flooding';
 import type { Vessel } from './vessel';
 
-/** A quem os consertos deste jogador pedem. Sozinho, é `SoloDamage`; em rede, a sessão (spec 018, fase 8). */
+/** A quem os consertos deste jogador pedem. Sozinho, é `SoloDamage`; em rede, `CrewDamage`. */
 export interface DamageDesk extends DamageSource {
-  /** Diz a cada quadro o que ele prega no navio dele, ou `null`. Devolve se a tábua dele acaba de entrar. */
-  work(job: Job | null, t: number): boolean;
+  /** Diz a cada quadro o que ele prega no navio dele, ou `null`. Devolve se a tábua que ele tem (`holding`) acaba de entrar. */
+  work(job: Job | null, t: number, holding: boolean): boolean;
   /** Enche um balde no porão dele: devolve quanto veio, de 0 a 1. */
   dip(t: number): number;
   /** A água de um balde, despejada a bordo, volta ao porão. */

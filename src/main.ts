@@ -55,13 +55,11 @@ import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
 import { Battle } from './viewer/battle';
 import { ChartView } from './viewer/chart-view';
+import type { Aboard, AboardPort } from './viewer/aboard';
+import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
-import type { Freight } from './viewer/freight';
-import type { Flooding } from './viewer/flooding';
-import { DevPanel } from './viewer/dev-panel';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
-import { devHooks } from './viewer/dev-hooks';
 import { Fleet } from './viewer/fleet';
 import { addFullscreenButton } from './viewer/fullscreen';
 import { Hud } from './viewer/hud';
@@ -76,10 +74,6 @@ import { Volcanoes } from './viewer/volcanoes';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
-import type { SoloBench } from './viewer/solo-bench';
-import type { Repairs } from './viewer/repairs';
-import type { Shipwreck } from './viewer/shipwreck';
-import type { SoloDamage } from './viewer/solo-damage';
 import { Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
 import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, sinksAt, splashing, toHelm, type Vessel } from './viewer/vessel';
@@ -165,8 +159,10 @@ const gather = once(async () => {
   vitalsHud.root.after(company.hud.root);
   return company;
 });
-/** A carga, desenhada e nas mãos. Só há a de quem está sozinho, e ela se baixa depois do começo. */
-let freight: Freight | null = null;
+/** O dano, a água a bordo, os consertos, a carga e o naufrágio. Baixa-se depois do começo ou, em rede, antes do mapa. */
+let aboard: Aboard | null = null;
+/** O que se muda por fora na viagem de quem está sozinho, e o dano dos navios dela. */
+let solo: Pick<ReturnType<typeof aloneOn>, 'bench' | 'wounds'> | null = null;
 const shade = new Shade();
 const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
 
@@ -187,14 +183,6 @@ function setAfloat(ships: readonly Vessel[]): void {
   ocean.setShips(ships.map((ship) => ({ object: ship.object, length: ship.data.length, beam: ship.data.beam, cutout: ship.data.cutout, awash: () => clock.now() >= sinksAt(ship) })));
 }
 
-/** O que o painel de desenvolvimento muda por fora na viagem de quem está sozinho. */
-let solo: SoloBench | null = null;
-/** O dano dos navios e a água a bordo. Só se baixam com o que mostrar. */
-let flooding: Flooding | null = null;
-let wounds: SoloDamage | null = null;
-/** Os consertos nas mãos deste jogador. */
-let repairs: Repairs | null = null;
-let shipwreck: Shipwreck | null = null;
 const glow = new LampGlow();
 stage.scene.add(glow);
 /** O que acontece na viagem e se mostra uma vez. As idas e vindas das pessoas, a entrada as anuncia. */
@@ -203,11 +191,11 @@ function hear(event: SessionEvent): void {
   if (!own) return;
   if (event.kind === 'grounding') {
     const { shock } = event;
-    const aboard = player.deck === own;
-    wounds?.bump(own, shock, shock.kind === 'ship' ? fleet.at(Number(shock.other) as ShipSlot) : null, clock.now());
-    if (shock.kind !== 'ship') return void (aboard && battle.jolt(shock.strength, shock.t));
-    battle.ram(fighting(own), shock, aboard);
-    if (!aboard || shock.jolt! < 1) return;
+    const here = player.deck === own;
+    solo?.wounds.bump(own, shock, shock.kind === 'ship' ? fleet.at(Number(shock.other) as ShipSlot) : null, clock.now());
+    if (shock.kind !== 'ship') return void (here && battle.jolt(shock.strength, shock.t));
+    battle.ram(fighting(own), shock, here);
+    if (!here || shock.jolt! < 1) return;
     const name = fleet.at(Number(shock.other) as ShipSlot)?.data.name;
     interaction.announce(name ? `Batemos ${name === 'Chalupa' ? 'na' : 'no'} ${name}!` : 'Batemos noutro navio!', clock.now(), 3);
   } else if (event.kind === 'burst') {
@@ -234,14 +222,15 @@ const boarding = new Boarding(clock, () => ({
   item: deckhand.grip.item,
 }), hear);
 
+// Importado à parte: assim, o que só ele usa não entra no começo do jogo publicado.
 const dev =
   import.meta.env.DEV && new URLSearchParams(location.search).has('dev')
-    ? new DevPanel(stage, hud, devHooks({
+    ? new (await import('./viewer/dev-panel')).DevPanel(stage, hud, (await import('./viewer/dev-hooks')).devHooks({
         hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather,
         session: () => boarding.session,
-        solo: () => solo,
-        freight: () => freight,
-        wounds: () => wounds,
+        solo: () => solo?.bench ?? null,
+        freight: () => aboard?.freight ?? null,
+        wounds: () => solo?.wounds ?? null,
         skip: (ms) => (ahead += ms),
         stage,
         passes: ocean.passes,
@@ -262,16 +251,16 @@ stage.onUpdate((dt) => {
   lastFrame = frame;
   const { session } = boarding;
   dev?.sail(now);
-  fleet.sync([...(session?.ships ?? []), ...(dev?.ships ?? [])]);
-  shipwreck?.bringBack(fleet.own!, fleet.ships, now);
-  flooding?.sync(fleet.ships, now);
+  const states = [...(session?.ships ?? []), ...(dev?.ships ?? [])];
+  fleet.sync(states);
+  aboard?.sync(states, now);
   lighthouse.litAt = session?.lighthouse ?? null;
   const own = fleet.own!;
   const { object: ship, data } = own;
   floatVessel(own, now);
   submersion.release(stage.camera);
   fleet.float(now);
-  shipwreck?.update(own, fleet.ships, now);
+  aboard?.shipwreck.update(own, fleet.ships, now);
   /** O navio do jogador naufragou e ainda não voltou. */
   const adrift = now >= sinksAt(own);
 
@@ -289,12 +278,12 @@ stage.onUpdate((dt) => {
     const { reading } = deckhand.operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
     const look = reading ? NO_LOOK : actions.look;
-    const loads = freight?.look(fleet.ships.filter(({ flood }) => now < (flood?.spillsAt ?? Infinity)), (x, z, t) => waterAt(x, z, t), now);
-    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: freight?.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt, adrift });
+    const loads = aboard?.freight.look(fleet.ships.filter(({ flood }) => now < (flood?.spillsAt ?? Infinity)), (x, z, t) => waterAt(x, z, t), now);
+    const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: aboard?.freight.carrying ? 'cargo' : deckhand.grip.item ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt, adrift });
     hands = turn.actions;
     if (turn.fate === 'died') deckhand.fallDead(own, now);
     else if (turn.fate === 'returned') deckhand.grip = EMPTY_GRIP;
-    freight?.handle({ target: player.target, actions: hands, fate: turn.fate, free: deckhand.free }, now);
+    aboard?.freight.handle({ target: player.target, actions: hands, fate: turn.fate, free: deckhand.free }, now);
     readingCamera.update(dt, reading, ship, chartView!.table);
   }
   const { sea, day } = skies;
@@ -324,7 +313,7 @@ stage.onUpdate((dt) => {
   const room = deck && player.room;
   const load = player.target?.kind === 'cargo' || player.target?.kind === 'cargoSpot' ? player.target : null;
   /** Com um volume nos braços, ou um na mira, os postos não têm as mãos. */
-  const laden = freight?.carrying === true;
+  const laden = aboard?.freight.carrying === true;
   const target = feet && !load && !laden ? player.aimedOn(own) : null;
   /** Também o que não é do navio: uma escada, o farol. Diante deles, não se come. */
   const aimed = feet && player.target;
@@ -334,7 +323,7 @@ stage.onUpdate((dt) => {
   const hungry = player.survival.hungry(now);
   const hooked = (): number => bucketsLeft(data.stores.bucket, [deckhand.grip.item, ...mates.filter(({ ship }) => ship === own.slot).map(({ item }) => item)]);
   deckhand.update(own, { target: post, hands: work, input: actions, look: readingCamera.drag(actions.look, stage.canvas.clientHeight), hungry, buckets: hooked() }, now, dt);
-  repairs?.update({ own, target, actions: work }, now);
+  aboard?.repairs.update({ own, target, actions: work }, now);
   dev?.help();
   // Os navios de mentira do painel não têm quem os leve; os do mapa disparam pelo responsável de cada um.
   if (session?.status === 'alone') for (const ship of fleet.others) {
@@ -344,20 +333,9 @@ stage.onUpdate((dt) => {
   }
   battle.victim = inTruce((player.deck as Vessel | null)?.damage, now) ? null : player.victim(own.frame.id, now);
   battle.update(now, stage.camera, atmosphere, fighting(own), decks.map(fighting), fleet.worldOf, items!.fuseTip);
-  // Sozinho, só o painel de desenvolvimento quebra navios: em rede, o golpe é do responsável por cada um.
   const blasts = battle.takeBlasts();
-  if (wounds) {
-    const struck = (id: string | null) => decks.find(({ frame }) => frame.id === id);
-    for (const landing of battle.landings) {
-      const ship = struck(landing.impact.ship);
-      if (ship) wounds.land(ship, landing, now);
-    }
-    for (const blast of blasts) {
-      const ship = struck(blast.ship);
-      if (ship) wounds.blast(ship, blast, now);
-    }
-    wounds.roam(own, placeOf(own, now), now);
-  }
+  aboard?.strike(decks, blasts, now);
+  solo?.wounds.roam(own, placeOf(own, now), now);
   const trims = trimsAt(own.controls, data.masts, placeOf(own, now), now);
   const { survival } = player;
   const drifting = feet !== null && !adrift && !aimed && offersCurrent(player.body, own.frame, now);
@@ -375,7 +353,7 @@ stage.onUpdate((dt) => {
   items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
   company?.update({ mates, shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, t: now, dt });
-  freight?.draw(stage.camera, now);
+  aboard?.freight.draw(stage.camera, now);
   company?.crew.fuses.forEach((tip, i) => battle.fizz(tip, now, i));
   for (const at of decks) at.data.parts.doors.update([...(feet && deck === at ? [{ ...feet, running: player.body.running }] : []), ...(company?.crew.aboard(at.slot) ?? [])], dt);
   if (deck && deck !== sheltering) {
@@ -390,13 +368,13 @@ stage.onUpdate((dt) => {
   chartView!.visible = deck === own && room === 'cabin';
   chartView!.reading.value = readingCamera.amount;
   if (chartView!.visible) chartView!.update(own.chart, place, storms);
-  const cargo = feet && !operator.reading && !operator.steering ? (freight?.prompt(load, now) ?? null) : null;
-  const offered = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, buckets, wet: repairs?.wet(own, now), doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
-  const prompt = cargo || !repairs ? offered : repairs.prompt(offered, target, own, now);
+  const cargo = feet && !operator.reading && !operator.steering ? (aboard?.freight.prompt(load, now) ?? null) : null;
+  const offered = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, buckets, wet: aboard?.repairs.wet(own, now), doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
+  const prompt = cargo || !aboard ? offered : aboard.repairs.prompt(offered, target, own, now);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
   const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
   // Diante de uma escada ou do farol, ainda se usa o que está na mão.
-  interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : (prompt ?? (feet && shipwreck?.sighted(stage.camera, fleet.others, now)) ?? null));
+  interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : (prompt ?? (feet && aboard?.shipwreck.sighted(stage.camera, fleet.others, now)) ?? null));
   vitalsHud.update(survival, now);
   homeward.hidden = adrift || !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
   const holding = deckhand.mending?.progress ?? deckhand.holding;
@@ -415,12 +393,12 @@ stage.onUpdate((dt) => {
   company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room, t: now });
 
   fleet.strangers?.show(atmosphere, eye, deck, dt);
-  flooding?.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
+  aboard?.flooding.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
   setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
   // Encalhado ou afundando, o casco não bate nas ondas.
-  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, wounds ? (it, slams) => {
-    if (it.key === own.frame.id) wounds!.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
+  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, aboard ? (it, slams) => {
+    if (it.key === own.frame.id) aboard!.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
   } : undefined);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
@@ -491,21 +469,18 @@ function relocate(): void {
 
 function leaveVoyage(): boolean {
   deckhand.session = null;
-  repairs?.dispose();
-  solo = wounds = flooding = repairs = shipwreck = null;
-  freight?.dispose();
-  freight = null;
+  aboard?.dispose();
+  aboard = solo = null;
   return boarding.leave();
 }
 
-/** Baixa a carga desta viagem. */
-async function haul(session: Session): Promise<void> {
-  const [{ Freight }, { LocalCargoDesk }] = await Promise.all([import('./viewer/freight'), import('./cargo/desk')]);
-  const loaded = new Freight(stage.scene, new LocalCargoDesk(() => clock.now()), player, (text) => interaction.announce(text, clock.now()));
-  await loaded.prepare(stage.renderer, stage.camera).catch(() => undefined);
-  if (boarding.session === session) freight = loaded;
-  else loaded.dispose();
-}
+/** O que o dano, a carga e o naufrágio alcançam do jogo. */
+const aboardPort: AboardPort = {
+  scene: stage.scene, fleet, player, deckhand, battle, spray, ripples: ocean.ripples, bars: vitalsHud.bars, moved: relocate, waterAt, groundAt: terrainAt,
+  people: () => company?.crew.people ?? [],
+  announce: (text, seconds) => interaction.announce(text, clock.now(), seconds),
+  now: () => clock.now(),
+};
 
 /** Zarpa sozinho num navio destes, na mesma sessão do jogo em rede. O navio já aparece parado enquanto ela se abre. */
 async function sailAlone(id: string): Promise<void> {
@@ -514,22 +489,17 @@ async function sailAlone(id: string): Promise<void> {
   // Fica fora do começo, que só desenha o navio parado.
   const [{ LocalServer, openSolo }, { modelOf }] = await Promise.all([import('./net/local-transport'), import('./viewer/berth')]);
   const server = new LocalServer(deviceNow);
-  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity, company: dev ? () => dev.company : undefined, wounds: () => wounds?.woundsOf(own) }, server);
+  const session = await openSolo({ ship: id as ShipId, place: placeOf(own, clock.now()), deviceNow, modelOf, sea: () => skies.sea, seabed: SEABED, fireOutAt: () => fleet.own?.flood?.fireOutAt ?? Infinity, company: dev ? () => dev.company : undefined, wounds: () => solo?.wounds.woundsOf(own) }, server);
   // Enquanto se abria, o jogador trocou de navio ou entrou numa viagem.
   if (fleet.own !== own || boarding.session) return session.close();
   follow(session);
-  await haul(session);
-  if (!import.meta.env.DEV) return;
-  const [{ SoloBench }, { SoloDamage }, { Flooding }, { Repairs }, { BilgeGauge }, { Shipwreck }, { rest }] = await Promise.all([import('./viewer/solo-bench'), import('./viewer/solo-damage'), import('./viewer/flooding'), import('./viewer/repairs'), import('./viewer/bilge-gauge'), import('./viewer/shipwreck'), import('./items/galley')]);
+  const { aloneOn } = await import('./viewer/alone');
   if (boarding.session !== session) return;
-  const bench = (solo = new SoloBench(server));
-  wounds = new SoloDamage(own, (slot) => fleet.at(slot), (t) => {
-    const { gear: { stove }, flood } = own;
-    if (stove.meat) bench.tend(rest(stove, t, flood?.fireOutAt));
-  });
-  flooding = new Flooding(wounds, ocean.ripples);
-  shipwreck = new Shipwreck({ player, deckhand, wounds, bench, freight: () => freight, moved: relocate, waterAt, groundAt: terrainAt, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds) });
-  repairs = new Repairs(wounds, deckhand, player, spray, { gauge: new BilgeGauge(vitalsHud.bars), worldOf: fleet.worldOf, announce: (text, seconds) => interaction.announce(text, clock.now(), seconds), rig: (controls) => bench.rig(controls), jolt: (strength) => battle.jolt(strength, clock.now()) });
+  const parts = aloneOn(aboardPort, server, own);
+  await parts.aboard.prepare(stage.renderer, stage.camera);
+  if (boarding.session !== session) return parts.aboard.dispose();
+  solo = parts;
+  aboard = parts.aboard;
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {
@@ -540,7 +510,7 @@ const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get freight() { return freight; }, get repairs() { return repairs; }, get wounds() { return wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
 
 stage.start();
 
@@ -556,12 +526,16 @@ function resume(own: Vessel, { place, item, vitals }: Resumed): void {
   player.place(company!.bodyOf(place, ship?.frame.id ?? WORLD.id), [own, ...fleet.others], now);
 }
 
+/** O mesmo, já baixado para o jogo em rede. */
+let crewed: typeof import('./viewer/aboard') | null = null;
+
 const port: GamePort = {
   deviceNow,
   modelOf: (ship) => company!.modelOf(ship),
   seabed: SEABED,
   prepare: once(async () => {
-    const company = await gather();
+    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard')]);
+    crewed = parts;
     // As malhas que falharem se fazem quando alguém chegar.
     await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);
   }),
@@ -575,6 +549,9 @@ const port: GamePort = {
     const { ships, resumed } = session;
     const berth = ships.find((ship) => ship.own)!;
     const own = takeShip(berth.ship, berth);
+    const { Aboard, CrewDamage } = crewed!;
+    aboard = new Aboard(aboardPort, new CrewDamage(session), session.cargo, null);
+    void aboard.prepare(stage.renderer, stage.camera);
     fleet.sync(ships);
     resume(own, resumed);
     shipSelector.visible = false;

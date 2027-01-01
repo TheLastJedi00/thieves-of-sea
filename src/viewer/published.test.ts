@@ -1,0 +1,49 @@
+import { build, type Rollup } from 'vite';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+/** O que o jogo publicado leva de verdade: o que só funcionasse no `npm run dev` não chegaria a ninguém. */
+
+const mode = process.env.NODE_ENV;
+let chunks: Rollup.OutputChunk[] = [];
+beforeAll(async () => {
+  process.env.NODE_ENV = 'production';
+  try {
+    const result = (await build({ mode: 'production', logLevel: 'silent', build: { write: false } })) as Rollup.RollupOutput;
+    chunks = result.output.filter((it): it is Rollup.OutputChunk => it.type === 'chunk');
+  } finally {
+    process.env.NODE_ENV = mode;
+  }
+}, 120_000);
+
+/** O pedaço em que um arquivo entrou, com código de verdade. */
+const chunkOf = (file: string): Rollup.OutputChunk | undefined =>
+  chunks.find(({ modules }) => Object.entries(modules).some(([id, { renderedLength }]) => id.replaceAll('\\', '/').endsWith(`/src/${file}`) && renderedLength > 0));
+/** Um pedaço e tudo o que ele traz consigo. */
+const withImports = (chunk: Rollup.OutputChunk): Set<string> => {
+  const found = new Set([chunk.fileName]);
+  for (const name of found) for (const next of chunks.find(({ fileName }) => fileName === name)?.imports ?? []) found.add(next);
+  return found;
+};
+
+describe('dano, carga e naufrágio no jogo publicado', () => {
+  const shared = ['viewer/aboard.ts', 'viewer/flooding.ts', 'viewer/repairs.ts', 'viewer/shipwreck.ts', 'viewer/freight.ts', 'viewer/bilge-gauge.ts', 'ocean/bilge-water.ts', 'damage/repair.ts', 'damage/sources.ts', 'damage/flood.ts'];
+  const alone = ['viewer/alone.ts', 'viewer/solo-damage.ts', 'viewer/solo-bench.ts'];
+  const session = ['net/damage-keeper.ts', 'net/cargo-keeper.ts', 'controls/alongside.ts', 'damage/ramming.ts'];
+
+  it.each([...shared, ...alone, ...session])('%s está lá, fora do começo do jogo', (file) => {
+    const chunk = chunkOf(file);
+    expect(chunk).toBeDefined();
+    expect(chunk!.isEntry).toBe(false);
+  });
+
+  it('o começo baixa os dois pedaços, e quem joga em rede não leva o de quem está sozinho', () => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const aboard = chunkOf('viewer/aboard.ts')!;
+    expect(entry.dynamicImports).toEqual(expect.arrayContaining([aboard.fileName, chunkOf('viewer/alone.ts')!.fileName]));
+    expect(withImports(aboard)).not.toContain(chunkOf('viewer/solo-damage.ts')!.fileName);
+  });
+
+  it('nada do painel de desenvolvimento vai junto', () => {
+    for (const file of ['viewer/dev-panel.ts', 'viewer/dev-hooks.ts', 'viewer/dev-rival.ts', 'viewer/dev-cargo.ts']) expect(chunkOf(file)).toBeUndefined();
+  });
+});

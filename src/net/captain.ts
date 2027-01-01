@@ -3,7 +3,7 @@ import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
 import type { Company } from '../controls/alongside';
 import type { Grounding, Seabed } from '../controls/grounding';
 import { trimsAt } from '../controls/sailing';
-import { isSunk, sinksAt } from '../damage/damage';
+import { isSunk, sinksAt, type ShipDamage } from '../damage/damage';
 import { harborFor, renewed } from '../damage/homecoming';
 import { sailRoom } from '../damage/repair';
 import { STAGES } from '../damage/sinking';
@@ -38,6 +38,9 @@ export const idealsOf = (controls: ShipControls, { masts }: ShipModel, place: Sh
 
 /** Em que navios este encosta, e o último choque com cada um: muda, e a rota se publica na hora. */
 const contactsOf = ({ touches = [] }: Voyage): string => touches.map(({ other, near, off, shock }) => `${other}${near}${off}${shock?.t ?? ''}`).join();
+
+/** O que o navio tem de quebrado: muda, e a rota muda de uma vez. Um furo e um balde só a mudam aos poucos. */
+const brokenIn = ({ masts, helm }: ShipDamage): string => `${masts.map(({ fell, yard }) => `${fell ? 1 : 0}${yard ? 1 : 0}`).join('')}${helm.broken ? 1 : 0}`.replace(/^0+$/, '');
 
 export interface CaptainOptions {
   readonly seabed?: Seabed;
@@ -129,17 +132,19 @@ export class Captain {
     const { controls } = ship.parts;
     const place = courseAt(voyage.course, t);
     let next = workTogether(controls, model.handling, hands, idealsOf(controls, model, place, t), t, wounds);
-    // O dano muda depois de a rota chegar até aqui com o de antes, e os três vão juntos.
+    // O dano muda depois de a rota chegar até aqui com o de antes, e um navio que se quebra leva os três juntos.
+    const { hurt } = ship;
     const report = keeper?.run(t, crew, place) ?? null;
     const damage = report?.damage ?? (keeper && ship.hurt);
     if (report) this.options.hurting?.(t);
     if (damage) next = lowerSails(next, { sails: sailRoom(damage, t) }, t);
     const { course } = voyage;
     const { speed, turn, driftX, driftZ } = course;
-    this.due ||= course !== was.course;
-    // Os degraus de velocidade, que o vento muda a toda hora numa curva, esperam um pouco. O resto vai já, e a rota
+    this.due ||= course !== was.course || report !== null;
+    const crippled = report !== null && brokenIn(report.damage) !== (hurt ? brokenIn(hurt) : '');
+    // Os degraus de velocidade, que o vento muda a toda hora numa curva, e a água que entra e sai esperam um pouco. O resto vai já, e a rota
     // nunca fica atrás dos controles: quem assumir a refaz com eles.
-    const urgent = report !== null || next !== controls || voyage.aground !== was.aground || contactsOf(voyage) !== contactsOf(was) || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
+    const urgent = crippled || next !== controls || voyage.aground !== was.aground || contactsOf(voyage) !== contactsOf(was) || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
     const changes: Record<string, Changes[string]> = {};
     if (urgent || t >= this.publishedAt + (this.due ? STEP_INTERVAL : REFRESH_TIME)) {
       const node = nodes.voyage(slot);

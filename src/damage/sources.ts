@@ -35,14 +35,17 @@ export function lastBlow({ recent }: Pick<ShipDamage, 'recent'>, source: BlowSou
   return Math.max(...ticks, -Infinity) * VOYAGE_TICK;
 }
 
-/** Por quanto tempo a identidade de um golpe ainda serve, em segundos: mais que o descanso de qualquer origem e que a espera de quem assume o navio. */
-const REMEMBERED = 60;
-const instantOf = (id: string): number => {
+/**
+ * Por quanto tempo a identidade de um golpe ainda serve, em segundos. A de um tiro, mais que os 12 s de espera de quem
+ * assume o navio; a das outras origens, também mais que o descanso de cada uma.
+ */
+const REMEMBERED = { shot: 30, other: 60 } as const;
+const isFresh = (id: string, t: number): boolean => {
   const stamp = parseInt(id.slice(id.lastIndexOf(':') + 1), 36);
-  return /^(ground|ram|storm|black):/.test(id) ? stamp * VOYAGE_TICK : stamp / 1000;
+  return /^(ground|ram|storm|black):/.test(id) ? stamp * VOYAGE_TICK >= t - REMEMBERED.other : stamp / 1000 >= t - REMEMBERED.shot;
 };
 /** As identidades que ainda podem voltar. Na rede, as outras só pesariam. */
-export const forgetOld = (recent: readonly string[], t: number): readonly string[] => recent.filter((id) => instantOf(id) >= t - REMEMBERED);
+export const forgetOld = (recent: readonly string[], t: number): readonly string[] => recent.filter((id) => isFresh(id, t));
 
 const tickOf = (t: number): number => Math.round(t / VOYAGE_TICK);
 const NOTHING = { holes: [], masts: [], yards: [], helm: false, side: 1 } as const;

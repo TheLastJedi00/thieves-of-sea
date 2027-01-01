@@ -1,8 +1,11 @@
+import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { freshItem } from '../items/items';
 import { atRest } from '../controls/work';
 import type { ShipSlot } from './position';
-import { messageBytes } from './schema';
+import { shotKey } from '../damage/sources';
+import { isSunk } from '../damage/damage';
+import { shipFrameId } from './schema';
 import { Fleet, modelOf, nodes, OPEN, type Plan, type Sailor } from './test-fleet';
 
 /** Limites do `context.md`, em MB por hora. */
@@ -31,15 +34,38 @@ interface Scene {
   readonly gunners: number;
 }
 
-/** MB por hora que cada um baixa, com o que a 018 vai acrescentar, e os tiros por minuto. */
+/** MB por hora que cada um baixa, com dano, baldes e carga, e os tiros por minuto. */
 async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
   const fleet = new Fleet(plans);
   const { sailors, server } = fleet;
   // De velas abertas: parado, a rota não muda.
   plans.forEach(({ ship }, slot) => modelOf(ship).masts.forEach((_, mast) => server.put({ [nodes.sail(slot as ShipSlot, mast).path]: nodes.sail(0, 0).write(atRest(1)) })));
   await fleet.open(() => ({ delay: 70, jitter: 20 }));
+  // Todo tiro acerta o navio seguinte, e quem é dele o vê. Uma bala acerta uma peça só: de cada quatro, uma dá num mastro.
+  const targets = plans.length;
+  for (const sailor of sailors) {
+    sailor.session.onEvent((event) => {
+      if (event.kind !== 'shot' || event.shot.from === null || (event.shot.from + 1) % targets !== sailor.slot) return;
+      const { id, shot: { t, seq } } = event;
+      sailor.session.damage.hurt(t + 1, (hull) => ({ id: shotKey({ id, t }), source: 'ball', t: t + 1, holes: seq % 4 ? [(event.seat * 3 + seq) % hull.slots.length] : [], masts: seq % 4 ? [] : [seq % hull.masts], yards: [], helm: false, side: 1 }));
+    });
+  }
+  if (gunners > 0) plans.forEach((_, slot) => server.put({ [nodes.cargo(`arca${slot}`).path]: nodes.cargo(`arca${slot}`).write({ id: `arca${slot}`, kind: 'chest', at: { in: 'ship', ship: shipFrameId(slot as ShipSlot), spot: 0 } }) }));
   const step = 100;
   let shots = 0;
+  let carried = 0;
+  /** Quem não atira despeja um balde a cada 5 s, o ritmo da tabela da spec, e pega ou larga uma arca a cada 10. */
+  const toil = async (sailor: Sailor): Promise<void> => {
+    for (let i = 0; ; i++) {
+      await pause(5000);
+      sailor.session.damage.dip(sailor.t);
+      if (i % 2) continue;
+      const ship = shipFrameId(sailor.slot);
+      const player = sailor.session.cargo.me;
+      const held = sailor.session.cargo.all.some(({ at }) => at.in === 'hands' && at.player === player);
+      if (await sailor.session.cargo.ask(held ? { kind: 'put', player, at: { in: 'ship', ship, spot: 0 } } : { kind: 'take', id: `arca${sailor.slot}`, player })) carried++;
+    }
+  };
   const frame = async (): Promise<void> => {
     for (const sailor of sailors) {
       sailor.body = stroll(sailor, rate);
@@ -75,15 +101,22 @@ async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
   const pause = (ms: number): Promise<void> => new Promise((resolve) => server.schedule(server.now + ms, resolve));
   for (let i = 0; i < WARMUP / step; i++) await frame();
   for (const slot of new Set(sailors.map((it) => it.slot))) sailors.filter((it) => it.slot === slot).slice(0, gunners).forEach((sailor, i) => void gun(sailor, i));
+  if (gunners > 0) for (const sailor of sailors) if (sailor.seat % 3 === 2) void toil(sailor);
   const before = sailors.map(({ session }) => session.traffic.bytes);
   const base = shots;
   for (let i = 0; i < (seconds * 1000) / step; i++) await frame();
   const fired = shots - base;
-  // 018: cada tiro muda o dano de um navio, e cada navio pega ou larga uma carga a cada 10 s.
-  const damage = fired * messageBytes(nodes.damage(0).path, 'x'.repeat(260 - messageBytes(nodes.damage(0).path, '')));
-  const cargo = gunners === 0 ? 0 : plans.length * (seconds / 10) * 178;
+  // A conta só vale se o dano correu até o fim: um navio afundado já não o muda.
+  if (gunners > 0) {
+    expect(carried).toBeGreaterThan(0);
+    for (const sailor of sailors) {
+      const { damage } = sailor.shipOf();
+      expect(damage!.recent.length).toBeGreaterThan(0);
+      expect(isSunk(damage!, modelOf(sailor.kind).hull, sailor.t)).toBe(false);
+    }
+  }
   return {
-    rates: sailors.map(({ session }, i) => ((session.traffic.bytes - before[i] + damage + cargo) / 1e6) * (3600 / seconds)),
+    rates: sailors.map(({ session }, i) => ((session.traffic.bytes - before[i]) / 1e6) * (3600 / seconds)),
     shots: (fired * 60) / seconds,
     messages: sailors[0].session.traffic.messages,
   };
@@ -91,11 +124,12 @@ async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
 
 const report = (name: string, { rates, shots, messages }: Awaited<ReturnType<typeof measure>>): number => {
   const most = Math.max(...rates);
+  if (process.env.TRAFFIC_LOG) appendFileSync(process.env.TRAFFIC_LOG, `${name}: ${most.toFixed(2)} MB/h, ${shots.toFixed(0)} tiros/min, ${JSON.stringify(messages)}\n`);
   console.info(`${name}: até ${most.toFixed(1)} MB/h, ${shots.toFixed(0)} tiros/min, ${JSON.stringify(messages)}`);
   return most;
 };
 
-describe('tráfego por jogador e hora, com o volume previsto para a 018', () => {
+describe('tráfego por jogador e hora, com dano, baldes e carga', () => {
   it('sozinho no navio', async () => {
     expect(report('sozinho', await measure({ plans: [{ ship: 'sloop', crew: 1, place: OPEN }], rate: 3, work: 20, gunners: 0 }))).toBeLessThan(2.5);
   });

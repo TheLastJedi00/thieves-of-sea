@@ -48,7 +48,8 @@ export class Freight {
   readonly view = new CargoView();
   /** Quem mais leva um volume, por `at.player`: em rede, os outros jogadores. */
   carrierOf: (player: string) => Carrier | null = () => null;
-  private around: Surroundings = { ships: [], land: landSpace(), waterAt: () => 0 };
+  /** Os navios, a terra e a água por perto, como no último quadro. */
+  around: Surroundings = { ships: [], land: landSpace(), waterAt: () => 0 };
   private decks: readonly Deck[] = [];
   private waiting = false;
   /** Onde o jogador estava no quadro anterior: quem é levado de volta larga ali. */

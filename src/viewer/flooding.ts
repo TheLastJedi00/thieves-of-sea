@@ -9,7 +9,7 @@ import { floorOf, hullOf } from '../ships/damage-model';
 import { shipModel } from '../ships/ship-model';
 import type { Vessel } from './vessel';
 
-/** De onde vem o dano de cada navio: sozinho, de `SoloDamage`; em rede, da sessão (spec 018, fase 8). */
+/** De onde vem o dano de cada navio: sozinho, de `SoloDamage`; em rede, da sessão. */
 export interface DamageSource {
   /** `null`: navio inteiro, sem nada a mostrar. O mesmo objeto enquanto nada muda. */
   damageOf(slot: ShipSlot): ShipDamage | null;
