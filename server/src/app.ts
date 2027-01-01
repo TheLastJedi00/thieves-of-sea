@@ -1,5 +1,5 @@
 import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler, type Response } from 'express';
-import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type MissionRequest, type NicknameRequest, type ShipRequest } from '../../src/net/api';
+import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type MissionRequest, type NicknameRequest, type SaleRequest, type ShipRequest } from '../../src/net/api';
 import { SCHEMA_VERSION } from '../../src/net/schema';
 import { Crews } from './crews';
 import { Refusal, type Unchecked } from './errors';
@@ -130,6 +130,10 @@ export function createApp(services: Services): Express {
     versionOf(request);
     await (await market()).drop(uidOf(response), request.query.map, request.params.id);
     response.status(204).end();
+  });
+  app.post('/v1/sales', async (request, response) => {
+    versionOf(request);
+    response.json(await (await market()).sell(uidOf(response), bodyOf<SaleRequest>(request)));
   });
 
   app.use(() => {

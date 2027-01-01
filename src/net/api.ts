@@ -34,6 +34,12 @@ export type ApiErrorCode =
   | 'not-aboard' | 'too-far'
   /** A Feitoria já não oferece este contrato, ou a tripulação já tem um. */
   | 'offer-gone' | 'mission-active'
+  /** O objeto não está nas mãos de quem pede, já foi vendido, ou não vale nada nesta Feitoria. */
+  | 'not-holding' | 'sold' | 'worthless'
+  /** Ninguém a bordo estava na tripulação quando ele foi recolhido. */
+  | 'no-share'
+  /** Não houve tempo de chegar até aqui, ou a conta já ganhou o máximo: `retryAfter` diz quanto falta. */
+  | 'too-soon' | 'sale-limit'
   | 'internal';
 
 export interface ApiError {
@@ -110,4 +116,18 @@ export interface MissionRequest extends Keyed {
 export interface MissionReply {
   /** A mesma que a tripulação vê em `m/{m}/k/{n}`. */
   readonly mission: ActiveContract & { readonly kind: 'contract' };
+}
+
+/** Vender o que se tem nas mãos, diante da Feitoria de `post`. O valor é a API que diz. */
+export interface SaleRequest extends Keyed {
+  readonly map: string;
+  readonly post: string;
+  /** Identidade do volume (`Cargo.id`). */
+  readonly object: string;
+}
+export interface SaleReply {
+  readonly object: string;
+  /** O que esta conta recebeu: 0 se ela não estava a bordo quando o volume foi recolhido. Cada colega recebe o valor cheio. */
+  readonly gold: number;
+  readonly wallet: WalletReply;
 }

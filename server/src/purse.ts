@@ -1,6 +1,6 @@
 import type { WalletReply } from '../../src/net/api';
 import { PLAIN, writeLivery } from '../../src/economy/livery';
-import type { LookId } from '../../src/economy/prices';
+import { SALE_LIMITS, type LookId } from '../../src/economy/prices';
 import { Refusal } from './errors';
 import type { Doc, Edit, Vault } from './vault';
 
@@ -54,6 +54,23 @@ export function entry(uid: string, id: string, before: Wallet, after: Wallet, { 
     { path: walletPath(uid), fields: { ...after, owned: after.owned.join(' ') } },
     { path: `${ledgerPath(uid)}/${id}`, fields: { gold: after.gold - before.gold, reason, ref, map, balance: after.gold, at, reply: JSON.stringify(replyOf(after)) } },
   ];
+}
+
+/** As janelas em que se conta o que uma conta ganha vendendo, em milissegundos: cada uma começa na primeira venda. */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** A carteira com o ouro de uma venda, ou quantos segundos faltam para ela caber nos limites. */
+export function earn(wallet: Wallet, gold: number, now: number): Wallet | number {
+  const inHour = now < wallet.hourAt + HOUR;
+  const inDay = now < wallet.dayAt + DAY;
+  const after: Wallet = {
+    ...wallet, gold: wallet.gold + gold,
+    hourAt: inHour ? wallet.hourAt : now, hourGold: (inHour ? wallet.hourGold : 0) + gold,
+    dayAt: inDay ? wallet.dayAt : now, dayGold: (inDay ? wallet.dayGold : 0) + gold,
+  };
+  const freeAt = after.dayGold > SALE_LIMITS.day ? after.dayAt + DAY : after.hourGold > SALE_LIMITS.hour ? after.hourAt + HOUR : now;
+  return freeAt > now ? Math.ceil((freeAt - now) / 1000) : after;
 }
 
 /** As carteiras, no Firestore. */
