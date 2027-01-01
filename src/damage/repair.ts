@@ -103,13 +103,19 @@ function moving({ holes, masts, helm }: ShipDamage): Job[] {
   ];
 }
 
+/** Se alguém trabalha nisto, conforme o que o dano guarda. */
+export const isUnderway = (damage: ShipDamage, job: Job): boolean => moving(damage).some((it) => sameJob(it, job));
+
+/** Folga do arredondamento do ritmo na rede. */
+const SAME_RATE = 1e-5;
+
 /** Acerta o ritmo de cada serviço ao de quem está nele. O mesmo objeto se nada muda. */
 function pace(damage: ShipDamage, hull: DamagedHull, menders: readonly Mender[], t: number): ShipDamage {
   const now = shifts(damage, menders, t);
   const jobs = [...now.map(({ job }) => job), ...moving(damage).filter((job) => !now.some((shift) => sameJob(shift.job, job)))];
   const changes = jobs
     .map((job) => ({ job, mend: mendOf(damage, job), rate: (now.find((shift) => sameJob(shift.job, job))?.seats.length ?? 0) / timeOf(job, hull) }))
-    .filter(({ mend, rate }) => mend.rate !== rate);
+    .filter(({ mend, rate }) => Math.abs(mend.rate - rate) > SAME_RATE);
   if (changes.length === 0) return damage;
   const settled = settle(damage, hull, t);
   const { since } = settled.water;

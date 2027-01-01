@@ -4,6 +4,7 @@ import type { Seabed } from '../controls/grounding';
 import { createControls, moor, type ShipControls } from '../controls/ship-controls';
 import { startVoyage, type Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
+import type { ShipDamage } from '../damage/damage';
 import { floodOf, type Flood } from '../damage/flood';
 import type { Gear } from '../items/crew';
 import { EMPTY_STOVE } from '../items/galley';
@@ -170,9 +171,14 @@ export class ShipLink {
     return courseAt(this.shown.voyage.course, t);
   }
 
+  /** O dano que vale agora, ou `null` num navio inteiro. */
+  get hurt(): ShipDamage | null {
+    return this.damage.value?.damage ?? null;
+  }
+
   /** A água a bordo, com o dano de agora: o navio afunda nela como na tela de cada um. */
   get flooded(): Flood | null {
-    const damage = this.damage.value?.damage ?? null;
+    const damage = this.hurt;
     if (damage === (this.flood?.damage ?? null)) return this.flood;
     // Quem voltou do naufrágio é outro navio: nada passa de um ao outro.
     const before = this.flood?.damage.life === damage?.life ? this.flood : null;
@@ -228,6 +234,6 @@ export class ShipLink {
   /** O navio como se mostra. */
   get state(): ShipState {
     const { controls, gear, chart, posts } = this.parts;
-    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts, damage: this.damage.value?.damage ?? null };
+    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts, damage: this.hurt };
   }
 }

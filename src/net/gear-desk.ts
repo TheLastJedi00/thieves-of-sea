@@ -1,7 +1,7 @@
 import { IDLE_CANNON, lightFuse, load } from '../combat/cannon';
 import { toggleMarker, type MarkerOutcome } from '../controls/chart-markers';
 import type { ChartView } from '../controls/chart';
-import { cook, EMPTY_STOVE, takeOut } from '../items/galley';
+import { cook, EMPTY_STOVE, rest, takeOut } from '../items/galley';
 import { freshItem, fullStock, isAmmo, isLit, isMeat, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
 import { refusal, type GearOrder, type GearReply } from '../items/orders';
 import type { ShipSlot } from './position';
@@ -92,6 +92,14 @@ export class GearDesk {
       case 'lamp':
         return given(await this.change(nodes.lamp(slot, order.lamp), (lit) => !(lit ?? true)));
     }
+  }
+
+  /** A água a bordo vai mudar em `t`: grava o que já assou até ali, com o fogo apagado em `outAt`. */
+  async tend(t: number, outAt: number): Promise<void> {
+    await this.change(this.nodes.stove(this.slot), (stove) => {
+      const rested = stove && rest(stove, t, outAt);
+      return rested && rested !== stove ? rested : undefined;
+    }).catch(() => undefined);
   }
 
   async toggleMarker(view: ChartView): Promise<MarkerOutcome | 'lost'> {

@@ -4,6 +4,7 @@ import type { Chart } from '../controls/chart-table';
 import type { Company } from '../controls/alongside';
 import type { Wounds } from '../controls/ship-controls';
 import type { Seabed } from '../controls/grounding';
+import type { Item } from '../items/items';
 import { refusal, usesHand, type GearOrder, type GearReply } from '../items/orders';
 import { WORLD } from '../player/frames';
 import type { WaterAt } from '../player/water';
@@ -12,9 +13,11 @@ import { waterHeight } from '../sea/waves';
 import { lighthouseLit, type LitAt } from '../world/lighthouse';
 import { quadrantAt } from '../world/map';
 import { Captain, idealsOf } from './captain';
+import { isSunk, waterAt } from '../damage/damage';
 import { ClockSync } from './clock-sync';
 import type { Json } from './codec';
 import { isDropped } from './crew-hands';
+import { DamageKeeper, inBuckets, type BlowOf, type Crewman } from './damage-keeper';
 import { GearDesk } from './gear-desk';
 import { quadrantDistance } from './interest';
 import { LeaseKeeper } from './lease';
@@ -25,7 +28,7 @@ import {
   IDLE_HANDS, mapNodes, reportVitals, restoreVitals, SCHEMA_VERSION, seaTime, settled, SHIP_SLOTS, SHOT_RING, shotId,
   type Hand, type Hands, type MapNodes, type NodeRef, type Player, type Post, type Presences, type ShipId, type ShipInfo, type ShotReport, type Whereabouts,
 } from './schema';
-import type { EndReason, MateState, Resumed, SelfReport, Session, SessionEvent, SessionStatus, ShipState } from './session';
+import type { DamageOffice, EndReason, MateState, Resumed, SelfReport, Session, SessionEvent, SessionStatus, ShipState } from './session';
 import { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import { vanishTime } from './vacancy';
@@ -116,6 +119,11 @@ interface Entry {
   readonly seq: number;
 }
 
+interface Spot {
+  readonly x: number;
+  readonly z: number;
+}
+
 class LiveSession implements Session {
   status: SessionStatus;
   readonly seat: number;
@@ -131,6 +139,11 @@ class LiveSession implements Session {
   private readonly lease: LeaseKeeper;
   private readonly captain: Captain;
   private readonly own: ShipLink;
+  private readonly keeper: DamageKeeper;
+  /** Tábuas deste jogador que o navio já deu por pregadas, e as que ele ainda não entregou. */
+  private nails = 0;
+  private owed = 0;
+  private item: Item | null = null;
   private readonly links = new Map<ShipSlot, ShipLink>();
   private readonly crew = new Map<number, MateLink>();
   /** Última saída de cada jogador, também a própria. */
@@ -191,12 +204,22 @@ class LiveSession implements Session {
     this.waterAt = (x, z, t) => waterHeight(sea(), x, z, t);
     this.frameOf = (ship) => (ship === null ? WORLD : (this.links.get(ship)?.frame ?? null));
     this.own = this.addShip(this.slot, berth);
-    this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, options.fireOutAt);
+    this.keeper = new DamageKeeper(this.own, nodes.damage(this.slot));
+    this.item = resumed.item;
+    this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, alone ? options.fireOutAt : () => this.own.flooded?.fireOutAt ?? Infinity);
     this.lease = new LeaseKeeper(transport, nodes.lease(this.slot), this.seat, () => this.clock.serverNow);
     this.captain = new Captain(this.wire, nodes, this.own, {
       seabed,
       company: options.company,
-      wounds: options.wounds,
+      wounds: () => this.wounds,
+      ...(!alone && {
+        keeper: this.keeper,
+        hurting: (t: number) => {
+          const outAt = this.own.flooded?.fireOutAt ?? Infinity;
+          // Com o fogo aceso até agora, a conta do forno já dá certo.
+          if (outAt < t && this.own.parts.gear.stove.meat) void this.desk.tend(t, outAt);
+        },
+      }),
       shoot: (shot) => {
         const { changes, id, report } = this.numbered(shot);
         return { changes, tell: () => this.emit({ kind: 'shot', id, seat: this.seat, shot: report }) };
@@ -221,6 +244,10 @@ class LiveSession implements Session {
     await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
     this.stops.push(this.transport.onStatus((status) => this.hearLink(status === 'online')));
     if (this.transport.status !== 'online') this.hearLink(false);
+    // As contas com o navio seguem de onde estavam: podem ser as de quem teve este lugar antes.
+    const { buckets, planks } = this.keeper.tallyOf(this.seat);
+    this.hands = { ...IDLE_HANDS, buckets };
+    this.nails = planks;
     // Quem lê antes do primeiro quadro já vê o que há.
     this.t = this.wire.now();
     if (!this.alone) this.checkVacancies();
@@ -264,6 +291,7 @@ class LiveSession implements Session {
   update(t: number, self: SelfReport): void {
     if (this.status === 'ended') return;
     this.t = t;
+    this.item = self.item;
     if (!this.watchOver(self)) return;
     if (!this.alone) this.clock.poll();
     this.wire.settle();
@@ -274,7 +302,7 @@ class LiveSession implements Session {
     }
     if (this.responsible) {
       if (!this.captain.voyage) this.captain.take(t);
-      this.captain.run(t, this.allHands());
+      this.captain.run(t, this.crewmen());
     } else this.captain.leave();
     for (const link of this.links.values()) link.show(t, (link.own && this.captain.voyage) || undefined);
     this.approach(self);
@@ -609,18 +637,46 @@ class LiveSession implements Session {
 
   // O próprio navio.
 
-  private allHands(): Hands[] {
-    return [this.hands, ...[...this.crew.values()].flatMap(({ crewmate, working }) => (crewmate && working ? [working] : []))];
+  private crewmen(): Crewman[] {
+    return [{ seat: this.seat, hands: this.hands, item: this.giving ? null : this.item }, ...[...this.crew.values()].filter(({ crewmate }) => crewmate).map(({ working }) => working)];
   }
+
+  /** O dano do próprio navio: o da rede ou, sozinho, o de quem chama. */
+  private get wounds(): Wounds | undefined {
+    return this.alone ? this.options.wounds?.() : this.keeper.wounds;
+  }
+
+  readonly damage: DamageOffice = {
+    hurt: (t: number, blowOf: BlowOf) => this.keeper.hurt(t, blowOf),
+    nailed: (holding) => {
+      const { planks } = this.keeper.tallyOf(this.seat);
+      this.owed += Math.max(planks - this.nails, 0);
+      this.nails = planks;
+      if (this.owed === 0 || !holding) return false;
+      this.owed--;
+      return true;
+    },
+    dip: (t) => {
+      const { hurt: damage, model: { hull } } = this.own;
+      if (!damage || isSunk(damage, hull, t)) return 0;
+      // O que já se tirou e ainda não se descontou não se tira de novo.
+      const waiting = this.hands.buckets - this.keeper.tallyOf(this.seat).buckets;
+      const water = Math.floor(Math.min(waterAt(damage, hull, t) - waiting, 1) * 1000) / 1000;
+      if (water <= 0) return 0;
+      this.setHands({ ...this.hands, buckets: inBuckets(this.hands.buckets + water) });
+      return water;
+    },
+    pourBack: (water) => this.setHands({ ...this.hands, buckets: inBuckets(this.hands.buckets - water) }),
+  };
 
   private setHands(hands: Hands): void {
     this.touch();
     this.hands = hands;
     const { own, t } = this;
-    if (this.captain.voyage && this.responsible) this.captain.run(t, this.allHands());
+    if (this.captain.voyage && this.responsible) this.captain.run(t, this.crewmen());
     else {
       const { controls } = own.parts;
-      own.rigging.pull(controls, own.model.handling, this.allHands(), idealsOf(controls, own.model, own.placeAt(t), t), t, this.options.wounds?.());
+      own.rigging.pull(controls, own.model.handling, this.crewmen().flatMap(({ hands }) => hands ?? []), idealsOf(controls, own.model, own.placeAt(t), t), t, this.wounds);
     }
   }
 
@@ -647,18 +703,21 @@ class LiveSession implements Session {
   private approach({ body, ship }: SelfReport): void {
     const { t } = this;
     const here = toWorld((this.frameOf(ship) ?? WORLD).poseAt(t), body);
-    const toShip = (slot: ShipSlot): number => {
+    const toShip = (slot: ShipSlot, from: Spot = here): number => {
       const link = this.links.get(slot);
       if (!link) return Infinity;
       const { x, z } = link.placeAt(t);
-      return Math.hypot(x - here.x, z - here.z);
+      return Math.hypot(x - from.x, z - from.z);
     };
+    // Longe do navio dele, o responsável ainda precisa saber que tiros o acertam.
+    const home = this.own.placeAt(t);
     for (const link of this.links.values()) link.approach(link.gone ? Infinity : toShip(link.slot));
     for (const mate of this.crew.values()) {
       const base = toShip(mate.player.ship);
       const where = mate.whereabouts.value ?? mate.player.ship;
-      const distance = typeof where === 'number' ? toShip(where as ShipSlot) : quadrantDistance(here.x, here.z, where);
-      mate.approach(distance, Math.min(distance, base), t);
+      const away = (from: Spot): number => (typeof where === 'number' ? toShip(where as ShipSlot, from) : quadrantDistance(from.x, from.z, where));
+      const distance = away(here);
+      mate.approach(distance, Math.min(distance, base, away(home), toShip(mate.player.ship, home)), t);
     }
   }
 

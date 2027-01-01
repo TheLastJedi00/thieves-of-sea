@@ -3,12 +3,15 @@ import { launchFrom, MUZZLE_SPEED } from '../combat/flight';
 import type { Company } from '../controls/alongside';
 import type { Grounding, Seabed } from '../controls/grounding';
 import { trimsAt } from '../controls/sailing';
-import type { ShipControls, Wounds } from '../controls/ship-controls';
+import { isSunk } from '../damage/damage';
+import { sailRoom } from '../damage/repair';
+import { lowerSails, type ShipControls, type Wounds } from '../controls/ship-controls';
 import { advance, startVoyage, type Voyage } from '../controls/voyage';
 import { courseAt, type ShipPlace } from '../sea/ship-motion';
 import { workTogether } from './crew-hands';
+import type { Crewman, DamageKeeper } from './damage-keeper';
 import { resume, takeOver } from './route';
-import { LEASE_TIME, settled, type Hands, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
+import { LEASE_TIME, settled, type MapNodes, type NodeRef, type Post, type ShotReport } from './schema';
 import type { ShipLink } from './ship-link';
 import type { ShipModel } from './ship-model';
 import type { Changes } from './transport';
@@ -37,6 +40,10 @@ export interface CaptainOptions {
   company?(): Company | undefined;
   /** O dano do navio, como a rota e as mãos o sentem. */
   wounds?(): Wounds | undefined;
+  /** Quem guarda o dano em rede. Sozinho, ele é de quem chama. */
+  readonly keeper?: DamageKeeper;
+  /** O dano vai mudar em `t`. */
+  hurting?(t: number): void;
 }
 
 /** O que só o responsável faz pelo navio: leva a rota adiante, soma as mãos e dispara os canhões. */
@@ -77,6 +84,7 @@ export class Captain {
     this.since = this.ranAt = t;
     this.publishedAt = -Infinity;
     this.gunners = [];
+    this.options.keeper?.take();
     ship.rigging.reset();
   }
 
@@ -84,8 +92,9 @@ export class Captain {
     this.voyage = null;
   }
 
-  run(t: number, hands: readonly Hands[]): void {
-    const { ship, nodes } = this;
+  run(t: number, crew: readonly Crewman[]): void {
+    const { ship, nodes, options: { keeper } } = this;
+    const hands = crew.flatMap((it) => it.hands ?? []);
     const { slot, model } = ship;
     // A rota publicada mudou sem ser daqui: foi recusada, ou o navio foi posto noutro lugar.
     if (ship.voyage.value && ship.voyage.value !== this.echo) this.voyage = resume(ship.voyage.value, ship.parts.controls, t);
@@ -99,13 +108,19 @@ export class Captain {
     ship.show(t, voyage);
     this.fire(t);
     const { controls } = ship.parts;
-    const next = workTogether(controls, model.handling, hands, idealsOf(controls, model, courseAt(voyage.course, t), t), t, wounds);
+    const place = courseAt(voyage.course, t);
+    let next = workTogether(controls, model.handling, hands, idealsOf(controls, model, place, t), t, wounds);
+    // O dano muda depois de a rota chegar até aqui com o de antes, e os três vão juntos.
+    const report = keeper?.run(t, crew, place) ?? null;
+    const damage = report?.damage ?? (keeper && ship.hurt);
+    if (report) this.options.hurting?.(t);
+    if (damage) next = lowerSails(next, { sails: sailRoom(damage, t) }, t);
     const { course } = voyage;
     const { speed, turn, driftX, driftZ } = course;
     this.due ||= course !== was.course;
     // Os degraus de velocidade, que o vento muda a toda hora numa curva, esperam um pouco. O resto vai já, e a rota
     // nunca fica atrás dos controles: quem assumir a refaz com eles.
-    const urgent = next !== controls || voyage.aground !== was.aground || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
+    const urgent = report !== null || next !== controls || voyage.aground !== was.aground || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
     const changes: Record<string, Changes[string]> = {};
     if (urgent || t >= this.publishedAt + (this.due ? STEP_INTERVAL : REFRESH_TIME)) {
       const node = nodes.voyage(slot);
@@ -117,6 +132,7 @@ export class Captain {
       changes[node.path] = node.write(voyage);
     }
     Object.assign(changes, this.changesOf(controls, next));
+    if (report) changes[nodes.damage(slot).path] = nodes.damage(slot).write(report);
     void this.wire.write(changes).then((done) => {
       if (!done) this.publishedAt = -Infinity;
     });
@@ -145,6 +161,8 @@ export class Captain {
     const { ship, nodes, wire } = this;
     const { slot, model, frame } = ship;
     const { gear, posts } = ship.parts;
+    // Com o porão cheio, nada mais responde.
+    if (this.options.keeper && ship.hurt && isSunk(ship.hurt, model.hull, t)) return;
     gear.cannons.forEach((cannon, gun) => {
       this.gunners[gun] = posts[`gun${gun}` as Post] ?? this.gunners[gun];
       const { outcome, cannon: after } = settle(cannon, t);

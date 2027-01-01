@@ -1,5 +1,6 @@
 import { MAX_FLIGHT } from '../combat/flight';
 import type { WaterAt } from '../player/water';
+import type { Crewman } from './damage-keeper';
 import { hears } from './interest';
 import { MotionTrack, type FrameOf } from './motion';
 import type { Sample } from './position';
@@ -12,7 +13,7 @@ import { Topic, type Wire } from './wire';
 const BODY_TIME = 5;
 
 export interface MateLinkOptions {
-  /** Se é da mesma tripulação: as mãos e a vida dele se escutam sempre. */
+  /** Se é da mesma tripulação: as mãos, o item e a vida dele se escutam sempre. */
   readonly crewmate: boolean;
   /** Se já era do mapa quando se chegou: vê-lo aparecer é uma volta. */
   readonly away: boolean;
@@ -64,16 +65,16 @@ export class MateLink {
         },
       }));
     this.whereabouts.listen(true);
-    if (crewmate) for (const topic of [this.hands, this.vitals]) topic.listen(true);
+    if (crewmate) for (const topic of [this.hands, this.item, this.vitals]) topic.listen(true);
   }
 
-  /** O que as mãos dele fazem no navio. */
-  get working(): Hands | null {
-    return this.hands.value;
+  /** O que as mãos dele fazem no navio, e o que há nelas. */
+  get working(): Crewman {
+    return { seat: this.player.seat, hands: this.hands.value, item: this.item.value };
   }
 
   async ready(): Promise<void> {
-    await Promise.all([this.whereabouts, this.hands, this.vitals].filter(({ listening }) => listening).map((it) => it.ready));
+    await Promise.all([this.whereabouts, this.hands, this.item, this.vitals].filter(({ listening }) => listening).map((it) => it.ready));
   }
 
   /** O que contar disso aos outros, se algo. */
@@ -95,8 +96,8 @@ export class MateLink {
     if (near !== this.near) {
       this.near = near;
       this.track.clear();
-      for (const topic of [this.position, this.item]) topic.listen(near);
-      if (!this.crewmate) this.hands.listen(near);
+      this.position.listen(near);
+      if (!this.crewmate) for (const topic of [this.hands, this.item]) topic.listen(near);
     }
     const inRange = this.present && hears('fire', gunDistance, this.inRange);
     // A vida vai até onde o tiro alcança: quem o derrubou de longe também sabe.
@@ -120,7 +121,7 @@ export class MateLink {
     return {
       seat: player.seat, nickname: player.nickname, ship: player.ship, crewmate, present, place,
       hands: (known && this.hands.value?.work) || null,
-      item: near ? this.item.value : null,
+      item: known ? this.item.value : null,
       vitals: known ? this.vitals.value : null,
     };
   }
