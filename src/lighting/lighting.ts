@@ -58,7 +58,7 @@ export class Lighting extends Group {
     this.add(this.sun, this.sun.target, this.ambient, this.sky, this.rays);
   }
 
-  update(a: Atmosphere, storms: StormSky): void {
+  update(a: Atmosphere, storms: StormSky, t = 0): void {
     const { x, y, z } = a.lightDirection;
     this.toSun.copy(stepShadowLight(this.toSun, new Vector3(x, y, z)));
     this.placeSun();
@@ -83,7 +83,7 @@ export class Lighting extends Group {
     u.atmosphereStormTop.value = storms.top;
     copy(u.atmosphereStormLow.value, storms.low);
     copy(u.atmosphereStormHigh.value, storms.high);
-    this.sky.update(a, storms);
+    this.sky.update(a, storms, t);
   }
 
   /** Navio em foco, em volta do qual ficam as sombras. */

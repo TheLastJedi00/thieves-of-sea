@@ -64,7 +64,7 @@ export function stormSkyAt(atmosphere: Atmosphere, { storms, t, eye, day, weathe
     return scaled([lerp(color[0], tint[0], share), lerp(color[1], tint[1], share), lerp(color[2], tint[2], share)], shade);
   };
   const spread = lerp(FLASH_SPREAD.far, FLASH_SPREAD.inside, within);
-  const walls = within >= 1 ? [] : wallsInSight(storms, eye.x, eye.z, atmosphere.fogEnd, share);
+  const walls = within >= 1 ? [] : wallsInSight(storms, eye.x, eye.z, share);
   const sky: StormSky = {
     walls: walls.map((wall) => {
       const flash = flashAt(wall.id, t);
