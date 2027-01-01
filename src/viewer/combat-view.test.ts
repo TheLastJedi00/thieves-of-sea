@@ -29,6 +29,8 @@ class Screen {
   readonly battle: Battle;
   readonly company: Company;
   readonly impacts = new Map<string, Impact>();
+  /** O que assustaria um vendedor. */
+  readonly bangs: { t: number; x: number }[] = [];
 
   /** `every`: um quadro a cada tantos passos da rede. */
   constructor(readonly sailor: Sailor, readonly every: number) {
@@ -37,6 +39,7 @@ class Screen {
     this.fleet.own = createVessel(buildShip(config), config, slot, false, { controls, voyage, gear, chart, manned }, () => LIVE_SEA);
     const scene = new Scene();
     this.battle = new Battle(scene, new Spray(sailor.t), sailor.t);
+    this.battle.onBang = ({ x }, t) => this.bangs.push({ t, x });
     this.company = new Company(this.fleet, this.battle, scene, () => LIVE_SEA, () => {});
     sailor.session.onEvent((event) => this.hear(event));
     const { projectiles } = this.battle;
@@ -123,7 +126,16 @@ describe('o mesmo combate em três telas', () => {
     await play(FUSE_TIME * 1000 + MAX_FLIGHT * 1000);
     const [shot] = screens[2].sailor.seen('shot').slice(heard);
     expect([shot.seat, shot.shot.by]).toEqual([0, 1]);
-    expect(agree(shot.id).kind).toMatch(/hull|water/);
+    const { kind, t, position } = agree(shot.id);
+    expect(kind).toMatch(/hull|water/);
+    // O disparo e o fim dele se ouvem nas três telas, nos mesmos instantes e lugares.
+    for (const { bangs } of screens) {
+      expect(bangs).toHaveLength(2);
+      for (const [i, at] of [{ t: shot.shot.t, x: shot.shot.position.x }, { t, x: position.x }].entries()) {
+        expect(bangs[i].t).toBeCloseTo(at.t, 2);
+        expect(Math.abs(bangs[i].x - at.x)).toBeLessThan(0.1);
+      }
+    }
   }, 60_000);
 
   it('o arremesso também, e quem o fez é visto fazê-lo', async () => {

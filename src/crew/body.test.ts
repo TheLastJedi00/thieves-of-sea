@@ -40,7 +40,7 @@ const standing = (geometry: BufferGeometry): Vector3[] => {
 describe('camada folk', () => {
   const art = drawSurface(FOLK);
 
-  it('deixa vazia a área da spec 019', () => {
+  it('deixa vazia a área das roupas da spec 019', () => {
     for (const { x, y, w, h } of FOLK_RESERVED) {
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) expect([...art.getColor(i, j), art.getHeight(i, j)], `(${i}, ${j})`).toEqual([0, 0, 0, 0.5]);
     }

@@ -2,6 +2,7 @@ import { overlaps, type Vec3 } from '../player/nav';
 import type { Seabed } from '../controls/grounding';
 import type { ShipPlace } from '../sea/ship-motion';
 import type { HullProfile } from '../ships/hull-profile';
+import { FIXTURES } from './beacon-post';
 import { ISLANDS, type Island } from './islands';
 import { terrainAt } from './land';
 import { landSpace } from './land-space';
@@ -56,6 +57,13 @@ export function nearestBeach(from: Spot): { readonly at: Vec3; readonly seaward:
     if (best) return best;
   }
   return null;
+}
+
+/** A ponta do cais mais próximo, de frente para a terra. */
+export function nearestPier(from: Spot): { readonly at: Vec3; readonly heading: number } {
+  const away = ({ landing }: (typeof FIXTURES.ladders)[number]): number => Math.hypot(landing.x - from.x, landing.z - from.z);
+  const { landing, out } = FIXTURES.ladders.filter(({ id }) => id.endsWith('.cais.1')).reduce((best, ladder) => (away(ladder) < away(best) ? ladder : best));
+  return { at: landing, heading: Math.atan2(-out.x, out.z) };
 }
 
 /** Rapidez com que o navio levado a um raso chega nele, em m/s: mesmo com as velas recolhidas, bate. */

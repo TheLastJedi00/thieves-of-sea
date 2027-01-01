@@ -2,7 +2,10 @@ import type { Prompt } from '../controls/operator';
 import { stepHold, type Hold, type HoldTask } from '../player/hold-task';
 import { accepts, type Station } from '../player/targeting';
 import type { Burden } from '../player/water';
+import { outpostFixtures } from '../outposts/outposts';
 import { WorldFixtures } from './fixtures';
+import { ISLANDS } from './islands';
+import { LAND } from './land';
 import { createBody, WORLD, type Body } from '../player/frames';
 import { CHAMBER, FIRE } from './pieces/tower';
 import { BEACON, beacons, lighthouseLit, type LitAt } from './lighthouse';
@@ -21,7 +24,7 @@ export function beaconStand(): Body | null {
 }
 
 /** Os postos e as escadas do mapa. */
-export const FIXTURES = new WorldFixtures([{ stations: beaconStations() }]);
+export const FIXTURES = new WorldFixtures([{ stations: beaconStations() }, ...ISLANDS.flatMap((island) => outpostFixtures(island, LAND) ?? [])]);
 
 /** Segura, solta ou conclui o trabalho de acender. Devolve o instante em que ele foi aceso, novo ou o de antes. */
 export function tendBeacon(task: HoldTask | null, litAt: LitAt, burden: Burden, { target, pressed, held }: Omit<Hold, 'duration'>, t: number): { task: HoldTask | null; litAt: LitAt } {

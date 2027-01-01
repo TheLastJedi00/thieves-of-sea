@@ -3,6 +3,7 @@ import type { FindKind, Island, Point } from './islands';
 import { LAND, type Land } from './land';
 import { lavaPieces } from './lava';
 import { kitPieces } from './pieces';
+import { outpostPieces } from '../outposts/outposts';
 import { eachRock } from './pieces/rock';
 import { trunksOf } from './plants';
 import type { Soil } from './soil';
@@ -43,7 +44,7 @@ export interface SolidPiece {
   readonly id: string;
   /** Id da ilha. */
   readonly island: string;
-  readonly kind: Exclude<FindKind, 'beach'> | 'rock';
+  readonly kind: Exclude<FindKind, 'beach'> | 'rock' | 'outpost';
   /** Origem da peça no mundo e o rumo do -Z dela, em radianos de bússola. */
   readonly x: number;
   readonly y: number;
@@ -76,7 +77,7 @@ export interface SolidSources {
  * De onde vêm as peças e os obstáculos do mapa. Cada spec acrescenta aqui os seus. Tudo fica no círculo de
  * raio mais baixio da ilha, porque fora dele `clearanceAt` promete que não há nada.
  */
-export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces, lavaPieces, eachRock], obstacles: [(island) => trunksOf(island)] };
+export const SOLID_SOURCES: SolidSources = { pieces: [kitPieces, outpostPieces, lavaPieces, eachRock], obstacles: [(island) => trunksOf(island)] };
 
 /** Uma peça posta no mundo. */
 export interface PlacedPiece {

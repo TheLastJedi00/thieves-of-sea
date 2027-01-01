@@ -236,7 +236,7 @@ export class LandReach {
         if (away > ZONE_MARGIN && this.flags[id] & SEA) return;
         if (away <= ZONE_MARGIN) this.flags[id] = (this.flags[id] & ~SEA) | ZONE;
         else if (away <= LEAP_REACH + ZONE_MARGIN) this.flags[id] |= TEMPTING;
-      }, piece.kind === 'rock' && top > SPAN);
+      }, (piece.kind === 'rock' || piece.kind === 'outpost') && top > SPAN);
     };
     for (const { z0, z1, height, halfWidth, center = () => 0 } of floors) {
       const parts = Math.max(1, Math.ceil((z1 - z0) / 4));

@@ -109,7 +109,8 @@ describe('orçamento das peças do Mar das Brasas', () => {
 
   it('somadas, as peças de cada ilha cabem no nível Baixo, mesmo de perto e com o render submerso', () => {
     const rows = islands.map((island) => {
-      const drawn = SOLIDS.piecesOf(island).flatMap((piece) => {
+      // As construções dos postos têm malha e limite próprios.
+      const drawn = SOLIDS.piecesOf(island).filter(({ kind }) => kind !== 'outpost').flatMap((piece) => {
         const [near, middle, far] = ([0, 1, 2] as const).map((level) => meshOf(piece, level));
         near.computeBoundingBox();
         // Entram também no render submerso as que têm algo abaixo de 1 m.

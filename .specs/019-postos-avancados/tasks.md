@@ -4,6 +4,93 @@ Cada fase vira uma branch `feat/<...>` e cada task vira um commit. A spec sai em
 
 Nas fases 1, 2, 3, 7 e 9, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Em `src/outposts/`, `src/economy/` e na API, os testes são escritos antes da implementação.
 
+## Andamento
+
+### Fase 1: layout dos postos (concluída)
+
+O que as próximas fases usam:
+
+- **`src/outposts/parts.ts`**: as peças do kit, com medidas e caixas sólidas (`blocksOf`). O desenho lê a mesma lista. `turn` é em quartos de volta, e `partPoint` leva um ponto da peça à construção.
+- **`src/outposts/data.ts`**: `OUTPOSTS`, um posto por linha. Lojas, marco e coisas soltas contam do meio da esplanada, com `x` à direita de quem olha o mar.
+- **`src/outposts/outposts.ts`**: `outpostAt(ilha, terreno)` dá as construções (`building.parts`), as luzes, o lugar dos vendedores e os postos de uso. As construções entram por `SOLID_SOURCES`, com `kind: 'outpost'`: dali vêm piso, colisão, balas e o espaço das plantas. `drawnPiece` ainda devolve `null` para elas.
+- **Postos de uso** novos: `buyer`, `grocer` e `dyer`, com `index` igual ao do posto em `OUTPOSTS`. `shovelRack` e `dig` ficam para a entrega C, que os usa.
+
+Decisões, onde a spec não fechava com o código:
+
+- **O cais fica de 7,5 a 10 m ao lado do eixo do porto.** O navio atraca de proa para a terra, e o Galeão tem 18 m do meio à proa: um cais reto a partir de `quay`, com a ponta a 11 a 20 m de `berth`, entraria no casco. Do lado, o navio fica ao longo dele, e as medidas da spec valem todas. Na Maré Alta ele tem 36 m, para o Galeão girar.
+- **As construções ficam no espaço do mundo**, como ruínas e torres, e não num espaço próprio do posto: a colisão em terra já junta terreno e peças, e assim não há troca de espaço ao pisar no cais.
+- **A Feitoria fica num estrado ao lado da raiz do cais**, sobre o raso, no nível do piso dele: nenhum degrau no caminho da carga.
+- Entre uma coisa solta e outra, ou nada ou espaço de sobra: num vão de 35 cm, quem saltava ficava entalado.
+- Os balcões só se montam com alguém a até 70 m do meio da esplanada: ler o terreno dos dez ao abrir o jogo custava de 18 a 34 ms no computador.
+
+### Fase 2: construções (concluída)
+
+O que as próximas fases usam:
+
+- **`src/islands/outposts/`**: o desenho, baixado por `import()` logo depois do começo. `Outposts` cuida do posto mais perto: `lamps` e `lit` dizem onde estão os lampiões e quanto ardem, para iluminar os vendedores. Peça nova entra em `kit-mesh.ts` (marco, em `landmark-mesh.ts`), com as cores de `looks.ts`.
+- **Número de superfície**: a camada dos navios mais 32 vezes o que ela faz (nada, vidro de lampião, brasa, pano ao vento), ou 128 mais a camada dos postos.
+- **Camada `wares`**: nasce lisa e se pinta com os postos (`repaint(WARES)`), como a `folk`. Os recortes ficam em `WARES_DECALS`. `WARES_RESERVED`, de 128 × 56 px, espera baús, pá e mapa da entrega C. O catálogo está com 23 camadas: cabe só `emblems`.
+- `Part.shop` diz de que loja é a peça.
+- **`?dev`**: grupo "Postos, a 300 m" na lista de viagens e "Cais do posto" em Jogador.
+
+Decisões e desvios:
+
+- Níveis Médio e Alto usam a mesma malha: todo o detalhe pensado coube nos 9.500 do Médio.
+- Marcos de 12 a 15 m, e não de 9,5 a 12, para se lerem a 300 m. As caixas sólidas da torre do sino, do mirante, da garça, da forja e do moinho mudaram com eles, e as suítes da fase 1 passam.
+- Com toldo, e debaixo da palha, a placa fica em pé sobre o beiral.
+- A silhueta não lê textura: a cor média de cada superfície vai no vértice. Assim o catálogo dos postos só ocupa a placa de vídeo até 440 m.
+- `MAX_BEACONS` passou de 8 a 16: o posto usa até 8 lugares.
+- As luzes dos lampiões não chegam ao chão da ilha, que é outro material: só às construções.
+- O pedaço dos postos tem 19,2 KiB, e não os 12 previstos: os nove marcos e as texturas somam mais da metade. Não pesa no começo.
+
+Medidas:
+
+| Posto | Silhueta | Baixo | Médio e Alto |
+|---|---|---|---|
+| Porto do Meio | 1.184 | 3.989 | 5.232 |
+| Porto Palmeira | 1.104 | 4.313 | 4.922 |
+| Ancoradouro da Garça | 1.143 | 4.051 | 4.704 |
+| Porto Maré Alta | 1.126 | 4.671 | 5.296 |
+| Porto Bigorna | 976 | 3.991 | 4.846 |
+| Cais da Fuligem | 1.180 | 4.423 | 5.452 |
+| Porto Cinábrio | 1.010 | 4.179 | 5.022 |
+| Porto Rochedo | 1.210 | 4.489 | 5.370 |
+| Farol do Norte | 1.006 | 4.225 | 5.086 |
+| Porto da Quilha | 1.488 | 5.103 | 5.970 |
+
+- Um draw call no quadro, dois durante a troca entre 232 e 250 m, e mais um no render do que está debaixo d'água.
+- Texturas dos postos: 512 KiB. Malha: até uns 260 KiB por posto.
+- Começo do jogo: 0,4 KiB a mais (461,27 para 461,68 KiB com gzip).
+- Montar um posto: uns 60 ms no Node, em fatias de menos de 1 ms, com até 2 ms por quadro. Repintar `wares`: 5 ms, uma vez.
+
+### Fase 3: vendedores (concluída)
+
+O que as próximas fases usam:
+
+- **`src/viewer/vendors.ts`** (`Vendors`), baixado depois do começo (`hire`, em `main.ts`): os três do posto mais perto, em 1 draw call. `sold(loja, posto, t)` faz o gesto de venda, e quem o chama na entrega B é a confirmação da compra ou da venda.
+- **`src/outposts/talk.ts`**: nomes, falas e quando se fala. `spoken(loja, 'sell', posto, t)` dá a fala de quem vendeu, já com quem a disse; hoje ninguém a pede.
+- **`src/outposts/gestures.ts`**: `vendorPose`, a pose tirada só do relógio, de quem está perto e dos instantes dos tiros e da venda. A conta é a do corpo do jogador (`crew/pose.ts`).
+- **`vendors.prompt(alvo)`** é o título do balcão na mira. A entrega B acrescenta ali as ações.
+- **`Battle.onBang`** avisa de cada disparo, fim de bala e explosão, com lugar e instante, também dos que chegam pela rede.
+
+Decisões, onde a spec não fechava com o código:
+
+- **Avental e faixa couberam na faixa de y 16 a 31** da `folk`, com quatro rostos e quatro detalhes (avental, pano listrado, palha, papel e fita). A tabela da 017 os punha na área das roupas: as oito células de y 64 a 127 ficam livres para a entrega B.
+- As células deles ficam em `VENDOR_CELLS` (`textures/vendor-art.ts`), e não em `DECALS`, que entra no começo do jogo.
+- **A bala que cai a até 30 m também assusta**, e não só o disparo: um navio atira nas lojas de mais longe que isso.
+- Uma fala só entra com o alto da tela livre, e qualquer aviso novo a substitui. Na mesma explosão, só o vendedor mais perto grita.
+
+Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3 ms para montar um posto e 0,04 ms por quadro, no computador. Começo do jogo: +0,23 kB (gzip). O pedaço dos vendedores tem 7,8 kB, acima dos 6 pretendidos, e divide com o dos outros jogadores o corpo e a pose (8,6 kB), que quem joga sozinho passa a baixar.
+
+### Fase 4: release A
+
+- A fala dos vendedores sobe para o alto da tela com menos de 500 px de altura: a 30% ela cobria o rosto de quem falava.
+- A luz dos vendedores segue `Outposts.lit`, a mesma dos lampiões.
+- No Chrome, com a tela emulada: as escadas dos dez postos, metade deles na Tempestade; as três lojas de dia e à noite; bala na loja; a Chalupa contra a ponta do cais, que para nas estacas com um furo.
+- No Porto da Quilha, o que tem mais triângulos: 120 FPS nos três níveis, com 56,3, 74,9 e 77,8 mil triângulos e de 22 a 25 draw calls, em mais ou menos 4 ms de GPU, no computador.
+- Em rede, nos emuladores, com dois navegadores: a mesma fala para os dois, e a bomba de um assusta a vendedora na tela do outro.
+- Começo do jogo: 477,56 kB com gzip, 5,2 a mais que antes da spec.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

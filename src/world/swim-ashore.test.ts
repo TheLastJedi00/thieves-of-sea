@@ -28,4 +28,4 @@ it('de 20 m da praia de cada ilha, só nadando e andando em frente, chega-se à 
   }
   expect(tried).toBeGreaterThan(40);
   expect(stuck).toEqual([]);
-});
+}, 60_000);

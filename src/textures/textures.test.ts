@@ -5,6 +5,7 @@ import { heightToNormals } from './normal-map';
 import { PixelArt, Rng, hex, organicField, shiftRGB, type Material } from './pixel-art';
 import { createSurfaceMaterial } from './surface-material';
 import { arrayTextureBytes, generateSurfaceData, getSurfaceTextures, repaint } from './surface-textures';
+import { WARES } from './wares-art';
 import { DECALS, LAYER_SIZE, SURFACES, TEXELS_PER_METER, decalSize, drawSurface, surfaceLayer } from './surfaces';
 
 /** Orçamento de memória das texturas (spec 004): cor + normais, com mipmaps. */
@@ -104,8 +105,9 @@ describe('heightToNormals', () => {
   });
 });
 
-/** O catálogo com a camada das pessoas já pintada. */
-const PAINTED = SURFACES.map((def) => (def.name === FOLK.name ? FOLK : def));
+/** O catálogo com as camadas das pessoas e dos postos já pintadas. */
+const PAINTED = SURFACES.map((def) => [FOLK, WARES].find(({ name }) => name === def.name) ?? def);
+const ATLASES_APART = new Set<string>([FOLK.name, WARES.name]);
 
 describe('catálogo de superfícies', () => {
   const data = generateSurfaceData();
@@ -230,7 +232,7 @@ describe('catálogo de superfícies', () => {
   });
 
   it('as camadas repetidas não têm emenda visível', () => {
-    const atlases = new Set<string>(Object.values(DECALS).map((d) => d.surface));
+    const atlases = new Set<string>([...Object.values(DECALS).map((d) => d.surface), ...ATLASES_APART]);
     for (const def of SURFACES.filter((s) => !atlases.has(s.name))) {
       const art = drawSurface(def);
       /** Diferença média de cor entre a linha (ou coluna) k e a seguinte. */

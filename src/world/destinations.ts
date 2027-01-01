@@ -5,6 +5,7 @@ import type { Arch } from './pieces/arch';
 import { ISLANDS, berthOf, type Island } from './islands';
 import { BEACON } from './lighthouse';
 import { MAP_HALF, REGIONS, type RegionId } from './map';
+import { harborOf } from './places';
 import { clearanceAt } from './shore';
 
 /** Lugar aonde o painel de desenvolvimento leva o navio. */
@@ -65,6 +66,18 @@ function beforeArch({ x, z }: Island, { from, to }: Arch): ShipPlace {
   return free(a) > free(b) ? a : b;
 }
 
+/** De onde a silhueta de um posto avançado precisa dizer de que mar ele é, em metros. */
+const OUTPOST_OFFING = 300;
+
+/** Diante de um posto, de proa para ele, a 300 m da esplanada ou, se ali é raso, na entrada do canal. */
+function beforeOutpost(island: Island): ShipPlace | null {
+  const harbor = harborOf(island);
+  if (!harbor || island.kind !== 'outpost') return null;
+  const { plaza: { x, z, heading }, approach } = harbor;
+  const place = { x: x + Math.sin(heading) * OUTPOST_OFFING, z: z - Math.cos(heading) * OUTPOST_OFFING, heading: heading + Math.PI };
+  return clearanceAt(place.x, place.z) > 0 ? place : approach;
+}
+
 export interface DestinationGroup {
   readonly label: string;
   readonly places: readonly Destination[];
@@ -72,13 +85,20 @@ export interface DestinationGroup {
 
 /**
  * As 82 ilhas, por mar: nos postos avançados, o navio para no lugar de atracar; nas outras, ao largo. Depois,
- * os arcos de navio e o farol, as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta.
+ * os postos vistos de longe, os arcos de navio e o farol, as quinas do mapa, de proa para fora, e um ponto na água preta ao norte, com o vento levando de volta.
  */
 export const DESTINATION_GROUPS: readonly DestinationGroup[] = [
   ...(Object.keys(REGIONS) as RegionId[]).map((region) => ({
     label: REGIONS[region],
     places: ISLANDS.filter((island) => island.region === region).map((island) => ({ id: island.id, label: island.name, place: berthOf(island) ?? offshore(island) })),
   })),
+  {
+    label: 'Postos, a 300 m',
+    places: ISLANDS.flatMap((island) => {
+      const place = beforeOutpost(island);
+      return place ? [{ id: `view-${island.id}`, label: `Diante de ${island.name}`, place }] : [];
+    }),
+  },
   {
     label: 'Marcos',
     places: [
