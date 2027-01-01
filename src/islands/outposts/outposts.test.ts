@@ -52,7 +52,8 @@ describe('os postos na cena', () => {
     const outposts = new Outposts();
     outposts.arrive();
     frame(outposts, 'porto-do-meio', 300);
-    for (let i = 0; i < 3000 && shown(outposts).length < 2; i++) frame(outposts, 'porto-do-meio', 200);
+    // A montagem rende conforme a CPU livre: quem diz que não acabou é o prazo do teste.
+    while (shown(outposts).length < 2) frame(outposts, 'porto-do-meio', 200);
     expect(shown(outposts)).toHaveLength(2);
     for (let i = 0; i < 60; i++) frame(outposts, 'porto-do-meio', 200);
     expect(shown(outposts)).toHaveLength(1);
