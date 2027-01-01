@@ -10,12 +10,12 @@ import { coverAlong, WALL_HEIGHT, wallsAround } from './storm-wall';
 
 /** Contraste mínimo de dia, por distância em metros. */
 export const FLOOR: readonly (readonly [distance: number, contrast: number])[] = [
-  [2000, 0.45],
-  [3000, 0.42],
-  [4000, 0.38],
-  [5000, 0.35],
-  [8000, 0.25],
-  [11000, 0.15],
+  [2000, 0.24],
+  [3000, 0.22],
+  [4000, 0.2],
+  [5000, 0.18],
+  [8000, 0.13],
+  [11000, 0.08],
 ];
 /** Quanto sobra dele à noite, e quanto a cinza cheia tira. */
 const NIGHT_SHARE = 0.5;

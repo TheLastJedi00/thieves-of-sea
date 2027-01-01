@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RANGES } from './interest';
 import { hullSight } from '../atmosphere/sight';
 import { advance, startVoyage } from '../controls/voyage';
 import { createControls, haulSail } from '../controls/ship-controls';
@@ -87,9 +88,9 @@ describe('contrato com as specs 012, 015 e 016', () => {
     expect(lighthouseLit(litAt, NOW - 1)).toBe(false);
   });
 
-  it('de dia o casco some a 2.400 m, até onde se escutam as velas', () => {
+  it('de dia o casco some a 1.600 m, até onde se escutam as velas', () => {
     const clear = { night: 0, fogEnd: 5000 };
-    expect(hullSight(clear, 2300)).toBeGreaterThan(0);
-    expect(hullSight(clear, 2400)).toBe(0);
+    expect(hullSight(clear, 1500)).toBeGreaterThan(0);
+    expect(hullSight(clear, RANGES.sails)).toBe(0);
   });
 });

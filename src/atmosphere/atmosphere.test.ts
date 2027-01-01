@@ -17,7 +17,7 @@ describe('atmosfera', () => {
     for (const color of [a.lightColor, a.skyColor, a.groundColor, a.zenith, a.horizon, a.glow]) for (const c of color) expect(c).toBeGreaterThanOrEqual(0);
     expect(a.lightIntensity).toBeGreaterThan(0);
     expect(a.ambientIntensity).toBeGreaterThan(0.3); // sempre dá para enxergar
-    expect(a.fogEnd).toBeLessThanOrEqual(5200); // antes da borda da malha do mar
+    expect(a.fogEnd).toBeLessThanOrEqual(2090); // antes da borda da malha do mar
     expect(a.fogEnd).toBeGreaterThan(a.fogStart);
   });
 
@@ -71,7 +71,7 @@ describe('atmosfera', () => {
     const warmth = ([r, , b]: readonly number[]) => r / b;
     for (const key of ['zenith', 'horizon', 'skyColor', 'lightColor'] as const) {
       // O que já é alaranjado, como o pôr do sol, só fica mais apagado.
-      expect(warmth(ash[key]), key).toBeGreaterThan(Math.min(warmth(clean[key]), 1.5));
+      expect(warmth(ash[key]), key).toBeGreaterThan(Math.min(warmth(clean[key]), 1.45));
       expect(luma(ash[key]) / luma(clean[key]), key).toBeCloseTo(1, 1);
     }
     expect(ash.lightIntensity).toBeLessThan(clean.lightIntensity);

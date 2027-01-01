@@ -4,7 +4,7 @@ import type { Whereabouts } from './schema';
 /** Até que distância se escuta cada dado, em metros. O que não está aqui vale o mapa todo ou só a tripulação. */
 export const RANGES = {
   /** Velas e vergas: até onde o casco aparece de dia. */
-  sails: 2400,
+  sails: 1600,
   /** Tiros, vida, luminárias, timão e âncora. */
   fire: 1000,
   /** Posição, item, mãos e canhões. */

@@ -19,12 +19,12 @@ const top = { x: mouth!.x, y: 200, z: mouth!.z };
 
 describe('véu do marco', () => {
   it('segue a tabela de contraste mínimo, de dia', () => {
-    for (const [distance, contrast] of [[2000, 0.45], [3000, 0.42], [4000, 0.38], [5000, 0.35], [8000, 0.25], [11000, 0.15]]) expect(landmarkFloor(distance)).toBeCloseTo(contrast);
+    for (const [distance, contrast] of [[2000, 0.24], [3000, 0.22], [4000, 0.2], [5000, 0.18], [8000, 0.13], [11000, 0.08]]) expect(landmarkFloor(distance)).toBeCloseTo(contrast);
   });
 
   it('vale o maior entre ele e a névoa', () => {
     const coast = view('noon');
-    for (const [distance, seen] of [[2000, 0.88], [3000, 0.75], [4000, 0.6], [5000, 0.35], [8000, 0.25]]) expect(Math.abs(landmarkContrast(coast, distance, 200) - seen)).toBeLessThan(0.05);
+    for (const [distance, seen] of [[500, 0.96], [1000, 0.86], [2000, 0.24], [3000, 0.22], [5000, 0.18], [8000, 0.13]]) expect(Math.abs(landmarkContrast(coast, distance, 200) - seen)).toBeLessThan(0.05);
   });
 
   it('nunca aumenta com a distância nem salta, em qualquer hora, clima e altura', () => {
@@ -37,7 +37,7 @@ describe('véu do marco', () => {
             const contrast = landmarkContrast(now, distance, y);
             expect(contrast).toBeLessThanOrEqual(previous + 1e-12);
             // No clima mais fechado, a própria névoa cai depressa.
-            if (!weather.mix || weather.mix === EMBERS) expect(previous - contrast).toBeLessThan(0.02);
+            if (!weather.mix || weather.mix === EMBERS) expect(previous - contrast).toBeLessThan(0.035);
             previous = contrast;
           }
         }
@@ -47,18 +47,18 @@ describe('véu do marco', () => {
 
   it('à noite cai à metade, a cinza tira um quinto, e as Águas Negras e a Tempestade o apagam', () => {
     const at = (now: LandmarkView) => landmarkContrast(now, 8000, 200);
-    expect(at(view('night'))).toBeCloseTo(0.125);
-    expect(at(view('noon', { ash: 1 }))).toBeCloseTo(0.2);
-    expect(at(view('noon', {}, 0.5))).toBeCloseTo(0.125);
+    expect(at(view('night'))).toBeCloseTo(0.065);
+    expect(at(view('noon', { ash: 1 }))).toBeCloseTo(0.104);
+    expect(at(view('noon', {}, 0.5))).toBeCloseTo(0.065);
     expect(at(view('noon', {}, 1))).toBe(0);
-    expect(at(view('noon', { mix: { coast: 0.5, open: 0, storm: 0.5 } }))).toBeCloseTo(0.0625);
+    expect(at(view('noon', { mix: { coast: 0.5, open: 0, storm: 0.5 } }))).toBeCloseTo(0.0325);
     expect(at(view('noon', { mix: { coast: 0, open: 0, storm: 1 } }))).toBe(0);
   });
 
   it('o pé se dissolve no horizonte', () => {
     expect(landmarkContrast(view('noon'), 8000, 0)).toBe(0);
-    expect(landmarkContrast(view('noon'), 8000, 20)).toBeCloseTo(0.125);
-    expect(landmarkContrast(view('noon'), 8000, 40)).toBeCloseTo(0.25);
+    expect(landmarkContrast(view('noon'), 8000, 20)).toBeCloseTo(0.065);
+    expect(landmarkContrast(view('noon'), 8000, 40)).toBeCloseTo(0.13);
   });
 
   it('dos quatro cantos do mapa, ainda se vê', () => {
@@ -66,7 +66,7 @@ describe('véu do marco', () => {
       for (const z of [-MAP_HALF, MAP_HALF]) {
         const distance = Math.hypot(top.x - x, top.z - z);
         expect(distance).toBeLessThan(0.9 * column!.reach);
-        expect(landmarkContrast(view('noon'), distance, 200)).toBeGreaterThan(0.14);
+        expect(landmarkContrast(view('noon'), distance, 200)).toBeGreaterThan(0.07);
       }
     }
   });

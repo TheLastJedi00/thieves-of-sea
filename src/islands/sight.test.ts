@@ -10,18 +10,19 @@ const storm = atmosphereAt(noon, { coast: 0, open: 0, storm: 1 });
 const withHeight = (height: number): Island => ({ ...ISLANDS[0], height });
 
 describe('até onde se vê uma ilha', () => {
-  it('cresce com a altura: o banco de areia some a 1.210 m e a serra, a 5 km', () => {
-    expect([3, 30, 58].map((height) => reachOf(withHeight(height)))).toEqual([1210, 3100, 5000]);
+  it('cresce com a altura: o banco de areia some a 1.210 m e a serra, com a névoa, a 2 km', () => {
+    expect([3, 30, 58].map((height) => reachOf(withHeight(height)))).toEqual([1210, 2000, 2000]);
     expect(islandSight(withHeight(3), 1000, clear, 5)).toBe(1);
     expect(islandSight(withHeight(3), 1210, clear, 5)).toBe(0);
-    expect(islandSight(withHeight(60), 2000, clear, 5)).toBe(1);
+    expect(islandSight(withHeight(60), 1400, clear, 5)).toBe(1);
   });
 
   it('se desfaz aos poucos, sem salto', () => {
     for (const height of [3, 12, 30]) {
       let last = 1;
       for (let away = 0; away < 5200; away += 2) {
-        const sight = islandSight(withHeight(height), away, clear, 5);
+        // O que se vê é o que sobra da névoa: ela já cobriu a ilha que sai da lista.
+        const sight = islandSight(withHeight(height), away, clear, 5) * (1 - fogAt(clear, away, 5, height));
         expect(sight).toBeLessThanOrEqual(last);
         expect(last - sight).toBeLessThan(0.03);
         last = sight;

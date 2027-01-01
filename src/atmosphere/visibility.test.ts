@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { SeaMix } from '../sea/waves';
-import { ISLANDS, type IslandKind } from '../world/islands';
+import { landDistance } from '../world/coast';
+import { ISLANDS } from '../world/islands';
 import { atmosphereAt, fogAt } from './atmosphere';
 import { HOURS, changeHour, dayAt, shownDay, steadyHour, type HourId } from './day';
-import { BLACK_WATERS_VISIBILITY, fogOf, visibilityAt } from './visibility';
+import { BLACK_WATERS_VISIBILITY, fogOf, LEAST_CLEAR, visibilityAt } from './visibility';
 
 const day = (hour: HourId) => shownDay(steadyHour(hour), 0);
 const mixOf = (open: number, storm = 0): SeaMix => ({ coast: 1 - open - storm, open, storm });
@@ -18,21 +19,45 @@ const SEAS = {
 } as const;
 
 describe('alcance da visão', () => {
-  it('segue a tabela de climas e horas', () => {
-    expect([at('noon', 0), at('noon', 1)]).toEqual([expect.closeTo(5000), expect.closeTo(4500)]);
-    const factors = { noon: 1, sunset: 0.9, morning: 0.85, night: 0.65 };
-    for (const { id } of HOURS) {
-      expect(at(id, 0), id).toBeCloseTo(5000 * factors[id]);
-      expect(at(id, 0, 0, 1), id).toBeCloseTo(5000 * factors[id] * 0.85);
+  it('cada mar tem o seu ar ao meio-dia, e a hora o fecha sem passar do piso', () => {
+    const NOON = { palms: 1800, middle: 1600, crags: 1400, embers: 1200 };
+    for (const [region, range] of Object.entries(SEAS) as [keyof typeof SEAS, (typeof SEAS)[keyof typeof SEAS]][]) {
+      const [[lowOpen, lowAsh], [highOpen, highAsh]] = range;
+      const middle = [(lowOpen + highOpen) / 2, (lowAsh + highAsh) / 2];
+      expect(at('noon', middle[0], 0, middle[1]) / NOON[region], region).toBeCloseTo(1, 1);
+      for (const [open, ash] of range) for (const { id } of HOURS) {
+        expect(at(id, open, 0, ash), `${region} ${id}`).toBeGreaterThanOrEqual(LEAST_CLEAR - 1e-6);
+        expect(at(id, open, 0, ash), `${region} ${id}`).toBeLessThanOrEqual(at('noon', open, 0, ash) + 1e-6);
+      }
     }
+  });
+
+  // Nos últimos 100 m antes das Águas Negras, a mais próxima chega a 1.140 m.
+  it('de todo ponto do mar há uma ilha dentro do piso, a qualquer hora', () => {
+    for (let x = -4800; x <= 4800; x += 100) for (let z = -4800; z <= 4800; z += 100) {
+      const close = ISLANDS.filter((i) => Math.hypot(i.x - x, i.z - z) - i.radius - 400 < LEAST_CLEAR);
+      expect(close.some((i) => Math.hypot(i.x - x, i.z - z) < 100 || -landDistance(i, x - i.x, z - i.z) < LEAST_CLEAR), `${x}, ${z}`).toBe(true);
+    }
+  });
+
+  it('no Mar do Meio, ao meio-dia: ilha legível até 900 m, silhueta até 1.500 m e nada além de 1.600', () => {
+    const fog = { ...atmosphereAt(day('noon'), mixOf(0.5)), ...fogOf(1600) };
+    const left = (distance: number, y: number) => 1 - fogAt(fog, distance, 5, y);
+    expect(left(500, 20)).toBeGreaterThan(0.85);
+    expect(left(900, 20)).toBeGreaterThan(0.6);
+    expect(left(1200, 20)).toBeGreaterThan(0.2);
+    expect(left(1500, 20)).toBeGreaterThan(0.02);
+    expect(left(1500, 20)).toBeLessThan(0.1);
+    expect(left(1600, 200)).toBe(0);
+    expect(at('noon', 0.5)).toBeCloseTo(1616, -1);
   });
 
   it('na Tempestade, fecha a 180 m em qualquer hora, com ou sem cinza', () => {
     for (const { id } of HOURS) for (const ash of [0, 1]) expect(at(id, 0, 1, ash)).toBeCloseTo(180);
   });
 
-  it('a meia força, a borda da tempestade deixa ver cerca de 900 m', () => {
-    expect(at('noon', 0.5, 0.5)).toBeCloseTo(900, 0);
+  it('a meia força, a borda da tempestade deixa ver cerca de 540 m', () => {
+    expect(at('noon', 0.25, 0.5)).toBeCloseTo(540, -1);
   });
 
   it('cai até 150 m nas Águas Negras, sem saltos e nunca aumentando', () => {
@@ -55,18 +80,6 @@ describe('alcance da visão', () => {
     for (let s = 0; s < 1; s += 0.002) close(at('noon', 1 - s, s), at('noon', 1 - s - 0.002, s + 0.002));
     const chosen = changeHour(steadyHour('noon'), 'night', 0);
     for (let t = 0; t < 9; t += 0.02) close(visibilityAt({ mix: mixOf(0), ash: 0 }, shownDay(chosen, t)), visibilityAt({ mix: mixOf(0), ash: 0 }, shownDay(chosen, t + 0.02)));
-  });
-
-  // Vale a meia altura da ilha mais baixa do tipo em cada mar.
-  it.each(Object.entries(SEAS))('%s: sobra pelo menos 0,2 da cor de uma ilha grande a 2 km e de uma pequena a 1 km', (region, range) => {
-    const middle = (kind: IslandKind, otherwise: number) => Math.min(...ISLANDS.filter((i) => i.region === region && i.kind === kind).map((i) => i.height / 2), otherwise);
-    for (const { id } of HOURS) {
-      for (const [open, ash] of range) {
-        const fog = { ...atmosphereAt(day(id), mixOf(open)), ...fogOf(visibilityAt({ mix: mixOf(open), ash }, day(id))) };
-        expect(1 - fogAt(fog, 2000, 5, middle('large', 60)), id).toBeGreaterThan(id === 'night' ? 0.2 : 0.4);
-        expect(1 - fogAt(fog, 1000, 5, middle('small', 5)), id).toBeGreaterThan(id === 'night' ? 0.55 : 0.7);
-      }
-    }
   });
 
   it('a atmosfera traz o alcance, e a névoa rente à água chega a 98% nele', () => {
