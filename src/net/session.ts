@@ -14,7 +14,7 @@ import type { CargoKeeper } from './cargo-keeper';
 import type { Salvage } from './salvage-keeper';
 import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
-import type { ActiveContract, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
+import type { ActiveContract, ActiveTreasure, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
 import type { TrafficReport } from './traffic';
 import type { Unsubscribe } from './transport';
 
@@ -134,6 +134,8 @@ export interface Session {
   readonly lighthouse: LitAt;
   /** O contrato da tripulação. Só a API o muda. */
   readonly contract: ActiveContract | null;
+  /** O mapa do tesouro de cada navio, pelo lugar dele, até o baú sair da terra. Sozinho, nenhum. */
+  readonly treasures: readonly (ActiveTreasure | null)[];
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe;
 
   /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fullStock, type StockKind } from '../items/items';
 import type { WalletReply } from '../net/api';
-import type { ActiveContract } from '../net/schema';
+import type { ActiveContract, ActiveTreasure } from '../net/schema';
 import { SHIPS } from '../ships';
 import { buyerCounter, contractLine, dyerCounter, grocerCounter, saleOffer, type Counter } from './counter';
 import { offersAt } from './contracts';
@@ -30,6 +30,16 @@ describe('a Feitoria', () => {
     expect(contractLine({ ...contract, crates: [2] }, T + 541)).toMatch(/1 caixote · 0:59$/);
     expect(contractLine(contract, T + 601)).toMatch(/atrasado, paga 60%$/);
   });
+  it('dá um mapa do tesouro ao lado das entregas, e deixa desistir do que se tem', () => {
+    const tab = (map: ActiveTreasure | null = null) => buyerCounter('porto-do-meio', contract, sloop, T, map).tabs[1];
+    expect(tab().rows).toEqual([expect.objectContaining({ name: 'Mapa do tesouro', status: 'De graça', deal: { kind: 'map' } })]);
+    const map = { id: 'ABCdef012345', from: 'porto-do-meio', chest: 'chestIron', island: 'papagaio-rei', dig: 0 } as const;
+    const [row] = tab(map).rows;
+    expect(row).toMatchObject({ name: 'Baú de ferro', status: '450 de ouro', deal: { kind: 'abandon', mission: map.id, map: true } });
+    expect(row.confirm).toBeDefined();
+    expect(JSON.stringify(row)).not.toMatch(/papagaio/i);
+  });
+
   it('o caixote próprio só vale no destino; o alheio, quem diz é a API', () => {
     const crate = { id: `${contract.id}:1`, kind: 'contract' };
     expect(saleOffer(crate, contract.to, contract, T)).toEqual({ name: 'Caixote', value: '120 de ouro', sells: true });
