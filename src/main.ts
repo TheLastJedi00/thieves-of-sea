@@ -21,6 +21,7 @@ import { CURRENT_PROMPT, ladderPrompt, withItem } from './player/prompts';
 import { WORLD } from './player/frames';
 import { createVitals } from './player/vitals';
 import { Archipelago } from './islands/archipelago';
+import type { Outposts } from './islands/outposts/outposts';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
 import { HullSpray } from './ocean/hull-spray';
@@ -114,6 +115,8 @@ let effects: QualitySettings;
 let battle: Battle;
 let particles = 0;
 let volcanoes: Volcanoes;
+/** As construções dos postos avançados, baixadas logo depois do começo. */
+let outposts: Outposts | null = null;
 const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
@@ -121,6 +124,7 @@ const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matche
   if (battle) battle.effects.limit = particles;
   if (volcanoes) volcanoes.low = settings.fewPlumes;
   islands.quality = settings;
+  if (outposts) outposts.low = settings.fewPlumes;
   effects = settings;
 });
 hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
@@ -402,7 +406,8 @@ stage.onUpdate((dt) => {
   } : undefined);
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
-  glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons]);
+  outposts?.update({ eye, atmosphere, mix: weather.mix, t: now, dt });
+  glow.update(decks.map((ship) => ({ object: ship.object, glow: ship.data.glow, lamps: ship.data.parts.lamps, own: ship === own })), atmosphere, stage.camera.position, [...lighthouse.beacons, ...volcanoes.beacons, ...(outposts?.beacons ?? [])]);
   glow.visible &&= depth === null;
 
   if (feet) battle.shakeCamera(stage.camera, now);
@@ -465,6 +470,7 @@ function follow(session: Session): void {
 function relocate(): void {
   battle.reset();
   islands.arrive();
+  outposts?.arrive();
 }
 
 function leaveVoyage(): boolean {
@@ -513,9 +519,17 @@ const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get outposts() { return outposts; } } });
 
 stage.start();
+
+// O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.
+void import('./islands/outposts/outposts').then(async ({ Outposts }) => {
+  const built = new Outposts((particles) => battle.effects.emit(particles));
+  built.low = effects.fewPlumes;
+  await built.prepare(stage, ocean.passes).catch(() => undefined);
+  stage.scene.add((outposts = built));
+}, () => undefined);
 
 /** Quem volta a uma viagem reaparece onde estava, com o que tinha na mão. O navio de outra tripulação pode já não estar lá. */
 function resume(own: Vessel, { place, item, vitals }: Resumed): void {

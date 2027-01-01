@@ -32,8 +32,8 @@ export interface Beacon {
   readonly rising?: boolean;
 }
 
-/** Lugares das luzes avulsas: quatro dos vulcões, um do Farol do Norte e três livres. */
-export const MAX_BEACONS = 8;
+/** Lugares das luzes avulsas: quatro dos vulcões, um do Farol do Norte, até oito do posto avançado mais perto e três livres. */
+export const MAX_BEACONS = 16;
 /** Pontos de luz desenhados ao mesmo tempo: quatro navios e as luzes avulsas, que têm lugar garantido. */
 export const MAX_GLOWS = 128 + MAX_BEACONS;
 /** De perto, a própria lava se vê, e o clarão que sobe dela some: entre estas distâncias, em metros além do raio dele. */
