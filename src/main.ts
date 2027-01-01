@@ -610,6 +610,8 @@ if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocea
 
 stage.start();
 
+void volcanoes.kindle().catch(() => undefined);
+
 // O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.
 void import('./islands/outposts/outposts').then(async ({ Outposts }) => {
   const built = new Outposts((particles) => battle.effects.emit(particles));
