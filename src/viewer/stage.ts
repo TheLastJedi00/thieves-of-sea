@@ -1,6 +1,8 @@
-import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Object3D } from 'three';
 import { Lighting } from '../lighting/lighting';
 import { installToneMapping } from '../lighting/tone-mapping';
+import type { RoomId } from '../ships/layout';
+import type { LampUniforms } from '../textures/surface-material';
 import type { GpuTimer } from './gpu-timer';
 import { VIEW_RANGE } from './view-range';
 
@@ -13,10 +15,21 @@ export type RenderScale = (typeof RENDER_SCALES)[number];
 /** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
 export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
+/** O cômodo de um navio, com as luminárias dele. */
+export interface LitRoom {
+  readonly id: RoomId;
+  readonly ship: Object3D;
+  readonly lamps: LampUniforms;
+}
+
 /** Quem leva a cena à tela no lugar do render direto (nível Ultra). */
 export interface FrameOutput {
   /** Memória dos alvos de render. */
   readonly bytes: number;
+  /** O cômodo do navio em que está quem olha: os lampiões dele têm luz no ar. */
+  room: LitRoom | null;
+  /** Desfoque de movimento. */
+  blur: boolean;
   /** Ainda não está pronto: a imagem anterior fica na tela, e o mundo segue. */
   readonly waiting: boolean;
   render(): void;

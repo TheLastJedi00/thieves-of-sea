@@ -161,7 +161,7 @@ let clouds: CloudBank | null = null;
 let wakes: WakeMap | null = null;
 const ultra = new UltraSwitch(stage, async () => {
   const { UltraFrame } = await import('./ultra/frame');
-  return () => new UltraFrame(stage);
+  return () => new UltraFrame(stage, ocean.passes);
 }, () => {
   quality.select('high');
   interaction.announce('O Ultra não pôde ser carregado', clock.now(), 4);
@@ -516,6 +516,7 @@ stage.onUpdate((dt) => {
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && deck === own && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && seesSea;
   stage.lighting.rays.covered = islands.sunCover;
+  if (stage.output) stage.output.room = indoors && deck ? { id: room, ship: deck.object, lamps: deck.data.parts.lamps.uniforms } : null;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, indoors && deck!.data.parts.lamps.litIn(room), dt);
 });
 
@@ -631,7 +632,11 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
   if (!pause.open || sheet) return;
   sheet = new PauseSheet(app, {
     settings: [
-      { label: 'Gráficos', options: QUALITY_CHOICES, now: quality.choice, pick: (id) => quality.select(id as QualityChoice) },
+      { label: 'Gráficos', options: QUALITY_CHOICES, now: quality.choice, pick: (id) => {
+        quality.select(id as QualityChoice);
+        if (coarse && id === 'ultra') sheet?.say('O Ultra é recomendado para PC: aqui, pode travar e gastar bateria');
+      } },
+      { label: 'Desfoque de movimento', options: [{ id: 'off', label: 'Desligado' }, { id: 'on', label: 'Ligado' }], now: ultra.blur ? 'on' : 'off', pick: (id) => (ultra.blur = id === 'on'), shown: () => quality.choice === 'ultra' },
       { label: 'Resolução', options: RENDER_SCALES.map((scale) => ({ id: String(scale), label: `${scale * 100}%` })), now: String(stage.renderScale), pick: (id) => (stage.renderScale = Number(id) as typeof stage.renderScale) },
     ],
     crew: () => entry?.crew ?? null,
