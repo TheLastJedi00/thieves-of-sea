@@ -125,7 +125,7 @@ describe('vender', () => {
     b.cargo = [];
     b.step(null);
     await settle();
-    expect(b.said.at(-1)).toBe('A tripulação vendeu: +120 de ouro');
+    expect(b.said.at(-1)).toBe('Venda paga: +120 de ouro');
   });
 
   it('o aviso diz o valor, e fora do destino diz onde vale e não deixa vender', () => {

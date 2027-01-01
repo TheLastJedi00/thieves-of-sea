@@ -292,7 +292,7 @@ export class Shops {
     const { teller, announce } = this.port;
     teller?.refresh().then((gained) => {
       if (this.closed) return;
-      if (gained > 0) announce(`A tripulação vendeu: +${goldText(gained)}`, 4);
+      if (gained > 0) announce(`Venda paga: +${goldText(gained)}`, 4);
       this.warn(ANONYMOUS_GOLD);
     }, (error: unknown) => {
       if (loud && !this.closed) announce(refusalText(error), 4);
@@ -319,13 +319,11 @@ export class Shops {
     open.row = Math.min(open.row, tabs[open.tab].rows.length - 1);
     const row = this.rowOf(open);
     own.trying = row?.trying ?? null;
-    const anonymous = teller?.bank.anonymous && teller.wallet && teller.wallet.gold >= ANONYMOUS_GOLD;
     const waiting = teller && !teller.wallet;
     this.panel.show({
       title: counterLabel(shop, post),
       gold: teller?.wallet ? goldText(teller.wallet.gold) : '',
-      tabs, tab: open.tab, row: open.row,
-      note: anonymous ? `${note ?? ''} ${ANONYMOUS}` : note,
+      tabs, tab: open.tab, row: open.row, note,
       action: teller?.busy ? 'Esperando a resposta…' : waiting ? 'Tentar de novo' : open.asked === row?.id && row?.confirm ? row.confirm : (row?.action ?? ''),
       ready: !teller?.busy && (waiting || Boolean(row?.deal)),
     });
