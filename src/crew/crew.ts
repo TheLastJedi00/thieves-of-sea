@@ -16,9 +16,8 @@ import { lampAt } from '../ships/lamp-at';
 import type { zoneOf } from '../ships/lamp-zones';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
 import { createCrowdMaterial } from '../textures/crowd-material';
-import { FOLK } from '../textures/folk-art';
+import { paintFolk } from '../textures/folk-art';
 import { createPosedDepthMaterial } from '../textures/surface-material';
-import { repaint } from '../textures/surface-textures';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
 import { lookOf } from './looks';
@@ -117,7 +116,7 @@ const itemOf = (kind: ItemKind) =>
 
 /** Faz antes a textura e as malhas de quem pode aparecer: chegar alguém não trava o quadro. */
 export function* prepareCrew(people: readonly Pick<MateState, 'ship' | 'seat'>[]): Generator<void> {
-  repaint(FOLK);
+  paintFolk();
   yield;
   for (const kind of ITEM_KINDS) itemOf(kind);
   for (const { ship, seat } of people) {

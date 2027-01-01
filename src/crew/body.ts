@@ -2,7 +2,7 @@ import { Color, Float32BufferAttribute, Matrix4, Vector3, type BufferGeometry } 
 import { clamp } from '../core/math';
 import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../core/mesh-builder';
 import { PART_ATTRIBUTE } from '../ships/part-poses';
-import { DECALS, surfaceLayer, TEXELS_PER_METER, type DecalName } from '../textures/surfaces';
+import { DECALS, surfaceLayer, TEXELS_PER_METER, type DecalDef, type DecalName } from '../textures/surfaces';
 import type { Look } from './looks';
 
 /**
@@ -35,33 +35,35 @@ export type Detail = 'near' | 'far';
 export const DETAILS = ['near', 'far'] as const;
 
 /** Uma volta do corpo de uma peça: altura, meias medidas e desvio do meio. */
-interface Ring {
+export interface Ring {
   readonly y: number;
   readonly x: number;
   readonly z: number;
   readonly dx?: number;
   readonly dz?: number;
 }
-const ring = (y: number, x: number, z: number, dz = 0, dx = 0): Ring => ({ y, x, z, dz, dx });
+export const ring = (y: number, x: number, z: number, dz = 0, dx = 0): Ring => ({ y, x, z, dz, dx });
 
-const meters = (pixels: number): number => pixels / TEXELS_PER_METER;
+export const meters = (pixels: number): number => pixels / TEXELS_PER_METER;
 /** Voltas a partir da frente, em graus, com um vértice em cada flanco. */
-const around = (sides: number): number[] => Array.from({ length: sides }, (_, k) => (360 * k) / sides);
+export const around = (sides: number): number[] => Array.from({ length: sides }, (_, k) => (360 * k) / sides);
 /** A cabeça tem a face em três planos e um vértice na nuca. */
-const HEAD_TURNS = [-68, -24, 24, 68, 118, 180, 242];
+export const HEAD_TURNS = [-68, -24, 24, 68, 118, 180, 242];
 
-const pointOn = ({ y, x, z, dx = 0, dz = 0 }: Ring, degrees: number): Vector3 => {
+export const pointOn = ({ y, x, z, dx = 0, dz = 0 }: Ring, degrees: number): Vector3 => {
   const a = (degrees * Math.PI) / 180;
   return v3(dx + Math.sin(a) * x, y, dz - Math.cos(a) * z);
 };
 
-interface Skin {
-  readonly cell: DecalName;
+export interface Skin {
+  /** Recorte do catálogo ou, para o que se baixa à parte, o próprio retângulo. */
+  readonly cell: DecalName | DecalDef;
   readonly tint: Color;
 }
+const cellOf = (cell: Skin['cell']): DecalDef => (typeof cell === 'string' ? DECALS[cell] : cell);
 type Facet = (k: number) => Skin;
 
-class Sculptor {
+export class Sculptor {
   constructor(readonly b: MeshBuilder, private readonly turns: readonly number[]) {}
 
   /**
@@ -91,7 +93,7 @@ class Sculptor {
     for (const k of only) {
       const next = (k + 1) % count;
       const { cell, tint } = typeof skin === 'function' ? skin(k) : skin;
-      const { x, y, w, h, surface } = DECALS[cell];
+      const { x, y, w, h, surface } = cellOf(cell);
       const paint: Paint = { layer: surfaceLayer(surface), tint };
       const [a, b, c, d] = [bottom[k], bottom[next], top[next], top[k]];
       const tall = a.clone().add(b).sub(c).sub(d).multiplyScalar(0.5).length();
@@ -112,7 +114,7 @@ class Sculptor {
   /** Tampa plana de uma volta. */
   cap(r: Ring, { cell, tint }: Skin, up: boolean, turns = this.turns): void {
     const points = turns.map((a) => pointOn(r, a));
-    const { x, y, w, h, surface } = DECALS[cell];
+    const { x, y, w, h, surface } = cellOf(cell);
     const uv = (p: Vector3): UV => [meters(x + w / 2) + p.x - (r.dx ?? 0), meters(y + h / 2) + p.z - (r.dz ?? 0)];
     for (let k = 1; k < points.length - 1; k++) {
       const [a, b, c] = up ? [points[0], points[k + 1], points[k]] : [points[0], points[k], points[k + 1]];
@@ -144,16 +146,17 @@ export function buildBody(look: Look, detail: Detail): BufferGeometry {
   return b.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(rows, 1));
 }
 
-type Limb = 'torso' | 'head' | 'arm' | 'fore' | 'thigh' | 'shin';
-type Skins = Record<'shirt' | 'trousers' | 'belt' | 'boots' | 'skin' | 'face' | 'hair' | 'beard' | 'hat', Skin>;
-type Builder = (b: MeshBuilder, skins: Skins, look: Look, side: number) => void;
+export type Limb = 'torso' | 'head' | 'arm' | 'fore' | 'thigh' | 'shin';
+export type Skins = Record<'shirt' | 'trousers' | 'belt' | 'boots' | 'skin' | 'face' | 'hair' | 'beard' | 'hat', Skin>;
+export type Builder = (b: MeshBuilder, skins: Skins, look: Look, side: number) => void;
 
 const { arm: ARM, fore: FORE, thigh: THIGH, shin: SHIN, sole: SOLE, toe: TOE, heel: HEEL } = BONES;
 
 /** A manga usa o lado da camisa, sem a gola. */
 const SLEEVE = -0.15;
 
-const NEAR: Record<Limb, Builder> = {
+/** As peças de perto. Os vendedores usam quase todas. */
+export const NEAR: Record<Limb, Builder> = {
   torso: (b, { shirt, trousers, belt }) => {
     const s = new Sculptor(b, around(8));
     const [seat, low, waist, chest, top, neck] = [ring(-0.09, 0.12, 0.1), ring(0.04, 0.172, 0.12), ring(0.12, 0.165, 0.115), ring(0.36, 0.205, 0.138, -0.01), ring(0.5, 0.19, 0.105), ring(0.57, 0.065, 0.065)];
@@ -286,7 +289,7 @@ function brim(degrees: number, straw: boolean): Vector3 {
 
 /** O rosto é um desenho só nos três planos da frente: a célula vai de uma têmpora à outra. */
 function faceBand(b: MeshBuilder, low: Ring, high: Ring, { cell, tint }: Skin, rise: number): void {
-  const { x, y, w, surface } = DECALS[cell];
+  const { x, y, w, surface } = cellOf(cell);
   const turns = HEAD_TURNS.slice(0, 4);
   const [bottom, top] = [low, high].map((r) => turns.map((a) => pointOn(r, a)));
   const along = (points: readonly Vector3[]) => {
@@ -306,7 +309,7 @@ function faceBand(b: MeshBuilder, low: Ring, high: Ring, { cell, tint }: Skin, r
 
 /** Pé da bota: peito, lados, ponta e sola, sem a face que o cano esconde. */
 function foot(b: MeshBuilder, { cell, tint }: Skin, side: number): void {
-  const { x, y, surface } = DECALS[cell];
+  const { x, y, surface } = cellOf(cell);
   const paint: Paint = { layer: surfaceLayer(surface), tint };
   const bottom = -SHIN - SOLE;
   const uv = (u: number, v: number): UV => [meters(x + 8) + u, meters(y) + v];
