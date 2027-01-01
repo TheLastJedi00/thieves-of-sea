@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { Cargo } from '../../src/cargo/cargo';
 import { contractAt, cratePay, metersBetween } from '../../src/economy/contracts';
-import { CONTRACT_CRATE, CONTRACT_CRATES, crateFrom, crateId, STOCK_LIMIT, SUPPLIES, supplyOf } from '../../src/economy/prices';
+import { foundAt, isLootTime } from '../../src/economy/loot';
+import { CONTRACT_CRATE, CONTRACT_CRATES, crateFrom, crateId, GOODS, STOCK_LIMIT, SUPPLIES, supplyOf } from '../../src/economy/prices';
 import { fullStock, STOCK_KINDS, type StockKind } from '../../src/items/items';
-import type { MissionReply, MissionRequest, PurchaseReply, PurchaseRequest, SaleReply, SaleRequest } from '../../src/net/api';
-import { mapNodes, MAX_COURSE_SPEED, MISSION_PATTERN, seaTime, shipFrameId, SHIP_SLOTS, type ActiveContract, type ShipId } from '../../src/net/schema';
+import type { ContractReply, MissionReply, MissionRequest, PurchaseReply, PurchaseRequest, SaleReply, SaleRequest } from '../../src/net/api';
+import { findFrom, mapNodes, MAX_COURSE_SPEED, MISSION_PATTERN, seaTime, shipFrameId, SHIP_SLOTS, type ActiveContract, type ShipId } from '../../src/net/schema';
 import { buyerOf, type Buyer } from '../../src/outposts/outposts';
 import { WORLD } from '../../src/player/frames';
 import { brigantine } from '../../src/ships/configs/brigantine';
@@ -20,6 +21,7 @@ import { earn, entry, isRecent, keyFrom, replyOf, walletFrom, walletPath, type C
 import { LETTERS } from './random';
 import type { Services } from './services';
 import { stocksOf } from './stocks';
+import { Treasury } from './treasure';
 import type { Doc, Edit } from './vault';
 
 const HULLS: Readonly<Record<ShipId, ShipConfig>> = { sloop, brigantine, galleon };
@@ -57,9 +59,9 @@ interface Appraisal {
   readonly gold: number;
   readonly since: number;
 }
-/** Um objeto que se vende: o documento de que o valor sai, e a conta. A entrega C junta aqui os achados e os baús. */
-interface Lot {
-  readonly path: string;
+/** Um objeto que se vende: o documento de que o valor sai, se ele depende de um, e a conta. */
+export interface Lot {
+  readonly path: string | null;
   /** Recusa o que esta Feitoria não compra, ou o que não teve tempo de chegar a ela. */
   appraise(doc: Doc | null, now: number): Appraisal;
 }
@@ -73,14 +75,19 @@ function buyerAt(post: unknown): Buyer {
 
 /** O comércio dos postos. Traz o mapa do mundo e o vento: só as rotas dele carregam este arquivo. */
 export class Market {
-  constructor(private readonly services: Pick<Services, 'bank' | 'vault' | 'now'>, private readonly purse: Purse) {}
+  private readonly treasury: Treasury;
 
-  /** Aceita um contrato. O documento da missão se grava por último: com ele, está tudo feito. */
+  constructor(private readonly services: Pick<Services, 'bank' | 'vault' | 'now'>, private readonly purse: Purse) {
+    this.treasury = new Treasury(services);
+  }
+
+  /** Aceita um contrato, ou dá um mapa do tesouro. Do contrato, o documento da missão se grava por último: com ele, está tudo feito. */
   async accept(uid: string, { key, map, post, kind, to }: Unchecked<MissionRequest>): Promise<MissionReply> {
     const { bank, vault, now } = this.services;
     const id = missionId(uid, keyFrom(key));
-    if (kind !== 'contract') throw new Refusal('invalid');
+    if (kind !== 'contract' && kind !== 'map') throw new Refusal('invalid');
     const buyer = buyerAt(post);
+    if (kind === 'map') return this.treasury.accept(await aboard(bank, uid, map), buyer, post as string, key as string, COUNTER_REACH);
     const done = missionFrom(await vault.read(missionPath(id)));
     if (done) return this.replyOf(id, done);
 
@@ -101,11 +108,13 @@ export class Market {
     return this.replyOf(id, mission);
   }
 
-  /** Desiste do contrato. O caixote que outra tripulação já levou fica com ela. De novo, ou num que não é seu, não faz nada. */
+  /** Desiste do contrato, ou do mapa do tesouro. O caixote que outra tripulação já levou fica com ela. De novo, ou num que não é seu, não faz nada. */
   async drop(uid: string, map: unknown, id: string): Promise<void> {
     const { bank, vault } = this.services;
     if (!MISSION_PATTERN.test(id)) throw new Refusal('invalid');
-    const { m, slot, players } = await aboard(bank, uid, map);
+    const who = await aboard(bank, uid, map);
+    const { m, slot, players } = who;
+    await this.treasury.drop(who, id);
     const { changed } = await bank.transact(m.contract(slot), (it) => (it?.id === id ? null : undefined));
     if (!changed) return;
     await vault.write([{ path: missionPath(id), fields: { state: 'dropped' } }]);
@@ -148,7 +157,7 @@ export class Market {
       const { m, seat, slot, players } = who;
       const [cargo, present] = await Promise.all([bank.read(m.cargo(object)), bank.get(m.presences.path), checkNear(bank, who, buyer.counter, COUNTER_REACH, now())]);
       if (cargo?.at.in !== 'hands' || cargo.at.player !== String(seat)) throw new Refusal('not-holding');
-      const found = this.lotOf(object, who, post as string);
+      const found = (await this.lotOf(object, who, buyer, post as string)) ?? (await this.treasury.lotOf(object, who, buyer.counter));
       if (!found) throw new Refusal('worthless');
       lot = found;
       const online = m.presences.read(present);
@@ -162,9 +171,10 @@ export class Market {
     }
 
     const at = now();
-    const reply = await vault.transact<SaleReply | null>([salePath(object), lot.path, ...mates.map(walletPath)], ([sale, doc, ...wallets]) => {
+    const reply = await vault.transact<SaleReply | null>([salePath(object), ...mates.map(walletPath), ...(lot.path ? [lot.path] : [])], ([sale, ...docs]) => {
       if (sale) return { result: before(sale), edits: [] };
-      const { gold, since } = lot.appraise(doc, at);
+      const wallets = docs.slice(0, mates.length);
+      const { gold, since } = lot.appraise(docs[mates.length] ?? null, at);
       const edits: Edit[] = [];
       let own: SaleReply = { object, gold: 0, wallet: replyOf(walletFrom(wallets[0])) };
       mates.forEach((mate, i) => {
@@ -230,7 +240,10 @@ export class Market {
   }
 
   /** O que um volume é, pela identidade dele, ou `null` se não se vende. */
-  private lotOf(object: string, { map, ship }: Aboard, post: string): Lot | null {
+  private async lotOf(object: string, who: Aboard, buyer: Buyer, post: string): Promise<Lot | null> {
+    const { map, ship } = who;
+    const found = findFrom(object);
+    if (found) return this.salvaged(found, who, buyer);
     const crate = crateFrom(object);
     if (!crate || crate.n > CONTRACT_CRATES) return null;
     return {
@@ -249,6 +262,25 @@ export class Market {
     };
   }
 
+  /** Um achado: pela semente do mapa, o que havia naquele ponto naquele ciclo, e quem o registrou enquanto dava. */
+  private async salvaged({ map, spot, cycle }: NonNullable<ReturnType<typeof findFrom>>, { map: here, m }: Aboard, { counter }: Buyer): Promise<Lot | null> {
+    if (map !== here) return null;
+    const { bank } = this.services;
+    const [info, claim] = await Promise.all([bank.read(m.info), bank.read(m.claim(spot))]);
+    if (!info || !claim || claim.cycle < cycle || (claim.cycle === cycle && !isLootTime(spot, cycle, seaTime(claim.at)))) return null;
+    const goods = foundAt(info.seed, spot, cycle);
+    if (!goods) return null;
+    const trip = (Math.hypot(goods.x - counter.x, goods.z - counter.z) / MAX_COURSE_SPEED) * 1000;
+    return {
+      path: null,
+      appraise(_, now) {
+        if (now < claim.at + trip && claim.cycle === cycle) throw new Refusal('too-soon', Math.ceil((claim.at + trip - now) / 1000));
+        // Pego de novo num ciclo mais novo, o ponto esqueceu a hora deste: só se sabe até quando pôde ser pego.
+        return { gold: GOODS[goods.kind].gold, since: claim.cycle === cycle ? claim.at : Math.min(claim.at, now - trip) };
+      },
+    };
+  }
+
   /** Tira do mapa um volume vendido, e da missão dele, o caixote. Sem caixotes, a missão acabou. */
   private async clear(map: string, object: string): Promise<void> {
     const { bank } = this.services;
@@ -258,6 +290,7 @@ export class Market {
     const slot = quests && SHIP_SLOTS.find((n) => m.quests(n).read(quests[n])?.contract?.id === crate.mission);
     await Promise.all([
       bank.patch({ [m.cargo(object).path]: null }),
+      this.treasury.clear(m, object),
       typeof slot === 'number' && bank.transact(m.contract(slot), (it) => {
         if (it?.id !== crate!.mission || !it.crates.includes(crate!.n)) return undefined;
         const crates = it.crates.filter((n) => n !== crate!.n);
@@ -266,7 +299,7 @@ export class Market {
     ]);
   }
 
-  private replyOf(id: string, { from, to, value, dueAt }: MissionDoc): MissionReply {
+  private replyOf(id: string, { from, to, value, dueAt }: MissionDoc): ContractReply {
     return { mission: { id, kind: 'contract', from, to, value, dueAt, crates: Array.from({ length: CONTRACT_CRATES }, (_, i) => i + 1) } };
   }
 }

@@ -16,6 +16,7 @@ import { quadrantAt } from '../world/map';
 import { Captain, idealsOf } from './captain';
 import { isSunk, waterAt } from '../damage/damage';
 import { CargoKeeper } from './cargo-keeper';
+import { SalvageKeeper } from './salvage-keeper';
 import { ClockSync } from './clock-sync';
 import type { Json } from './codec';
 import { isDropped } from './crew-hands';
@@ -27,8 +28,8 @@ import { MateLink } from './mate-link';
 import { MotionSender, sampleOf, type FrameOf } from './motion';
 import type { ShipSlot } from './position';
 import {
-  IDLE_HANDS, mapNodes, reportVitals, restoreVitals, SCHEMA_VERSION, seaTime, settled, SHIP_SLOTS, SHOT_RING, shotId,
-  type ActiveContract, type Hand, type Hands, type MapNodes, type NodeRef, type Player, type Post, type Presences, type ShipId, type ShipInfo, type ShotReport, type Whereabouts,
+  chestSpot, IDLE_HANDS, mapNodes, reportVitals, restoreVitals, SCHEMA_VERSION, seaTime, settled, SHIP_SLOTS, SHOT_RING, shotId,
+  type ActiveContract, type ActiveTreasure, type Hand, type Hands, type MapNodes, type NodeRef, type Player, type Post, type Presences, type ShipId, type ShipInfo, type ShotReport, type Whereabouts,
 } from './schema';
 import type { DamageOffice, EndReason, MateState, Resumed, SelfReport, Session, SessionEvent, SessionStatus, ShipState } from './session';
 import { ShipLink } from './ship-link';
@@ -101,7 +102,7 @@ export async function openSession(options: SessionOptions): Promise<Session> {
       Promise.all(Array.from({ length: SHOT_RING }, (_, i) => load(nodes.shot(seat, i)))),
     ]);
     const resumed: Resumed = { place, item, vitals: vitals && restoreVitals(vitals) };
-    const session = new LiveSession(options, { transport, meter, nodes, player, berth, resumed, seq: Math.max(-1, ...ring.map((shot) => shot?.seq ?? -1)) + 1 });
+    const session = new LiveSession(options, { transport, meter, nodes, player, berth, resumed, seed: info.seed, seq: Math.max(-1, ...ring.map((shot) => shot?.seq ?? -1)) + 1 });
     await session.start();
     return session;
   } catch (error) {
@@ -117,6 +118,7 @@ interface Entry {
   readonly player: Player;
   readonly berth: ShipInfo;
   readonly resumed: Resumed;
+  readonly seed: number;
   /** Sequência do próximo tiro. */
   readonly seq: number;
 }
@@ -144,6 +146,7 @@ class LiveSession implements Session {
   private readonly own: ShipLink;
   private readonly keeper: DamageKeeper;
   readonly cargo: CargoKeeper;
+  readonly salvage: SalvageKeeper;
   /** Tábuas deste jogador que o navio já deu por pregadas, e as que ele ainda não entregou. */
   private nails = 0;
   private owed = 0;
@@ -158,6 +161,7 @@ class LiveSession implements Session {
   private readonly presences: Topic<Presences>;
   private readonly beacon: Topic<number>;
   private readonly deal: Topic<ActiveContract>;
+  private readonly maps: readonly Topic<ActiveTreasure>[];
   private readonly berths: readonly Topic<ShipInfo>[];
   private readonly ownHands: Topic<Hands>;
   private readonly listeners = new Set<(event: SessionEvent) => void>();
@@ -195,7 +199,7 @@ class LiveSession implements Session {
   private viewedAt = -Infinity;
   private viewDue = false;
 
-  constructor(private readonly options: SessionOptions, { transport, meter, nodes, player, berth, resumed, seq }: Entry) {
+  constructor(private readonly options: SessionOptions, { transport, meter, nodes, player, berth, resumed, seed, seq }: Entry) {
     const { deviceNow, modelOf, seabed, alone = false } = options;
     const sea = options.sea ?? (() => LIVE_SEA);
     [this.transport, this.meter, this.nodes, this.resumed, this.seq, this.alone] = [transport, meter, nodes, resumed, seq, alone];
@@ -221,6 +225,7 @@ class LiveSession implements Session {
       responsible: () => this.responsible,
       present: () => new Set(this.presences.value?.keys()),
     });
+    this.salvage = new SalvageKeeper(this.wire, transport, nodes, seed, { uid: options.uid, seat: this.seat, online: () => this.online });
     this.item = resumed.item;
     this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, alone ? options.fireOutAt : () => this.own.flooded?.fireOutAt ?? Infinity);
     this.lease = new LeaseKeeper(transport, nodes.lease(this.slot), this.seat, () => this.clock.serverNow);
@@ -247,6 +252,7 @@ class LiveSession implements Session {
     this.players = new Topic(this.wire, nodes.players, { changed: () => this.enroll() });
     this.beacon = new Topic(this.wire, nodes.beacon);
     this.deal = new Topic(this.wire, nodes.contract(this.slot));
+    this.maps = SHIP_SLOTS.map((slot) => new Topic(this.wire, nodes.treasure(slot)));
     this.berths = SHIP_SLOTS.map((slot) => new Topic(this.wire, nodes.ship(slot), { changed: (info) => this.moor(slot, info) }));
     this.ownHands = new Topic(this.wire, nodes.hands(this.seat));
   }
@@ -256,7 +262,7 @@ class LiveSession implements Session {
     await this.join();
     // Sozinho, a hora é a do aparelho.
     if (!this.alone) await this.clock.start();
-    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands, ...(this.alone ? [] : [this.cargo.topic, this.deal])];
+    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands, ...(this.alone ? [] : [this.cargo.topic, this.salvage.topic, this.deal, ...this.maps])];
     for (const topic of topics) topic.listen(true);
     await Promise.all(topics.map((it) => it.ready));
     await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
@@ -299,6 +305,10 @@ class LiveSession implements Session {
 
   get contract(): ActiveContract | null {
     return this.deal.value;
+  }
+
+  get treasures(): readonly (ActiveTreasure | null)[] {
+    return this.maps.map(({ value }) => (value && this.salvage.takenIn(chestSpot(value.id)) === null ? value : null));
   }
 
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe {
@@ -537,7 +547,7 @@ class LiveSession implements Session {
     this.lease.close();
     for (const link of [...this.links.values(), ...this.crew.values()]) link.close();
     for (const exit of this.exits.values()) exit.listen(false);
-    for (const topic of [this.presences, this.players, this.beacon, this.ownHands, this.cargo.topic, ...this.berths]) topic.listen(false);
+    for (const topic of [this.presences, this.players, this.beacon, this.ownHands, this.cargo.topic, this.salvage.topic, this.deal, ...this.maps, ...this.berths]) topic.listen(false);
     this.transport.close();
     this.emit({ kind: 'status', status: 'ended' });
     this.emit({ kind: 'ended', reason });
@@ -724,7 +734,9 @@ class LiveSession implements Session {
   /** Solta o que não dá mais para segurar. */
   private letGo({ body, ship, vitals }: SelfReport): void {
     const { work, dropAnchor } = this.hands;
-    if (work && (body.running || body.mode !== 'walk' || ship !== this.slot || vitals.death || !this.canWork)) this.work(null);
+    // Só se cava em terra, e o resto é do próprio navio.
+    const place = work?.post === 'dig' ? null : this.slot;
+    if (work && (body.running || body.mode !== 'walk' || ship !== place || vitals.death || !this.canWork)) this.work(null);
     if (dropAnchor && (this.t >= this.droppedAt + DROP_PATIENCE || isDropped(this.own.parts.controls, this.t))) this.hands = { ...this.hands, dropAnchor: false };
   }
 

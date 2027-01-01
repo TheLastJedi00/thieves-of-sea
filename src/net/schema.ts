@@ -10,8 +10,9 @@ import type { Yard } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import { atRest, type Work } from '../controls/work';
 import { MEMORY, type BlowSource, type Hole, type MastDamage, type ShipDamage } from '../damage/damage';
+import type { Chest } from '../economy/treasure';
 import type { Stove } from '../items/galley';
-import { AMMO, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type Item, type Meat, type Plank, type StockKind } from '../items/items';
+import { AMMO, DIG_KINDS, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type DigTool, type Item, type Meat, type Plank, type StockKind } from '../items/items';
 import type { DamageCause } from '../player/damage';
 import { WORLD, type FrameId } from '../player/frames';
 import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/vitals';
@@ -90,9 +91,10 @@ const ammo: Codec<Ammo> = as(tuple(oneOf(AMMO), nullable(time)), ([kind, litAt])
 const plank: Codec<Plank> = as(tuple(oneOf(['plank'] as const)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
 /** Vazio, só o nome. */
 const bucket: Codec<Bucket> = as(tuple(oneOf(['bucket'] as const), nullable(share)), ([kind, water]) => ({ kind, water: water ?? 0 }), ({ kind, water }) => [kind, water || null] as const);
+const digTool: Codec<DigTool> = as(tuple(oneOf(DIG_KINDS)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
 const item: Codec<Item> = {
-  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : bucket.write(value)),
-  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw),
+  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : value.kind === 'bucket' ? bucket.write(value) : digTool.write(value)),
+  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw) ?? digTool.read(raw),
 };
 
 /** O que só enfeita: estranho, vale como ausente, e não esconde o resto do nó. */
@@ -100,8 +102,8 @@ const extra = <T>(codec: Codec<T>): Codec<T | null> => ({ write: (value) => (val
 
 // O que cada jogador diz de si.
 
-/** O que as mãos operam. Os quatro últimos são da spec 018. */
-export const HAND_POSTS = ['sail', 'brace', 'capstan', 'helm', 'hole', 'stump', 'yard', 'helmMend'] as const;
+/** O que as mãos operam. De `hole` a `helmMend`, consertos. `dig` é cavar em terra: o lugar na ilha, ou `NOWHERE`. */
+export const HAND_POSTS = ['sail', 'brace', 'capstan', 'helm', 'hole', 'stump', 'yard', 'helmMend', 'dig'] as const;
 export interface Hand {
   readonly post: (typeof HAND_POSTS)[number];
   readonly index: number;
@@ -416,15 +418,47 @@ export interface ActiveContract {
   /** Números dos caixotes que ainda não foram vendidos. */
   readonly crates: readonly number[];
 }
-/** As missões de um navio. O mapa do tesouro chega com a entrega C da 019. */
+/** O mapa do tesouro que uma tripulação pegou. Acaba com o baú desenterrado, também antes de a API o apagar. */
+export interface ActiveTreasure {
+  readonly id: string;
+  /** Id do posto que o deu: dele e da identidade saem o lugar e a pista (`economy/treasure.ts`). */
+  readonly from: string;
+  readonly chest: Chest;
+  /** Id da ilha, e a posição em `digSpotsOf`. */
+  readonly island: string;
+  readonly dig: number;
+}
+/** As missões de um navio. */
 export interface Quests {
   readonly contract: ActiveContract | null;
+  readonly map: ActiveTreasure | null;
 }
 const contract: Codec<ActiveContract> = as(
   fields({ i: text(MISSION_PATTERN), f: text(HARBOR_PATTERN), t: text(HARBOR_PATTERN), v: int(1, 1e5), d: time, l: list(int(1, 9), 9) }),
   ({ i, f, t, v, d, l }) => ({ id: i, from: f, to: t, value: v, dueAt: d, crates: l }),
   ({ id, from, to, value, dueAt, crates }) => ({ i: id, f: from, t: to, v: value, d: dueAt, l: crates }),
 );
+const CHESTS = ['chestPlain', 'chestIron', 'chestCrown'] as const satisfies readonly Chest[];
+const treasure: Codec<ActiveTreasure> = as(
+  fields({ i: text(MISSION_PATTERN), f: text(HARBOR_PATTERN), b: oneOf(CHESTS), l: text(HARBOR_PATTERN), c: int(0, MAX_INDEX) }),
+  ({ i, f, b, l, c }) => ({ id: i, from: f, chest: b, island: l, dig: c }),
+  ({ id, from, chest, island, dig }) => ({ i: id, f: from, b: chest, l: island, c: dig }),
+);
+
+/** Quem ficou com o que havia num ponto de achado, ou com um baú enterrado. */
+export interface Claim {
+  /** O ciclo do ponto. Um baú só tem o 0. */
+  readonly cycle: number;
+  readonly uid: string;
+  /** Hora do servidor, em milissegundos. */
+  readonly at: number;
+}
+const claim: Codec<Claim> = as(fields({ c: int(0, 1e7), u: uid, at: serverTime }), ({ c, u, at }) => ({ cycle: c, uid: u, at }), (it) => ({ c: it.cycle, u: it.uid, at: it.at }));
+/** Até quando quem ficou com um achado pode pôr o volume no mapa, em milissegundos: a conexão pode cair entre as duas gravações. */
+export const CLAIM_TIME = 60_000;
+/** Um ponto que não passa na leitura não esconde os outros. */
+const readClaims = (raw: unknown): ReadonlyMap<string, Claim> =>
+  new Map(typeof raw === 'object' && raw !== null ? Object.entries(raw).flatMap(([key, value]) => { const it = claim.read(value); return it ? [[key, it] as const] : []; }) : []);
 
 /** Pedidos de uma conta no minuto que começou em `since`. */
 export interface Quota {
@@ -538,18 +572,30 @@ export function mapNodes(id: string) {
     /** Toda a carga do mapa, para escutar. */
     cargoes: { path: at('g'), read: readCargoes },
 
-    /** As missões do navio, e o contrato dele. Só a API as escreve. */
-    quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract) })),
+    /** As missões do navio: o contrato e o mapa do tesouro dele. Só a API as escreve. */
+    quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract), map: nullable(treasure) })),
     contract: (n: ShipSlot) => node(at('k', n, 'contract'), contract),
+    treasure: (n: ShipSlot) => node(at('k', n, 'map'), treasure),
 
-    // Reservado: o conteúdo e as regras chegam com a entrega C da 019.
-    find: (spot: string) => at('x', keyOf(spot)),
+    /** Quem ficou com um achado (`papagaio-rei.gruta.1`, `mar.3`) ou com um baú (`chestSpot`). */
+    claim: (spot: string) => node(at('x', keyOf(spot)), claim),
+    /** Todos, pela chave do ponto, para escutar. */
+    claims: { path: at('x'), read: readClaims },
   } as const;
 }
 export type MapNodes = ReturnType<typeof mapNodes>;
 
 /** O RTDB não aceita ponto em chave: `papagaio-rei.gruta.1` vira `papagaio-rei_gruta_1`. */
 export const keyOf = (name: string): string => name.replaceAll('.', '_');
+/** A identidade do volume que sai de um ponto num ciclo, e o contrário, ou `null` se o volume é outra coisa. */
+export const findId = (map: string, spot: string, cycle: number): string => `${map}:${keyOf(spot)}:${cycle}`;
+export function findFrom(id: string): { readonly map: string; readonly spot: string; readonly cycle: number } | null {
+  const parts = /^([A-Za-z0-9]{6}):([a-z0-9-]+(?:_[a-z0-9-]+)+):(0|[1-9][0-9]{0,6})$/.exec(id);
+  return parts && { map: parts[1], spot: parts[2].replaceAll('_', '.'), cycle: Number(parts[3]) };
+}
+/** O ponto que registra quem desenterrou o baú de uma missão: nenhuma ilha tem este nome. */
+const CHEST_SPOT = 'bau.';
+export const chestSpot = (mission: string): string => CHEST_SPOT + mission;
 
 /** Limites que as regras do banco repetem. */
 export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, maxHoles: MAX_HOLES, itemKinds: STOCK_KINDS } as const;

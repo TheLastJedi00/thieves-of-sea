@@ -15,6 +15,7 @@ import { ISLANDS } from '../world/islands';
 import { harborOf } from '../world/places';
 import type { Json } from './codec';
 import {
+  findFrom, findId,
   CODE_ALPHABET, CREW_SIZE, IDLE_HANDS, isHeld, isTimely, keyOf, LEASE_TIME, mapNodes, MAX_PLAYERS, messageBytes, reportVitals, restoreVitals, ROOT, seaTime, serverMs, settled, SHOT_RING, shotId,
   type DamageReport, type NodeRef, type ShotReport,
 } from './schema';
@@ -60,7 +61,7 @@ const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: read
   ['saída', m.leftAt(0), [SERVER]],
   ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
   ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }, { work: null, dropAnchor: false, buckets: -0.125 }]],
-  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }]],
+  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }]],
   ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
   ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],
   ['concessão', m.lease(0), [{ seat: 0, at: SERVER }]],
@@ -160,8 +161,13 @@ describe('esquema', () => {
   it('o contrato do navio', () => {
     const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: NOW + 900, crates: [1, 2] };
     expect(trip(m.contract(1), contract)).toEqual(contract);
-    expect(trip(m.quests(1), { contract })).toEqual({ contract });
-    expect(m.quests(1).read(null)).toEqual({ contract: null });
+    const map = { id: 'ABCdef123456', from: 'porto-do-meio', chest: 'chestIron', island: 'papagaio-rei', dig: 3 } as const;
+    expect(trip(m.treasure(1), map)).toEqual(map);
+    expect(m.treasure(1).read({ ...(m.treasure(1).write(map) as object), b: 'crate' })).toBeNull();
+    expect(messageBytes(m.treasure(1).path, m.treasure(1).write(map))).toBeLessThanOrEqual(200);
+    expect(trip(m.quests(1), { contract, map })).toEqual({ contract, map });
+    expect(m.quests(1).read({ contract: m.contract(1).write(contract) })).toEqual({ contract, map: null });
+    expect(m.quests(1).read(null)).toEqual({ contract: null, map: null });
     expect(m.contract(1).path).toBe(`${m.quests(1).path}/contract`);
     expect(m.contract(1).read({ ...(m.contract(1).write(contract) as object), i: 'x' })).toBeNull();
     expect(messageBytes(m.contract(1).path, m.contract(1).write(contract))).toBeLessThanOrEqual(300);
@@ -169,9 +175,27 @@ describe('esquema', () => {
 
   it('os nós das specs têm o nome combinado', () => {
     expect([m.damage(0).path, m.cargo('a').path, m.quests(1).path]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1']);
-    expect(m.find('papagaio-rei.gruta.1')).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
+    expect(m.claim('papagaio-rei.gruta.1').path).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
     const finds = ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`));
     expect(new Set(finds.map(keyOf)).size).toBe(finds.length);
+  });
+
+  it('a identidade de um achado diz de onde ele veio, e cabe no que as regras aceitam', () => {
+    const spots = [...ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`)), 'mar.12'];
+    for (const spot of spots) {
+      const id = findId('aB3dE9', spot, 10_764);
+      expect(id).toMatch(/^[A-Za-z0-9_:-]{1,80}$/);
+      expect(findFrom(id)).toEqual({ map: 'aB3dE9', spot, cycle: 10_764 });
+      expect(keyOf(spot)).toMatch(/^[A-Za-z0-9_-]{1,60}$/);
+    }
+    for (const id of ['abcdefghijkl:1', 'abcdefghijkl:bau', 'arca', 'aB3dE9:mar_1:01', 'aB3dE9:mar_1:1.5', 'aB3dE9:mar.1:1', 'aB3dE9:mar:1']) expect(findFrom(id), id).toBeNull();
+  });
+
+  it('quem ficou com um achado', () => {
+    const claim = { cycle: 10_764, uid: 'x'.repeat(28), at: serverMs(NOW) };
+    expect(trip(m.claim('mar.3'), claim)).toEqual(claim);
+    expect([...m.claims.read({ mar_3: m.claim('mar.3').write(claim), mar_4: 'x' })]).toEqual([['mar_3', claim]]);
+    expect(messageBytes(m.claim('papagaio-rei.gruta.1').path, m.claim('mar.3').write(claim))).toBeLessThanOrEqual(190);
   });
 
   it('o dano guarda todos os furos e mastros de qualquer navio, e a carga, todos os lugares', () => {

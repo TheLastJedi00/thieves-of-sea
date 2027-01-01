@@ -5,7 +5,7 @@ import type { BodyMode } from '../player/frames';
 import { stepHold, type HoldTask, type StationRef } from '../player/hold-task';
 import type { Station } from '../player/targeting';
 import { donenessOf, EMPTY_STOVE, HEALING, meatLabel, type Stove } from './galley';
-import { AMMO, freshItem, fullStock, isAmmo, isLit, isMeat, MEATS, type ChestKind, type Item, type ItemKind, type Meat, type Stock, type StockConfig, type StockKind } from './items';
+import { AMMO, freshItem, fullStock, isAmmo, isDigTool, isLit, isMeat, MEATS, type ChestKind, type Item, type ItemKind, type Meat, type Stock, type StockConfig, type StockKind } from './items';
 import { fulfil, receive, refusal, type GearOrder } from './orders';
 import { handsNeeded, mainDeed, sideDeed, type Deed, type Readiness, type TargetState } from './rules';
 
@@ -43,6 +43,10 @@ export interface Fitness extends Readiness {
   readonly doused?: boolean;
   /** Baldes nos ganchos do navio. */
   readonly buckets?: number;
+  /** Pás no suporte. */
+  readonly shovels?: number;
+  /** A tripulação tem um mapa do tesouro. */
+  readonly charted?: boolean;
 }
 
 /** O que chega às mãos neste quadro. */
@@ -65,6 +69,8 @@ export type GearEvent =
   | { readonly kind: 'sunk'; readonly item: Item; readonly t: number }
   /** Quem morreu largou o item: ele cai dali, sem impulso, com as regras do arremesso. */
   | { readonly kind: 'dropped'; readonly item: Item; readonly t: number }
+  /** O mapa do tesouro se abre na tela. */
+  | { readonly kind: 'read' }
   /** A bomba explodiu na mão. */
   | { readonly kind: 'handBurst'; readonly t: number }
   | { readonly kind: 'cannon'; readonly gun: number; readonly outcome: Outcome };
@@ -77,7 +83,7 @@ export interface MenuEntry {
   readonly pick: StockKind | number;
 }
 
-export const ITEM_NAMES: Readonly<Record<ItemKind, string>> = { pork: 'Porco cru', chicken: 'Frango cru', fish: 'Peixe cru', snake: 'Cobra crua', ball: 'Bala de canhão', bomb: 'Bomba', plank: 'Tábua', bucket: 'Balde vazio' };
+export const ITEM_NAMES: Readonly<Record<ItemKind, string>> = { pork: 'Porco cru', chicken: 'Frango cru', fish: 'Peixe cru', snake: 'Cobra crua', ball: 'Bala de canhão', bomb: 'Bomba', plank: 'Tábua', bucket: 'Balde vazio', shovel: 'Pá', map: 'Mapa do tesouro' };
 
 export function itemLabel(item: Item): string {
   if (isMeat(item)) return meatLabel(item);
@@ -95,10 +101,11 @@ export const menuOf = (stock: Stock, chest: ChestKind): MenuEntry[] => [
 
 const chestKind = (target: Target): ChestKind | null => (target?.kind === 'foodChest' ? 'food' : target?.kind === 'ammoChest' ? 'ammo' : null);
 
-export function targetState(gear: Gear, target: Target, t: number, buckets = 0): TargetState | null {
+export function targetState(gear: Gear, target: Target, t: number, { buckets = 0, shovels = 0, charted = false }: Fitness = {}): TargetState | null {
   if (!target) return null;
   if (target.broken) return { kind: target.kind, broken: !target.idle };
   if (target.kind === 'bucketHook') return { kind: 'bucketHook', filled: buckets > 0 };
+  if (target.kind === 'shovelRack') return { kind: 'shovelRack', filled: shovels > 0, charted };
   if (target.kind === 'stove') return { kind: 'stove', filled: gear.stove.meat !== null };
   if (target.kind !== 'cannon') return { kind: target.kind };
   const cannon = gear.cannons[target.index];
@@ -123,8 +130,8 @@ export function letGoGun(gear: Gear, grip: Grip, traverse: number, t: number): {
 /** Baldes nos ganchos: os `total` do navio menos os que a tripulação tem nas mãos. É só uma conta: não há o que se perder. */
 export const bucketsLeft = (total: number, hands: readonly (Item | null)[]): number => Math.max(total - hands.filter((item) => item?.kind === 'bucket').length, 0);
 
-/** O que cai da mão de quem morre. O balde não: ele volta ao gancho. */
-export const droppedBy = ({ item }: Grip): Item | null => (item?.kind === 'bucket' ? null : item);
+/** O que cai da mão de quem morre. O balde, a pá e o mapa não: eles voltam ao seu lugar. */
+export const droppedBy = ({ item }: Grip): Item | null => (item && (item.kind === 'bucket' || isDigTool(item)) ? null : item);
 
 /** Quem morre em `t` larga tudo: o item cai, e o canhão fica apontado para onde estava. */
 export function dropAll(gear: Gear, grip: Grip, traverse: number, t: number): { gear: Gear; grip: Grip; events: GearEvent[] } {
@@ -175,7 +182,7 @@ export interface Asked {
 
 /** Lê os botões com o que há na mão e na mira. Não muda o navio: diz o que lhe pedir. */
 export function askGear(gear: Gear, before: Grip, input: CrewInput, t: number): Asked {
-  const { target, actions, move, pick, scroll, mode, buckets } = input;
+  const { target, actions, move, pick, scroll, mode } = input;
   const settled = settleHand(before, t);
   let { grip } = settled;
   const { events } = settled;
@@ -215,7 +222,7 @@ export function askGear(gear: Gear, before: Grip, input: CrewInput, t: number): 
 
   const { gun, item } = grip;
   const at: Target = gun === null ? target : { kind: 'cannon', index: gun };
-  const state = targetState(gear, at, t, buckets);
+  const state = targetState(gear, at, t, input);
   const aiming: Asked = { ...only(grip), aim: gun === null ? null : { gun, yaw: direction(move.x), pitch: direction(move.y) } };
   /** Dá ao navio o que está na mão. */
   const give = (order: GearOrder): Asked => ({ ...aiming, grip: { ...grip, item: null }, order });
@@ -226,9 +233,12 @@ export function askGear(gear: Gear, before: Grip, input: CrewInput, t: number): 
         return { ...aiming, grip: { ...grip, menu: { chest: chestKind(at)!, index: 0 } } };
       case 'take':
         if (at!.kind === 'planks') return { ...aiming, order: { kind: 'take', item: 'plank' } };
-        return { ...aiming, grip: { ...grip, item: freshItem('bucket') } };
+        return { ...aiming, grip: { ...grip, item: freshItem(at!.kind === 'shovelRack' ? 'shovel' : 'bucket') } };
+      case 'read':
+        events.push({ kind: 'read' });
+        break;
       case 'store':
-        if (at!.kind === 'bucketHook') return { ...aiming, grip: { ...grip, item: null } };
+        if (at!.kind === 'bucketHook' || at!.kind === 'shovelRack') return { ...aiming, grip: { ...grip, item: null } };
         return give({ kind: 'store', item: item!, chest: chestKind(at) ?? 'planks' });
       case 'cook':
         return give({ kind: 'cook', item: item! });
@@ -240,7 +250,15 @@ export function askGear(gear: Gear, before: Grip, input: CrewInput, t: number): 
         return gun === null ? { ...aiming, grip: { ...grip, gun: at!.index } } : { ...aiming, grip: { ...grip, gun: null }, aim: { gun, yaw: 0, pitch: 0 } };
     }
   } else if (side) {
-    switch (sideDeed(item, state)) {
+    switch (sideDeed(item, state, input)) {
+      case 'unroll':
+        return { ...aiming, grip: { ...grip, item: freshItem('map') } };
+      case 'read':
+        events.push({ kind: 'read' });
+        break;
+      case 'putAway':
+        if (gun !== null) break;
+        return { ...aiming, grip: { ...grip, item: null } };
       case 'lightFuse':
         return { ...aiming, order: { kind: 'light', gun: at!.index } };
       case 'lightBomb':
@@ -278,27 +296,28 @@ const eatOffer = (meat: Meat): Offer => ({ label: `Comer (+${HEALING[donenessOf(
 /** Aviso do que as mãos podem fazer, ou `null` se quem responde é o posto do navio (`promptFor`). */
 export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, fit: Fitness = {}): Prompt | null {
   const { item, gun, menu } = grip;
-  const { mode, doused, buckets = 0 } = fit;
+  const { mode, doused, buckets = 0, shovels = 0 } = fit;
   if (mode === 'ladder') return null;
   if (mode && isAfloat(mode)) return item && { title: itemLabel(item), interactAlt: offer('Soltar') };
   if (menu) return { title: menu.chest === 'food' ? 'Baú de mantimentos' : 'Caixa de munição', interact: offer('Pegar'), interactAlt: offer('Fechar') };
   const at: Target = gun === null ? target : { kind: 'cannon', index: gun };
   if (at?.idle) return { title: at.broken! };
-  const state = targetState(gear, at, t, buckets);
-  const [main, side] = [mainDeed(item, state, fit), sideDeed(item, state)];
+  const state = targetState(gear, at, t, fit);
+  const [main, side] = [mainDeed(item, state, fit), sideDeed(item, state, fit)];
   if (main === 'operate' || (side === 'operate' && !item)) return null;
   const verbs: Partial<Record<NonNullable<Deed>, string>> = {
     open: 'Abrir', store: 'Guardar', cook: 'Assar', takeOut: 'Tirar', load: 'Carregar', man: gun === null ? 'Assumir' : 'Largar',
     lightFuse: 'Acender o pavio', lightBomb: 'Acender a bomba', throw: 'Arremessar', take: 'Pegar', mend: 'Pregar', fill: 'Encher', pour: 'Despejar',
+    read: 'Abrir o mapa', unroll: 'Pegar o mapa', putAway: item?.kind === 'map' ? 'Guardar' : 'Largar',
   };
-  const sideVerb = side && (side !== 'throw' || gun === null) ? verbs[side] : undefined;
+  const sideVerb = side && ((side !== 'throw' && side !== 'putAway') || gun === null) ? verbs[side] : undefined;
   // Encher e despejar são do balde, e não do que estiver na mira.
-  const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, item, t, doused, buckets);
+  const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, item, t, doused, buckets, shovels);
   if (!title) return null;
   return { title, ...(main === 'eat' ? { interact: eatOffer(item as Meat) } : main && verbs[main] ? { interact: { label: verbs[main], hold: main === 'mend' } } : {}), ...(sideVerb ? { interactAlt: offer(sideVerb) } : {}) };
 }
 
-function titleOf(gear: Gear, target: Target, item: Item | null, t: number, doused = false, buckets = 0): string | null {
+function titleOf(gear: Gear, target: Target, item: Item | null, t: number, doused = false, buckets = 0, shovels = 0): string | null {
   const held = item && itemLabel(item);
   // Sem a tábua, o que se opera segue com o seu nome.
   if (target?.broken && (item?.kind === 'plank' || target.kind === 'hole' || target.kind === 'stump')) return target.broken;
@@ -313,6 +332,8 @@ function titleOf(gear: Gear, target: Target, item: Item | null, t: number, douse
       return `Tábuas · ${gear.stock.fresh.plank}`;
     case 'bucketHook':
       return `Baldes · ${buckets}`;
+    case 'shovelRack':
+      return `Pás · ${shovels}`;
     case 'cannon':
       return `Canhão · ${cannonLabel(gear.cannons[target.index], t)}`;
     case 'sail':

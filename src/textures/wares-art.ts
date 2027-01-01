@@ -1,7 +1,10 @@
 import { PALETTE } from './palette';
 import { hex, mixRGB, organicField, shiftRGB, type Material, type PixelArt, type Rect, type Rng } from './pixel-art';
+import { block, lump, stroke } from './relief-art';
 import { quantize } from './structure-art';
 import { SURFACES, surfaceLayer, type DecalDef, type SurfaceDef } from './surfaces';
+import { repaint } from './surface-textures';
+import { drawTreasures } from './treasure-art';
 
 /** Recortes da camada `wares`, das placas e das mercadorias dos postos. Ficam aqui, e não em `DECALS`, porque só se baixam com ela. */
 export const WARES_DECALS = {
@@ -17,9 +20,6 @@ export const WARES_DECALS = {
   dyerGoods: { surface: 'wares', x: 84, y: 32, w: 42, h: 40 },
 } as const satisfies Record<string, DecalDef>;
 
-/** O lugar dos baús de tesouro, da pá e do mapa, que a entrega C vai desenhar. Até lá, fica vazio. */
-export const WARES_RESERVED: Rect = { x: 0, y: 72, w: 128, h: 56 };
-
 const tone = (shadow: string, base: string, light: string): Material => ({ shadow: hex(shadow), base: hex(base), light: hex(light) });
 const SIGNS = { buyer: tone('#10231c', '#2c5a44', '#5f9a78'), grocer: tone('#331110', '#8a3026', '#cf6a48'), dyer: tone('#111c33', '#2d4f83', '#6b9ac4') };
 const CLAY = tone('#3a1c12', '#a65a36', '#e0a070');
@@ -27,30 +27,6 @@ const GREEN = tone('#16291c', '#4b7a4a', '#a5c17a');
 const INDIGO = tone('#141a33', '#3b4c86', '#8ea2d0');
 const CRIMSON = tone('#33101a', '#96303c', '#dc7a74');
 const OCHRE = tone('#3f270e', '#c08a35', '#f0cf7c');
-
-/** Forma arredondada com a luz no alto, à esquerda. `ry` achata, e `flat` corta o pé. */
-function lump(art: PixelArt, cx: number, cy: number, rx: number, ry: number, ramp: Material, lift = 0.8, flat = -Infinity): void {
-  for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
-    for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-      const [dx, dy] = [(x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry];
-      const r = Math.hypot(dx, dy);
-      if (r > 1 || y < flat) continue;
-      art.pixel(x, y, { color: shiftRGB(ramp.base, quantize((dy - dx) * 0.42 - r * r * 0.3), ramp), height: lift - r * r * 0.35 });
-    }
-  }
-}
-
-/** Caixa de quinas chanfradas. */
-function block(art: PixelArt, x: number, y: number, w: number, h: number, ramp: Material, lift = 0.8): void {
-  art.rect(x, y, w, h, { color: ramp.base, height: lift });
-  art.bevel(x, y, w, h, w > 4 && h > 4 ? [lift - 0.3, lift] : [lift], ramp, 0.5);
-}
-
-/** Traço grosso de um ponto a outro. */
-function stroke(art: PixelArt, x0: number, y0: number, x1: number, y1: number, width: number, ramp: Material, lift = 0.95): void {
-  const steps = 2 * Math.ceil(Math.hypot(x1 - x0, y1 - y0));
-  for (let k = 0; k <= steps; k++) lump(art, x0 + ((x1 - x0) * k) / steps, y0 + ((y1 - y0) * k) / steps, width / 2, width / 2, ramp, lift);
-}
 
 /** Escudo redondo pintado, de aro dourado. */
 function shield(art: PixelArt, { x, y }: Rect, ramp: Material): void {
@@ -169,7 +145,15 @@ function drawWares(art: PixelArt, rng: Rng): void {
   drawSigns(art);
   drawCoals(art, rng, WARES_DECALS.coals);
   drawGoods(art, rng);
+  drawTreasures(art, rng);
 }
 
-/** A camada `wares` pintada. Baixa-se com os postos: `repaint` a põe no lugar da lisa. */
+/** A camada `wares` pintada: placas, mercadorias e tesouros. */
 export const WARES: SurfaceDef = { ...SURFACES[surfaceLayer('wares')], draw: drawWares };
+
+let painted = false;
+/** Põe a camada no lugar da lisa, uma vez: quem chegar antes, os postos ou a carga, a pinta. */
+export function paintWares(): void {
+  if (!painted) repaint(WARES);
+  painted = true;
+}

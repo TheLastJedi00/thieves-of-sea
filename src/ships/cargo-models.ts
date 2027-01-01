@@ -2,6 +2,7 @@ import { Vector3, type BufferGeometry } from 'three';
 import { MeshBuilder, SURFACE_AO_ATTRIBUTE, v3, type UV } from '../core/mesh-builder';
 import { decalPaint, decalUvs, propBox } from './parts/props';
 import { paint, PAINTS } from './paints';
+import { TREASURE_HULLS, TREASURE_MODELS } from './treasure-models';
 
 /** Triângulos de um volume de perto, e da caixa simples que ele é de longe. */
 export const NEAR_TRIANGLES = 150;
@@ -14,11 +15,15 @@ interface CargoModel {
 }
 
 const SEA_GREEN = paint('deck', '#5f9088');
-/** Os modelos, com o centro da base na origem. A spec 019 acrescenta os dos tipos dela. */
+/** Os modelos, com o centro da base na origem. */
 const MODELS: Readonly<Record<string, CargoModel>> = {
   crate: { near: (b) => crate(b), far: plainCrate },
   // O das entregas: tábuas escuras com ripas claras e o lacre de cera, que se reconhecem de longe.
   contract: { near: sealedCrate, far: (b) => propBox(b, v3(0, 0, 0), CRATE, { top: SEA_GREEN, front: SEA_GREEN, sides: SEA_GREEN }, v3(0, 0, 1)) },
+  ...Object.fromEntries(Object.entries(TREASURE_MODELS).map(([kind, near]) => {
+    const [x, y, z, skin] = TREASURE_HULLS[kind as keyof typeof TREASURE_HULLS];
+    return [kind, { near, far: (b: MeshBuilder) => propBox(b, v3(0, 0, 0), { x, y, z }, { top: skin, front: skin, sides: skin }, v3(0, 0, 1)) }];
+  })),
 };
 
 const CRATE = { x: 0.64, y: 0.56, z: 0.64 } as const;
@@ -41,8 +46,11 @@ export function cargoGeometry(kind: string, detail: CargoDetail): BufferGeometry
   return geometry;
 }
 
-/** Escurece o pé do volume: sem sombra própria, é o que o assenta no chão. */
+/** Põe o meio da base na origem e escurece o pé do volume: sem sombra própria, é o que o assenta no chão. */
 function grounded(geometry: BufferGeometry): BufferGeometry {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox!;
+  geometry.translate(-(min.x + max.x) / 2, 0, -(min.z + max.z) / 2);
   const [position, ao] = [geometry.getAttribute('position'), geometry.getAttribute(SURFACE_AO_ATTRIBUTE)];
   for (let i = 0; i < position.count; i++) ao.setX(i, Math.min(0.55 + position.getY(i) * 1.6, 1));
   return geometry;

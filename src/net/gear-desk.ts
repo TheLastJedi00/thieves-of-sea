@@ -2,7 +2,7 @@ import { IDLE_CANNON, lightFuse, load } from '../combat/cannon';
 import { toggleMarker, type MarkerOutcome } from '../controls/chart-markers';
 import type { ChartView } from '../controls/chart';
 import { cook, EMPTY_STOVE, rest, takeOut } from '../items/galley';
-import { freshItem, fullStock, isAmmo, isLit, isMeat, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
+import { freshItem, fullStock, isAmmo, isDigTool, isLit, isMeat, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
 import { refusal, type GearOrder, type GearReply } from '../items/orders';
 import type { ShipSlot } from './position';
 import { LIMITS, settled, type MapNodes, type NodeRef, type Post } from './schema';
@@ -66,7 +66,7 @@ export class GearDesk {
       }
       case 'store': {
         const { item } = order;
-        if (isLit(item) || item.kind === 'bucket') return undefined;
+        if (isLit(item) || item.kind === 'bucket' || isDigTool(item)) return undefined;
         if (isMeat(item) && item.cooked > 0) return given(await this.change(nodes.cooked(slot), (list) => ((list?.length ?? 0) < LIMITS.maxCooked ? [...(list ?? []), item] : undefined)));
         return given(await this.change(nodes.stock(slot, item.kind), (count) => ((count ?? this.full[item.kind]) < LIMITS.maxStock ? (count ?? this.full[item.kind]) + 1 : undefined)));
       }

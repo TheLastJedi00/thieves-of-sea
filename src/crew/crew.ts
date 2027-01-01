@@ -4,13 +4,14 @@ import { hullSight } from '../atmosphere/sight';
 import { mod, smoothstep } from '../core/math';
 import { MeshBuilder } from '../core/mesh-builder';
 import { browning } from '../items/galley';
-import { isLit, isMeat, ITEM_KINDS, type ItemKind } from '../items/items';
+import { DIG_KINDS, isLit, isMeat, ITEM_KINDS, type ItemKind } from '../items/items';
 import type { ShipSlot } from '../net/position';
 import { CREW_SIZE, SHIP_SLOTS } from '../net/names';
 import type { MateState } from '../net/session';
 import type { Ladder } from '../player/ladder';
 import type { Vec3 } from '../player/nav';
 import type { ShipUserData } from '../ships/build-ship';
+import { buildShovel, buildTreasureMap } from '../ships/treasure-models';
 import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
 import { lampAt } from '../ships/lamp-at';
 import type { zoneOf } from '../ships/lamp-zones';
@@ -111,7 +112,9 @@ const bodyOf = (ship: ShipSlot, seat: number, detail: Detail, outfit = 0) => tem
 const itemOf = (kind: ItemKind) =>
   template(kind, () => {
     const b = new MeshBuilder();
-    buildItem(b, kind);
+    if (kind === 'shovel') buildShovel(b);
+    else if (kind === 'map') buildTreasureMap(b);
+    else buildItem(b, kind);
     return b.toGeometry().setAttribute(PART_ATTRIBUTE, new BufferAttribute(new Float32Array(b.vertexCount).fill(ITEM_PART), 1));
   });
 
@@ -119,7 +122,7 @@ const itemOf = (kind: ItemKind) =>
 export function* prepareCrew(people: readonly Pick<MateState, 'ship' | 'seat'>[]): Generator<void> {
   paintFolk();
   yield;
-  for (const kind of ITEM_KINDS) itemOf(kind);
+  for (const kind of [...ITEM_KINDS, ...DIG_KINDS]) itemOf(kind);
   for (const { ship, seat } of people) {
     bodyOf(ship, seat, 'near');
     bodyOf(ship, seat, 'far');

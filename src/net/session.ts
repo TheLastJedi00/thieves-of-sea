@@ -11,9 +11,10 @@ import type { Vitals } from '../player/vitals';
 import type { LitAt } from '../world/lighthouse';
 import type { CargoDesk } from '../cargo/desk';
 import type { CargoKeeper } from './cargo-keeper';
+import type { Salvage } from './salvage-keeper';
 import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
-import type { ActiveContract, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
+import type { ActiveContract, ActiveTreasure, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
 import type { TrafficReport } from './traffic';
 import type { Unsubscribe } from './transport';
 
@@ -133,6 +134,8 @@ export interface Session {
   readonly lighthouse: LitAt;
   /** O contrato da tripulação. Só a API o muda. */
   readonly contract: ActiveContract | null;
+  /** O mapa do tesouro de cada navio, pelo lugar dele, até o baú sair da terra. Sozinho, nenhum. */
+  readonly treasures: readonly (ActiveTreasure | null)[];
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe;
 
   /**
@@ -155,6 +158,8 @@ export interface Session {
   readonly damage: DamageOffice;
   /** A carga do mapa. */
   readonly cargo: CargoDesk & Pick<CargoKeeper, 'tend'>;
+  /** Os achados do mapa e os baús enterrados: quem ficou com cada um. */
+  readonly salvage: Salvage;
   /** Publica um arremesso e devolve o que todos vão ver, com a identidade: é esse que voa aqui. */
   throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport };
   /** Falso se já estava aceso. */

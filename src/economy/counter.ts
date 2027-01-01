@@ -2,7 +2,7 @@ import { OUTFITS, outfitName } from '../crew/outfits';
 import { ITEM_NAMES } from '../items/crew';
 import { STOCK_KINDS, type Stock, type StockConfig, type StockKind, fullStock } from '../items/items';
 import type { WalletReply } from '../net/api';
-import type { ActiveContract } from '../net/schema';
+import type { ActiveContract, ActiveTreasure } from '../net/schema';
 import { EMBLEMS, lookName, SETS, SWATCHES } from '../ships/livery-looks';
 import type { ShipConfig } from '../ships/types';
 import { HARBORS } from '../world/harbors';
@@ -15,7 +15,8 @@ import { CONFIRM_FROM, CONTRACT_CRATES, crateFrom, GOODS, isGoods, LOOKS, SUPPLI
 /** O que a linha escolhida pede. */
 export type Deal =
   | { readonly kind: 'accept'; readonly to: string }
-  | { readonly kind: 'abandon'; readonly mission: string }
+  | { readonly kind: 'map' }
+  | { readonly kind: 'abandon'; readonly mission: string; /** É o mapa do tesouro. */ readonly map?: true }
   | { readonly kind: 'supply'; readonly item: StockKind; readonly count: number }
   | { readonly kind: 'look'; readonly buy: LookId | null; readonly wear: { readonly livery?: string; readonly outfit?: number } };
 
@@ -39,6 +40,8 @@ export interface Tab {
   readonly id: string;
   readonly name: string;
   readonly rows: readonly Row[];
+  /** No lugar do aviso do balcão. */
+  readonly note?: string;
 }
 export interface Counter {
   readonly tabs: readonly Tab[];
@@ -63,8 +66,14 @@ export function contractLine({ to, dueAt, crates }: ActiveContract, t: number): 
   return `${harborName(to)} · ${left} · ${t <= dueAt ? timeLeft(dueAt, t) : 'atrasado, paga 60%'}`;
 }
 
-/** O balcão da Feitoria: três contratos, ou o que já se aceitou. */
-export function buyerCounter(post: string, contract: ActiveContract | null, ship: Pick<ShipConfig, 'motion' | 'masts'>, t: number): Counter {
+/** O mapa do tesouro: o da tripulação, para devolver, ou um novo. */
+const treasureRow = (treasure: ActiveTreasure | null): Row =>
+  treasure
+    ? { id: treasure.id, name: GOODS[treasure.chest].name, detail: 'O mapa está no suporte das pás', status: goldText(GOODS[treasure.chest].gold), deal: { kind: 'abandon', mission: treasure.id, map: true }, action: 'Desistir', confirm: 'Desistir mesmo: o baú fica na terra' }
+    : { id: 'map', name: 'Mapa do tesouro', detail: 'Um baú enterrado numa ilha por perto', status: 'De graça', deal: { kind: 'map' }, action: 'Pegar o mapa' };
+
+/** O balcão da Feitoria: três contratos, ou o que já se aceitou, e o mapa do tesouro. */
+export function buyerCounter(post: string, contract: ActiveContract | null, ship: Pick<ShipConfig, 'motion' | 'masts'>, t: number, treasure: ActiveTreasure | null = null): Counter {
   const rows: Row[] = contract
     ? [{
         id: contract.id, name: `Entrega em ${harborName(contract.to)}`, detail: contractLine(contract, t), status: `${contract.value} por caixote`,
@@ -74,7 +83,7 @@ export function buyerCounter(post: string, contract: ActiveContract | null, ship
         const { dueAt } = contractAt(post, to, ship, t)!;
         return { id: to, name: `Levar a ${harborName(to)}`, detail: `${distance(meters)} · ${CONTRACT_CRATES} caixotes · ${Math.floor((dueAt - t) / 60)} min`, status: goldText(CONTRACT_CRATES * value), deal: { kind: 'accept', to }, action: 'Aceitar' };
       });
-  return { tabs: [{ id: 'contracts', name: 'Entregas', rows }], note: contract ? 'Uma entrega por vez. Fora do prazo, paga 60%.' : 'Os caixotes esperam no cais. Cada um a bordo recebe o valor cheio.' };
+  return { tabs: [{ id: 'contracts', name: 'Entregas', rows }, { id: 'treasure', name: 'Mapa do tesouro', rows: [treasureRow(treasure)], note: 'Um mapa por vez. Cave com a pá e traga o baú: todos a bordo recebem o valor cheio.' }], note: contract ? 'Uma entrega por vez. Fora do prazo, paga 60%.' : 'Os caixotes esperam no cais. Cada um a bordo recebe o valor cheio.' };
 }
 
 /** Quantas unidades vão numa compra. */

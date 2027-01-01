@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LIMITS, LEASE_TIME, mapNodes, ROOT, SCHEMA_VERSION, seaTime, serverMs, type NodeRef } from '../src/net/schema';
+import { chestSpot, CLAIM_TIME, findId, keyOf, LIMITS, LEASE_TIME, mapNodes, ROOT, SCHEMA_VERSION, seaTime, serverMs, type NodeRef } from '../src/net/schema';
 import type { ShipSlot } from '../src/net/position';
 import type { Json } from '../src/net/codec';
 import { startVoyage } from '../src/controls/voyage';
@@ -11,6 +11,7 @@ import { intact, type ShipDamage } from '../src/damage/damage';
 import { atRest } from '../src/controls/work';
 import { HARBORS } from '../src/world/harbors';
 import type { Cargo } from '../src/cargo/cargo';
+import { LOOT_CYCLE } from '../src/economy/loot';
 import { SERVER_TIME, type Changes } from '../src/net/transport';
 import { RulesBench } from './bench';
 
@@ -89,8 +90,11 @@ describe('só a API escreve', () => {
 
   /** Dados no formato certo: o que barra é quem grava. */
   const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: now() + 900, crates: [1, 2] };
+  const treasure = { id: 'ABCdef123456', from: 'porto-do-meio', chest: 'chestCrown', island: 'papagaio-rei', dig: 1 } as const;
   const economy: [string, string, Json][] = [
-    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract })],
+    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract, map: treasure })],
+    ['o mapa do tesouro', m.treasure(OWN).path, m.treasure(OWN).write(treasure)],
+    ['o baú do mapa', `${m.treasure(OWN).path}/b`, 'chestCrown'],
     ['o contrato', m.contract(OWN).path, m.contract(OWN).write(contract)],
     ['o prazo do contrato', `${m.contract(OWN).path}/d`, now() + 9000],
     ['o valor do contrato', `${m.contract(OWN).path}/v`, 9000],
@@ -98,7 +102,6 @@ describe('só a API escreve', () => {
     ['o navio com a aparência', m.ship(OWN).path, m.ship(OWN).write({ ship: 'sloop', crew: CREW, harbor: 'porto-do-meio', livery: '1.0.0.0.0' })],
     ['a roupa', `${m.player('ana').path}/outfit`, 3],
     ['o jogador com a roupa', m.player('ana').path, m.player('ana').write({ ship: OWN, seat: 0, nickname: 'Marujo 0', joinedAt: Date.now(), outfit: 3 })],
-    ['os achados, até a entrega C', m.find('ilha.gruta.1'), 1],
   ];
   it.each(economy)('%s: ninguém grava, muda nem apaga', async (_, path, value) => {
     for (const uid of ['ana', 'bia', 'caio', 'eva', null]) await denied(uid, { [path]: value });
@@ -121,9 +124,9 @@ describe('o que cada um diz de si', () => {
   const cases: [string, (j: number) => NodeRef<any>, readonly unknown[], readonly Json[]][] = [
     ['posição', (j) => m.position(j, now), [{ t, ship: null, posture: 'swim', x: 5000, y: -3, z: -6000, yaw: 1, pitch: 0.2, vx: 1, vy: 0, vz: -2 }], ['A'.repeat(23), 'A'.repeat(25), `${'A'.repeat(23)}*`, 7, { a: 1 }]],
     ['lugar', (j) => m.whereabouts(j), [0, 3, 'A1', 'T20', 'J10'], [4, -1, 1.5, 'U1', 'A0', 'A21', 'a1', true]],
-    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: null, dropAnchor: false, buckets: -2.375 }],
-      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
-    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }], [['plank', 1], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
+    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: { post: 'dig', index: 63, dir: 1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: -2.375 }],
+      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { w: ['dig', 64, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
+    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }], [['plank', 1], ['shovel', 1], ['map', 0], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
     ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
       [{ h: [101, 0, t], b: [9, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [9, 0, t], x: 1 }]],
     ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false, by: 11 })],
@@ -364,9 +367,66 @@ describe('carga', () => {
   const water = (since = t, depth = 0) => at({ in: 'water', x: 1, z: 3, depth, since });
   const online = { [m.presence(0, 'x').path]: 1, [m.presence(1, 'x').path]: 1, [m.presence(2, 'x').path]: 1 };
 
-  it('pôr no mapa é só da API', async () => {
+  it('sem um achado, pôr no mapa é só da API', async () => {
     await denied('ana', hands(0));
     await denied('ana', spot(0));
+  });
+
+  describe('achados', () => {
+    const [spot, cycle] = ['papagaio-rei.gruta.1', Math.floor(now() / LOOT_CYCLE)];
+    const claim = (uid: string, c = cycle, at: Json = SERVER_TIME) => ({ [m.claim(spot).path]: { c, u: uid, at } });
+    const id = findId(MAP, spot, cycle);
+    const born = (player: number, of = id, x: Json = keyOf(spot), place: Cargo['at'] = { in: 'hands', player: String(player) }): Changes => {
+      const cargo = m.cargo(of);
+      return { [cargo.path]: { ...(cargo.write({ id: of, kind: 'silver', at: place }) as object), ...(x !== null && { x }) } };
+    };
+    const old = (uid: string, c: number, ago = 0) => claim(uid, c, Date.now() - ago);
+
+    it('o primeiro fica com o ponto, e só um ciclo mais novo, já começado, o devolve', async () => {
+      await denied('eva', claim('eva'));
+      await denied('ana', claim('bia'));
+      await denied('ana', claim('ana', cycle, Date.now() - 5000));
+      await denied('ana', claim('ana', cycle + 3));
+      await denied('ana', claim('ana', cycle + 0.5));
+      for (const c of [0, cycle - 2]) await denied('ana', claim('ana', c));
+      await allowed('ana', claim('ana'));
+      await put(old('ana', cycle));
+      for (const uid of ['ana', 'caio']) for (const c of [cycle, cycle - 1]) await denied(uid, claim(uid, c));
+      for (const uid of ['ana', 'caio']) await denied(uid, { [m.claim(spot).path]: null });
+      await put(old('ana', cycle - 1));
+      await allowed('caio', claim('caio'));
+    });
+
+    it('um baú se desenterra uma vez só', async () => {
+      const at = (uid: string, c: number) => ({ [m.claim(chestSpot('abcdefghijkl')).path]: { c, u: uid, at: SERVER_TIME } });
+      await denied('ana', at('ana', 1));
+      await allowed('ana', at('ana', 0));
+      await put({ [m.claim(chestSpot('abcdefghijkl')).path]: { c: 0, u: 'ana', at: Date.now() } });
+      for (const c of [0, 1]) await denied('caio', at('caio', c));
+      const chest = 'abcdefghijkl:bau';
+      await denied('caio', born(2, chest, keyOf(chestSpot('abcdefghijkl'))));
+      await denied('ana', born(0, 'mnopqrstuvwx:bau', keyOf(chestSpot('abcdefghijkl'))));
+      await allowed('ana', born(0, chest, keyOf(chestSpot('abcdefghijkl'))));
+    });
+
+    it('o volume nasce nas mãos de quem ficou com ele, logo depois, e uma vez', async () => {
+      await denied('ana', born(0));
+      await put(old('ana', cycle));
+      await denied('caio', born(2));
+      await denied('ana', born(2));
+      await denied('ana', born(0, findId(MAP, spot, cycle - 1)));
+      await denied('ana', born(0, findId('zzzzzz', spot, cycle)));
+      await denied('ana', born(0, id, null));
+      await denied('ana', born(0, id, keyOf('mar.1')));
+      await denied('ana', born(0, id, keyOf(spot), { in: 'ship', ship: 'ship-0', spot: 0 }));
+      await allowed('ana', born(0));
+      await put({ [m.cargo(id).path]: null });
+      await allowed('ana', born(0, id, keyOf(spot), { in: 'water', x: 10, z: 20, depth: 4, since: now() }));
+      await put(born(0));
+      await denied('ana', born(0));
+      await put(old('ana', cycle, CLAIM_TIME + 2000), { [m.cargo(id).path]: null });
+      await denied('ana', born(0));
+    });
   });
 
   it('qualquer um pega o que está solto ou guardado, também no navio inimigo, só para as próprias mãos', async () => {

@@ -1,12 +1,13 @@
-import { AMMO, MEATS, fullStock, type StockKind } from '../src/items/items';
+import { AMMO, DIG_KINDS, MEATS, fullStock, type StockKind } from '../src/items/items';
 import { ZOOMS } from '../src/controls/chart';
 import { MAX_MARKERS } from '../src/controls/chart-markers';
 import { FULL_BREATH, FULL_HEALTH } from '../src/player/vitals';
 import { MEMORY } from '../src/damage/damage';
 import { FLOAT_TIME, GROUND_TIME, RISE_SPEED } from '../src/cargo/cargo';
+import { LOOT_CYCLE, LOOT_GRACE } from '../src/economy/loot';
 import { STAGES } from '../src/damage/sinking';
 import { HARBORS } from '../src/world/harbors';
-import { BLOW_SOURCES, CAUSES, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, MAX_TRAVEL_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
+import { BLOW_SOURCES, CAUSES, CLAIM_TIME, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, MAX_TRAVEL_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
 import { SEA_EPOCH } from '../src/sea/clock';
 import { nextDawn } from '../src/atmosphere/day';
 import { SHIPS } from '../src/ships';
@@ -47,9 +48,9 @@ const work = (min: number, max: number): Rules => tuple([num(min, max), num(-100
 const meat = tuple([oneOf(MEATS), num(0, 1e6)]);
 const ammo = tuple([oneOf(AMMO)], [time]);
 const item: Rules = {
-  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket'])], [time]),
-  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua não tem nada.
-  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket'], "newData.child('0').val()")})`),
+  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket', ...DIG_KINDS])], [time]),
+  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua, a pá e o mapa não têm nada.
+  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket', ...DIG_KINDS], "newData.child('0').val()")})`),
 };
 
 // Quem é quem.
@@ -133,7 +134,7 @@ const PLACES = ['h', 's', 'g', 'w'];
 const one = (at: string): string => `(${PLACES.map((key) => `(${at}.hasChild('${key}') ? 1 : 0)`).join(' + ')}) === 1`;
 const seaNow = seaTime('now');
 const holdsShip = (slot: string): string => `(${map}.child('q/' + ${slot} + '/j').val() === ${mySeat} && now < ${map}.child('q/' + ${slot} + '/t').val() + ${LEASE_TIME})`;
-/** O que se pode fazer com um volume que já existe. Pô-lo no mapa é só da API. */
+/** O que se pode fazer com um volume que já existe. */
 const CARGO_MOVES = [
   // Venceu, na água ou no chão.
   `(!newData.exists() && ((data.hasChild('w') && data.child('w/3').val() + data.child('w/2').val() / ${RISE_SPEED} + ${FLOAT_TIME} <= ${seaNow}) || (data.hasChild('g') && data.child('g/4').val() + ${GROUND_TIME} <= ${seaNow})))`,
@@ -149,12 +150,21 @@ const CARGO_MOVES = [
   `(data.hasChild('s') && newData.hasChild('w') && ${holdsShip("data.child('s/0').val()")})`,
   `(data.hasChild('g') && data.child('g/0').val() >= 0 && newData.hasChild('w') && ${holdsShip("data.child('g/0').val()")})`,
 ].join(' || ');
+/** Pôr um volume no mapa é da API, ou de quem acaba de ficar com um achado (`x`, a chave dele): direto nas próprias mãos, ou na água, solto do fundo. */
+const found = `${map}.child('x/' + newData.child('x').val())`;
+const CARGO_FOUND = [
+  "newData.child('x').isString()",
+  `(newData.child('h').val() === ${mySeat} || newData.hasChild('w'))`,
+  `${found}.child('u').val() === auth.uid`,
+  `now < ${found}.child('at').val() + ${CLAIM_TIME}`,
+  `($id === $m + ':' + newData.child('x').val() + ':' + ${found}.child('c').val() || 'bau_' + $id === newData.child('x').val() + ':bau')`,
+].join(' && ');
 const slots = oneOf([0, 1, 2, 3]);
 const CARGO: Rules = {
-  '.write': `${SIGNED} && ${me}.exists() && data.exists() && (${CARGO_MOVES})`,
+  '.write': `${SIGNED} && ${me}.exists() && ((data.exists() && (${CARGO_MOVES})) || (!data.exists() && newData.exists() && ${CARGO_FOUND}))`,
   ...object(
-    { k: check('newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,24}$/) && newData.val() === data.val()') },
-    { h: int(0, 11), s: tuple([slots, int(0, 15)]), g: tuple([oneOf([-1, 0, 1, 2, 3]), plane, num(-200, 400), plane, time]), w: tuple([plane, plane, num(0, 200), time]) },
+    { k: check('newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,24}$/) && (!data.exists() || newData.val() === data.val())') },
+    { x: check('newData.isString()'), h: int(0, 11), s: tuple([slots, int(0, 15)]), g: tuple([oneOf([-1, 0, 1, 2, 3]), plane, num(-200, 400), plane, time]), w: tuple([plane, plane, num(0, 200), time]) },
   ),
   ...check(`newData.hasChild('k') && ${one('newData')}`),
 };
@@ -235,6 +245,14 @@ export const DATABASE_RULES: Rules = {
       },
       d: { $n: DAMAGE },
       g: { $id: { ...CARGO, '.write': `$id.matches(/^[A-Za-z0-9_:-]{1,80}$/) && ${CARGO['.write']}` } },
+      x: {
+        $spot: {
+          // Um ponto só se toma de novo num ciclo mais novo, que já tenha começado e não tenha passado; um baú, nunca. O
+          // ciclo de cada ilha começa noutra hora, que só a API confere.
+          '.write': `${SIGNED} && ${me}.exists() && newData.exists() && $spot.matches(/^[A-Za-z0-9_-]{1,60}$/) && (!data.exists() || newData.child('c').val() > data.child('c').val()) && ($spot.beginsWith('bau_') ? newData.child('c').val() === 0 : newData.child('c').val() > (${seaNow} - ${LOOT_GRACE + AHEAD}) / ${LOOT_CYCLE} - 1)`,
+          ...object({ c: check(`${isInt(0, 1e7)} && newData.val() <= ${seaNow} / ${LOOT_CYCLE} + 1.01`), u: check('newData.val() === auth.uid'), at: check(NOW) }),
+        },
+      },
       r: { $n: { '.write': `${HOLDER} && ${FOLLOWS}`, ...voyage } },
       c: {
         $n: {

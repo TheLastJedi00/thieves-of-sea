@@ -176,6 +176,38 @@ Decisões:
 
 Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atrasado (60%) nos três navios; os sete suprimentos comprados e usados; aparência e roupa vistas por outra tripulação; venda com a rede cortada antes do pedido e com a resposta perdida, paga uma vez só; venda sob uma bomba; painel por toque em retrato (60% da altura) e paisagem (45% da largura); conta anônima ligada ao Google. O naufrágio com estoque comprado está em `shipwreck.test.ts`.
 
+### Fase 9: achados e pistas (concluída)
+
+- **`src/economy/loot.ts`** diz o que há em cada ponto (`foundAt`), e **`treasure.ts`**, onde está cada baú e o que diz o mapa dele.
+- **Enigma em duas direções**, e não num rumo só: "a sudeste" erraria até 23 m.
+- **Modelos** (`ships/treasure-models.ts`): dez objetos de até 150 triângulos, pá e mapa de até 120. As silhuetas são comparadas aos pares por teste. Os recortes (`textures/treasure-cuts.ts`) ocupam o lugar reservado na camada `wares`, que fica cheia.
+
+### Fase 10: salvados e saque (concluída)
+
+- **Pegar são duas transações**: `m/{m}/x/{ponto}` decide quem ficou, e só então o volume nasce em `g`, nas mãos dessa pessoa ou na água, se estava no fundo. A regra liga os dois pelo campo `x` do volume. Se a conexão cai no meio, o achado se perde, e nunca há dois.
+- **`SalvageDesk`** (`cargo/salvage.ts`) junta à carga o que ainda ninguém pegou: mãos, avisos e desenho não mudaram.
+- **Folga de 10 min** depois do fim do ciclo: o objeto não some diante de quem está ao lado, e a API ainda o compra. Mais velho que isso, a regra recusa: sem ela, dava para recolher um por um os ciclos passados.
+- **Ponto já pego no ciclo seguinte**: o nó só guarda o último. O objeto anterior ainda se vende, e recebe quem já estava na tripulação antes do tempo da viagem.
+- **Sozinho não há achados**: ninguém os compraria.
+- A venda de caixote alheio já tinha saído na Entrega B.
+- Em rede, nos emuladores, com dois navegadores apertando `E` juntos em praia, gruta, ruína, naufrágio, marco e mar: um só ficou com cada objeto. A venda cedo demais foi recusada, e a seguinte, paga.
+
+### Fase 11: tesouros enterrados (concluída)
+
+- **API** (`server/src/treasure.ts`): `kind: 'map'` nas missões. O mapa sai da tripulação, do posto e do turno de 24 min, até 12 por turno: desistir e pedir de novo não troca o baú. O nó `k/{n}/map` some com a venda e com a desistência. O baú já desenterrado mantém o valor; o que se cava depois da desistência não vale nada.
+- **Mapa**: vai às mãos livres de quem aceitou; depois, pega-se com `Q` no suporte das pás. Em terra, `Q` com a pá na mão o abre, e a tecla 1 larga a pá.
+- **Pás**: duas por navio, contadas pelas mãos (`items/shovels.ts`), sem dado novo na rede. Largada longe, volta em 60 s.
+- **Cavar** (`player/digging.ts`, `viewer/hunt.ts`): 12 s, divididos entre quem cava junto. Cada cliente soma o que vê, e o nó `x` do achado (`chestSpot`) decide quem fica com o baú. Rival no mesmo lugar também acelera.
+- **Qualquer tripulação cava** o lugar de um mapa alheio. Os buracos dos outros saem da posição e das mãos deles; quem chega depois não vê os já abertos.
+- **Sozinho** há pás e buracos vazios, mas não há mapas.
+- O desenho e as telas são o pedaço `hunt-floor` (6,6 kB), baixado depois do começo.
+
+### Fase 12: release C (concluída)
+
+- Em rede, no Chrome, com duas tripulações: os três tipos de baú do mapa à venda (300, 450 e 800), disputa com um só dono, roubo que paga a quem vendeu, e carga de naufrágio recolhida por outros. Mapa e escavação também por toque, em retrato e paisagem.
+- Corrigido no caminho: o aviso do topo sumia atrás do mapa aberto, e quem cavava um baú que outro tirou lia "Nada aqui".
+- **Não feito**: a hora corrida de jogo. O ouro por hora sai da conta de `balance.test.ts`, e não de uma partida.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

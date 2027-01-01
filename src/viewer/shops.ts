@@ -30,7 +30,7 @@ const isShop = (kind: string | undefined): kind is Shop => (SHOPS as readonly (s
 
 export interface ShopsPort {
   readonly vendors: Pick<Vendors, 'prompt' | 'sold'> | null;
-  readonly session: Pick<Session, 'contract'> & { readonly cargo: CargoDesk };
+  readonly session: Pick<Session, 'contract'> & Partial<Pick<Session, 'treasures' | 'slot'>> & { readonly cargo: CargoDesk };
   /** Quem fala com a API, ou `null` para quem está sozinho. */
   readonly teller: Teller | null;
   /** Sozinho, põe nos baús o que falta do básico. */
@@ -39,6 +39,8 @@ export interface ShopsPort {
   panel(events: PanelEvents): { show(state: PanelState | null): void; dispose(): void };
   note(text: string | null): void;
   announce(text: string, seconds?: number): void;
+  /** O balcão vai dar um mapa do tesouro a este jogador, ou desistiu de dar. */
+  mapTaken?(coming: boolean): void;
 }
 
 export interface ShopsFrame {
@@ -146,7 +148,7 @@ export class Shops {
       return sells ? { title, interact: { label: 'Vender', hold: true } } : { title };
     }
     if (!teller && shop !== 'grocer') return { title: `${base.title} · ${SOLO_NOTE}` };
-    return this.frame?.free ? { ...base, interact: { label: shop === 'buyer' ? 'Ver entregas' : 'Comprar', hold: false } } : base;
+    return this.frame?.free ? { ...base, interact: { label: shop === 'buyer' ? 'Ver entregas e mapas' : 'Comprar', hold: false } } : base;
   }
 
   dispose(): void {
@@ -234,9 +236,18 @@ export class Shops {
         const { mission } = await teller.accept(id, deal.to);
         this.leave();
         this.pleased(shop, post, `${mission.crates.length} caixotes no cais, para ${harborName(mission.to)}`);
+      } else if (deal.kind === 'map') {
+        // Antes do pedido: o mapa pode chegar pela rede antes da resposta.
+        port.mapTaken?.(true);
+        await teller.takeMap(id).catch((error: unknown) => {
+          port.mapTaken?.(false);
+          throw error;
+        });
+        // Quem fala aqui é o aviso do mapa, e não o vendedor.
+        this.leave();
       } else if (deal.kind === 'abandon') {
         await teller.abandon(deal.mission);
-        port.announce('Entrega abandonada');
+        port.announce(deal.map ? 'Mapa devolvido' : 'Entrega abandonada');
       } else {
         const first = teller.wallet!.owned.length === 0;
         if (deal.kind === 'supply') await teller.supply(id, deal.item, deal.count);
@@ -314,7 +325,7 @@ export class Shops {
     const { teller, session } = port;
     const wallet = teller ? teller.wallet : 'free';
     const { shop, post } = open;
-    this.counter = shop === 'buyer' ? buyerCounter(OUTPOSTS[post].id, session.contract, own.config, t) : shop === 'grocer' ? grocerCounter(own.gear.stock, own.config.stores, wallet) : dyerCounter(teller?.wallet ?? null, own.livery ?? null);
+    this.counter = shop === 'buyer' ? buyerCounter(OUTPOSTS[post].id, session.contract, own.config, t, session.treasures?.[session.slot!] ?? null) : shop === 'grocer' ? grocerCounter(own.gear.stock, own.config.stores, wallet) : dyerCounter(teller?.wallet ?? null, own.livery ?? null);
     const { tabs, note } = this.counter;
     open.row = Math.min(open.row, tabs[open.tab].rows.length - 1);
     const row = this.rowOf(open);
@@ -323,7 +334,7 @@ export class Shops {
     this.panel.show({
       title: counterLabel(shop, post),
       gold: teller?.wallet ? goldText(teller.wallet.gold) : '',
-      tabs, tab: open.tab, row: open.row, note,
+      tabs, tab: open.tab, row: open.row, note: tabs[open.tab].note ?? note,
       action: teller?.busy ? 'Esperando a resposta…' : waiting ? 'Tentar de novo' : open.asked === row?.id && row?.confirm ? row.confirm : (row?.action ?? ''),
       ready: !teller?.busy && (waiting || Boolean(row?.deal)),
     });

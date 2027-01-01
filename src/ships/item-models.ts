@@ -1,6 +1,6 @@
 import { Color, Matrix4, Vector3 } from 'three';
 import { isDegenerate, v3, type MeshBuilder, type Paint, type UV } from '../core/mesh-builder';
-import type { ItemKind, MeatKind } from '../items/items';
+import type { MeatKind, ShipItemKind } from '../items/items';
 import { DECALS, TEXELS_PER_METER, surfaceLayer } from '../textures/surfaces';
 import { MEAT_STAGE_HEIGHT, MEAT_STAGES } from '../textures/items-art';
 import { DECK_WIDTHS } from '../textures/structure-art';
@@ -169,7 +169,7 @@ export const SHOT_SIZE = 0.17;
 /** Ponta do pavio da bomba, de onde saem as faíscas. */
 export const BOMB_FUSE_TIP = v3(0.03, 0.2, 0);
 
-export function buildItem(b: MeshBuilder, kind: ItemKind): void {
+export function buildItem(b: MeshBuilder, kind: ShipItemKind): void {
   switch (kind) {
     case 'pork':
       // Pernil: grosso atrás, afinando até o osso.

@@ -25,6 +25,7 @@ import { buildHoles } from './parts/holes';
 import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildVanes } from './parts/vanes';
+import { buildRack } from './parts/rack';
 import { buildCabin, buildCastleRooms, buildHold } from './parts/interior';
 import { buildFrames } from './parts/openings';
 import type { ShaftWindow } from './parts/shafts';
@@ -86,6 +87,7 @@ function createModel(config: ShipConfig): ShipModel {
   buildLadders(ctx);
   buildCabin(ctx);
   buildHold(ctx);
+  buildRack(ctx);
   buildCastleRooms(ctx);
   buildFrames(ctx);
   buildDoors(ctx);

@@ -1,0 +1,167 @@
+/* O mapa do tesouro aberto: uma folha de pergaminho no meio da tela. O jogo continua por trás, e só os botões se tocam. */
+.treasure-map {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 10px);
+  pointer-events: none;
+}
+
+.treasure-map[hidden],
+.treasure-map [hidden] {
+  display: none;
+}
+
+.map-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 400px);
+  max-height: 100%;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--parchment-dark);
+}
+
+.map-sheet h2 {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+.map-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.map-chart {
+  flex: 0 1 auto;
+  width: 100%;
+  max-height: 56vh;
+  min-height: 0;
+  aspect-ratio: 1;
+}
+
+.map-compass {
+  flex: none;
+  width: 132px;
+  height: 132px;
+}
+
+.map-land {
+  fill: #c9a86a;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.map-x {
+  fill: none;
+  stroke: #a3231b;
+  stroke-width: 4;
+}
+
+.map-sheet text {
+  fill: var(--ink);
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.map-north {
+  fill: #a3231b;
+}
+
+.map-ring {
+  fill: var(--parchment);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.map-riddle {
+  margin: 4px 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.map-note {
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+}
+
+.map-foot {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.treasure-map button {
+  flex: 1;
+  min-height: 48px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--parchment);
+  background: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  pointer-events: auto;
+}
+
+.treasure-map kbd {
+  margin-right: 6px;
+  font: inherit;
+  opacity: 0.7;
+}
+
+/* Deitado, a folha vai para a esquerda e deixa ver o lugar. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .map-sheet {
+    justify-self: start;
+    width: min(46%, 380px);
+  }
+
+  .map-chart {
+    max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 150px);
+  }
+
+  .map-compass {
+    width: 96px;
+    height: 96px;
+  }
+
+  .map-riddle {
+    font-size: 15px;
+  }
+}
+
+@media (pointer: coarse) {
+  .treasure-map kbd {
+    display: none;
+  }
+}
+
+/* O aviso sobe e passa por cima do mapa, sem cobrir o desenho. */
+#app:has(.treasure-map:not([hidden])) .toast {
+  top: calc(var(--safe-top) + 12px);
+  z-index: 4;
+}
+
+/* Em retrato, abaixo dos botões do topo. */
+@media (orientation: portrait) {
+  #app:has(.treasure-map:not([hidden])) .toast {
+    top: calc(var(--safe-top) + 68px);
+  }
+}

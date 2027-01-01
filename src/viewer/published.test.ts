@@ -74,8 +74,18 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     const outposts = chunkOf('islands/outposts/outposts.ts')!;
     expect(outposts.isEntry).toBe(false);
     expect(entry.dynamicImports).toContain(outposts.fileName);
-    for (const file of ['islands/outposts/kit-mesh.ts', 'islands/outposts/landmark-mesh.ts', 'textures/outpost-art.ts', 'textures/wares-art.ts']) expect(chunkOf(file)!.fileName, file).toBe(outposts.fileName);
+    for (const file of ['islands/outposts/kit-mesh.ts', 'islands/outposts/landmark-mesh.ts', 'textures/outpost-art.ts']) expect(chunkOf(file)!.fileName, file).toBe(outposts.fileName);
     expect(gzipSync(outposts.code).length).toBeLessThan(20 * 1024);
+  });
+
+  it('placas, mercadorias e tesouros se pintam com os postos ou com a carga, o que chegar antes', () => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    for (const file of ['textures/wares-art.ts', 'textures/treasure-art.ts']) {
+      const { fileName, code } = chunkOf(file)!;
+      for (const user of ['islands/outposts/outposts.ts', 'viewer/aboard.ts']) expect(withImports(chunkOf(user)!)).toContain(fileName);
+      expect(withImports(entry)).not.toContain(fileName);
+      expect(gzipSync(code).length).toBeLessThan(5 * 1024);
+    }
   });
 
   it('nada do painel de desenvolvimento vai junto', () => {
