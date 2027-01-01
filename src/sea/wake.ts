@@ -11,6 +11,11 @@ import { GRAVITY, type SeaMix } from './waves';
 export const WAKE_TIME = 20;
 /** Intervalo entre as amostras, em segundos. */
 export const WAKE_STEP = 0.5;
+/** Segundos em que o caminho usa todas as amostras: dali para trás, só uma a cada duas, e sempre as mesmas. */
+const FINE = 6;
+/** Pontos de um caminho, no máximo: as amostras, a proa e o meio do navio. */
+export const WAKE_POINTS = FINE / WAKE_STEP + Math.ceil((WAKE_TIME - FINE) / (2 * WAKE_STEP)) + 4;
+const tickOf = (t: number): number => Math.floor(t / WAKE_STEP);
 /** Tangente do ângulo de Kelvin, de cada lado do caminho: 19,47°, em qualquer velocidade. */
 export const WAKE_SPREAD = Math.tan(Math.asin(1 / 3));
 /** Rumo das ondas no braço do V: 35,26° para fora do caminho. */
@@ -72,7 +77,7 @@ const extend = (trail: WakeTrail, sample: WakeSample): WakeTrail => (sample.forc
 export function stepWake(trail: WakeTrail, ship: WakeShip, t: number): WakeTrail {
   const last = trail.at(-1);
   const aged = trail.length && trail[0].t < t - WAKE_TIME ? trail.filter((sample) => sample.t >= t - WAKE_TIME) : trail;
-  if (last && t - last.t < WAKE_STEP) return aged;
+  if (last && tickOf(t) <= tickOf(last.t)) return aged;
   const sample = sampleAt(ship, t);
   if (last && sample.force > 0 && Math.hypot(sample.x - last.x, sample.z - last.z) > LEAP * Math.max(1, t - last.t)) return extend([], sample);
   return extend(aged, sample);
@@ -103,7 +108,7 @@ export function wakePath(trail: WakeTrail, ship: WakeShip, t: number, seconds = 
   const points: { x: number; z: number; t: number; speed: number; force: number }[] = [
     { ...head, x: head.x + fx * half, z: head.z + fz * half },
     head,
-    ...trail.filter((sample) => sample.t < t - 1e-3 && sample.t >= t - seconds).reverse(),
+    ...trail.filter((sample) => sample.t < t - 1e-3 && sample.t >= t - seconds && (t - sample.t < FINE || tickOf(sample.t) % 2 === 0)).reverse(),
   ];
   let away = 0;
   let phase = 0;

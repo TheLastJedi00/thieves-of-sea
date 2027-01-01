@@ -1,17 +1,15 @@
 import { AddEquation, BufferGeometry, Camera, Color, CustomBlending, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter, Mesh, OneMinusSrcAlphaFactor, Scene, ShaderMaterial, SrcAlphaFactor, OneFactor, WebGLRenderTarget, type BufferAttribute, type WebGLRenderer } from 'three';
 import type { WakeEffects } from '../atmosphere/quality';
-import { armAt, crestHeading, crestPhase, startWake, stepWake, wakeInSea, wakePath, WAKE_STEP, WAKE_TIME, type WakePoint, type WakeShip, type WakeTrail } from '../sea/wake';
+import { armAt, crestHeading, crestPhase, startWake, stepWake, wakeInSea, wakePath, WAKE_POINTS, type WakePoint, type WakeShip, type WakeTrail } from '../sea/wake';
 import type { SeaMix } from '../sea/waves';
 import type { Ocean } from './ocean';
 
 /** Navios com esteira num mapa: os mais perto do foco. */
-export const MAX_WAKES = 6;
-/** Pontos de um caminho: as amostras, a proa e o meio do navio. */
-const POINTS = Math.ceil(WAKE_TIME / WAKE_STEP) + 3;
+export const MAX_WAKES = 4;
 /** Dois braços e a faixa da popa, com dois vértices por ponto. */
 const RIBBONS = 3;
-const VERTICES = POINTS * RIBBONS * 2;
-export const WAKE_TRIANGLES = MAX_WAKES * RIBBONS * (POINTS - 1) * 2;
+const VERTICES = WAKE_POINTS * RIBBONS * 2;
+export const WAKE_TRIANGLES = MAX_WAKES * RIBBONS * (WAKE_POINTS - 1) * 2;
 /** Força abaixo da qual um navio não pesa no mapa. */
 const LEAST = 0.01;
 
