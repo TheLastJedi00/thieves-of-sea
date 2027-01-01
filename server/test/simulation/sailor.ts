@@ -22,6 +22,8 @@ import { LIVE_SEA } from '../../../src/sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from '../../../src/sea/ship-motion';
 import { waterHeight } from '../../../src/sea/waves';
 import type { FastNet } from './fast-net';
+import { isSunk, waterAt } from '../../../src/damage/damage';
+import { shotBlow } from '../../../src/damage/sources';
 import type { Hold } from './ledger';
 
 /** Ajuda da API e do banco a quem joga. */
@@ -237,7 +239,10 @@ export class Sailor {
       groundAt: () => null,
     });
     const landings = this.projectiles.advance(t, ({ from, thrown }) => world(from, thrown));
-    for (const { shot, impact } of landings) this.impacts.set(shot.id, impact);
+    for (const landing of landings) {
+      this.impacts.set(landing.shot.id, landing.impact);
+      if (landing.impact.ship === `ship-${slot}`) this.session!.damage.hurt(landing.impact.t, (hull, damage, rig) => shotBlow(hull, damage, rig, landing));
+    }
     const aboard = ships.find((ship) => ship.slot === this.ship);
     if (!this.vitals.death && (aboard || this.ship === null)) {
       const feet = aboard ? toWorld(this.poseOf(aboard, t), this.body) : this.body;
@@ -314,8 +319,37 @@ export class Sailor {
     this.count('arremessos');
   }
 
+  /** No navio que afunda, e até a conta dos itens recomeçar com ele, ninguém mexe em nada. */
   get canAct(): boolean {
-    return this.online && this.vitals.death === null && this.own !== undefined;
+    const { own } = this;
+    return this.online && this.vitals.death === null && own !== undefined && (own.damage?.life ?? 0) === this.hold!.life && !(own.damage && isSunk(own.damage, modelOf(own.ship).hull, this.t));
+  }
+
+  /** Prega um furo, com uma tábua da pilha. */
+  private async mend(): Promise<void> {
+    if (!(await this.order({ kind: 'take', item: 'plank' })).done || this.item?.kind !== 'plank') return;
+    await this.sleep(1);
+    const slots = this.own?.damage?.holes.map(({ slot }) => slot) ?? [];
+    if (slots.length === 0 || !this.canAct) return;
+    this.session!.work({ post: 'hole', index: pick(this.game.random, slots), dir: 1 });
+    const { session, page } = this;
+    for (let i = 0; i < 80 && this.canAct && page === this.page; i++) {
+      if (session!.damage.nailed(this.item?.kind === 'plank')) {
+        this.spend();
+        this.count('tábuas');
+        break;
+      }
+      await this.sleep(0.1);
+    }
+    if (page === this.page) session!.work(null);
+  }
+
+  /** Alguns baldes para fora. */
+  private async bail(): Promise<void> {
+    for (let i = 0; i < 4 && this.canAct && !this.drafted; i++) {
+      if (this.session!.damage.dip(this.t) > 0) this.count('baldes');
+      await this.sleep(3);
+    }
   }
 
   /** Joga até `over`. */
@@ -335,7 +369,10 @@ export class Sailor {
       }
       const { page } = this;
       const deed = random();
+      const { damage, ship } = this.own!;
       if (this.item) await this.emptyHands();
+      else if (damage && damage.holes.length > 0 && random() < 0.7) await this.mend();
+      else if (damage && waterAt(damage, modelOf(ship).hull, this.t) > 5 && random() < 0.5) await this.bail();
       else if (deed < 0.4) await this.shoot();
       else if (deed < 0.55) await this.steer();
       else if (deed < 0.75) await this.haul();

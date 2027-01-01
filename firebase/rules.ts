@@ -6,7 +6,7 @@ import { MEMORY } from '../src/damage/damage';
 import { FLOAT_TIME, GROUND_TIME, RISE_SPEED } from '../src/cargo/cargo';
 import { STAGES } from '../src/damage/sinking';
 import { HARBORS } from '../src/world/harbors';
-import { BLOW_SOURCES, CAUSES, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
+import { BLOW_SOURCES, CAUSES, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, MAX_TRAVEL_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
 import { SEA_EPOCH } from '../src/sea/clock';
 import { nextDawn } from '../src/atmosphere/day';
 import { SHIPS } from '../src/ships';
@@ -99,7 +99,7 @@ const FOLLOWS = [
   `newData.child('c').hasChildren(${names(COURSE.map((_, i) => String(i)))})`,
   `${elapsed} >= 0`,
   `${now(STARTED)} <= ${seaTime('now')} + ${AHEAD}`,
-  `(${squared(`${now(X)} - ${before(X)}`)} + ${squared(`${now(Z)} - ${before(Z)}`)} <= ${squared(`${MAX_COURSE_SPEED + MAX_DRIFT_SPEED} * (${elapsed}) + ${SLACK}`)} || (${reborn(up(2))} && ${now(SPEED)} === 0 && ${inHarbor("newData.child('c')")}))`,
+  `(${squared(`${now(X)} - ${before(X)}`)} + ${squared(`${now(Z)} - ${before(Z)}`)} <= ${squared(`${MAX_TRAVEL_SPEED} * (${elapsed}) + ${SLACK}`)} || (${reborn(up(2))} && ${now(SPEED)} === 0 && ${inHarbor("newData.child('c')")}))`,
   // Um triz acima, pelo arredondamento.
   `${squared(now(DRIFT_X))} + ${squared(now(DRIFT_Z))} <= ${MAX_DRIFT_SPEED ** 2 + 0.001}`,
 ].join(' && ');

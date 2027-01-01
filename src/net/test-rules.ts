@@ -1,7 +1,7 @@
 import type { Json } from './codec';
 import type { Guard, MemoryServer } from './memory-transport';
 import type { ShipSlot } from './position';
-import { isHeld, LEASE_TIME, mapNodes, seaTime } from './schema';
+import { isHeld, LEASE_TIME, mapNodes, MAX_TRAVEL_SPEED, seaTime } from './schema';
 import { STAGES } from '../damage/sinking';
 import { HARBORS } from '../world/harbors';
 import { goneAt } from '../cargo/cargo';
@@ -69,7 +69,7 @@ export function sessionRules(server: MemoryServer, map: string, seats: Readonly<
         const [was, is] = [read(before)?.course, read(after)?.course];
         if (!was || !is || !held()) return false;
         const elapsed = is.startedAt - was.startedAt;
-        return elapsed >= 0 && is.startedAt <= seaTime(now) + 2 && (Math.hypot(is.x - was.x, is.z - was.z) <= 9.5 * elapsed + 5 || (reborn() && is.speed === 0 && inHarbor(is)));
+        return elapsed >= 0 && is.startedAt <= seaTime(now) + 2 && (Math.hypot(is.x - was.x, is.z - was.z) <= MAX_TRAVEL_SPEED * elapsed + 5 || (reborn() && is.speed === 0 && inHarbor(is)));
       }
       case 'c':
         return held();

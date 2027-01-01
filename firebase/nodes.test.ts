@@ -222,12 +222,12 @@ describe('responsável', () => {
     await no(voyageAt({}, t, { speed: 8.1 }));
     await no(voyageAt({}, t, { fromSpeed: 8.1 }));
     await no(voyageAt({}, t, { speed: -0.1 }));
-    await no(voyageAt({}, t, { driftX: 1.6 }));
-    await no(voyageAt({}, t, { driftX: 1.2, driftZ: -1.2 }));
+    await no(voyageAt({}, t, { driftX: 8.1 }));
+    await no(voyageAt({}, t, { driftX: 6, driftZ: -6 }));
     // Instante no futuro, ou antes da última.
     await no(voyageAt({}, t + 60));
     await no(voyageAt({}, t - 11));
-    await ok(voyageAt({ x: PLACE.x + 98 }, t, { speed: 8, driftX: -1.5 }));
+    await ok(voyageAt({ x: PLACE.x + 98 }, t, { speed: 8, driftX: -7.9 }));
     await ok(voyageAt({ x: PLACE.x + 98 }, t, { speed: 7.7, turn: 0.1 }));
     await no(voyageAt({ x: PLACE.x + 98 + 6 }, t));
     // À beira do mundo.

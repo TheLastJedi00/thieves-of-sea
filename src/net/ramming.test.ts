@@ -9,7 +9,7 @@ import { apart, type Placed } from '../damage/ramming';
 import { courseAt } from '../sea/ship-motion';
 import { takeOver } from './route';
 import type { ShipSlot } from './position';
-import { seaTime } from './schema';
+import { MAX_DRIFT_SPEED, seaTime } from './schema';
 import { Fleet, modelOf, nodes, OPEN, type Sailor } from './test-fleet';
 import { layUp } from './vacancy';
 
@@ -51,6 +51,27 @@ describe('quem assume um navio que tocou noutro', () => {
         expect(rest.controls.sails.every(({ value }) => value === 0)).toBe(true);
       }
     }
+  });
+});
+
+describe('a rota de quem bate, na rede', () => {
+  it('cabe no esquema de qualquer ângulo e marcha: encostado, a velocidade vira deriva, maior que a do vento', () => {
+    const [SLOOP, , GALLEON] = FLEET;
+    const node = nodes.voyage(0);
+    let most = 0;
+    for (const speed of [4, 6]) for (const other of [0, 3]) for (let i = 0; i < 12; i++) {
+      const heading = (i * Math.PI) / 6;
+      let it = sailing('0', SLOOP, { x: -30 * Math.sin(heading), z: 30 * Math.cos(heading), heading }, speed, 1);
+      const wall = known(sailing('1', GALLEON, { x: 0, z: 0, heading: Math.PI / 2 }, other, other ? 1 : 0));
+      for (let t = NOW + 0.5; t < NOW + 15; t += 0.5) {
+        it = { ...it, voyage: advance(it.voyage, it.controls, it.ship, t, DEEP, undefined, companyOf('0', [wall])).voyage };
+        const { driftX = 0, driftZ = 0 } = it.voyage.course;
+        most = Math.max(most, Math.hypot(driftX, driftZ));
+        expect(node.read(node.write(it.voyage)), `marcha ${speed}, rumo ${i * 30}, aos ${t - NOW} s`).not.toBeNull();
+      }
+    }
+    expect(most).toBeGreaterThan(1.5);
+    expect(most).toBeLessThan(MAX_DRIFT_SPEED);
   });
 });
 

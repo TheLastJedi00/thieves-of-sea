@@ -45,7 +45,10 @@ export const LEASE_RENEWAL = 5_000;
 
 /** O que as regras conferem na rota, em m/s, e até onde se vai do centro do mapa, em metros. */
 export const MAX_COURSE_SPEED = 8;
-export const MAX_DRIFT_SPEED = 1.5;
+/** O vento leva a 0,25; encostado noutro casco, a velocidade de lado também é deriva. */
+export const MAX_DRIFT_SPEED = 8;
+/** O que se anda ao todo entre duas rotas. */
+export const MAX_TRAVEL_SPEED = 9.5;
 export const WORLD_LIMIT = 10_000;
 /** Maiores índices dos postos de qualquer navio. */
 const MAX_INDEX = 63;

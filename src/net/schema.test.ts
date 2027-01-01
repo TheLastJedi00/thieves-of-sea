@@ -128,7 +128,7 @@ describe('esquema', () => {
 
   it('recusa rota mais rápida que a de qualquer navio, deriva demais e lugar fora do mundo', () => {
     const { read, write } = m.voyage(0);
-    for (const change of [{ speed: 8.1 }, { fromSpeed: -1 }, { driftX: 1.6 }, { x: 10_001 }, { z: NaN }]) {
+    for (const change of [{ speed: 8.1 }, { fromSpeed: -1 }, { driftX: 8.1 }, { x: 10_001 }, { z: NaN }]) {
       expect(read({ ...(write(voyage) as object), c: (write({ ...voyage, course: { ...course, ...change } }) as { c: Json }).c })).toBeNull();
     }
   });
