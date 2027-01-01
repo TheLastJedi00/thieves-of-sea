@@ -323,3 +323,50 @@ Medidas:
 - **Tabela de dano**: os cinco casos conferem, sem mudar constante.
 - **Atraso de 250 ms**: nenhuma sobreposição e até 0,51 m/s de diferença entre as metades. Na rede em memória, a menor folga foi de 0,16 m.
 - **Bundle**: começo + 0,97 KiB sobre a fase 1 (462,92 de JS e 2,60 de CSS), e + 2,76 sobre a `main`.
+
+### Fase 8: rede (concluída nos testes automáticos)
+
+Falta vê-la no navegador e jogá-la com outras pessoas.
+
+**O que ficou pronto**:
+
+- **Esquema 2**: nós `d` (dano) e `g/{id}` (carga), o último choque na rota (`k`) e o saldo de baldes nas mãos. O dano se escuta a até 1.000 m, e o do próprio navio, sempre.
+- **Dano** (`net/damage-keeper.ts`): cada tripulante guarda o que viu atingir o navio; só o responsável aplica, soma tábuas e baldes e grava. Quem assume refaz os últimos 12 s, e a identidade do golpe impede contar duas vezes.
+- **Colisão**: a sessão conhece a rota dos outros, e cada responsável conta só a metade do seu navio. Navio que sumiu sem ninguém não leva dano no tempo em que não estava.
+- **Carga** (`net/cargo-keeper.ts`): uma transação por volume. O que levava quem caiu vai ao chão ou à água depois de 2 s.
+- **Naufrágio** (`Captain.comeBack`): rota, vida nova, controles, estoque, fogão e canhões numa gravação só.
+- **No jogo**: `viewer/aboard.ts` reúne carga, água, consertos e naufrágio, em rede e sozinho; `viewer/alone.ts` traz o que só existe sozinho. Nada depende mais do `?dev`, e `published.test.ts` monta o build de produção e confere.
+- **API**: quem tem a versão nova e uma tripulação num mapa da antiga volta ao cais, se não houver ninguém no navio, e zarpa num mapa novo. Com alguém ainda jogando ali, recebe o aviso de versão. A carga de um navio que sai do mapa fica a boiar.
+
+**Decisões**:
+
+- **Transação por volume**, e não na lista: a lista inteira num nó gastaria tráfego e faria disputar pedidos sem relação. Dois volumes no mesmo lugar se desfazem depois, pelo responsável.
+- **A volta é o único salto de rota aceito**: as regras pedem, na mesma gravação, a vida seguinte, um porto, o navio parado e 30 s desde a última mudança da água.
+- **O fogão** se apaga em transação própria, e não junto do dano: na mesma gravação, uma carne tirada na hora reapareceria.
+- **Sozinho** continuam `SoloDamage` e `LocalCargoDesk`; a conta é a mesma.
+- **Rota e dano**: só uma quebra (mastro, verga ou timão) publica a rota na hora. Furo e balde esperam o degrau de 1 s, para poupar tráfego.
+- **Limite da deriva nas regras**: de 1,5 para 8 m/s. Encostado noutro casco, a velocidade de lado é publicada como deriva e passava de 1,5: as regras recusavam a rota por segundos, e o navio divergia. Só a simulação longa mostrou. O que se anda ao todo entre duas rotas continua em 9,5 m/s.
+- **Identidades**: as de tiro ficam 30 s no nó do dano; as outras, 60.
+- **Painel de desenvolvimento** baixado à parte: importado no começo, ele puxava para lá 5 KiB que só a rede usa.
+
+**Medidas**:
+
+- **Tráfego**, MB por hora e jogador: sozinho 1,06; viagem com três 3,82 (limite 6); encontro 12,83; pior caso **34,99 (limite 35, sem folga)**. Agora com dano, baldes e carga de verdade: todo tiro acerta, uma bala em cada quatro num mastro, um balde a cada 5 s e uma carga a cada 10 s por navio.
+- **Bundle**, com gzip: começo 472,30 de JS e 2,78 de CSS, **+ 12,3 de 14** contra a `main` da 017, já com a tela cheia. Depois do começo, **+ 32 sozinho e + 29 em rede, acima dos 22**: a sessão cresceu 7,9, e a conta anterior não tinha a rede nem o naufrágio. SDK igual. O limite precisa ser revisto, ou a fase 9 precisa cortar.
+
+**Simulação longa**: agora os tiros furam o casco, a tripulação prega e esvazia, e a conta dos itens recomeça a cada naufrágio. Com o código final:
+
+- Sementes 5 e 9 passaram, e a 5 teve um naufrágio. Nenhum item a mais nem a menos em nenhuma rodada; tráfego até 17,1 MB por hora.
+- A semente 17 passou uma vez e **falhou na última rodada**: um navio ficou 24,9 s sem responsável, para um limite de 14. São quase dois prazos de 12 s seguidos, o que sugere que o segundo também caiu ao assumir; não foi confirmado. `lease.ts` não mudou nesta spec.
+- Uma rodada travou e foi encerrada à mão, sem causa achada; outra caiu junto com o processo do Node ao começar.
+- Com a mesma semente, cada rodada sai diferente.
+
+**Limites conhecidos**:
+
+- Choque num navio já sem ninguém só conta se alguém o assumir enquanto ele ainda está na rota de quem bateu.
+- Tiro com mais de 12 s sem responsável não conta.
+- "Batemos no…" só aparece para o responsável.
+- Carga de quem caiu num navio que já sumiu fica com ele até esse lugar mudar.
+- Em rede, ninguém põe carga no mapa até a 019.
+
+**Para a fase 9**: ver em rede, no navegador, a água a bordo (o material dela se compila na primeira vez), a carga nos braços dos outros e a volta do naufrágio, e medir o quadro no celular.
