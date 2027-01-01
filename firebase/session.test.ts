@@ -4,7 +4,8 @@ import { startVoyage } from '../src/controls/voyage';
 import { freshItem } from '../src/items/items';
 import { openSession } from '../src/net/live-session';
 import type { ShipSlot } from '../src/net/position';
-import { mapNodes, SCHEMA_VERSION, seaTime } from '../src/net/schema';
+import { lootCycle } from '../src/economy/loot';
+import { findId, mapNodes, SCHEMA_VERSION, seaTime } from '../src/net/schema';
 import type { Session, SessionEvent } from '../src/net/session';
 import type { Changes } from '../src/net/transport';
 import { deckOf, modelOf, OPEN } from '../src/net/test-fleet';
@@ -225,6 +226,22 @@ it('furo, tábua, balde, carga e a volta do naufrágio: as regras aceitam tudo',
   const { x, z } = own().voyage.course;
   expect(Math.min(...HARBORS.map(({ place }) => Math.hypot(place.x - x, place.z - z)))).toBeLessThan(1);
   await until('o mesmo no banco', async () => m.damage(0).read(await bench.peek(m.damage(0).path))?.damage.life === 1);
+  expect(refusals()).toEqual([]);
+}, 60_000);
+
+it('dois pegam o mesmo achado ao mesmo tempo: só um fica com ele, e ninguém o pega de novo no mesmo ciclo', async () => {
+  const [ana, , caio] = sailors;
+  for (const n of [1, 2, 3, 4, 5]) {
+    const spot = `mar.${n}`;
+    const cycle = lootCycle(spot, ana.t);
+    const found = { spot, cycle, id: findId(MAP, spot, cycle), kind: 'silver' as const };
+    const won = await Promise.all([ana, caio].map(({ session }) => session.salvage.claim(found)));
+    expect(won.filter(Boolean)).toHaveLength(1);
+    const winner = [ana, caio][won.indexOf(true)];
+    await until('os dois veem com quem ficou', () => [ana, caio].every(({ session }) => session.salvage.takenIn(spot) === cycle && session.cargo.all.some(({ id, at }) => id === found.id && at.in === 'hands' && at.player === String(winner.seat))));
+    expect(await [ana, caio][won.indexOf(false)].session.salvage.claim(found)).toBe(false);
+    await bench.put({ [m.cargo(found.id).path]: null });
+  }
   expect(refusals()).toEqual([]);
 }, 60_000);
 

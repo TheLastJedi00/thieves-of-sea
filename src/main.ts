@@ -590,7 +590,7 @@ const port: GamePort = {
     const berth = ships.find((ship) => ship.own)!;
     const own = takeShip(berth.ship, berth);
     const { Aboard, CrewDamage } = crewed!;
-    aboard = new Aboard(aboardPort, new CrewDamage(session), session.cargo, null);
+    aboard = new Aboard(aboardPort, new CrewDamage(session), session.cargo, null, session);
     shops = openCounters?.(session, bank) ?? null;
     void aboard.prepare(stage.renderer, stage.camera);
     fleet.sync(ships);

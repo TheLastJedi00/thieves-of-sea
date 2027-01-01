@@ -3,6 +3,7 @@ import { hex, mixRGB, organicField, shiftRGB, type Material, type PixelArt, type
 import { block, lump, stroke } from './relief-art';
 import { quantize } from './structure-art';
 import { SURFACES, surfaceLayer, type DecalDef, type SurfaceDef } from './surfaces';
+import { repaint } from './surface-textures';
 import { drawTreasures } from './treasure-art';
 
 /** Recortes da camada `wares`, das placas e das mercadorias dos postos. Ficam aqui, e não em `DECALS`, porque só se baixam com ela. */
@@ -147,5 +148,12 @@ function drawWares(art: PixelArt, rng: Rng): void {
   drawTreasures(art, rng);
 }
 
-/** A camada `wares` pintada. Baixa-se com os postos: `repaint` a põe no lugar da lisa. */
+/** A camada `wares` pintada: placas, mercadorias e tesouros. */
 export const WARES: SurfaceDef = { ...SURFACES[surfaceLayer('wares')], draw: drawWares };
+
+let painted = false;
+/** Põe a camada no lugar da lisa, uma vez: quem chegar antes, os postos ou a carga, a pinta. */
+export function paintWares(): void {
+  if (!painted) repaint(WARES);
+  painted = true;
+}

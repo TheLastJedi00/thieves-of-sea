@@ -1,7 +1,7 @@
 import type { Json } from './codec';
 import type { Guard, MemoryServer } from './memory-transport';
 import type { ShipSlot } from './position';
-import { isHeld, LEASE_TIME, mapNodes, MAX_TRAVEL_SPEED, seaTime } from './schema';
+import { CLAIM_TIME, isHeld, LEASE_TIME, mapNodes, MAX_TRAVEL_SPEED, seaTime } from './schema';
 import { STAGES } from '../damage/sinking';
 import { HARBORS } from '../world/harbors';
 import { goneAt } from '../cargo/cargo';
@@ -46,6 +46,11 @@ export function sessionRules(server: MemoryServer, map: string, seats: Readonly<
     if (kind === 'f') return after === now && (before === null || !lighthouseLit(seaTime(before as number), seaTime(now)));
     if (kind === 'off') return Number(owner) === me.seat && after === now;
     if (['p', 'l', 'h', 'i', 'v', 's'].includes(kind)) return Number(owner) === me.seat;
+    if (kind === 'x') return at(after, 'u') === client && at(after, 'at') === now && (before === null || (at(after, 'c') as number) > (at(before, 'c') as number));
+    if (kind === 'g' && before === null) {
+      const claim = nodes.claim(String(at(after, 'x'))).read(server.peek(nodes.claim(String(at(after, 'x'))).path));
+      return (at(after, 'h') === me.seat || at(after, 'w') !== null) && claim?.uid === client && now < claim.at + CLAIM_TIME;
+    }
     if (kind === 'g') return before !== null && carries(server, map, me, before, after, seaTime(now));
     if (Number(owner) !== me.slot) return false;
     /** Se a gravação dá uma vida nova ao navio. */
