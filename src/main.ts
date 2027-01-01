@@ -1,6 +1,8 @@
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
 import type { CloudBank } from './lighting/cloud-bank';
+import type { SeaMix } from './sea/waves';
+import type { WakeMap } from './ocean/wake-map';
 import type { QualitySettings } from './atmosphere/quality';
 import { stormSkyAt } from './atmosphere/storm-sky';
 import { underwater } from './atmosphere/underwater';
@@ -155,6 +157,8 @@ let volcanoes: Volcanoes;
 let outposts: Outposts | null = null;
 /** As nuvens de bom tempo, com a sombra delas, baixadas logo depois do começo. */
 let clouds: CloudBank | null = null;
+/** A esteira dos navios, baixada logo depois do começo. */
+let wakes: WakeMap | null = null;
 const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
@@ -163,6 +167,7 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   if (volcanoes) volcanoes.low = settings.fewPlumes;
   islands.quality = settings;
   if (clouds) clouds.effects = settings.clouds;
+  if (wakes) wakes.effects = settings.wake;
   if (outposts) outposts.low = settings.fewPlumes;
   setWetLook(settings.wet);
   effects = settings;
@@ -479,7 +484,9 @@ stage.onUpdate((dt) => {
     soaking.splash(afloat.find((ship) => ship.frame.id === it.key)!, slams);
     if (it.key === own.frame.id) aboard?.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
   });
-  soaking.update(afloat, (x, z) => seaWeather(sea, now, x, z).mix, atmosphere, dt);
+  const mixAt = (x: number, z: number): SeaMix => seaWeather(sea, now, x, z).mix;
+  soaking.update(afloat, mixAt, atmosphere, dt);
+  wakes?.update(afloat.map((it) => ({ key: it.frame.id, course: it.voyage.course, length: it.data.length, beam: it.data.beam, still: it.voyage.aground !== null || now >= sinksAt(it) })), mixAt, now, focusOf(ship.position, eye));
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   outposts?.update({ eye, atmosphere, mix: weather.mix, t: now, dt });
@@ -501,6 +508,9 @@ stage.onUpdate((dt) => {
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
+stage.onBeforeRender(() => {
+  if (ocean.passes.enabled) wakes?.render(stage.renderer);
+});
 stage.onBeforeRender(() => stage.lighting.rays.prepare(stage.renderer, stage.scene, stage.camera));
 
 /** Põe o jogador no timão de um navio deste tipo: o da sessão, com o estado que ela dá, ou um parado, perto do de antes. */
@@ -617,7 +627,7 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
 }
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
 
 stage.start();
 
@@ -627,6 +637,11 @@ void import('./lighting/cloud-bank').then(({ CloudBank }) => {
   clouds = new CloudBank();
   clouds.effects = effects.clouds;
   stage.scene.add(clouds);
+}).catch(() => undefined);
+
+void import('./ocean/wake-map').then(({ WakeMap }) => {
+  wakes = new WakeMap(ocean);
+  wakes.effects = effects.wake;
 }).catch(() => undefined);
 
 // O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.

@@ -1,4 +1,4 @@
-import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshBasicMaterial, type MeshLambertMaterial, type Scene, type WebGLRenderer } from 'three';
+import { Mesh, Vector2, Vector3, type BufferGeometry, type Camera, type MeshBasicMaterial, type MeshLambertMaterial, type Scene, type Texture, type WebGLRenderer } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
 import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 import { seaWeather, type SeaState } from '../sea/sea-state';
@@ -72,6 +72,14 @@ export class Ocean extends Mesh<BufferGeometry, MeshLambertMaterial | MeshBasicM
     this.cutouts.update(this.position);
     this.passes.center.copy(this.position);
     this.passes.mirrorHeight = this.waterUnderShip(state, t);
+  }
+
+  /** A esteira dos navios, ou `null` sem nenhum em marcha por perto. `x` e `z` são o centro do mapa no mundo. */
+  setWake(wake: { readonly texture: Texture; readonly x: number; readonly z: number; readonly reach: number; readonly detail: boolean } | null): void {
+    const { wakeMap, wakeFrame } = this.uniforms;
+    if (!wake) return void wakeFrame.value.setZ(0);
+    wakeMap.value = wake.texture;
+    wakeFrame.value.set(wake.x - this.position.x, wake.z - this.position.z, 1 / wake.reach, wake.detail ? 1 : 0);
   }
 
   /** O desenho das marolas, para a água do porão. */
