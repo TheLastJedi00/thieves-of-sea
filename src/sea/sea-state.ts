@@ -69,6 +69,17 @@ export function seaNodes(state: SeaState, x: number, z: number, t: number): Clim
   return { ...nodes, values };
 }
 
+/** O que um mar imposto deixa às ondas: a parte que é sempre Alto mar e o teto do que o lugar reparte com a Tempestade. */
+export interface WaveShares {
+  readonly open: number;
+  readonly room: number;
+}
+
+export function waveSharesAt(state: SeaState, t: number): WaveShares {
+  const { live, open, storm } = blendAt(state, t);
+  return { open, room: live + storm };
+}
+
 /** Começa em `t` a troca para `id`, partindo da mistura daquele instante. */
 export const changeSea = (state: SeaState, id: SeaChoice, t: number, duration = SEA_TRANSITION): SeaState => ({
   kind: 'forced',

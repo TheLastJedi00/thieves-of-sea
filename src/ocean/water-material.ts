@@ -99,7 +99,8 @@ varying vec3 vOceanPoint; // a partir do centro da malha
 varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
-varying vec3 vOceanSeas; // peso de cada mar
+varying vec3 vOceanSeas; // peso de cada mar, na cor
+varying vec3 vOceanSwell; // e nas ondas
 varying vec4 vOceanRegions; // e de cada região, na cor do baixio
 `;
 
@@ -107,7 +108,8 @@ export const VERTEX_NORMAL = /* glsl */ `
 vec3 objectNormal;
 // A saia repete o clima da borda: a janela de nós não vai até ela e, ao andar, mudaria a cor de longe.
 vec4 climate = oceanClimate(position.xz * min(1.0, ${WAVES_REACH}.0 / max(1.0, max(abs(position.x), abs(position.z)))));
-vec3 oceanOffset = oceanWave(position.xz, climate, shoreBed(position.xz), length(position.xz - waveFocus), objectNormal, vOceanCompression);
+vOceanSwell = oceanSwell(position.xz, climate);
+vec3 oceanOffset = oceanWave(position.xz, climate.x, vOceanSwell, shoreBed(position.xz), length(position.xz - waveFocus), objectNormal, vOceanCompression);
 vOceanSeas = oceanMix(climate);
 vOceanRegions = waterRegions(waterCenter + position.xz);
 vOceanRest = position.xz;
@@ -138,6 +140,7 @@ varying vec2 vOceanRest;
 varying vec3 vOceanNormal;
 varying vec3 vOceanCompression;
 varying vec3 vOceanSeas;
+varying vec3 vOceanSwell;
 varying vec4 vOceanRegions;
 uniform highp sampler2DArray waterTexture;
 uniform vec2 waterOrigin;
@@ -204,8 +207,8 @@ vec3 waterTrough = WATER_TROUGHS * vOceanSeas;
 vec3 waterBase = WATER_BASES * vOceanSeas;
 vec3 waterCrest = WATER_CRESTS * vOceanSeas;
 // Altura de uma crista comum, que leva o tom até o fim da rampa.
-float waterCrestHeight = max(0.5, dot(WATER_CREST_HEIGHTS, vOceanSeas));
-vec2 foamRange = FOAM_RANGES * vOceanSeas;
+float waterCrestHeight = max(0.5, dot(WATER_CREST_HEIGHTS, vOceanSwell));
+vec2 foamRange = FOAM_RANGES * vOceanSwell;
 vec2 waterMeters = vOceanRest + waterOrigin;
 vec2 waterDx = dFdx(waterMeters);
 vec2 waterDy = dFdy(waterMeters);

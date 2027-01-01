@@ -1,5 +1,6 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, RepeatWrapping, UnsignedByteType, Vector2 } from 'three';
 import { mod } from '../core/math';
+import { COAST_REACH, COAST_STEP, coastNodeAt } from '../world/coast-nodes';
 import { SHORE_REACH, shoreDistance } from '../world/shore';
 import { DEEP, DEPTH_STEPS, SHORE_STEP, nodeAt } from '../world/shore-nodes';
 import { WorkQueue, type Work } from '../world/work-queue';
@@ -8,6 +9,9 @@ import { WorkQueue, type Work } from '../world/work-queue';
 const SIZE = 256;
 /** Nós de distância à costa por lado: um a cada dois. */
 const DISTANCE_SIZE = SIZE / 2;
+/** Nós de abrigo por lado, e quantos de profundidade há entre dois deles. */
+const COAST_SIZE = (SIZE * SHORE_STEP) / COAST_STEP;
+const COAST_EVERY = COAST_STEP / SHORE_STEP;
 /** Lado da janela, em metros. */
 export const SHORE_SPAN = SIZE * SHORE_STEP;
 /** A janela anda em passos deste tamanho, quando o foco passa de `SLACK` metros do centro dela: na divisa, ela não fica alternando. */
@@ -20,10 +24,10 @@ const LEAP = 256;
 /** Tempo por quadro para encher a janela, em milissegundos. */
 const FILL_BUDGET = 0.5;
 
-export const SHORE_MAP_BYTES = SIZE ** 2 * 2 + DISTANCE_SIZE ** 2;
+export const SHORE_MAP_BYTES = SIZE ** 2 * 2 + DISTANCE_SIZE ** 2 + COAST_SIZE ** 2;
 
 /**
- * Janela da costa: a profundidade e a distância à costa em volta do foco da água, para os shaders. O
+ * Janela da costa: a profundidade, a distância à costa e o abrigo das ilhas em volta do foco da água, para os shaders. O
  * lugar de cada nó na textura é o resto da posição dele no mundo: ao andar, só a faixa nova é calculada,
  * no lugar da que saiu. As texturas só vão à GPU com a janela pronta.
  */
@@ -32,7 +36,9 @@ export class ShoreMap {
   readonly center = new Vector2(Infinity, Infinity);
   readonly depths = new Uint16Array(SIZE * SIZE);
   readonly distances = new Uint8Array(DISTANCE_SIZE * DISTANCE_SIZE);
-  readonly uniforms: { readonly shoreDepthMap: { value: DataTexture }; readonly shoreDistanceMap: { value: DataTexture } };
+  /** Distância à ilha mais próxima, em metros inteiros (`coast-nodes.ts`). */
+  readonly shelter = new Uint8Array(COAST_SIZE * COAST_SIZE);
+  readonly uniforms: Readonly<Record<'shoreDepthMap' | 'shoreDistanceMap' | 'shoreShelterMap', { value: DataTexture }>>;
   /** Nó do mundo em cada lugar. */
   private readonly columns = new Int32Array(SIZE * SIZE).fill(0x7fffffff);
   private readonly rows = new Int32Array(SIZE * SIZE);
@@ -46,7 +52,8 @@ export class ShoreMap {
     const distance = new DataTexture(this.distances, DISTANCE_SIZE, DISTANCE_SIZE, RedFormat, UnsignedByteType);
     distance.minFilter = distance.magFilter = LinearFilter;
     distance.wrapS = distance.wrapT = RepeatWrapping;
-    this.uniforms = { shoreDepthMap: { value: depth }, shoreDistanceMap: { value: distance } };
+    const shelter = new DataTexture(this.shelter, COAST_SIZE, COAST_SIZE, RedFormat, UnsignedByteType);
+    this.uniforms = { shoreDepthMap: { value: depth }, shoreDistanceMap: { value: distance }, shoreShelterMap: { value: shelter } };
   }
 
   /** Mantém a janela em volta do ponto. Chamar uma vez por quadro, antes de `setWaveUniforms`. */
@@ -68,13 +75,12 @@ export class ShoreMap {
   private show(x: number, z: number): void {
     this.filling = null;
     this.center.set(x, z);
-    this.uniforms.shoreDepthMap.value.needsUpdate = true;
-    this.uniforms.shoreDistanceMap.value.needsUpdate = true;
+    for (const { value } of Object.values(this.uniforms)) value.needsUpdate = true;
   }
 
   /** Calcula os nós que faltam na janela com centro no nó dado, uma linha por fatia. */
   private *fill(column: number, row: number): Work<void> {
-    const { columns, rows, depths, distances } = this;
+    const { columns, rows, depths, distances, shelter } = this;
     for (let j = row - SIZE / 2; j < row + SIZE / 2; j++) {
       const start = (j & (SIZE - 1)) * SIZE;
       let fresh = 0;
@@ -87,6 +93,10 @@ export class ShoreMap {
         if ((i | j) % 2 === 0) {
           const near = shoreDistance(i * SHORE_STEP, j * SHORE_STEP) / SHORE_REACH;
           distances[((j >> 1) & (DISTANCE_SIZE - 1)) * DISTANCE_SIZE + ((i >> 1) & (DISTANCE_SIZE - 1))] = Math.round((0.5 + 0.5 * near) * 255);
+        }
+        if ((i | j) % COAST_EVERY === 0) {
+          const [ci, cj] = [i / COAST_EVERY, j / COAST_EVERY];
+          shelter[(cj & (COAST_SIZE - 1)) * COAST_SIZE + (ci & (COAST_SIZE - 1))] = coastNodeAt(ci, cj);
         }
         // Uma linha inteira nova, sobre uma ilha, passaria do tempo do quadro.
         if (++fresh % 32 === 0) yield;
@@ -117,6 +127,7 @@ export function setShoreUniforms({ shoreOrigin, shoreWindow }: ReturnType<typeof
 export const SHORE_GLSL = /* glsl */ `
 uniform highp sampler2D shoreDepthMap;
 uniform highp sampler2D shoreDistanceMap;
+uniform highp sampler2D shoreShelterMap;
 uniform vec2 shoreOrigin;
 uniform vec2 shoreWindow;
 
@@ -142,6 +153,22 @@ float shoreBed(vec2 p) {
   float side = shoreNode(cell + (f.x > f.y ? ivec2(1, 0) : ivec2(0, 1)));
   float bed = corner + (side - corner) * abs(f.x - f.y) + (far - corner) * min(f.x, f.y);
   return mix(bed, ${DEEP}.0, fade);
+}
+
+float shelterNode(ivec2 node) {
+  return texelFetch(shoreShelterMap, node & ${COAST_SIZE - 1}, 0).r * 255.0;
+}
+
+/** Metros até a ilha mais próxima: a interpolação de \`coastAwayAt\`, nos mesmos nós. Fora da janela, é mar aberto. */
+float coastAway(vec2 p) {
+  float fade = shoreFade(p);
+  if (fade >= 1.0) return ${COAST_REACH}.0;
+  vec2 at = (shoreOrigin + p) / ${COAST_STEP}.0;
+  ivec2 cell = ivec2(floor(at));
+  vec2 f = at - vec2(cell);
+  float north = mix(shelterNode(cell), shelterNode(cell + ivec2(1, 0)), f.x);
+  float south = mix(shelterNode(cell + ivec2(0, 1)), shelterNode(cell + 1), f.x);
+  return mix(mix(north, south, f.y), ${COAST_REACH}.0, fade);
 }
 
 /** Distância à costa, em metros, de -${SHORE_REACH} a ${SHORE_REACH}: negativa em terra. */

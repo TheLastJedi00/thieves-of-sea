@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { climateAt } from '../climate/climate';
 import { LIVE_SEA } from '../sea/sea-state';
-import { FAN, FAN_STEP, SEA_STATES, SHOALING, TRAINS, WAVES, seaMoment, surfaceAt } from '../sea/waves';
+import { FAN, FAN_STEP, SEA_STATES, SHELTER, SHOALING, TRAINS, WAVES, seaMoment, surfaceAt, swellMix } from '../sea/waves';
+import { ISLANDS } from '../world/islands';
 import { FOAM_TRAIL } from './foam';
 import { WAVES_REACH } from './ocean-grid';
 import { WAVES_GLSL, createWaveUniforms, setWaveUniforms } from './wave-glsl';
@@ -12,6 +13,9 @@ const table = (name: string): number[][] => {
   return [...body.matchAll(/vec\d\(([^)]+)\)/g)].map((m) => m[1].split(',').map(Number));
 };
 const [waves, swell, fan, past] = ['OCEAN_WAVES', 'OCEAN_SWELL', 'OCEAN_FAN', 'OCEAN_PAST'].map(table);
+
+/** Ao lado de ilhas de cada mar, onde o abrigo muda as ondas. */
+const SHORES = ISLANDS.filter((_, n) => n % 12 === 0).map(({ x, z, radius }) => [Math.round((x + radius + 40) / 16) * 16, Math.round(z / 16) * 16]);
 
 describe('GLSL das ondas', () => {
   it('traz as constantes da lógica: direções, número de onda, amplitudes, rastro e a profundidade em que a onda diminui', () => {
@@ -29,6 +33,10 @@ describe('GLSL das ondas', () => {
     });
   });
 
+  it('tem o mesmo abrigo que a lógica', () => {
+    expect(WAVES_GLSL).toContain(`smoothstep(${SHELTER[0]}.0, ${SHELTER[1]}.0, coastAway(p))`);
+  });
+
   it('só usa literais de ponto flutuante válidos', () => {
     const literals = WAVES_GLSL.match(/(?<!i)vec[24]\(([^)]+)\)/g)!.map((text) => text.slice(5)).join(' ').match(/-?[\d.]+(e[+-]?\d+)?/g)!;
     expect(literals.length).toBeGreaterThan(100);
@@ -42,18 +50,20 @@ describe('GLSL das ondas', () => {
     expect([...uniforms.wavePhases.value]).toEqual([...sea.phases].map(Math.fround));
     expect([...uniforms.waveNodes.value]).toEqual([...sea.nodes.values]);
     expect(uniforms.waveNodesAt.value.toArray()).toEqual([sea.nodes.x, sea.nodes.z]);
+    expect(uniforms.waveShares.value.toArray()).toEqual([0, 1]);
     expect((uniforms.wavePhases.value.length + uniforms.waveNodes.value.length) / 4 + 1).toBe(41);
   });
 
   it('em 32 bits, erra menos de 1 mm até a borda da malha, nas quinas do mapa e na costa', () => {
     const f = Math.fround;
-    for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504], [-1712, 1520]]) {
+    for (const [originX, originZ] of [[4992, 4992], [-4992, 4992], [2608, -1504], [-1712, 1520], ...SHORES]) {
       const sea = seaMoment(LIVE_SEA, 31_000_000, { originX, originZ });
       for (let n = 0; n < 400; n++) {
         const [px, pz] = [(n * 37.3) % WAVES_REACH, ((n * 91.7) % (2 * WAVES_REACH)) - WAVES_REACH];
         // A conta de `oceanWave`, com cada passo arredondado.
-        const { heading, mix } = climateAt(sea.nodes, f(px), f(pz));
-        // `shore-map.test.ts` confere que o shader lê a mesma profundidade.
+        const { heading, mix: climate } = climateAt(sea.nodes, f(px), f(pz));
+        // `shore-map.test.ts` confere que o shader lê o mesmo abrigo e a mesma profundidade.
+        const mix = swellMix(climate, sea.shares, f(sea.awayAt(originX + px, originZ + pz)));
         const depth = f(sea.depthAt(originX + px, originZ + pz));
         let [x, y, z] = [f(px), 0, f(pz)];
         waves.forEach((wave, i) => {

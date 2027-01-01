@@ -2,6 +2,7 @@ import { DataUtils } from 'three';
 import { describe, expect, it } from 'vitest';
 import { smoothstep } from '../core/math';
 import { ISLAND_DATA_BYTES } from '../textures/island-textures';
+import { COAST_STEP, coastAwayAt } from '../world/coast-nodes';
 import { ISLANDS } from '../world/islands';
 import { shoreDistance } from '../world/shore';
 import { DEEP, SHORE_STEP, waterDepthAt } from '../world/shore-nodes';
@@ -55,6 +56,24 @@ describe('janela da costa', () => {
     }
   });
 
+  it('lê o mesmo abrigo das ilhas que a CPU, em qualquer origem', () => {
+    for (const { x, z, radius } of ISLANDS.filter((_, n) => n % 9 === 0)) {
+      const map = new ShoreMap();
+      map.follow(x + 90, z - 35);
+      const node = (i: number, j: number) => map.shelter[(j & 63) * 64 + (i & 63)];
+      for (let k = 0; k < 500; k++) {
+        const [px, pz] = [((k * 37.31) % (2 * radius + 300)) - radius - 150, ((k * 91.7) % (2 * radius + 300)) - radius - 150];
+        const [ox, oz] = [Math.round(x / 16) * 16, z + 3.7];
+        if (Math.max(Math.abs(ox + px - map.center.x), Math.abs(oz + pz - map.center.y)) > SHORE_FADE[0]) continue;
+        const [ax, az] = [[ox, px], [oz, pz]].map(([o, p]) => f(f(f(((o % SHORE_SPAN) + SHORE_SPAN) % SHORE_SPAN) + f(p)) / COAST_STEP));
+        const [i, j] = [Math.floor(ax), Math.floor(az)];
+        const [u, v] = [f(ax - i), f(az - j)];
+        const row = (at: number) => node(i, at) * (1 - u) + node(i + 1, at) * u;
+        expect(Math.abs(row(j) * (1 - v) + row(j + 1) * v - coastAwayAt(ox + px, oz + pz))).toBeLessThan(0.01);
+      }
+    }
+  });
+
   it('anda em passos de 64 m, aos poucos, e só se mostra pronta', () => {
     const map = new ShoreMap(slowClock());
     map.follow(PORT_X - 300, PORT_Z);
@@ -78,6 +97,7 @@ describe('janela da costa', () => {
       whole.follow(map.center.x, map.center.y);
       expect(Buffer.compare(Buffer.from(map.depths.buffer), Buffer.from(whole.depths.buffer))).toBe(0);
       expect(Buffer.compare(Buffer.from(map.distances.buffer), Buffer.from(whole.distances.buffer))).toBe(0);
+      expect(map.shelter).toEqual(whole.shelter);
     }
     expect(steps.length).toBeGreaterThan(9);
     expect(new Set(steps)).toEqual(new Set([SHORE_JUMP]));
@@ -108,9 +128,9 @@ describe('janela da costa', () => {
     }
   });
 
-  it('cabe nos 144 KiB previstos', () => {
-    const { depths, distances } = new ShoreMap();
-    expect(depths.byteLength + distances.byteLength).toBe(SHORE_MAP_BYTES);
+  it('cabe nos 148 KiB previstos', () => {
+    const { depths, distances, shelter } = new ShoreMap();
+    expect(depths.byteLength + distances.byteLength + shelter.byteLength).toBe(SHORE_MAP_BYTES);
     expect(SHORE_MAP_BYTES).toBe(ISLAND_DATA_BYTES.shore);
   });
 
