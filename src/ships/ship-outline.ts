@@ -10,7 +10,7 @@ import { buildHull, buildMainDeck } from './parts/hull';
 import { buildRig } from './parts/rig';
 import { buildCastles } from './parts/superstructure';
 import { buildVanes } from './parts/vanes';
-import { SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE } from './sail-shape';
+import { NO_EMBLEM, SAIL_BULGE_ATTRIBUTE, SAIL_EMBLEM_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE } from './sail-shape';
 import type { ShipLevel } from './ship-level';
 import { share, shipModel } from './ship-model';
 import type { ShipConfig } from './types';
@@ -67,7 +67,8 @@ function joined(ctx: PartContext): BufferGeometry {
       .setAttribute(FURLED_NORMAL_ATTRIBUTE, normal.clone())
       .setAttribute(FURLED_UV_ATTRIBUTE, geometry.getAttribute(SURFACE_UV_ATTRIBUTE).clone())
       .setAttribute(SAIL_BULGE_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(flat.length), 4))
-      .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(flat, 4));
+      .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(flat, 4))
+      .setAttribute(SAIL_EMBLEM_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(position.count * 2).fill(NO_EMBLEM[0]), 2));
   };
   const fixed = ctx.solid.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(ctx.solid.vertexCount), 1));
   const pieces = [still(fixed), still(ctx.movingGeometry()), ctx.sailGeometry()];

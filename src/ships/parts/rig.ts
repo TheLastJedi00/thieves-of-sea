@@ -4,7 +4,7 @@ import type { HullShape } from '../hull-shape';
 import { BOWSPRIT_HEEL_S, type ShipLayout } from '../layout';
 import { PAINTS, paint, SAILCLOTH } from '../paints';
 import type { ShipLevel } from '../ship-level';
-import type { GaffSailConfig, LateenSailConfig, MastConfig, SquareSailConfig } from '../types';
+import type { GaffSailConfig, LateenSailConfig, MastConfig, SailConfig, ShipConfig, SquareSailConfig } from '../types';
 import { stumpTop } from '../mast-fall';
 import { leadBraces } from './tackle';
 import { buildCrack, buildSpikes, buildSplint } from './breakage';
@@ -211,6 +211,10 @@ function buildFarTop(solid: MeshBuilder, level: ShipLevel, { x, y, z }: Vector3,
   if (level === 'mid') solid.cylinder(v3(x, y + TOP_RAIL, z), v3(x, y + TOP_RAIL + 0.12, z), radius, radius, sides, PAINTS.darkWood);
 }
 
+const areaOf = (sail: SailConfig): number => (sail.type === 'square' ? sail.width * (sail.top - sail.bottom) : sail.length * (sail.type === 'gaff' ? sail.top - sail.bottom + sail.peakRise / 2 : (sail.top - sail.bottom) / 2));
+/** A maior vela dos mastros, a do emblema. */
+export const largestSail = ({ masts }: Pick<ShipConfig, 'masts'>): SailConfig => masts.flatMap(({ sails }) => sails).reduce((best, sail) => (areaOf(sail) > areaOf(best) ? sail : best));
+
 /** Raio do rolo de uma vela recolhida. */
 const rollRadius = (ctx: PartContext): number => 0.1 + 0.07 * ctx.detailScale;
 
@@ -240,6 +244,7 @@ function buildSquareSail(ctx: PartContext, { index, part, mast, base, z }: MastF
     furl: 'head',
     roll: rollRadius(ctx),
     edges: 'square',
+    emblem: sail === largestSail(ctx.config),
   });
   // Escotas: dos punhos da vela ao lais da verga de baixo ou, na vela mais baixa, ao alcatrate, para ré.
   const { shape } = ctx;
@@ -264,7 +269,7 @@ function buildGaffSail(ctx: PartContext, { index, part, mast, base, z }: MastFra
     b.cylinder(v3(0, tack.y, z), clew.clone().add(v3(0, 0, 0.3)), r, r * 0.8, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to');
     b.cylinder(v3(0, throat.y, z), peak.clone().lerp(throat, -0.05), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, 'to', ALOFT);
   });
-  ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.1, 0, 0), paint: SAILCLOTH, furl: 'head', roll: rollRadius(ctx), edges: 'boomed' });
+  ctx.sail({ part, corners: [tack, clew, throat, peak], grid: [5, 4], bulge: v3(sail.length * 0.1, 0, 0), paint: SAILCLOTH, furl: 'head', roll: rollRadius(ctx), edges: 'boomed', emblem: sail === largestSail(ctx.config) });
   if (ctx.level === 'full') buildSplint(ctx, splintPart(index), tack.clone().lerp(clew, 0.35), v3(0, 0, 1), r);
   // Escotas: da amurada à retranca, junto ao mastro. Mais para ré, cruzariam a visão do timoneiro.
   const strap = v3(0, tack.y - r, z + sail.length * 0.16);
@@ -280,7 +285,7 @@ function buildLateenSail(ctx: PartContext, { index, part, base, z }: MastFrame, 
   const clew = v3(0, base + sail.bottom, z + sail.length * 0.55);
   const r = sparRadius(ctx);
   ctx.part(part, (b) => b.cylinder(fore.clone().lerp(aft, -0.04), aft.clone().lerp(fore, -0.04), r, r * 0.7, MAIN_SPAR_SEGMENTS, PAINTS.mastWood, true));
-  ctx.sail({ part, corners: [fore, clew, aft, aft], grid: [4, 4], bulge: v3(sail.length * 0.08, 0, 0), paint: SAILCLOTH, furl: 'luff', roll: rollRadius(ctx), edges: 'loose' });
+  ctx.sail({ part, corners: [fore, clew, aft, aft], grid: [4, 4], bulge: v3(sail.length * 0.08, 0, 0), paint: SAILCLOTH, furl: 'luff', roll: rollRadius(ctx), edges: 'loose', emblem: sail === largestSail(ctx.config) });
   if (ctx.level === 'full') buildSplint(ctx, splintPart(index), fore.clone().lerp(aft, 0.2), aft.clone().sub(fore), r);
   // Ostais: ao alto da verga. O punho fica baixo demais sobre a popa para levar uma corda.
   const strap = fore.clone().lerp(aft, 0.75).add(v3(0, -r, 0));
@@ -318,5 +323,5 @@ function buildJib(ctx: PartContext, fore: MastFrame, bowspritTip: Vector3): void
   const tack = bowspritTip.clone().lerp(top, 0.05);
   // Punho acima do convés mais alto da proa: no Galeão, o do castelo.
   const clew = v3(0, ctx.shape.deckY(0.95) + 1.6 * ctx.detailScale, tack.z + (fore.z - tack.z) * 0.55);
-  ctx.sail({ part: JIB_PART, corners: [tack, clew, head, head], grid: [4, 4], bulge: v3(head.distanceTo(tack) * 0.065, 0, 0), paint: SAILCLOTH, furl: 'luff', roll: rollRadius(ctx) * 0.7, edges: 'loose' });
+  ctx.sail({ part: JIB_PART, corners: [tack, clew, head, head], grid: [4, 4], bulge: v3(head.distanceTo(tack) * 0.065, 0, 0), paint: SAILCLOTH, furl: 'luff', roll: rollRadius(ctx) * 0.7, edges: 'loose', emblem: false });
 }

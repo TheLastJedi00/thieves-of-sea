@@ -1,7 +1,9 @@
-import { BufferGeometry, Color, type BufferAttribute, type Mesh, type Object3D } from 'three';
+import { BufferGeometry, Color, type BufferAttribute, type Material, type Mesh, type Object3D } from 'three';
 import { paintRunsOf } from '../core/mesh-builder';
 import type { Livery } from '../economy/livery';
-import { SWATCHES } from './livery-looks';
+import { emblemSpot } from '../textures/emblem-art';
+import type { EmblemUniforms } from '../textures/surface-material';
+import { EMBLEMS, SWATCHES } from './livery-looks';
 import { rungTint, type LiveryPaint } from './paints';
 
 /** As malhas pintadas de um navio, nos três níveis de distância. */
@@ -43,9 +45,20 @@ export function paintShip(ship: Object3D, tints: Tints): void {
   }
 }
 
-/** Veste um navio com as cores de uma aparência. */
+/** Veste um navio com as cores e o emblema de uma aparência. */
 export function applyLivery(ship: Object3D, livery: Livery): void {
   paintShip(ship, tintsOf(livery));
+  const crest = livery.emblem ? EMBLEMS[livery.emblem - 1] : null;
+  // No vulto, ele seria um borrão.
+  for (const name of ['sails', 'mid']) {
+    const material = (ship.getObjectByName(name) as Mesh | undefined)?.material as Material | undefined;
+    if (!material) continue;
+    const { sailEmblem, sailEmblemInk } = material.userData.surfaceUniforms as EmblemUniforms;
+    if (crest) {
+      sailEmblem.value.set(...emblemSpot(crest.drawing), 1);
+      sailEmblemInk.value.set(crest.color);
+    } else sailEmblem.value.setZ(0);
+  }
 }
 
 function paintMesh(mesh: Mesh, tints: Tints): void {

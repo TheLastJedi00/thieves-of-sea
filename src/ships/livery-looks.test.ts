@@ -1,8 +1,9 @@
 import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
-import { mostOf } from '../economy/livery';
+import { LIVERY_PARTS, mostOf } from '../economy/livery';
+import { LOOKS } from '../economy/prices';
 import { PALETTE } from '../textures/palette';
-import { lookName, SETS, SWATCHES, type Swatch } from './livery-looks';
+import { EMBLEMS, lookName, SETS, SWATCHES, type Swatch } from './livery-looks';
 import { FLAG_COLOR } from './paints';
 import { SHIPS } from './index';
 
@@ -21,11 +22,12 @@ const LEAST = 14;
 
 describe('cores do Ateliê', () => {
   it('há uma por opção e uma por conjunto, cada uma com nome', () => {
-    for (const part of ['flag', 'trim', 'sails', 'hull'] as const) {
+    for (const part of LIVERY_PARTS) {
       const names = Array.from({ length: mostOf(part) + 1 }, (_, option) => lookName(part, option));
       expect(names.every(Boolean), part).toBe(true);
       expect(new Set(names).size, part).toBe(names.length);
     }
+    expect(EMBLEMS).toHaveLength(LOOKS.emblem.options + LOOKS.set.options);
     expect(SETS.map(({ name }) => name)).toEqual(['Mar do Meio', 'Mar das Palmeiras', 'Mar das Brasas', 'Mar dos Rochedos']);
   });
 

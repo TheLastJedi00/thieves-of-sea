@@ -5,7 +5,7 @@ import type { HullShape } from '../hull-shape';
 import { ShipLayout, detailScale } from '../layout';
 import { openingVolume, type WallOpening } from '../openings';
 import { FIXED_PART, PART_ATTRIBUTE } from '../part-poses';
-import { FLUTTER, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePhase, type SailEdges, type SailVertex } from '../sail-shape';
+import { FLUTTER, NO_EMBLEM, SAIL_BULGE_ATTRIBUTE, SAIL_EMBLEM_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePhase, type SailEdges, type SailVertex } from '../sail-shape';
 import type { ShipLevel } from '../ship-level';
 import type { ShipConfig } from '../types';
 import { ROPE_COLOR, type LiveryPaint } from '../paints';
@@ -51,11 +51,15 @@ export interface SailSpec {
   /** Raio do rolo da vela recolhida. */
   roll: number;
   edges: SailEdges;
+  /** A maior vela leva o emblema. */
+  emblem: boolean;
 }
 
 /** Lados das peças redondas em cada nível, e a largura das fitas que fazem as vezes dos cabos. */
 const MAX_SIDES: Record<ShipLevel, number> = { full: Infinity, mid: 6, far: 3 };
 const STRAND = 0.05;
+/** Altura do emblema na vela, em parte dela: à meia vela, ele ainda aparece. */
+const EMBLEM_HEIGHT = 0.56;
 /** Grade das velas do vulto. */
 const FAR_GRID = [2, 2] as const;
 
@@ -76,7 +80,7 @@ export class PartContext {
   private readonly sailParts: number[] = [];
   private readonly furled = { position: [] as number[], normal: [] as number[], uv: [] as number[] };
   /** Bojo e tremulação de cada vértice de `sails`. */
-  private readonly windward = { bulge: [] as number[], flat: [] as number[] };
+  private readonly windward = { bulge: [] as number[], flat: [] as number[], emblem: [] as number[] };
   private readonly ropeParts: number[] = [];
   private readonly ropeFurled: number[] = [];
   /** Fator de escala de detalhes em relação a um navio de 22 m. */
@@ -169,7 +173,7 @@ export class PartContext {
   }
 
   /** Vela com a forma recolhida: um rolo ao longo da borda presa. Retorna os punhos p00 e p10 para os cabos. */
-  sail({ part, corners: [p00, p10, p01, p11], grid: fine, bulge, paint, furl, roll, edges }: SailSpec): [RopeEnd, RopeEnd] {
+  sail({ part, corners: [p00, p10, p01, p11], grid: fine, bulge, paint, furl, roll, edges, emblem }: SailSpec): [RopeEnd, RopeEnd] {
     const grid = this.level === 'far' ? FAR_GRID : fine;
     const [from, to] = furl === 'head' ? [p01, p11] : [p00, p01];
     const axis = to.clone().sub(from).normalize();
@@ -181,6 +185,8 @@ export class PartContext {
     const axisU = p10.clone().sub(p00).normalize();
     const plane = new Vector3().crossVectors(p10.clone().sub(p00), p01.clone().add(p11).multiplyScalar(0.5).sub(p00)).normalize();
     const axisV = new Vector3().crossVectors(plane, axisU);
+    const middle = p00.clone().lerp(p10, 0.5).lerp(p01.clone().lerp(p11, 0.5), EMBLEM_HEIGHT).sub(p00);
+    const crest = emblem ? ([middle.dot(axisU), middle.dot(axisV)] as const) : NO_EMBLEM;
     const rolled = (u: number, v: number) => {
       const [along, around] = furl === 'head' ? [u, 1 - v] : [v, u];
       const angle = around * Math.PI * 2;
@@ -195,13 +201,14 @@ export class PartContext {
       this.furled.normal.push(...normal.toArray());
       this.furled.uv.push(...uv);
       const swell = bulge.clone().multiplyScalar(Math.sin(Math.PI * u) * Math.sin(Math.PI * v));
-      this.sway({ bulge: swell, flat: plane, flutter: flutterAt(edges, u, v) * FLUTTER * p10.distanceTo(p00), phase: ripplePhase(u, v) });
+      this.sway({ bulge: swell, flat: plane, flutter: flutterAt(edges, u, v) * FLUTTER * p10.distanceTo(p00), phase: ripplePhase(u, v) }, crest);
     });
     this.fill(this.sailParts, this.sails, part);
     return [{ at: p00, part, furled: rolled(0, 0).p }, { at: p10, part, furled: rolled(1, 0).p }];
   }
 
-  private sway({ bulge, flat, flutter, phase }: SailVertex): void {
+  private sway({ bulge, flat, flutter, phase }: SailVertex, emblem: readonly [number, number] = NO_EMBLEM): void {
+    this.windward.emblem.push(...emblem);
     this.windward.bulge.push(...bulge.toArray(), flutter);
     this.windward.flat.push(...flat.toArray(), phase);
   }
@@ -226,7 +233,8 @@ export class PartContext {
       .setAttribute(FURLED_NORMAL_ATTRIBUTE, new Float32BufferAttribute(normal, 3))
       .setAttribute(FURLED_UV_ATTRIBUTE, new Float32BufferAttribute(uv, 2))
       .setAttribute(SAIL_BULGE_ATTRIBUTE, new Float32BufferAttribute(this.windward.bulge, 4))
-      .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(this.windward.flat, 4));
+      .setAttribute(SAIL_FLAT_ATTRIBUTE, new Float32BufferAttribute(this.windward.flat, 4))
+      .setAttribute(SAIL_EMBLEM_ATTRIBUTE, new Float32BufferAttribute(this.windward.emblem, 2));
   }
 
   riggingGeometry(): BufferGeometry {

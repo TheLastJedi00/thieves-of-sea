@@ -1,12 +1,16 @@
-import { Color, Mesh, type BufferAttribute, type BufferGeometry, type Group } from 'three';
+import { Color, Mesh, type BufferAttribute, type BufferGeometry, type Group, type Material } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { paintRunsOf } from '../core/mesh-builder';
 import { PLAIN_LIVERY, wear, type Livery } from '../economy/livery';
+import { emblemSpot } from '../textures/emblem-art';
+import type { EmblemUniforms } from '../textures/surface-material';
 import { disposeModel } from '../viewer/showcase';
 import { applyLivery } from './livery';
-import { SWATCHES } from './livery-looks';
+import { EMBLEMS, SWATCHES } from './livery-looks';
 import { SHIPS } from './index';
 import { rungTint, type LiveryPaint } from './paints';
+import { largestSail } from './parts/rig';
+import { NO_EMBLEM, SAIL_EMBLEM_ATTRIBUTE } from './sail-shape';
 import { buildForeignShip } from './ship-levels';
 import { outlineOf } from './ship-outline';
 import { shipModel } from './ship-model';
@@ -17,6 +21,7 @@ const meshOf = (ship: Group, name: string): Mesh => ship.getObjectByName(name) a
 const colorsOf = (geometry: BufferGeometry): Float32Array => geometry.getAttribute('color').array as Float32Array;
 const plainOf = (config: ShipConfig, name: (typeof LEVELS)[number]): BufferGeometry =>
   name === 'mid' || name === 'far' ? outlineOf(config, name) : shipModel(config).geometries[name];
+const emblemOf = (ship: Group, name: string): EmblemUniforms => (meshOf(ship, name).material as Material).userData.surfaceUniforms;
 
 /** Para cada vértice, a parte da pintura em que ele está. */
 function partsOf(geometry: BufferGeometry): (string | null)[] {
@@ -94,12 +99,45 @@ describe.each(SHIPS)('pintura: $name', (config) => {
     for (const name of LEVELS) expect(Object.keys(plainOf(config, name).attributes).length).toBeGreaterThan(5);
   });
 
-  it('dois navios iguais têm cores diferentes', () => {
+  it('dois navios iguais têm cores e emblemas diferentes', () => {
     const other = buildForeignShip(config);
-    applyLivery(ship, wear(PLAIN_LIVERY, 'hull', 2));
-    applyLivery(other, wear(PLAIN_LIVERY, 'hull', 5));
+    applyLivery(ship, wear(wear(PLAIN_LIVERY, 'hull', 2), 'emblem', 3));
+    applyLivery(other, wear(wear(PLAIN_LIVERY, 'hull', 5), 'emblem', 7));
     expect(colorsOf(meshOf(ship, 'hull').geometry)).not.toEqual(colorsOf(meshOf(other, 'hull').geometry));
+    for (const name of ['sails', 'mid']) {
+      expect(emblemOf(ship, name).sailEmblem.value.toArray()).toEqual([...emblemSpot('ray'), 1]);
+      expect(emblemOf(other, name).sailEmblem.value.toArray()).toEqual([...emblemSpot('whale'), 1]);
+      expect(emblemOf(other, name).sailEmblemInk.value).toEqual(new Color(EMBLEMS[6].color));
+    }
+    // No vulto, não há emblema.
+    expect(emblemOf(other, 'far').sailEmblem.value.z).toBe(0);
+    applyLivery(ship, PLAIN_LIVERY);
+    expect(emblemOf(ship, 'sails').sailEmblem.value.z).toBe(0);
     disposeModel(other);
+  });
+
+  it('o emblema inteiro cabe na maior vela, e só nela', () => {
+    for (const name of ['sails', 'mid'] as const) {
+      const geometry = plainOf(config, name);
+      const at = geometry.getAttribute(SAIL_EMBLEM_ATTRIBUTE) as BufferAttribute;
+      const uv = geometry.getAttribute('surfaceUv') as BufferAttribute;
+      const inside: number[] = [];
+      for (let i = 0; i < at.count; i++) if (at.getX(i) !== NO_EMBLEM[0]) inside.push(i);
+      expect(new Set(inside.map((i) => `${at.getX(i)},${at.getY(i)}`)).size).toBe(1);
+      // Os triângulos da vela cobrem os quatro cantos do emblema.
+      const [cx, cy] = [at.getX(inside[0]), at.getY(inside[0])];
+      for (const [dx, dy] of [[-1.25, -1.25], [1.25, -1.25], [1.25, 1.25], [-1.25, 1.25]]) {
+        const [x, y] = [cx + dx, cy + dy];
+        let covered = false;
+        for (let k = 0; k < inside.length; k += 3) {
+          const [a, b, c] = [0, 1, 2].map((j) => [uv.getX(inside[k + j]) - x, uv.getY(inside[k + j]) - y]);
+          const sides = [a[0] * b[1] - a[1] * b[0], b[0] * c[1] - b[1] * c[0], c[0] * a[1] - c[1] * a[0]];
+          covered ||= sides.every((s) => s >= -1e-6) || sides.every((s) => s <= 1e-6);
+        }
+        expect(covered, `${name}: canto ${dx}, ${dy}`).toBe(true);
+      }
+    }
+    expect(largestSail(config)).toBeDefined();
   });
 });
 
