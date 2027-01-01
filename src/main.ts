@@ -82,6 +82,7 @@ import { VitalsHud } from './viewer/vitals-hud';
 import { ReadingCamera } from './viewer/reading-camera';
 import { Seafarer, type Deck } from './viewer/seafarer';
 import { Volcanoes } from './viewer/volcanoes';
+import { UltraSwitch } from './ultra/switch';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
@@ -158,6 +159,10 @@ let outposts: Outposts | null = null;
 let clouds: CloudBank | null = null;
 /** A esteira dos navios, baixada logo depois do começo. */
 let wakes: WakeMap | null = null;
+const ultra = new UltraSwitch(stage, async () => (await import('./ultra/frame')).openUltra(stage), () => {
+  quality.select('high');
+  interaction.announce('O Ultra não pôde ser carregado', clock.now(), 4);
+});
 const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
@@ -169,9 +174,10 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   if (wakes) wakes.effects = settings.wake;
   if (outposts) outposts.low = settings.fewPlumes;
   setWetLook(settings.wet);
+  ultra.on = settings.ultra;
   effects = settings;
 });
-hud.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
+hud.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes + (stage.output?.bytes ?? 0)) / 2 ** 20).toFixed(1)} MiB`);
 
 const ocean = new Ocean();
 stage.scene.add(ocean);

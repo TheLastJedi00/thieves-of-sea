@@ -1,4 +1,4 @@
-import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Camera, type Object3D } from 'three';
 import { Lighting } from '../lighting/lighting';
 import { installToneMapping } from '../lighting/tone-mapping';
 import type { GpuTimer } from './gpu-timer';
@@ -13,6 +13,14 @@ export type RenderScale = (typeof RENDER_SCALES)[number];
 /** Densidade máxima de pixels: menor em telas de toque, onde a GPU costuma ser mais fraca. */
 export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
 
+/** Quem leva a cena à tela no lugar do render direto (nível Ultra). */
+export interface FrameOutput {
+  /** Memória dos alvos de render. */
+  readonly bytes: number;
+  render(renderer: WebGLRenderer, scene: Object3D, camera: Camera): void;
+  dispose(): void;
+}
+
 /** Renderer, cena, câmera, iluminação e loop de animação do visualizador. */
 export class Stage {
   readonly renderer: WebGLRenderer;
@@ -20,6 +28,8 @@ export class Stage {
   readonly lighting = new Lighting();
   /** Mede o quadro enquanto as estatísticas estão à vista. */
   gpu: GpuTimer | null = null;
+  /** `null` = direto na tela, com o MSAA nativo. */
+  output: FrameOutput | null = null;
   readonly camera = new PerspectiveCamera(50, 1, VIEW_RANGE.near, VIEW_RANGE.far);
   readonly canvas: HTMLCanvasElement;
 
@@ -106,7 +116,8 @@ export class Stage {
     const { gpu } = this;
     gpu?.begin();
     for (const fn of this.beforeRender) fn(dt, this.elapsed);
-    this.renderer.render(this.scene, this.camera);
+    if (this.output) this.output.render(this.renderer, this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
     gpu?.end();
     for (const fn of this.afterRender) fn(dt, this.elapsed);
   }
