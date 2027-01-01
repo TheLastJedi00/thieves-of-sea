@@ -258,6 +258,8 @@ export const SURFACES = [
   surface('wares', 167, 1.1, blank),
   /** Gente: rostos e roupas dos jogadores, dos vendedores e da loja. Fica lisa até alguém pintar `FOLK` por cima. */
   surface('folk', 163, 0.8, blank),
+  /** Emblemas das velas. Fica lisa até alguém pintar `EMBLEM_LAYER` por cima. A 24ª e última: o catálogo fecha nos 4 MiB. */
+  surface('emblems', 173, 0.8, blank),
 ] as const satisfies readonly SurfaceDef[];
 
 export type SurfaceName = (typeof SURFACES)[number]['name'];

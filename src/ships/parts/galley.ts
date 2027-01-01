@@ -75,7 +75,7 @@ export function buildStove(ctx: PartContext, spot: PropSpot): void {
   propBox(solid, position, { x: size.x, y: STOVE_BASE, z: size.z }, { top: PAINTS.iron, front: 'stoveBase', sides: PAINTS.darkWood, back: null }, out);
   const frame = stoveFrame(spot);
   const top = position.clone().setY(position.y + STOVE_BASE).addScaledVector(out, -(size.x - STOVE_BODY.x) / 2);
-  solid.cutting([mouthVolume(frame)], () => propBox(solid, top, STOVE_BODY, { top: PAINTS.iron, front: 'stoveFront', sides: paint('iron', config.colors.trim), back: null }, out));
+  solid.cutting([mouthVolume(frame)], () => propBox(solid, top, STOVE_BODY, { top: PAINTS.iron, front: 'stoveFront', sides: paint('iron', config.colors.trim, 'trim'), back: null }, out));
 
   const soot = paint('iron', SOOT);
   const { half, bottom, top: high } = MOUTH;

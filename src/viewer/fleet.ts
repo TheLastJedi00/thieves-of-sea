@@ -10,7 +10,7 @@ import { groundHit } from '../world/ground-hit';
 import type { Strangers } from './strangers';
 import { floatVessel, placeOf, poseVessel, type Vessel } from './vessel';
 
-const STATE = ['controls', 'voyage', 'gear', 'chart', 'posts'] as const satisfies readonly (keyof ShipState)[];
+const STATE = ['controls', 'voyage', 'gear', 'chart', 'posts', 'livery'] as const satisfies readonly (keyof ShipState)[];
 
 /** Passa ao navio o que há de novo no estado dele. */
 export function assign(ship: Vessel, state: ShipState, before?: ShipState): void {

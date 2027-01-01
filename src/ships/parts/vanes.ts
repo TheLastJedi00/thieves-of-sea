@@ -56,7 +56,7 @@ export function buildVanes(ctx: PartContext): void {
   const segments = ctx.level === 'far' ? FAR_SEGMENTS : SEGMENTS;
   // As fitas só interessam a quem está a bordo.
   for (const { part, at, hoist, tip, fly } of ctx.level === 'full' ? vanes : vanes.slice(0, 2)) {
-    const cloth = paint('cloth', part === TRUCE_PART ? TRUCE_COLOR : FLAG_COLOR);
+    const cloth = part === TRUCE_PART ? paint('cloth', TRUCE_COLOR) : paint('cloth', FLAG_COLOR, 'flag');
     const edge = (k: number, dir: number) => {
       const u = k / segments;
       return at.clone().add(v3(0, (dir * (hoist + (tip - hoist) * u)) / 2, fly * u));

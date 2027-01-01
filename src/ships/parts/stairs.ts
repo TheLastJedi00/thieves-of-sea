@@ -64,7 +64,7 @@ function buildHandrail(b: MeshBuilder, f: Flight, rail: Paint): void {
 /** Escadas dos castelos, poço da porta da sala do capitão e escada do porão. */
 export function buildStairs(ctx: PartContext): void {
   const { layout, solid } = ctx;
-  const rail = paint('trim', ctx.config.colors.trim);
+  const rail = paint('trim', ctx.config.colors.trim, 'trim');
   for (const flight of layout.flights) {
     buildFlight(solid, flight);
     buildHandrail(solid, flight, rail);

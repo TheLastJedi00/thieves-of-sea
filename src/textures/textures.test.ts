@@ -1,5 +1,6 @@
 import { ShaderLib } from 'three';
 import { describe, expect, it } from 'vitest';
+import { EMBLEM_LAYER } from './emblem-art';
 import { FOLK } from './folk-art';
 import { heightToNormals } from './normal-map';
 import { PixelArt, Rng, hex, organicField, shiftRGB, type Material } from './pixel-art';
@@ -106,8 +107,8 @@ describe('heightToNormals', () => {
 });
 
 /** O catálogo com as camadas das pessoas e dos postos já pintadas. */
-const PAINTED = SURFACES.map((def) => [FOLK, WARES].find(({ name }) => name === def.name) ?? def);
-const ATLASES_APART = new Set<string>([FOLK.name, WARES.name]);
+const PAINTED = SURFACES.map((def) => [FOLK, WARES, EMBLEM_LAYER].find(({ name }) => name === def.name) ?? def);
+const ATLASES_APART = new Set<string>([FOLK.name, WARES.name, EMBLEM_LAYER.name]);
 
 describe('catálogo de superfícies', () => {
   const data = generateSurfaceData();
@@ -143,11 +144,12 @@ describe('catálogo de superfícies', () => {
     const { color, normal } = getSurfaceTextures();
     const pixels = color.image.data as Uint8Array;
     const at = surfaceLayer('folk') * LAYER_SIZE ** 2 * 4;
+    const end = at + LAYER_SIZE ** 2 * 4;
     const versions = [color.version, normal.version];
     expect(pixels.every((value, i) => value === data.color[i])).toBe(true);
     repaint(FOLK);
     const painted = generateSurfaceData([FOLK]).color;
-    expect(pixels.every((value, i) => value === (i < at ? data.color[i] : painted[i - at]))).toBe(true);
+    expect(pixels.every((value, i) => value === (i < at || i >= end ? data.color[i] : painted[i - at]))).toBe(true);
     expect([color.version, normal.version]).toEqual(versions.map((version) => version + 1));
   });
 

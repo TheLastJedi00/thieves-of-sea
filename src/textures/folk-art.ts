@@ -1,14 +1,12 @@
 import { both, drawBase } from './folk-brush';
+import { drawOutfits } from './outfit-art';
 import { PALETTE } from './palette';
 import type { PixelArt, Rect, Rng } from './pixel-art';
 import { repaint } from './surface-textures';
 import { DECALS, SURFACES, surfaceLayer, type SurfaceDef } from './surfaces';
 import { drawVendors } from './vendor-art';
 
-/** O que a entrega B da spec 019 vai desenhar na camada: as roupas à venda. Até lá, fica vazio. */
-export const FOLK_RESERVED: readonly Rect[] = [{ x: 0, y: 64, w: 128, h: 64 }];
-
-/** Desenha os jogadores e os vendedores. As costas espelham a frente, e o meio da célula é o meio do corpo. */
+/** Desenha os jogadores, as roupas à venda e os vendedores. As costas espelham a frente, e o meio da célula é o meio do corpo. */
 function drawFolk(art: PixelArt, rng: Rng): void {
   art.fill({ color: [0, 0, 0], height: 0.5 });
   for (let i = 0; i < 4; i++) drawFace(art, rng, DECALS[`face${i as 0 | 1 | 2 | 3}`], i);
@@ -22,6 +20,7 @@ function drawFolk(art: PixelArt, rng: Rng): void {
   drawBelt(art, rng, DECALS.belt);
   drawBase(art, rng, DECALS.skin, PALETTE.skin, 0.16);
   drawVendors(art, rng);
+  drawOutfits(art, rng);
 }
 
 /** A camada `folk` pintada. Só se baixa com quem a veste: `repaint` a põe no lugar da lisa. */

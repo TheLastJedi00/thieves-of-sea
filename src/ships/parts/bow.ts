@@ -149,7 +149,7 @@ function buildCutwater(ctx: PartContext): void {
   const half = STEM_HALF * 0.8;
   strip(ctx, inner, outer, half);
 
-  const trim = paint('trim', config.colors.trim);
+  const trim = paint('trim', config.colors.trim, 'trim');
   const nose = outer[outer.length - 1];
   const scroll = 0.05 + 0.15 * scale;
   solid.cylinder(v3(-half - 0.06, nose.y, nose.z), v3(half + 0.06, nose.y, nose.z), scroll, scroll, 8, trim, true);

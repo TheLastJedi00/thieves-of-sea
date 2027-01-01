@@ -45,7 +45,7 @@ export function buildFarCannons(ctx: PartContext): void {
 
 /** Os vãos vistos de longe: pintados na parede, com a moldura das janelas num quadro por trás. */
 export function paintOpenings(ctx: PartContext): void {
-  const trim = paint('trim', ctx.config.colors.trim);
+  const trim = paint('trim', ctx.config.colors.trim, 'trim');
   for (const opening of ctx.layout.wallOpenings) {
     const { kind, center, normal, width, height, depth } = opening;
     const { right, up } = openingAxes(opening);

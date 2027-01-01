@@ -45,6 +45,8 @@ export interface ShipState {
   readonly damage: ShipDamage | null;
   /** Só do próprio navio. */
   readonly lease: Lease | null;
+  /** A aparência, no texto de `economy/livery.ts`. Sem ela, o navio tem as cores de graça. */
+  readonly livery?: string | null;
 }
 
 /** Outra pessoa do mapa. */
@@ -59,6 +61,8 @@ export interface MateState {
   readonly hands: Hand | null;
   readonly item: Item | null;
   readonly vitals: VitalsReport | null;
+  /** A roupa, de 1 a 6. Sem ela, ou com 0, a camisa da tripulação. */
+  readonly outfit?: number;
 }
 
 /** O que aconteceu e se mostra uma vez. */

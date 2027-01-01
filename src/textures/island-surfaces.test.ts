@@ -12,9 +12,9 @@ const surfaceNamed = (name: string): SurfaceDef => ISLAND_SURFACES.find((s) => s
 describe('texturas dos navios', () => {
   it('continuam idênticas, byte a byte', () => {
     // Mudou o desenho de um navio de propósito? Atualize os dois valores.
-    // As camadas das placas e dos jogadores são as últimas, e não contam aqui: pintam-se depois.
-    expect(SURFACES.slice(-2).map(({ name }) => name)).toEqual(['wares', 'folk']);
-    const { color, normal } = generateSurfaceData(SURFACES.slice(0, -2));
+    // As camadas das placas, dos jogadores e dos emblemas são as últimas, e não contam aqui: pintam-se depois.
+    expect(SURFACES.slice(-3).map(({ name }) => name)).toEqual(['wares', 'folk', 'emblems']);
+    const { color, normal } = generateSurfaceData(SURFACES.slice(0, -3));
     expect([hash(color), hash(normal)]).toEqual(['9b75b8e2', 'a44aeb10']);
   });
 });

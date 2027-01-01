@@ -139,6 +139,25 @@ Medidas (`npm --prefix server run measure`, tripulação de três; CPU de um PC 
 - A API carregava o mapa do mundo e o Three.js em todo acordar, por um `import` de `schema.ts`. Sem isso, as rotas leves acordam com menos CPU, e `bundle.test.ts` o impede de voltar. As que usam o mapa ficam em volta da meta de 300 ms, como `zarpar` (359): entre medidas, variam até 80 ms.
 - Começo do jogo: 477,61 kB com gzip, 0,05 a mais. A parte de rede cresceu 0,2 kB.
 
+### Fase 7: aparência (concluída)
+
+Para a fase 8:
+
+- **Nomes e cores**: `lookName(parte, opção)`, `SWATCHES`, `EMBLEMS` e `SETS`, em `ships/livery-looks.ts`; `outfitName(opção)` e `OUTFITS`, em `crew/outfits.ts`. Importe-os só em pedaço baixado à parte.
+- **Prova no próprio navio**: `vessel.trying = writeLivery(wear(aparência, parte, opção))`, com `wear` e `writeLivery` de `economy/livery.ts`; `null` volta à do navio. Só muda nesta tela.
+- **Rede**: `ShipState.livery` (texto) e `MateState.outfit` (0 a 6), opcionais. `Dresser` (`viewer/dresser.ts`) veste o que mudou a cada quadro. Falta a sessão preenchê-los com os nós `b/{n}/livery` e `u/{uid}/outfit`.
+- **No `?dev`**: uma lista por categoria, nos navios e na gente simulada.
+
+Decisões:
+
+- A malha com cor própria só nasce na primeira troca. De graça, o navio segue com a de todos, idêntica à de antes, byte a byte.
+- O friso leva junto a lanterna, a roda, o fogão e as travessas da escada, que já usavam a cor dele. A bandeira leva as fitas. A flâmula de trégua não muda.
+- O emblema tem cores próprias e contorno escuro e claro, para se ler sobre qualquer vela. Na vela meio recolhida, a parte de baixo dele some com o pano. No vulto, não aparece.
+- Com roupa comprada, a cor da tripulação fica na cintura e na gola.
+- **O texto da aparência passa dos 10 caracteres da spec**: um conjunto pede índices de dois algarismos (`12.10.12.12.12`, 14). Vale o formato da fase 6, que as regras já aceitam.
+
+Medidas: vestir o Galeão, 1,2 ms na primeira vez e 0,1 nas seguintes, no Node; começo do jogo, de 477,56 para 478,60 kB com gzip; paletas e emblemas, 4,0 kB à parte; pedaço das pessoas, mais 0,4 kB; nenhum triângulo nem draw call novo; texturas em 4.194.240 bytes, **sem folga**: camada nova não cabe.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

@@ -58,6 +58,22 @@ describe('os outros jogadores na tela', () => {
     expect(size()).toBe(near);
   });
 
+  it('trocar de roupa refaz só a malha, com os mesmos triângulos', () => {
+    const crew = new Crew();
+    const colors = () => [...(crew.geometry.getAttribute('surfaceUv') as BufferAttribute).array.slice(0, 300)].join();
+    crew.update(frame([mate(0)]));
+    const [before, size] = [colors(), measure(crew).triangles];
+    crew.update(frame([mate(0, {}, { outfit: 0 })]));
+    expect(colors()).toBe(before);
+    const seen = new Set([before]);
+    for (let outfit = 1; outfit <= 6; outfit++) {
+      crew.update(frame([mate(0, {}, { outfit })]));
+      expect(measure(crew).triangles).toBe(size);
+      seen.add(colors());
+    }
+    expect(seen.size).toBe(7);
+  });
+
   it('some no escuro à mesma distância que um casco, e não aparece sem lugar', () => {
     const crew = new Crew();
     crew.update(frame([mate(0, { z: -300 }), mate(1, {}, { place: null })], { atmosphere: NIGHT }));

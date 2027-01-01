@@ -25,6 +25,7 @@ import type { DevHooks } from './dev-panel';
 import type { Fleet } from './fleet';
 import type { Freight } from './freight';
 import { layCargo } from './dev-cargo';
+import { DevWardrobe } from './dev-wardrobe';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
 import type { InteractionHud } from './interaction-hud';
@@ -89,7 +90,8 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   let approach: Approach = 'side';
   let lit = true;
   const rehearsal = new Rehearsal();
-  const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
+  const wardrobe = new DevWardrobe();
+  const matesAt = (t: number): MateState[] => (fleet.own ? wardrobe.dressed(rehearsal.matesAt(t, fleet.own.config, fleet.own.slot)) : []);
   let side: 1 | -1 = -1;
   const probes = new HullProbes();
   let probing = false;
@@ -139,6 +141,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     return shock ? `Choque a ${shock.speed.toFixed(1)} m/s` : '';
   });
   return {
+    wardrobe,
     rival: launch,
     approach: (from) => {
       approach = from;
@@ -148,6 +151,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       if (rival) rival = orderRival(rival, order, clock.now());
     },
     sail: (t) => {
+      wardrobe.fit(fleet.ships);
       if (!rival) return;
       const [ship, damage] = [fleet.at(rival.slot), wounds()];
       rival = sailRival(rival, facing(), t, {

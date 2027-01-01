@@ -33,6 +33,10 @@ export interface VesselState {
   manned: ShipState['posts'];
   /** Mastros, vergas e timão quebrados, ou nada num navio inteiro. `Flooding` põe aqui o dano. */
   damage?: RigLook | null;
+  /** A aparência que a rede diz, no texto de `economy/livery.ts`. */
+  livery?: string | null;
+  /** A que se prova no Ateliê, só nesta tela, ou nada. */
+  trying?: string | null;
 }
 
 /** Um navio com o que se passa nele. */

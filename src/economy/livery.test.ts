@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LOOKS, lookOf } from './prices';
-import { LIVERY_PARTS, lookFor, PLAIN, readLivery, writeLivery } from './livery';
+import { LIVERY_PARTS, lookFor, mostOf, PLAIN, readLivery, wear, writeLivery } from './livery';
 
 describe('aparência do navio', () => {
   it('são cinco índices numa linha, e 0 é a de graça', () => {
@@ -29,5 +29,14 @@ describe('aparência do navio', () => {
     expect(lookFor('emblem', 12)).toBe('set.4');
     expect(lookFor('outfit', 6)).toBe('outfit.6');
     for (const part of LIVERY_PARTS) for (let i = 1; i <= LOOKS[part].options + 4; i++) expect(lookOf(lookFor(part, i)!)).not.toBeNull();
+  });
+
+  it('uma opção troca só a parte dela, e um conjunto, as cinco', () => {
+    const one = wear(PLAIN, 'hull', 3);
+    expect(one).toEqual({ ...PLAIN, hull: 3 });
+    expect(wear(one, 'hull', 0)).toEqual(PLAIN);
+    expect(writeLivery(wear(one, 'set', 1))).toBe('9.7.9.9.9');
+    for (const part of LIVERY_PARTS) expect(wear(one, 'set', 4)[part]).toBe(mostOf(part));
+    expect(wear(one, 'set', 0)).toEqual(PLAIN);
   });
 });
