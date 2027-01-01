@@ -194,6 +194,8 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Construção de posto**: a peça nasce em `src/outposts/parts.ts`, com medidas e caixas (`solidOf`), e só depois ganha
   desenho em `islands/outposts/kit-mesh.ts` (marco em `landmark-mesh.ts`), lido da mesma lista. Até 6.500 triângulos por
   posto no Baixo, 1 draw call. O que muda a silhueta vai também na forma distante (≤ 1.500, sem textura).
+- **Carga** (`ships/cargo-models.ts`): todo tipo de `cargo/kinds.ts` tem modelo de perto (até 150 triângulos, no máximo 0,70 × 0,60 × 0,70 m) e de longe (12).
+- **Parte que se pinta**: face de costado, friso, vela ou bandeira leva `part` na `Paint`; sem isso, a aparência comprada não a alcança.
 - **Vendedor** (`crew/vendor-body.ts`): até 500 triângulos, em peças de `VENDOR_PARTS`; variação entre postos é só tinta.
 
 ## 9. Checklist de nova peça
