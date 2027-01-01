@@ -158,3 +158,10 @@
   top: calc(var(--safe-top) + 12px);
   z-index: 4;
 }
+
+/* Em retrato, abaixo dos botões do topo. */
+@media (orientation: portrait) {
+  #app:has(.treasure-map:not([hidden])) .toast {
+    top: calc(var(--safe-top) + 68px);
+  }
+}
