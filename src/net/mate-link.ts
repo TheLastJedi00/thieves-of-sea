@@ -26,6 +26,8 @@ export class MateLink {
   /** Onde ele diz estar, para a conta da distância. */
   readonly whereabouts: Topic<Whereabouts>;
   present = false;
+  /** Muda sem que a pessoa saia do mapa. */
+  outfit: number;
   private readonly hands: Topic<Hands>;
   private readonly item: Topic<Item>;
   private readonly vitals: Topic<VitalsReport>;
@@ -44,6 +46,7 @@ export class MateLink {
   constructor(wire: Wire, nodes: MapNodes, readonly player: Player, { crewmate, away, emit }: MateLinkOptions) {
     const { seat } = player;
     this.crewmate = crewmate;
+    this.outfit = player.outfit ?? 0;
     this.away = away;
     this.whereabouts = new Topic(wire, nodes.whereabouts(seat));
     this.hands = new Topic(wire, nodes.hands(seat));
@@ -119,7 +122,7 @@ export class MateLink {
     const { player, crewmate, present, place, near } = this;
     const known = near || crewmate;
     return {
-      seat: player.seat, nickname: player.nickname, ship: player.ship, crewmate, present, place,
+      seat: player.seat, nickname: player.nickname, ship: player.ship, crewmate, present, place, outfit: this.outfit,
       hands: (known && this.hands.value?.work) || null,
       item: known ? this.item.value : null,
       vitals: known ? this.vitals.value : null,

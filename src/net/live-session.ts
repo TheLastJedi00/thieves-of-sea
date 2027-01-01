@@ -28,7 +28,7 @@ import { MotionSender, sampleOf, type FrameOf } from './motion';
 import type { ShipSlot } from './position';
 import {
   IDLE_HANDS, mapNodes, reportVitals, restoreVitals, SCHEMA_VERSION, seaTime, settled, SHIP_SLOTS, SHOT_RING, shotId,
-  type Hand, type Hands, type MapNodes, type NodeRef, type Player, type Post, type Presences, type ShipId, type ShipInfo, type ShotReport, type Whereabouts,
+  type ActiveContract, type Hand, type Hands, type MapNodes, type NodeRef, type Player, type Post, type Presences, type ShipId, type ShipInfo, type ShotReport, type Whereabouts,
 } from './schema';
 import type { DamageOffice, EndReason, MateState, Resumed, SelfReport, Session, SessionEvent, SessionStatus, ShipState } from './session';
 import { ShipLink } from './ship-link';
@@ -130,6 +130,7 @@ class LiveSession implements Session {
   status: SessionStatus;
   readonly seat: number;
   readonly slot: ShipSlot;
+  readonly map: string;
   readonly resumed: Resumed;
   private readonly alone: boolean;
   private readonly transport: Transport;
@@ -156,6 +157,7 @@ class LiveSession implements Session {
   private readonly players: Topic<Readonly<Record<string, Player>>>;
   private readonly presences: Topic<Presences>;
   private readonly beacon: Topic<number>;
+  private readonly deal: Topic<ActiveContract>;
   private readonly berths: readonly Topic<ShipInfo>[];
   private readonly ownHands: Topic<Hands>;
   private readonly listeners = new Set<(event: SessionEvent) => void>();
@@ -197,7 +199,7 @@ class LiveSession implements Session {
     const { deviceNow, modelOf, seabed, alone = false } = options;
     const sea = options.sea ?? (() => LIVE_SEA);
     [this.transport, this.meter, this.nodes, this.resumed, this.seq, this.alone] = [transport, meter, nodes, resumed, seq, alone];
-    [this.seat, this.slot] = [player.seat, player.ship];
+    [this.seat, this.slot, this.map] = [player.seat, player.ship, options.map];
     this.status = alone ? 'alone' : 'online';
     // Quem volta já caído não morre de novo.
     this.died = Boolean(resumed.vitals?.death);
@@ -244,6 +246,7 @@ class LiveSession implements Session {
     this.presences = new Topic(this.wire, nodes.presences, { changed: () => this.muster() });
     this.players = new Topic(this.wire, nodes.players, { changed: () => this.enroll() });
     this.beacon = new Topic(this.wire, nodes.beacon);
+    this.deal = new Topic(this.wire, nodes.contract(this.slot));
     this.berths = SHIP_SLOTS.map((slot) => new Topic(this.wire, nodes.ship(slot), { changed: (info) => this.moor(slot, info) }));
     this.ownHands = new Topic(this.wire, nodes.hands(this.seat));
   }
@@ -253,7 +256,7 @@ class LiveSession implements Session {
     await this.join();
     // Sozinho, a hora é a do aparelho.
     if (!this.alone) await this.clock.start();
-    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands, ...(this.alone ? [] : [this.cargo.topic])];
+    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands, ...(this.alone ? [] : [this.cargo.topic, this.deal])];
     for (const topic of topics) topic.listen(true);
     await Promise.all(topics.map((it) => it.ready));
     await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
@@ -292,6 +295,10 @@ class LiveSession implements Session {
 
   get lighthouse(): LitAt {
     return this.beacon.value === null ? null : seaTime(this.beacon.value);
+  }
+
+  get contract(): ActiveContract | null {
+    return this.deal.value;
   }
 
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe {
@@ -570,6 +577,7 @@ class LiveSession implements Session {
   /** Um navio chegou ao mapa ou saiu dele. */
   private moor(slot: ShipSlot, info: ShipInfo | null): void {
     const link = this.links.get(slot);
+    if (link && info) link.livery = info.livery ?? null;
     if (slot === this.slot) {
       if (!info) this.end(this.reasonGone('docked'));
       return;
@@ -597,7 +605,10 @@ class LiveSession implements Session {
     const here = new Map(Object.values(players).filter(({ seat }) => seat !== this.seat).map((player) => [player.seat, player]));
     for (const [seat, mate] of this.crew) {
       const player = here.get(seat);
-      if (player && player.joinedAt === mate.player.joinedAt && player.nickname === mate.player.nickname && player.ship === mate.player.ship) continue;
+      if (player && player.joinedAt === mate.player.joinedAt && player.nickname === mate.player.nickname && player.ship === mate.player.ship) {
+        mate.outfit = player.outfit ?? 0;
+        continue;
+      }
       mate.close();
       this.crew.delete(seat);
       this.emit({ kind: 'left', seat, nickname: mate.player.nickname });

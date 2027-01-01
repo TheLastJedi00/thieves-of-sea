@@ -13,7 +13,7 @@ import type { CargoDesk } from '../cargo/desk';
 import type { CargoKeeper } from './cargo-keeper';
 import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
-import type { Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
+import type { ActiveContract, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
 import type { TrafficReport } from './traffic';
 import type { Unsubscribe } from './transport';
 
@@ -114,6 +114,8 @@ export interface Session {
   readonly status: SessionStatus;
   readonly seat: number;
   readonly slot: ShipSlot;
+  /** Identidade do mapa, para a API. */
+  readonly map: string;
   /** Correção do relógio do mar, em milissegundos: vai para `SeaClock.offsetMs`. */
   readonly clockOffset: number;
   readonly resumed: Resumed;
@@ -129,6 +131,8 @@ export interface Session {
   readonly ships: readonly ShipState[];
   readonly mates: readonly MateState[];
   readonly lighthouse: LitAt;
+  /** O contrato da tripulação. Só a API o muda. */
+  readonly contract: ActiveContract | null;
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe;
 
   /**
