@@ -38,8 +38,8 @@ export function lastBlow({ recent }: Pick<ShipDamage, 'recent'>, source: BlowSou
 /** Por quanto tempo a identidade de um golpe ainda serve, em segundos: mais que o descanso de qualquer origem e que a espera de quem assume o navio. */
 const REMEMBERED = 60;
 const instantOf = (id: string): number => {
-  const [start, stamp] = [id.slice(0, id.indexOf(':')), parseInt(id.slice(id.lastIndexOf(':') + 1), 36)];
-  return /^\d/.test(start) ? stamp / 1000 : stamp * VOYAGE_TICK;
+  const stamp = parseInt(id.slice(id.lastIndexOf(':') + 1), 36);
+  return /^(ground|ram|storm|black):/.test(id) ? stamp * VOYAGE_TICK : stamp / 1000;
 };
 /** As identidades que ainda podem voltar. Na rede, as outras só pesariam. */
 export const forgetOld = (recent: readonly string[], t: number): readonly string[] => recent.filter((id) => instantOf(id) >= t - REMEMBERED);

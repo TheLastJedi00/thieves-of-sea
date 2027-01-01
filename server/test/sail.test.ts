@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CrewReply } from '../../src/net/api';
+import type { Cargo } from '../../src/cargo/cargo';
 import type { Json } from '../../src/net/codec';
 import { openSession } from '../../src/net/live-session';
 import { CREW_SIZE, mapNodes, MAP_ID_PATTERN, MAX_MAPS, MAX_PLAYERS, MAX_SHIPS, ROOT, SCHEMA_VERSION, seaTime, type Berth, type Crew, type MapSlots, type ShipId } from '../../src/net/schema';
@@ -174,8 +175,44 @@ describe('escolha do mapa', () => {
     expect(second.sailing.map).not.toBe(first.sailing.map);
     expect((await sail(await party('sloop'))).sailing.map).toBe(first.sailing.map);
     expect(await bank().read(mapNodes(second.sailing.map).info)).toMatchObject({ version: NEXT });
-    expect(await bench.refusal('POST', `crews/${old.reply.code}/join`, await player(bench, 'Nova'), undefined, { 'x-game-version': String(NEXT) })).toBe('outdated');
     expect(await bench.refusal('POST', `crews/${old.reply.code}/sail`, old.accounts[0], undefined, { 'x-game-version': '77' })).toBe('outdated');
+  });
+
+  it('quem tem a versão nova não fica preso num mapa da antiga: com o navio vazio, volta ao cais e zarpa num novo', async () => {
+    const old = await party('sloop', 2);
+    const { sailing } = await sail(old);
+    const [first, second] = old.accounts;
+    const newer = { 'x-game-version': String(NEXT) };
+    const join = (who: Account, headers = {}) => bench.call('POST', `crews/${old.reply.code}/join`, who, undefined, headers);
+    // Alguém ainda joga nele: ninguém o tira de lá.
+    await arrive(sailing.map, [1]);
+    expect(await bench.refusal('POST', `crews/${old.reply.code}/join`, first, undefined, newer)).toBe('outdated');
+    expect((await join(second)).body.sailing).toEqual(sailing);
+    await bank().patch({ [mapNodes(sailing.map).presence(1, 'aba').path]: null });
+    expect((await join(first, newer)).body.sailing).toBeNull();
+    expect((await join(second, newer)).body.sailing).toBeNull();
+    const next = await sail(old, newer);
+    expect(next.sailing.map).not.toBe(sailing.map);
+    // E quem ainda tem a antiga precisa da nova.
+    expect(await bench.refusal('POST', `crews/${old.reply.code}/join`, second)).toBe('outdated');
+  });
+
+  it('a carga de um navio que sai do mapa fica a boiar onde ele estava', async () => {
+    const [leaving, staying] = [await party('sloop'), await party('sloop')];
+    const { sailing } = await sail(leaving);
+    expect((await sail(staying)).sailing.map).toBe(sailing.map);
+    const m = mapNodes(sailing.map);
+    const { seats } = await berthAt(sailing);
+    const list: Cargo[] = [{ id: 'a', kind: 'chest', at: { in: 'ship', ship: 'ship-0', spot: 0 } }, { id: 'b', kind: 'chest', at: { in: 'hands', player: String(seats[0]) } }, { id: 'c', kind: 'chest', at: { in: 'ship', ship: 'ship-1', spot: 0 } }];
+    await bank().patch(Object.fromEntries(list.map((it) => [m.cargo(it.id).path, m.cargo(it.id).write(it)])));
+    const place = courseAt((await bank().read(m.voyage(0)))!.course, seaTime(now()));
+    await bench.call('POST', `crews/${leaving.reply.code}/dock`, leaving.accounts[0]);
+    const after = await Promise.all(list.map(({ id }) => bank().read(m.cargo(id))));
+    expect(after[2]).toEqual(list[2]);
+    for (const it of after.slice(0, 2)) {
+      expect(it?.at.in).toBe('water');
+      if (it?.at.in === 'water') expect(Math.hypot(it.at.x - place.x, it.at.z - place.z)).toBeLessThan(30);
+    }
   });
 
   it('reserva sem navio vale por 2 min, e depois a vaga se libera', async () => {

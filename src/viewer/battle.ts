@@ -135,7 +135,7 @@ export class Battle {
     const { position, direction } = muzzleOf(data.guns[gun], data.parts.gunPose(ship.gear.cannons[gun], t));
     const place = launchFrom((at) => ship.poseAt(at), position, direction, 0, t);
     this.explode(place.position, place.velocity, t, 'cabum', ship, room);
-    this.blast(`${ship.key}-burst-${gun}-${t}`, place.position, ship, data.roomAt(data.guns[gun].post), t, null);
+    this.blast(`${ship.key}-burst-${gun}`, place.position, ship, data.roomAt(data.guns[gun].post), t, null);
   }
 
   /**

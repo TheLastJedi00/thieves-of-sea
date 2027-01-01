@@ -1,9 +1,13 @@
 import type { Json } from '../../src/net/codec';
-import { mapNodes, seaTime, type MapSlots } from '../../src/net/schema';
+import { mapNodes, seaTime, shipFrameId, type MapSlots } from '../../src/net/schema';
 import type { ShipSlot } from '../../src/net/position';
-import { startVoyage } from '../../src/controls/voyage';
+import type { Cargo } from '../../src/cargo/cargo';
+import { spill } from '../../src/cargo/spill';
+import { STAGES } from '../../src/damage/sinking';
+import { startVoyage, type Voyage } from '../../src/controls/voyage';
 import { courseAt, type ShipPlace } from '../../src/sea/ship-motion';
 import { HARBORS } from '../../src/world/harbors';
+import { terrainAt } from '../../src/world/land';
 
 /** Os postos avançados. Só `zarpar` carrega este arquivo: ele traz o mapa do mundo. */
 export { HARBORS };
@@ -27,3 +31,10 @@ export function farthestHarbor(ships: readonly ShipPlace[], random: number): str
 
 /** A viagem de um navio novo, parado no posto. */
 export const voyageFrom = (harbor: string, now: number): Json => mapNodes('x').voyage(0).write(startVoyage(HARBORS.find(({ id }) => id === harbor)!.place, seaTime(now)));
+
+/** A carga do mapa, com a do navio `slot`, e a de quem é dele, já a boiar onde ele está. */
+export function spillFrom(cargo: readonly Cargo[], slot: ShipSlot, seats: readonly number[], { course }: Voyage, now: number): readonly Cargo[] {
+  const t = seaTime(now);
+  const { x, z } = courseAt(course, t);
+  return spill(cargo, { ship: shipFrameId(slot), aboard: seats.map(String), x, z, sinksAt: t - STAGES.gone, groundAt: terrainAt }, t);
+}

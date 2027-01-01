@@ -111,17 +111,30 @@ export class Sea {
     const m = mapNodes(map);
     const { changed } = await bank.transact(m.ship(slot), (ship) => (ship?.crew === berth.crew ? null : undefined));
     if (!changed) return;
-    const [players, crew] = await Promise.all([bank.read(m.players), bank.read(ROOT.crew(berth.crew))]);
+    const [players, crew, cargo] = await Promise.all([bank.read(m.players), bank.read(ROOT.crew(berth.crew)), this.unload({ map, slot, berth })]);
     const now = this.now();
     await bank.patch({
       ...wiped(Object.entries(players ?? {}).filter(([, { ship }]) => ship === slot).map(([uid]) => m.player(uid).path)),
       ...wiped(shipNodes(map, slot)),
       ...wiped(berth.seats.flatMap((seat) => seatNodes(map, seat))),
+      ...cargo,
       // No cais, o tempo sem ninguém conta de agora.
       ...Object.fromEntries(Object.values(crew?.members ?? {}).map(({ place }) => [ROOT.leftAt(berth.crew, place).path, now])),
     });
     await this.release(map, slot, berth.crew);
     await this.bringHome(berth.crew, { map, slot });
+  }
+
+  /** A carga de um navio que sai do mapa, e a das mãos de quem estava nele, fica a boiar onde ele estava. */
+  private async unload({ map, slot, berth }: Pick<Mooring, 'map' | 'slot' | 'berth'>): Promise<Changes> {
+    const { bank } = this;
+    const m = mapNodes(map);
+    const cargo = m.cargoes.read(await bank.get(m.cargoes.path));
+    if (cargo.length === 0) return {};
+    const [voyage, { spillFrom }] = await Promise.all([bank.read(m.voyage(slot)), import('./harbors')]);
+    if (!voyage) return {};
+    const after = spillFrom(cargo, slot, berth.seats, voyage, this.now());
+    return Object.fromEntries(after.filter((it) => !cargo.includes(it)).map((it) => [m.cargo(it.id).path, m.cargo(it.id).write(it)]));
   }
 
   /** Libera uma vaga. O mapa que fica sem navios some. */
