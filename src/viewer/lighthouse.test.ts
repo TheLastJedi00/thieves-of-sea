@@ -29,9 +29,9 @@ describe('luz do Farol do Norte', () => {
     expect(strength(lit(), 500, undefined, nextDawn(NOW))).toBe(0);
   });
 
-  it('some aos 2.400 m, ou aos 1.050 m na Tempestade, e de dia não se vê', () => {
-    expect(strength(lit(), 2300)).toBeGreaterThan(0);
-    expect(strength(lit(), 2410)).toBe(0);
+  it('some aos 3.200 m, ou aos 1.050 m na Tempestade, e de dia não se vê', () => {
+    expect(strength(lit(), 3050)).toBeGreaterThan(0);
+    expect(strength(lit(), 3210)).toBe(0);
     expect(strength(lit(), 1000, at('night', 'storm'))).toBeGreaterThan(0);
     expect(strength(lit(), 1060, at('night', 'storm'))).toBe(0);
     expect(strength(lit(), 500, at('noon', 'coast'))).toBe(0);
