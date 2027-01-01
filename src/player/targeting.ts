@@ -7,7 +7,7 @@ export const REACH = 2;
 /** Maior ângulo entre o olhar e o alvo, em radianos. */
 export const AIM_ANGLE = 0.38;
 
-export type StationKind = 'lamp' | 'sail' | 'brace' | 'capstan' | 'helm' | 'foodChest' | 'ammoChest' | 'stove' | 'cannon' | 'mapTable' | 'ladder' | 'beacon' | 'cargo' | 'cargoSpot' | 'hole' | 'stump' | 'planks' | 'bucketHook';
+export type StationKind = 'lamp' | 'sail' | 'brace' | 'capstan' | 'helm' | 'foodChest' | 'ammoChest' | 'stove' | 'cannon' | 'mapTable' | 'ladder' | 'beacon' | 'cargo' | 'cargoSpot' | 'hole' | 'stump' | 'planks' | 'bucketHook' | 'buyer' | 'grocer' | 'dyer';
 
 const FREE: readonly Burden[] = ['free'];
 const ONE_ITEM: readonly Burden[] = ['free', 'item'];
@@ -32,6 +32,9 @@ const HANDS: Record<StationKind, readonly Burden[]> = {
   stump: ONE_ITEM,
   planks: ONE_ITEM,
   bucketHook: ONE_ITEM,
+  buyer: ['free', 'item', 'cargo'],
+  grocer: ONE_ITEM,
+  dyer: ONE_ITEM,
 };
 
 export const accepts = (kind: StationKind, burden: Burden): boolean => HANDS[kind].includes(burden);

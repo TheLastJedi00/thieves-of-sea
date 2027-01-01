@@ -4,6 +4,25 @@ Cada fase vira uma branch `feat/<...>` e cada task vira um commit. A spec sai em
 
 Nas fases 1, 2, 3, 7 e 9, carregar `threejs-modelagem` e as skills complementares antes de mexer em geometria ou texturas. Em `src/outposts/`, `src/economy/` e na API, os testes são escritos antes da implementação.
 
+## Andamento
+
+### Fase 1: layout dos postos (concluída)
+
+O que as próximas fases usam:
+
+- **`src/outposts/parts.ts`**: as peças do kit, com medidas e caixas sólidas (`blocksOf`). O desenho lê a mesma lista. `turn` é em quartos de volta, e `partPoint` leva um ponto da peça à construção.
+- **`src/outposts/data.ts`**: `OUTPOSTS`, um posto por linha. Lojas, marco e coisas soltas contam do meio da esplanada, com `x` à direita de quem olha o mar.
+- **`src/outposts/outposts.ts`**: `outpostAt(ilha, terreno)` dá as construções (`building.parts`), as luzes, o lugar dos vendedores e os postos de uso. As construções entram por `SOLID_SOURCES`, com `kind: 'outpost'`: dali vêm piso, colisão, balas e o espaço das plantas. `drawnPiece` ainda devolve `null` para elas.
+- **Postos de uso** novos: `buyer`, `grocer` e `dyer`, com `index` igual ao do posto em `OUTPOSTS`. `shovelRack` e `dig` ficam para a entrega C, que os usa.
+
+Decisões, onde a spec não fechava com o código:
+
+- **O cais fica de 7,5 a 10 m ao lado do eixo do porto.** O navio atraca de proa para a terra, e o Galeão tem 18 m do meio à proa: um cais reto a partir de `quay`, com a ponta a 11 a 20 m de `berth`, entraria no casco. Do lado, o navio fica ao longo dele, e as medidas da spec valem todas. Na Maré Alta ele tem 36 m, para o Galeão girar.
+- **As construções ficam no espaço do mundo**, como ruínas e torres, e não num espaço próprio do posto: a colisão em terra já junta terreno e peças, e assim não há troca de espaço ao pisar no cais.
+- **A Feitoria fica num estrado ao lado da raiz do cais**, sobre o raso, no nível do piso dele: nenhum degrau no caminho da carga.
+- Entre uma coisa solta e outra, ou nada ou espaço de sobra: num vão de 35 cm, quem saltava ficava entalado.
+- Os balcões só se montam com alguém a até 70 m do meio da esplanada: ler o terreno dos dez ao abrir o jogo custava de 18 a 34 ms no computador.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
