@@ -1,14 +1,8 @@
 import type { Island } from '../world/islands';
 import { islandAt } from '../world/terrain';
-import { metersPerPixel, type ChartView } from './chart';
+import { MAX_MARKERS, metersPerPixel, type ChartView, type Marker } from './chart';
 
-/** Destino marcado pela tripulação, em metros inteiros no mundo. */
-export interface Marker {
-  readonly x: number;
-  readonly z: number;
-}
-
-export const MAX_MARKERS = 8;
+export { MAX_MARKERS, type Marker };
 
 /** Distância da mira, em pixels do desenho, em que um marcador ainda é acertado. */
 const MARKER_REACH = 5;

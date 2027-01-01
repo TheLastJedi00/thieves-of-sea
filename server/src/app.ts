@@ -1,13 +1,17 @@
 import express, { type ErrorRequestHandler, type Express, type Request, type RequestHandler, type Response } from 'express';
-import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type NicknameRequest, type ShipRequest } from '../../src/net/api';
+import { lookOf } from '../../src/economy/prices';
+import { VERSION_HEADER, type ApiError, type HealthReply, type KeepRequest, type LiveryRequest, type MissionRequest, type NicknameRequest, type PurchaseRequest, type SaleRequest, type ShipRequest } from '../../src/net/api';
 import { SCHEMA_VERSION } from '../../src/net/schema';
 import { Crews } from './crews';
-import { Refusal } from './errors';
+import { Refusal, type Unchecked } from './errors';
 import { Meter, seaOf } from './limits';
+import type { Market } from './market';
 import { Profiles } from './profiles';
+import { Purse } from './purse';
 import { Sea } from './sea';
 import type { Services } from './services';
 import { connectionsIn } from './survey';
+import { Wardrobe } from './wardrobe';
 
 /** Por quanto tempo a resposta de `/v1/health`, que não pede conta, serve a todos, em segundos. */
 const HEALTH_AGE = 10;
@@ -33,17 +37,21 @@ const answer: ErrorRequestHandler = (error: unknown, _request, response, next) =
   response.status(refusal.status).json({ error: { code, message, ...(retryAfter !== undefined && { retryAfter }) } } satisfies ApiError);
 };
 
-/** O corpo, com os campos ainda por conferir. */
-const bodyOf = <T>({ body }: Request): { readonly [K in keyof T]?: unknown } => (typeof body === 'object' && body !== null ? body : {});
+const bodyOf = <T>({ body }: Request): Unchecked<T> => (typeof body === 'object' && body !== null ? body : {});
 
 /** A conta de quem pede, já conferida. */
 const uidOf = (response: Response): string => response.locals.uid as string;
 
 export function createApp(services: Services): Express {
-  const { bank, accounts, origins, versions, now } = services;
+  const { bank, vault, accounts, origins, versions, now } = services;
   const meter = new Meter(bank, now);
+  const purse = new Purse(vault, now);
   const profiles = new Profiles(services, (uid) => crews.quit(uid));
-  const crews = new Crews(bank, new Sea(bank, now), profiles, meter, now);
+  const crews = new Crews(bank, new Sea(bank, now, purse), profiles, meter, now, purse);
+  const wardrobe = new Wardrobe(services, purse);
+  /** O comércio traz o mapa do mundo, e só se carrega no primeiro pedido dele. */
+  let trade: Promise<Market> | null = null;
+  const market = (): Promise<Market> => (trade ??= import('./market').then((it) => new it.Market(services, purse)));
   const app = express();
   app.disable('x-powered-by');
   app.use(cors(origins));
@@ -117,6 +125,30 @@ export function createApp(services: Services): Express {
   app.post('/v1/crews/:code/leave', async (request, response) => {
     await crews.leave(uidOf(response), request.params.code);
     response.status(204).end();
+  });
+
+  app.post('/v1/missions', async (request, response) => {
+    versionOf(request);
+    response.json(await (await market()).accept(uidOf(response), bodyOf<MissionRequest>(request)));
+  });
+  app.delete('/v1/missions/:id', async (request, response) => {
+    versionOf(request);
+    await (await market()).drop(uidOf(response), request.query.map, request.params.id);
+    response.status(204).end();
+  });
+  app.post('/v1/sales', async (request, response) => {
+    versionOf(request);
+    response.json(await (await market()).sell(uidOf(response), bodyOf<SaleRequest>(request)));
+  });
+  app.post('/v1/purchases', async (request, response) => {
+    versionOf(request);
+    const body = bodyOf<PurchaseRequest>(request);
+    const isLook = typeof body.item === 'string' && lookOf(body.item) !== null;
+    response.json(await (isLook ? wardrobe.buy(uidOf(response), body) : (await market()).supply(uidOf(response), body)));
+  });
+  app.put('/v1/livery', async (request, response) => {
+    versionOf(request);
+    response.json(await wardrobe.wear(uidOf(response), bodyOf<LiveryRequest>(request)));
   });
 
   app.use(() => {

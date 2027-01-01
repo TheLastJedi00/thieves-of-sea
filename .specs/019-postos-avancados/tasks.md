@@ -104,6 +104,41 @@ Decisões:
 - A tripulação do contrato só vende os caixotes no destino: noutro posto, a Feitoria não os compra. A spec não dizia.
 - O tesouro ganhou 5 min de procura na conta. Sem eles, ele renderia 1.717 por hora na Chalupa e dominaria.
 
+### Fase 6: API e regras (concluída)
+
+O que a fase 8 usa:
+
+- **`ApiClient`**: `accept`, `abandon`, `sell`, `buy` e `wear`, com os tipos em `net/api.ts`. A chave vem de `newKey()`, e **quem insiste depois de uma falha usa a mesma**. `busy` já se repete sozinho.
+- **Recusas** novas, com texto pronto: `no-gold`, `not-aboard`, `too-far`, `offer-gone`, `mission-active`, `not-holding`, `sold`, `worthless`, `no-share`, `too-soon` e `sale-limit` (com `retryAfter`), `ship-far`, `stock-full`, `owned` e `not-owned`. Com `sold`, o volume some do mapa.
+- **`m.contract(n)`** traz o contrato do navio, com os caixotes que faltam vender (`crates`). O volume `{missão}:{n}` (`crateId`) já aparece no mapa com o tipo `contract`, **que ainda não está em `cargo/kinds.ts`**.
+- **Saldo**: `ProfileReply.wallet`. O que os colegas ganham não se anuncia: releia o perfil ao abrir uma loja, ou quando `crates` mudar.
+- **Aparência**: `economy/livery.ts` lê e escreve os índices. Ao zarpar, o navio veste a do capitão.
+
+Decisões:
+
+- `livery` chega a 14 caracteres, e não 10: com um conjunto, o índice tem dois dígitos. O conjunto não inclui a roupa. `SCHEMA_VERSION` continua 2, porque os campos novos são opcionais.
+- Oito lugares para caixotes na beira do cais, longe do navio (`buyerOf`, em `outposts.ts`).
+- Desistir tira os caixotes, menos os que já estão no navio ou nas mãos de outra tripulação, que ela ainda vende.
+- Quem recebe, no caixote próprio: quem já estava a bordo ao aceitar. No alheio, a hora em que foi pego não se grava: vale a última em que dava para pegá-lo e chegar a 8 m/s. Se ninguém recebe, a venda é recusada.
+- O limite de ganho recusa só quem vende. O colega que já o atingiu não recebe aquela venda. As janelas começam na primeira venda, e não a cada hora cheia.
+- Aparência se compra em qualquer lugar; só suprimentos pedem o navio a até 150 m. Cobra-se primeiro e entrega-se depois, com a marca do pedido em `m/{m}/e/{n}/s/z`. Se o navio deixa o mapa entre uma coisa e outra, a compra se perde.
+- Qualquer tripulante muda a aparência do navio, com o que é da própria conta.
+
+Medidas (`npm --prefix server run measure`, tripulação de três; CPU de um PC dividido com outro trabalho):
+
+| Rota | Fria | Quente | Leituras | Gravações |
+|---|---|---|---|---|
+| `POST /missions` | 359 ms | 5 ms | 1 | 1 |
+| `DELETE /missions/:id` | 296 ms | 4 ms | 0 | 1 |
+| `POST /sales` | 296 ms | 5 ms | 5 | 7 |
+| `POST /purchases`, suprimentos | 311 ms | 7 ms | 2 | 2 |
+| `POST /purchases`, aparência | 202 ms | 2 ms | 2 | 2 |
+| `PUT /livery` | 202 ms | 3 ms | 2 | 2 |
+| `GET /profile` | 171 ms | 3 ms | 2 | 0 |
+
+- A API carregava o mapa do mundo e o Three.js em todo acordar, por um `import` de `schema.ts`. Sem isso, as rotas leves acordam com menos CPU, e `bundle.test.ts` o impede de voltar. As que usam o mapa ficam em volta da meta de 300 ms, como `zarpar` (359): entre medidas, variam até 80 ms.
+- Começo do jogo: 477,61 kB com gzip, 0,05 a mais. A parte de rede cresceu 0,2 kB.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

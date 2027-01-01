@@ -1,5 +1,7 @@
 import type { ShipSlot } from './position';
-import type { ShipId } from './schema';
+import type { LookId } from '../economy/prices';
+import type { StockKind } from '../items/items';
+import type { ActiveContract, ShipId } from './schema';
 
 /** O que o jogo e a API dizem um ao outro. Só tipos: quem chama e quem responde importam daqui. */
 
@@ -27,6 +29,22 @@ export type ApiErrorCode =
   | 'busy'
   /** A escolha entre os dois progressos já foi outra. */
   | 'conflict'
+  /** Falta ouro. */
+  | 'no-gold'
+  /** Quem pede não está num navio deste mapa, ou está longe da loja. */
+  | 'not-aboard' | 'too-far'
+  /** A Feitoria já não oferece este contrato, ou a tripulação já tem um. */
+  | 'offer-gone' | 'mission-active'
+  /** O objeto não está nas mãos de quem pede, já foi vendido, ou não vale nada nesta Feitoria. */
+  | 'not-holding' | 'sold' | 'worthless'
+  /** Ninguém a bordo estava na tripulação quando ele foi recolhido. */
+  | 'no-share'
+  /** Não houve tempo de chegar até aqui, ou a conta já ganhou o máximo: `retryAfter` diz quanto falta. */
+  | 'too-soon' | 'sale-limit'
+  /** O navio está longe do posto, ou o item já chegou ao dobro do básico. */
+  | 'ship-far' | 'stock-full'
+  /** A aparência já é da conta, ou ainda não é. */
+  | 'owned' | 'not-owned'
   | 'internal';
 
 export interface ApiError {
@@ -45,6 +63,16 @@ export interface HealthReply {
   readonly version: number;
 }
 
+/** A carteira de uma conta, como ela ficou. */
+export interface WalletReply {
+  readonly gold: number;
+  /** As aparências compradas. */
+  readonly owned: readonly LookId[];
+  /** Como a conta veste o navio (`economy/livery.ts`) e a si mesma, de 0 a 6. */
+  readonly livery: string;
+  readonly outfit: number;
+}
+
 export interface ProfileReply {
   /** `null` até escolher um. */
   readonly nickname: string | null;
@@ -52,6 +80,8 @@ export interface ProfileReply {
   /** Em milissegundos, ou `null` sem perfil. */
   readonly createdAt: number | null;
   readonly updatedAt: number | null;
+  /** O ouro e as compras. Os ganhos dos colegas não se anunciam: quem mostra o saldo relê o perfil. */
+  readonly wallet: WalletReply;
 }
 export interface NicknameRequest {
   readonly nickname: string;
@@ -73,4 +103,57 @@ export interface CrewReply {
   /** Lugar no cais, para a presença. */
   readonly place: number;
   readonly sailing: { readonly map: string; readonly slot: ShipSlot } | null;
+}
+
+/**
+ * O que toda escrita da economia leva: uma chave única, sorteada por quem pede (`newKey`). Repetir o pedido com a mesma
+ * chave devolve a mesma resposta, sem novo efeito: depois de uma falha, insiste-se com ela.
+ */
+export interface Keyed {
+  readonly key: string;
+}
+/** Aceitar um contrato, diante da Feitoria de `post`. O mapa do tesouro será outro `kind`. */
+export interface MissionRequest extends Keyed {
+  readonly map: string;
+  readonly post: string;
+  readonly kind: 'contract';
+  /** O posto de destino de uma das ofertas. */
+  readonly to: string;
+}
+export interface MissionReply {
+  /** A mesma que a tripulação vê em `m/{m}/k/{n}`. */
+  readonly mission: ActiveContract & { readonly kind: 'contract' };
+}
+
+/** Vender o que se tem nas mãos, diante da Feitoria de `post`. O valor é a API que diz. */
+export interface SaleRequest extends Keyed {
+  readonly map: string;
+  readonly post: string;
+  /** Identidade do volume (`Cargo.id`). */
+  readonly object: string;
+}
+export interface SaleReply {
+  readonly object: string;
+  /** O que esta conta recebeu: 0 se ela não estava a bordo quando o volume foi recolhido. Cada colega recebe o valor cheio. */
+  readonly gold: number;
+  readonly wallet: WalletReply;
+}
+
+/** Comprar no Ateliê (`item` é uma aparência), ou no Armazém, para o navio ancorado a até 150 m de `post`. */
+export type PurchaseRequest = Keyed & ({ readonly item: LookId } | { readonly item: StockKind; readonly count: number; readonly map: string; readonly post: string });
+export interface PurchaseReply {
+  readonly item: LookId | StockKind;
+  readonly count: number;
+  readonly wallet: WalletReply;
+}
+
+/** Vestir o que já é da conta: o navio, a pessoa ou os dois. `map`: onde se navega, ou `null` no cais. */
+export interface LiveryRequest extends Keyed {
+  readonly map: string | null;
+  /** Como `economy/livery.ts` a escreve. */
+  readonly livery?: string;
+  readonly outfit?: number;
+}
+export interface LiveryReply {
+  readonly wallet: WalletReply;
 }

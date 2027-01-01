@@ -3,7 +3,7 @@ import type { Accounts, Rival } from '../net/accounts';
 import type { ProfileReply } from '../net/api';
 import { linkGoogle, type Choice } from './progress';
 
-const profile = (nickname: string | null): ProfileReply => ({ nickname, lastShip: null, createdAt: null, updatedAt: null });
+const profile = (nickname: string | null): ProfileReply => ({ nickname, lastShip: null, createdAt: null, updatedAt: null, wallet: { gold: 0, owned: [], livery: '0.0.0.0.0', outfit: 0 } });
 
 /** Duas contas, e o que se pediu, na ordem. `fail`: o que falha uma vez. */
 function bench(mine: string | null, theirs: string | null, fail?: 'keep' | 'claim' | 'adopt') {

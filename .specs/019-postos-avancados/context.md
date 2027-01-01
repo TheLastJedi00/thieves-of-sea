@@ -311,7 +311,7 @@ Estoque maior dura mais, mas não bate mais forte. A API põe as compras direto 
 
 **Roupa**: trocar a célula do tronco e das pernas na camada `folk` (y de 64 a 127), como a 017 prevê.
 
-**Rede**: cinco índices em `m/{m}/b/{n}/livery`, em até 10 caracteres, e a roupa em `m/{m}/u/{uid}/outfit`. Só mudam em trocas, e só a API escreve ali.
+**Rede**: cinco índices separados por ponto em `m/{m}/b/{n}/livery`, em até 14 caracteres (um conjunto vale como índice além das opções da categoria), e a roupa em `m/{m}/u/{uid}/outfit`. Só mudam em trocas, e só a API escreve ali.
 
 ## Dinheiro
 
@@ -359,7 +359,7 @@ A API importa os mesmos módulos puros do jogo (`src/world/`, `src/climate/`, `s
 
 1. Token válido, e jogador presente no mapa e na tripulação (`u`).
 2. Posto existente, jogador a até 15 m da Feitoria e com o objeto nas mãos (`p` e `g`).
-3. O objeto existe: a missão foi criada pela API, ou `lootAt` dá aquele objeto naquele ponto e ciclo, já começado.
+3. O objeto existe, e esta Feitoria o compra: a missão foi criada pela API neste mapa, e a tripulação não desistiu dela, ou `lootAt` dá aquele objeto naquele ponto e ciclo, já começado.
 4. Ele foi pego pela hora do servidor, e houve tempo de chegar: distância ÷ 8 m/s, a maior marcha que as regras da 017 aceitam.
 5. `sales/{objeto}` ainda não existe. Ele é criado na mesma transação que paga.
 6. Limite por conta: **4.000 de ouro por hora e 15.000 por dia**. Acima disso, a venda é recusada com aviso, e o objeto continua com o jogador.
@@ -403,14 +403,16 @@ Por hora de uma tripulação de 3 pessoas: 10 vendas, 4 missões, 6 compras e 1 
 
 | Recurso | Por tripulação-hora | Limite gratuito | Cabe |
 |---|---|---|---|
-| Escritas no Firestore | 87 (uma venda: objeto + 3 carteiras + 3 lançamentos) | 20.000 por dia | **≈ 230 tripulações-hora por dia**, ou 690 jogadores-hora |
-| Leituras no Firestore | 70 | 50.000 por dia | ≈ 710 por dia |
+| Escritas no Firestore | 88 (uma venda: objeto + 3 carteiras + 3 lançamentos; missão, 1; compra ou troca, 2) | 20.000 por dia | **≈ 230 tripulações-hora por dia**, ou 690 jogadores-hora |
+| Leituras no Firestore | 68 (uma venda, 5; missão, 1; compra ou troca, 2) | 50.000 por dia | ≈ 735 por dia |
 | Chamadas à API | 21 | 1 milhão por mês | ≈ 47.000 por mês |
-| CPU da Vercel | 1 s, a 50 ms por chamada | 4 h por mês | ≈ 13.700 por mês |
-| RTDB | ≈ 0,2 MB, com as leituras da API | 10 GB por mês | Menos de 2% dos ≈ 13 MB da viagem de três (017) |
+| CPU da Vercel, função quente | 0,11 s, a 2 a 7 ms por chamada | 4 h por mês | ≈ 130.000 por mês |
+| CPU da Vercel, toda chamada fria | 6,3 s, a ≈ 0,3 s por chamada | 4 h por mês | ≈ 2.300 por mês (76 por dia) |
+| RTDB | ≈ 0,02 MB de dados lidos pela API, sem cabeçalhos, num mapa com um navio; até ≈ 0,2 com ele cheio | 10 GB por mês | Menos de 2% dos ≈ 13 MB da viagem de três (017) |
 
 - As escritas acabam primeiro: equivalem a 28 jogadores conectados o dia inteiro.
-- **Risco**: as 4 h de CPU são divididas com as entradas no jogo (5 a 10 chamadas cada, 017). Com pouco movimento, quase toda chamada acorda a função. A 1 s de CPU cada, cabem só ≈ 685 tripulações-hora por mês (23 por dia). Para um grupo pequeno, sobra. A fase da API mede isso, com a meta da 017 de 0,3 s ao acordar.
+- Medido na fase 6 (`npm --prefix server run measure`), nos emuladores e num PC dividido com outro trabalho. Na Vercel, a CPU ainda não foi medida.
+- **Risco**: as 4 h de CPU são divididas com as entradas no jogo (5 a 10 chamadas cada, 017). Com pouco movimento, quase toda chamada acorda a função, a 0,2 a 0,4 s cada. Para um grupo pequeno, sobra. Missão, venda e suprimentos carregam o mapa do mundo, como `zarpar`, e ficam em volta da meta da 017 de 0,3 s ao acordar (0,30 a 0,40 s, conforme a medida).
 - A API lê e escreve o RTDB por **REST**, como na 017, sem ocupar uma das 100 conexões.
 - A carteira é lida uma vez ao entrar. Depois, vale a resposta da API.
 - O projeto é pessoal, sem fins comerciais, e aberto a quem quiser jogar: o plano Hobby serve, e os limites por conta protegem a cota de todos.
