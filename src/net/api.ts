@@ -1,4 +1,5 @@
 import type { ShipSlot } from './position';
+import type { LookId } from '../economy/prices';
 import type { ShipId } from './schema';
 
 /** O que o jogo e a API dizem um ao outro. Só tipos: quem chama e quem responde importam daqui. */
@@ -27,6 +28,8 @@ export type ApiErrorCode =
   | 'busy'
   /** A escolha entre os dois progressos já foi outra. */
   | 'conflict'
+  /** Falta ouro. */
+  | 'no-gold'
   | 'internal';
 
 export interface ApiError {
@@ -43,6 +46,16 @@ export interface HealthReply {
   /** `busy`: não se criam tripulações. `full`: só volta quem já tem lugar. `closed`: a cota do mês acabou. */
   readonly sea: 'open' | 'busy' | 'full' | 'closed';
   readonly version: number;
+}
+
+/** A carteira de uma conta, como ela ficou. */
+export interface WalletReply {
+  readonly gold: number;
+  /** As aparências compradas. */
+  readonly owned: readonly LookId[];
+  /** Como a conta veste o navio (`economy/livery.ts`) e a si mesma, de 0 a 6. */
+  readonly livery: string;
+  readonly outfit: number;
 }
 
 export interface ProfileReply {

@@ -2,7 +2,7 @@ import type { ApiErrorCode } from '../../src/net/api';
 
 const STATUS: Readonly<Record<ApiErrorCode, number>> = {
   'signed-out': 401, invalid: 400, 'not-found': 404, 'too-many': 429, 'no-nickname': 409, 'bad-nickname': 422, 'wrong-code': 404, 'crew-full': 409, 'not-captain': 403,
-  'already-sailing': 409, 'ship-too-small': 409, outdated: 409, 'sea-full': 503, 'sea-closed': 503, busy: 503, conflict: 409, internal: 500,
+  'already-sailing': 409, 'ship-too-small': 409, outdated: 409, 'sea-full': 503, 'sea-closed': 503, busy: 503, conflict: 409, 'no-gold': 409, internal: 500,
 };
 const MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
   'signed-out': 'Entre de novo para continuar.',
@@ -21,6 +21,7 @@ const MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
   'sea-closed': 'O mar fechou até o mês que vem.',
   busy: 'Não deu certo agora. Tente de novo.',
   conflict: 'Outra escolha já foi feita com estas contas.',
+  'no-gold': 'Falta ouro para isto.',
   internal: 'Algo deu errado do nosso lado. Tente de novo.',
 };
 
