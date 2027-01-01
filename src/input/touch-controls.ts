@@ -1,9 +1,11 @@
 import { ChoiceTracker, DRAG_LOOK_SPEED, LookAccumulator, NO_ACTIONS, NO_MOTION, NO_MOVE, lookFromDrag, stickToMove, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
+import { drawStick } from '../ui/stick';
 import { NO_INSETS, capturePointer, listen, type InputElement, type Insets } from './dom';
 
 /** Raio do joystick, em pixels de CSS, e a fração dele que não move o jogador. */
 export const STICK_RADIUS = 56;
 export const STICK_DEAD_ZONE = 0.15;
+const KNOB_RADIUS = 22;
 /** Distância do centro a partir da qual se corre, e a partir da qual a borda externa aparece, em pixels. */
 export const RUN_RADIUS = 84;
 const EDGE_SHOWN = 64;
@@ -195,39 +197,28 @@ export class TouchControls implements InputSource {
   }
 }
 
-/** Joystick em HTML (`.joystick` com `.joystick-knob`), escondido até o primeiro toque. */
+/** Joystick em pixels (`.joystick`), escondido até o primeiro toque. */
 export function createJoystickView(): JoystickView {
   const element = document.createElement('div');
-  const knob = document.createElement('div');
   element.className = 'joystick';
-  knob.className = 'joystick-knob';
   element.setAttribute('aria-hidden', 'true');
-  // A borda externa só aparece com o dedo perto dela, e a seta, correndo.
-  const rim = document.createElement('div');
-  const arrow = document.createElement('div');
-  rim.style.cssText = `position:absolute;left:50%;top:50%;width:${RUN_RADIUS * 2}px;height:${RUN_RADIUS * 2}px;margin:-${RUN_RADIUS}px 0 0 -${RUN_RADIUS}px;box-sizing:border-box;border:2px dashed var(--ink);border-radius:50%`;
-  arrow.textContent = '▲';
-  arrow.style.cssText = 'position:absolute;left:50%;top:-26px;width:32px;margin-left:-16px;font-size:22px;line-height:1;text-align:center;color:var(--parchment);text-shadow:0 0 3px var(--ink),0 0 3px var(--ink)';
-  element.append(rim, arrow, knob);
-  const size = STICK_RADIUS * 2;
-  element.style.cssText =
-    `position:fixed;left:0;top:0;width:${size}px;height:${size}px;box-sizing:border-box;pointer-events:none;` +
-    'border:3px solid var(--ink);border-radius:50%;background:rgba(239,226,196,0.25)';
-  knob.style.cssText =
-    'position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;box-sizing:border-box;' +
-    'border:3px solid var(--ink);border-radius:50%;background:var(--parchment)';
-  element.style.visibility = 'hidden';
+  element.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;visibility:hidden';
+  const { ring, base, arrow, knob, running } = drawStick(STICK_RADIUS, RUN_RADIUS, KNOB_RADIUS);
+  element.append(ring, base, arrow, knob, running);
+  const at = (x: number, y: number): string => `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   return {
     element,
     show(x, y, knobX, knobY) {
-      element.style.transform = `translate(${x - STICK_RADIUS}px, ${y - STICK_RADIUS}px)`;
-      knob.style.transform = `translate(${knobX}px, ${knobY}px)`;
+      element.style.transform = at(x, y);
+      knob.style.transform = running.style.transform = at(knobX, knobY);
       element.style.visibility = 'visible';
     },
+    // A borda externa só aparece com o dedo perto dela, e a seta, correndo.
     edge(state) {
-      rim.style.display = state === 'far' ? 'none' : 'block';
-      arrow.style.display = state === 'run' ? 'block' : 'none';
-      knob.style.background = state === 'run' ? 'var(--accent)' : 'var(--parchment)';
+      const runs = state === 'run';
+      ring.hidden = state === 'far';
+      arrow.hidden = running.hidden = !runs;
+      knob.hidden = runs;
     },
     hide() {
       element.style.visibility = 'hidden';

@@ -49,6 +49,10 @@ body {
   image-rendering: pixelated;
 }
 
+.pixels[hidden] {
+  display: none;
+}
+
 .hud {
   position: absolute;
   inset: 0;
