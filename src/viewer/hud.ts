@@ -1,3 +1,5 @@
+import type { IconName } from '../ui/icons';
+import { createPixelButton } from '../ui/pixel-button';
 import { RENDER_SCALES, type Stage } from './stage';
 import { StatsPanel } from './stats';
 
@@ -19,17 +21,22 @@ export class Hud {
   readonly root = document.createElement('div');
   readonly top = document.createElement('div');
   readonly bottom = document.createElement('div');
+  /** Botões de ícone no canto, um embaixo do outro. */
+  readonly corner = document.createElement('div');
   /** Linha do painel de desenvolvimento, vazia fora dele. */
   readonly dev = document.createElement('div');
   readonly stats: StatsPanel;
+  private readonly menu = this.createMenuButton();
 
   constructor(container: HTMLElement, stage: Stage) {
     this.root.className = 'hud';
     this.top.className = 'hud-row hud-top';
     this.bottom.className = 'hud-row hud-bottom';
     this.dev.className = 'hud-row hud-dev';
-    this.root.append(this.createMenuButton(), this.top, this.dev, this.bottom);
-    container.appendChild(this.root);
+    this.corner.className = 'hud-corner';
+    this.corner.append(this.menu);
+    this.root.append(this.top, this.dev, this.bottom);
+    container.append(this.root, this.corner);
 
     this.stats = new StatsPanel(stage.renderer);
     stage.onAfterRender((dt) => this.stats.update(dt));
@@ -47,10 +54,8 @@ export class Hud {
 
   /** Em telas pequenas, os seletores e o painel ficam atrás deste botão, para não cobrir os controles. */
   private createMenuButton(): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'hud-menu';
-    button.textContent = 'Opções';
+    const button = createPixelButton('pause', 'Opções', true);
+    button.classList.add('hud-menu');
     button.setAttribute('aria-expanded', 'false');
     button.addEventListener('click', () => {
       const open = this.root.classList.toggle('hud-open');
@@ -59,20 +64,19 @@ export class Hud {
     return button;
   }
 
-  /** Botão avulso no alto, escondido até alguém o mostrar. Fecha as opções ao ser usado. */
-  createButton(label: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
+  /** Botão avulso no canto, escondido até alguém o mostrar. Fecha as opções ao ser usado. */
+  createButton(icon: IconName, label: string, onClick: () => void): HTMLButtonElement {
+    const button = createPixelButton(icon, label, true);
+    button.title = label;
     button.hidden = true;
     button.addEventListener('click', () => {
       this.root.classList.remove('hud-open');
-      this.root.querySelector('.hud-menu')!.setAttribute('aria-expanded', 'false');
+      this.menu.setAttribute('aria-expanded', 'false');
       // Com o foco no botão, `Espaço` o apertaria de novo.
       button.blur();
       onClick();
     });
-    this.top.append(button);
+    this.corner.append(button);
     return button;
   }
 

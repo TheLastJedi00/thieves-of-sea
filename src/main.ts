@@ -98,7 +98,7 @@ stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
 const vitalsHud = new VitalsHud(app);
 const interaction = new InteractionHud(app);
-addFullscreenButton(app);
+addFullscreenButton(hud.corner);
 const touch = new TouchControls(stage.canvas, undefined, safeInsets);
 const input = new Input([new KeyboardMouse(stage.canvas), touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
 input.enabled = true;
@@ -193,7 +193,7 @@ let aboard: Aboard | null = null;
 /** O que se muda por fora na viagem de quem está sozinho, e o dano dos navios dela. */
 let solo: Pick<ReturnType<typeof aloneOn>, 'bench' | 'wounds'> | null = null;
 const shade = new Shade();
-const homeward = hud.createButton('Voltar ao navio', () => player.survival.ask(clock.now()));
+const homeward = hud.createButton('ship', 'Voltar ao navio', () => player.survival.ask(clock.now()));
 
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
 let items: ItemView | null = null;
