@@ -60,6 +60,17 @@ describe('mapa sobre a mesa', () => {
     }
   });
 
+  it('mostra o destino da entrega por cima dos marcadores, e só enquanto há uma', () => {
+    const view = new ChartView(lamps, TABLE);
+    const goal = MAX_MARKERS + 1;
+    const size = (): number => corners(view, goal)[0].distanceTo(corners(view, goal)[2]);
+    view.update(reading(0, 0, 8), { x: 0, z: 3000, heading: 0 }, [], { x: 100, z: 0 });
+    expect(size()).toBeGreaterThan(0);
+    expect(middle(view, goal).x).toBeCloseTo(CHART.width / 2 + 100 / metersPerPixel({ x: 0, z: 0, zoom: 8 }), 0);
+    view.update(reading(0, 0, 8), { x: 0, z: 3000, heading: 0 });
+    expect(size()).toBeCloseTo(0);
+  });
+
   it('mostra os marcadores que cabem na vista e esconde o resto', () => {
     const view = new ChartView(lamps, TABLE);
     const shown = () => Array.from({ length: MAX_MARKERS + 1 }, (_, i) => i).filter((i) => corners(view, i)[0].distanceTo(corners(view, i)[2]) > 1e-6);

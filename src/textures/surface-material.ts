@@ -1,6 +1,6 @@
-import { Color, DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type Vector2, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, type Material, type Texture, type Vector2, Vector3, type Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import { applyAtmosphere } from '../lighting/atmosphere-material';
-import { SAIL_SHAPE_GLSL } from '../ships/sail-shape';
+import { EMBLEM_SIZE, SAIL_EMBLEM_ATTRIBUTE, SAIL_SHAPE_GLSL } from '../ships/sail-shape';
 import { SURFACE_AO_ATTRIBUTE, SURFACE_AO_BACK_ATTRIBUTE, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { getSurfaceTextures, type SurfaceTextures } from './surface-textures';
 import { LAYER_SIZE, surfaceLayer, TEXELS_PER_METER } from './surfaces';
@@ -137,6 +137,37 @@ vSurfaceUv = mix(furledUv, surfaceUv, poseTexel(3).y) * surfaceUvScale;
 {
   vec4 wind = poseTexel(4);
   vSlack = vec2(poseTexel(3).y * smoothstep(0.2, 0.9, wind.y), wind.z);
+}
+`;
+
+/** O emblema na maior vela: o canto da célula dele na camada `emblems` e se está à vista, e a tinta. */
+export interface EmblemUniforms {
+  sailEmblem: { value: Vector3 };
+  sailEmblemInk: { value: Color };
+}
+/** Lado da célula de um emblema, em pixels. */
+export const EMBLEM_CELL = 40;
+
+const EMBLEM_VARYING = 'varying vec2 vEmblem;';
+/** Preso à textura do pano: infla, gira e se recolhe com ele. */
+const EMBLEM_VERTEX = `\nvEmblem = vSurfaceUv / surfaceUvScale - ${SAIL_EMBLEM_ATTRIBUTE};\n`;
+const EMBLEM_PARS = `${EMBLEM_VARYING}\nuniform vec3 sailEmblem;\nuniform vec3 sailEmblemInk;`;
+
+/** Pintado no pano por cima da cor da vela, com a trama dela. Do avesso, ele se lê do mesmo lado. */
+const FRAGMENT_EMBLEM = /* glsl */ `
+{
+  vec2 at = vec2(gl_FrontFacing ? vEmblem.x : -vEmblem.x, vEmblem.y) / ${EMBLEM_SIZE.toFixed(1)} + 0.5;
+  // De longe, só até o segundo mipmap: nos seguintes, um desenho entraria no do lado.
+  vec2 dx = dFdx(at) * ${EMBLEM_CELL}.0;
+  vec2 dy = dFdy(at) * ${EMBLEM_CELL}.0;
+  float keep = min(1.0, 4.0 / max(max(length(dx), length(dy)), 1e-4)) / ${LAYER_SIZE}.0;
+  if (sailEmblem.z > 0.0 && max(abs(at.x - 0.5), abs(at.y - 0.5)) < 0.5) {
+    vec3 spot = vec3((sailEmblem.xy + at * ${EMBLEM_CELL}.0) / ${LAYER_SIZE}.0, ${surfaceLayer('emblems')}.0);
+    vec4 drawing = textureGrad(surfaceColorMap, spot, dx * keep, dy * keep);
+    float inked = 1.0 - textureGrad(surfaceNormalMap, spot, dx * keep, dy * keep).a;
+    float weave = clamp(diffuseColor.g / max(vColor.g, 0.01) / 0.6, 0.6, 1.2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, drawing.rgb * mix(vec3(1.0), sailEmblemInk, inked) * weave, drawing.a);
+  }
 }
 `;
 
@@ -369,6 +400,7 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
     ...(lamps ? { surfaceLampLight: { value: LAMP_LIGHT } } : {}),
     ...extra?.uniforms,
     ...(poses ? { partPoses: { value: poses } } : {}),
+    ...(sail ? ({ sailEmblem: { value: new Vector3() }, sailEmblemInk: { value: new Color() } } satisfies EmblemUniforms) : {}),
   };
   material.userData.surfaceUniforms = uniforms;
 
@@ -382,8 +414,11 @@ export function createSurfaceMaterial(options: SurfaceMaterialOptions = {}): Mes
         shader.vertexShader = inject(shader.vertexShader, 'common', SLACK_VARYING, 'after');
         shader.fragmentShader = inject(shader.fragmentShader, 'common', SLACK_VARYING, 'after');
         shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', onCloth(FRAGMENT_SLACK), 'after');
-        shader.vertexShader = inject(shader.vertexShader, 'common', SAIL_SURFACE_PARS, 'after');
-        shader.vertexShader = shader.vertexShader.replace(VERTEX_MAIN, () => VERTEX_MAIN + SAIL_UV);
+        // Depois das dobras no código, e antes delas no shader: o pano murcho também dobra o emblema.
+        shader.fragmentShader = inject(shader.fragmentShader, 'common', EMBLEM_PARS, 'after');
+        shader.fragmentShader = inject(shader.fragmentShader, 'color_fragment', FRAGMENT_EMBLEM, 'after');
+        shader.vertexShader = inject(shader.vertexShader, 'common', `${SAIL_SURFACE_PARS}attribute vec2 ${SAIL_EMBLEM_ATTRIBUTE};\n${EMBLEM_VARYING}`, 'after');
+        shader.vertexShader = shader.vertexShader.replace(VERTEX_MAIN, () => VERTEX_MAIN + SAIL_UV + EMBLEM_VERTEX);
       }
       shader.vertexShader = inject(shader.vertexShader, 'beginnormal_vertex', (sail ? SAIL_NORMAL : '') + POSE_NORMAL, 'after');
       shader.vertexShader = injectPose(shader.vertexShader, sail ? 'sail' : 'solid');

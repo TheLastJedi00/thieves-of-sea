@@ -80,6 +80,8 @@ export class ShipLink {
   /** Desde quando está sem ninguém, a ponto de sumir, ou `null`; e se já sumiu. */
   vanishedAt: number | null = null;
   gone = false;
+  /** Muda sem que o navio seja outro. */
+  livery: string | null;
   private laidUp: { readonly version: number; readonly at: number; readonly rest: ReturnType<typeof layUp>; readonly damage: ShipDamage | null } | null = null;
   private readonly seabed: Seabed | undefined;
   private readonly company: (() => Company | undefined) | undefined;
@@ -97,6 +99,7 @@ export class ShipLink {
     { own, sea, seabed, company, burst }: ShipLinkOptions,
   ) {
     this.own = own;
+    this.livery = info.livery ?? null;
     this.seabed = seabed;
     this.company = company;
     const place = harborPlace(info.harbor);
@@ -260,6 +263,6 @@ export class ShipLink {
   /** O navio como se mostra. */
   get state(): ShipState {
     const { controls, gear, chart, posts } = this.parts;
-    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts, damage: this.hurt };
+    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts, damage: this.hurt, livery: this.livery };
   }
 }

@@ -4,7 +4,7 @@ import { glowing, v3, type MeshBuilder, type Paint } from '../../core/mesh-build
 import { DECALS, TEXELS_PER_METER, decalSize, surfaceLayer, type DecalName } from '../../textures/surfaces';
 import { lampPart } from '../lamps';
 import type { LampSpot } from '../layout';
-import { PAINTS, paint } from '../paints';
+import { PAINTS, paint, type LiveryPaint } from '../paints';
 import { turnAbout } from '../part-poses';
 import type { HullShape } from '../hull-shape';
 import type { ShipConfig } from '../types';
@@ -72,7 +72,7 @@ function buildWheel(solid: MeshBuilder, hub: Vector3, trim: string): void {
     solid.cylinder(at(WHEEL.rim), at(WHEEL.handle), 0.02, 0.032, 4, wood, 'to');
   }
   solid.cylinder(hub.clone().add(v3(0, 0, -0.07)), hub.clone().add(v3(0, 0, 0.07)), 0.12, 0.1, 8, PAINTS.darkWood, 'to');
-  solid.cylinder(hub.clone().add(v3(0, 0, 0.07)), hub.clone().add(v3(0, 0, 0.1)), 0.05, 0.04, 8, paint('iron', trim), 'to');
+  solid.cylinder(hub.clone().add(v3(0, 0, 0.07)), hub.clone().add(v3(0, 0, 0.1)), 0.05, 0.04, 8, paint('iron', trim, 'trim'), 'to');
 }
 
 /** Pedestal do timão, à vante da roda: base, coluna afunilada, capitel e o eixo até o cubo em `zWheel`. */
@@ -85,7 +85,7 @@ function buildPedestal(ctx: PartContext, y: number, z: number, zWheel: number): 
   for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]]) {
     solid.quad(at(bottom, y + 0.12, ax, az), at(bottom, y + 0.12, bx, bz), at(head, top, bx, bz), at(head, top, ax, az), PAINTS.darkWood);
   }
-  solid.box(v3(0, top + 0.02, z), v3(0.25, 0.04, 0.25), paint('trim', ctx.config.colors.trim));
+  solid.box(v3(0, top + 0.02, z), v3(0.25, 0.04, 0.25), paint('trim', ctx.config.colors.trim, 'trim'));
   solid.cylinder(v3(0, y + WHEEL.hub, z), v3(0, y + WHEEL.hub, zWheel), 0.05, 0.05, 6, PAINTS.iron);
 }
 
@@ -133,7 +133,7 @@ export function buildStern(ctx: PartContext): void {
   const count = ctx.level === 'full' ? Math.max(1, Math.floor((2 * half * 0.85) / spacing)) : 0;
   for (let k = 0; k < count; k++) {
     const x = (k - (count - 1) / 2) * spacing;
-    transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim);
+    transomDecal(ctx, 'shortCarving', x / half, carvingY, config.colors.trim, 'trim');
   }
 
   ctx.part(lampPart(0), (b) => buildSternLantern(ctx, b, ctx.layout.lamps[0]));
@@ -148,7 +148,7 @@ export function buildStern(ctx: PartContext): void {
 function buildSternLantern(ctx: PartContext, solid: MeshBuilder, { from: center }: LampSpot): void {
   const { config } = ctx;
   const k = ctx.detailScale;
-  const metal = paint('iron', config.colors.trim);
+  const metal = paint('iron', config.colors.trim, 'trim');
   const at = (height: number) => center.clone().setY(center.y + height * k);
   const sides = 6;
   solid.cylinder(at(0), at(0.12), 0.05 * k, 0.04 * k, 4, PAINTS.iron);
@@ -173,10 +173,10 @@ function buildSternLantern(ctx: PartContext, solid: MeshBuilder, { from: center 
 }
 
 /** Decalque no espelho curvo, na coluna `c` ∈ [-1, 1] e altura `y`, voltado para fora da faceta. */
-function transomDecal(ctx: PartContext, name: DecalName, c: number, y: number, tint?: string): void {
+function transomDecal(ctx: PartContext, name: DecalName, c: number, y: number, tint?: string, part?: LiveryPaint): void {
   const { shape } = ctx;
   const x = c * shape.transomHalfWidth(y);
-  ctx.decal(name, v3(x, y, shape.transomZ(c, y)), shape.transomNormal(c, y), tint);
+  ctx.decal(name, v3(x, y, shape.transomZ(c, y)), shape.transomNormal(c, y), tint, part);
 }
 
 /**
@@ -189,8 +189,8 @@ function buildQuarterGalleries(ctx: PartContext): void {
   const { zAft, zFore, y0, y1, outer } = layout.gallery!;
   // A borda de dentro acompanha o costado, 3 cm para dentro: fica entre o casco e o forro da sala.
   const inner = (z: number, y: number) => shape.halfWidthAt(shape.sAtZ(z, y), y) - 0.03;
-  const wall = paint('hullPaint', config.colors.paint);
-  const trim = paint('trim', config.colors.trim);
+  const wall = paint('hullPaint', config.colors.paint, 'hull');
+  const trim = paint('trim', config.colors.trim, 'trim');
   for (const side of [1, -1]) {
     const quad = (a: Vector3, b: Vector3, c: Vector3, d: Vector3, p: Paint) => (side > 0 ? solid.quad(a, b, c, d, p) : solid.quad(d, c, b, a, p));
     /** Contorno em planta na altura `y`, afastado `out` da parede: do casco à ré até o casco à vante. */
@@ -219,7 +219,7 @@ function buildQuarterGalleries(ctx: PartContext): void {
       quad(v3(x, low, z + 0.06), v3(x, low, z - 0.06), v3(x, high, z - 0.06), v3(x, high, z + 0.06), trim);
     }
     for (const t of [0.27, 0.73]) {
-      ctx.decal('shortCarving', v3(side * outer, y1 - 0.31, lerp(zAft, zFore, t)), v3(side, 0, 0), config.colors.trim);
+      ctx.decal('shortCarving', v3(side * outer, y1 - 0.31, lerp(zAft, zFore, t)), v3(side, 0, 0), config.colors.trim, 'trim');
     }
   }
 }

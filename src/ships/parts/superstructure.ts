@@ -51,7 +51,7 @@ function buildBulkhead(ctx: PartContext, index: number, castle: CastleConfig, s:
   // Parapeito com vãos nas chegadas das escadas, e friso no topo de cada trecho.
   const gaps = layout.gaps.filter((g) => g.castle === index && Math.abs(g.s - s) < 1e-9).sort((a, b) => a.x0 - b.x0);
   const cuts = [-w(y1), ...gaps.flatMap((g) => [g.x0, g.x1]), w(y1)];
-  const trim = paint('trim', config.colors.trim);
+  const trim = paint('trim', config.colors.trim, 'trim');
   for (let k = 0; k < cuts.length; k += 2) {
     const xa = cuts[k];
     const xb = cuts[k + 1];

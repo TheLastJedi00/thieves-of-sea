@@ -23,3 +23,12 @@ export function lookFor(part: Exclude<Look, 'set'>, index: number): LookId | nul
   const { options } = LOOKS[part];
   return index === 0 ? null : index <= options ? `${part}.${index}` : `set.${index - options}`;
 }
+
+/** O maior índice de uma parte: o do último conjunto. */
+export const mostOf = (part: LiveryPart): number => LOOKS[part].options + LOOKS.set.options;
+
+/** A aparência com mais uma escolha vestida. Um conjunto troca as cinco partes, e a opção 0 devolve a de graça. */
+export function wear(livery: Livery, look: LiveryPart | 'set', option: number): Livery {
+  if (look !== 'set') return { ...livery, [look]: option };
+  return Object.fromEntries(LIVERY_PARTS.map((part) => [part, option && LOOKS[part].options + option])) as Livery;
+}

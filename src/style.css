@@ -397,6 +397,7 @@ body {
   font-size: 20px;
   font-weight: 700;
   text-align: center;
+  white-space: pre-line;
   color: var(--ink);
   background: var(--parchment);
   border: 3px solid var(--ink);
