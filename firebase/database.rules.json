@@ -457,7 +457,7 @@
     },
     "x": {
      "$spot": {
-      ".write": "auth != null && root.child('m/' + $m).child('u/' + auth.uid).exists() && newData.exists() && $spot.matches(/^[A-Za-z0-9_-]{1,60}$/) && (!data.exists() || newData.child('c').val() > data.child('c').val()) && (newData.child('c').val() === 0 || !$spot.beginsWith('bau_'))",
+      ".write": "auth != null && root.child('m/' + $m).child('u/' + auth.uid).exists() && newData.exists() && $spot.matches(/^[A-Za-z0-9_-]{1,60}$/) && (!data.exists() || newData.child('c').val() > data.child('c').val()) && ($spot.beginsWith('bau_') ? newData.child('c').val() === 0 : newData.child('c').val() > ((now - 1767225600000) / 1000 - 602) / 2880 - 1)",
       ".validate": "newData.hasChildren(['c', 'u', 'at'])",
       "c": {
        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000 && newData.val() % 1 === 0 && newData.val() <= (now - 1767225600000) / 1000 / 2880 + 1.01"

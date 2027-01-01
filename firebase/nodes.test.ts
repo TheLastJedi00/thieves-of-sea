@@ -385,6 +385,7 @@ describe('carga', () => {
       await denied('ana', claim('ana', cycle, Date.now() - 5000));
       await denied('ana', claim('ana', cycle + 3));
       await denied('ana', claim('ana', cycle + 0.5));
+      for (const c of [0, cycle - 2]) await denied('ana', claim('ana', c));
       await allowed('ana', claim('ana'));
       await put(old('ana', cycle));
       for (const uid of ['ana', 'caio']) for (const c of [cycle, cycle - 1]) await denied(uid, claim(uid, c));

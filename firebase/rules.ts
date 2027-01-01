@@ -4,7 +4,7 @@ import { MAX_MARKERS } from '../src/controls/chart-markers';
 import { FULL_BREATH, FULL_HEALTH } from '../src/player/vitals';
 import { MEMORY } from '../src/damage/damage';
 import { FLOAT_TIME, GROUND_TIME, RISE_SPEED } from '../src/cargo/cargo';
-import { LOOT_CYCLE } from '../src/economy/loot';
+import { LOOT_CYCLE, LOOT_GRACE } from '../src/economy/loot';
 import { STAGES } from '../src/damage/sinking';
 import { HARBORS } from '../src/world/harbors';
 import { BLOW_SOURCES, CAUSES, CLAIM_TIME, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, MAX_TRAVEL_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
@@ -247,8 +247,9 @@ export const DATABASE_RULES: Rules = {
       g: { $id: { ...CARGO, '.write': `$id.matches(/^[A-Za-z0-9_:-]{1,80}$/) && ${CARGO['.write']}` } },
       x: {
         $spot: {
-          // Um ponto só se toma de novo num ciclo mais novo, que já tenha começado; um baú, nunca.
-          '.write': `${SIGNED} && ${me}.exists() && newData.exists() && $spot.matches(/^[A-Za-z0-9_-]{1,60}$/) && (!data.exists() || newData.child('c').val() > data.child('c').val()) && (newData.child('c').val() === 0 || !$spot.beginsWith('bau_'))`,
+          // Um ponto só se toma de novo num ciclo mais novo, que já tenha começado e não tenha passado; um baú, nunca. O
+          // ciclo de cada ilha começa noutra hora, que só a API confere.
+          '.write': `${SIGNED} && ${me}.exists() && newData.exists() && $spot.matches(/^[A-Za-z0-9_-]{1,60}$/) && (!data.exists() || newData.child('c').val() > data.child('c').val()) && ($spot.beginsWith('bau_') ? newData.child('c').val() === 0 : newData.child('c').val() > (${seaNow} - ${LOOT_GRACE + AHEAD}) / ${LOOT_CYCLE} - 1)`,
           ...object({ c: check(`${isInt(0, 1e7)} && newData.val() <= ${seaNow} / ${LOOT_CYCLE} + 1.01`), u: check('newData.val() === auth.uid'), at: check(NOW) }),
         },
       },

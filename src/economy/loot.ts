@@ -10,6 +10,8 @@ import { mixOf } from './roll';
 
 /** Quanto dura um ciclo, em segundos: dois dias do jogo. */
 export const LOOT_CYCLE = 48 * 60;
+/** Até quando, depois do fim do ciclo, ainda se pega o que havia nele, em segundos: um objeto não some diante de quem está ao lado. */
+export const LOOT_GRACE = 600;
 const EMPTY = 0.4;
 /** Onde o que é raro aparece em dobro. */
 const RICH: readonly FindKind[] = ['grotto', 'ruin', 'wreck'];
@@ -45,6 +47,9 @@ const phaseOf = (spot: string): number => mixOf('ciclo', spot.slice(0, spot.inde
 /** O ciclo de um ponto em `t`, no relógio do mar, e quando um ciclo começa. */
 export const lootCycle = (spot: string, t: number): number => Math.floor(t / LOOT_CYCLE + phaseOf(spot));
 export const cycleStart = (spot: string, cycle: number): number => (cycle - phaseOf(spot)) * LOOT_CYCLE;
+
+/** Se em `t` dá para pegar o que havia num ponto em `cycle`. */
+export const isLootTime = (spot: string, cycle: number, t: number): boolean => t >= cycleStart(spot, cycle) && t < cycleStart(spot, cycle + 1) + LOOT_GRACE;
 
 /** Um objeto pela tabela dos salvados. `rich`: com o dobro de raros, à custa dos outros por igual. */
 function goodsFrom(roll: number, pick: number, rich: boolean): GoodsKind {
@@ -86,4 +91,12 @@ export function seaLootAt(seed: number, cycle: number): readonly SeaLoot[] {
   });
   latest = { key, list };
   return list;
+}
+
+/** O que há em `cycle` num ponto, de achado ou do mar, e onde, ou `null`. */
+export function foundAt(seed: number, spot: string, cycle: number): SeaLoot | null {
+  const place = spotOf(spot);
+  if (!place) return seaLootAt(seed, cycle).find(({ id }) => id === spot) ?? null;
+  const kind = lootAt(seed, place, cycle);
+  return kind && { id: spot, x: place.x, z: place.z, kind };
 }
