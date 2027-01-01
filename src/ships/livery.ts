@@ -1,0 +1,52 @@
+import { BufferGeometry, type BufferAttribute, type Color, type Mesh, type Object3D } from 'three';
+import { paintRunsOf } from '../core/mesh-builder';
+import type { LiveryPaint } from './paints';
+
+/** As malhas pintadas de um navio, nos três níveis de distância. */
+const PAINTED = ['hull', 'sails', 'moving', 'mid', 'far'] as const;
+
+/**
+ * A malha com cor própria deste navio. O resto continua a ser o do tipo dele, o mesmo na GPU: a cor é um atributo à parte.
+ * Nasce na primeira troca: quem usa as cores de graça segue com a malha de todos.
+ */
+function ownGeometry(mesh: Mesh): BufferGeometry {
+  const { geometry: plain } = mesh;
+  if (plain.userData.plain) return plain;
+  const own = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(plain.attributes)) own.setAttribute(name, name === 'color' ? attribute.clone() : attribute);
+  own.boundingBox = plain.boundingBox;
+  own.boundingSphere = plain.boundingSphere;
+  own.userData = { plain, paintRuns: paintRunsOf(plain) };
+  // O Three.js apaga da GPU tudo o que a malha liberada usa: antes disso, ela larga o que é dos outros navios.
+  own.addEventListener('dispose', () => {
+    for (const name of Object.keys(own.attributes)) if (name !== 'color') own.deleteAttribute(name);
+  });
+  return (mesh.geometry = own);
+}
+
+/** A tinta de cada parte, ou `null` na cor com que o navio foi feito. */
+export type Tints = Readonly<Record<LiveryPaint, Color | null>>;
+
+/** Pinta as partes de um navio, nos três níveis. Reescreve só as cores: nenhuma malha se refaz. */
+export function paintShip(ship: Object3D, tints: Tints): void {
+  for (const name of PAINTED) {
+    const mesh = ship.getObjectByName(name) as Mesh | undefined;
+    if (mesh) paintMesh(mesh, tints);
+  }
+}
+
+function paintMesh(mesh: Mesh, tints: Tints): void {
+  const runs = paintRunsOf(mesh.geometry);
+  if (!mesh.geometry.userData.plain && !runs.some(({ part }) => tints[part as LiveryPaint])) return;
+  const own = ownGeometry(mesh);
+  const color = own.getAttribute('color') as BufferAttribute;
+  const colors = color.array as Float32Array;
+  const made = (own.userData.plain as BufferGeometry).getAttribute('color').array as Float32Array;
+  for (const { part, start, count } of runs) {
+    const [from, to] = [3 * start, 3 * (start + count)];
+    const tint = tints[part as LiveryPaint];
+    if (!tint) colors.set(made.subarray(from, to), from);
+    else for (let i = from; i < to; i += 3) tint.toArray(colors, i);
+  }
+  color.needsUpdate = true;
+}

@@ -8,7 +8,7 @@ import { FIXED_PART, PART_ATTRIBUTE } from '../part-poses';
 import { FLUTTER, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, flutterAt, ripplePhase, type SailEdges, type SailVertex } from '../sail-shape';
 import type { ShipLevel } from '../ship-level';
 import type { ShipConfig } from '../types';
-import { ROPE_COLOR } from '../paints';
+import { ROPE_COLOR, type LiveryPaint } from '../paints';
 import { wholeHull, type HullDetail } from './hull';
 
 const UP = new Vector3(0, 1, 0);
@@ -253,7 +253,7 @@ export class PartContext {
    * voltado para `normal`, com o tamanho exato do recorte a 64 px/m. Fica 3 cm à frente
    * de `center` para não disputar profundidade com a parede. `tint` tinge o recorte.
    */
-  decal(name: DecalName, center: Vector3, normal: Vector3, tint: ColorRepresentation = WHITE): void {
+  decal(name: DecalName, center: Vector3, normal: Vector3, tint: ColorRepresentation = WHITE, part?: LiveryPaint): void {
     const decal = DECALS[name];
     const { width, height } = decalSize(decal);
     const n = normal.clone().normalize();
@@ -265,7 +265,7 @@ export class PartContext {
     const v0 = decal.y / TEXELS_PER_METER;
     const u1 = u0 + width;
     const v1 = v0 + height;
-    this.solid.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), { layer: surfaceLayer(decal.surface), tint: new Color(tint) }, {
+    this.solid.quad(corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), { layer: surfaceLayer(decal.surface), tint: new Color(tint), part }, {
       uvs: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
     });
   }
