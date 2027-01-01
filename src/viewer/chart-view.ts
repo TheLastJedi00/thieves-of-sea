@@ -32,14 +32,19 @@ const flatNormals = (): DataArrayTexture => {
   return texture;
 };
 
-/** Mapa, marcadores e navio, nesta ordem. As figuras são postas no lugar a cada quadro. */
+/** O destino da entrega em curso: a cruz dos marcadores, noutra cor e maior. */
+const GOAL = { ...PAINT, tint: new Color('#ffd23e') };
+const GOAL_SCALE = 1.5;
+
+/** Mapa, marcadores, navio e destino, nesta ordem. As figuras são postas no lugar a cada quadro. */
 function chartGeometry() {
   const b = new MeshBuilder();
-  const place = ({ x, y, w, h }: Sprite) =>
-    b.quad(v3(0, 0, 0), v3(-1, 0, 0), v3(-1, 0, 1), v3(0, 0, 1), PAINT, { uvs: [uvAt(x, y + h), uvAt(x + w, y + h), uvAt(x + w, y), uvAt(x, y)] });
+  const place = ({ x, y, w, h }: Sprite, paint = PAINT) =>
+    b.quad(v3(0, 0, 0), v3(-1, 0, 0), v3(-1, 0, 1), v3(0, 0, 1), paint, { uvs: [uvAt(x, y + h), uvAt(x + w, y + h), uvAt(x + w, y), uvAt(x, y)] });
   place({ x: 0, y: 0, w: CHART.width, h: CHART.height });
   for (let i = 0; i < MAX_MARKERS; i++) place(SPRITES.marker);
   place(SPRITES.ship);
+  place(SPRITES.marker, GOAL);
   const geometry = b.toGeometry();
   (geometry.getAttribute(SURFACE_ZONES_ATTRIBUTE) as BufferAttribute).array.fill(zoneOf('cabin') * (1 + LAMP_ZONES.length));
   (geometry.getAttribute(SURFACE_AO_ATTRIBUTE) as BufferAttribute).array.fill(TABLE_SKY);
@@ -146,7 +151,8 @@ export class ChartView extends Mesh {
     this.put(0, { x: 0, y: 0, w: CHART.width, h: CHART.height }, { x: CHART.width / 2, y: CHART.height / 2 }, LIFT.map);
   }
 
-  update(chart: Chart, ship: ShipPlace, storms: readonly Storm[] = []): void {
+  /** `goal`: aonde vai a entrega em curso. */
+  update(chart: Chart, ship: ShipPlace, storms: readonly Storm[] = [], goal: { readonly x: number; readonly z: number } | null = null): void {
     const view = snapView(viewOf(chart, ship));
     const { drawn } = this;
     if (!drawn || view.x !== drawn.x || view.z !== drawn.z || view.zoom !== drawn.zoom) {
@@ -166,6 +172,8 @@ export class ChartView extends Mesh {
     }
     const spot = shipOnChart(view, ship);
     this.put(1 + MAX_MARKERS, SPRITES.ship, spot, LIFT.ship, spot.heading);
+    const { w, h } = SPRITES.marker;
+    this.put(2 + MAX_MARKERS, { ...SPRITES.marker, w: w * GOAL_SCALE, h: h * GOAL_SCALE }, goal && toChart(view, goal.x, goal.z), LIFT.marker);
     this.geometry.getAttribute('position').needsUpdate = true;
   }
 
