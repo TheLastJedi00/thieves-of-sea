@@ -192,6 +192,16 @@ Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atra
 - A venda de caixote alheio já tinha saído na Entrega B.
 - Em rede, nos emuladores, com dois navegadores apertando `E` juntos em praia, gruta, ruína, naufrágio, marco e mar: um só ficou com cada objeto. A venda cedo demais foi recusada, e a seguinte, paga.
 
+### Fase 11: tesouros enterrados (concluída)
+
+- **API** (`server/src/treasure.ts`): `kind: 'map'` nas missões. O mapa sai da tripulação, do posto e do turno de 24 min, até 12 por turno: desistir e pedir de novo não troca o baú. O nó `k/{n}/map` some com a venda e com a desistência. O baú já desenterrado mantém o valor; o que se cava depois da desistência não vale nada.
+- **Mapa**: vai às mãos livres de quem aceitou; depois, pega-se com `Q` no suporte das pás. Em terra, `Q` com a pá na mão o abre, e a tecla 1 larga a pá.
+- **Pás**: duas por navio, contadas pelas mãos (`items/shovels.ts`), sem dado novo na rede. Largada longe, volta em 60 s.
+- **Cavar** (`player/digging.ts`, `viewer/hunt.ts`): 12 s, divididos entre quem cava junto. Cada cliente soma o que vê, e o nó `x` do achado (`chestSpot`) decide quem fica com o baú. Rival no mesmo lugar também acelera.
+- **Qualquer tripulação cava** o lugar de um mapa alheio. Os buracos dos outros saem da posição e das mãos deles; quem chega depois não vê os já abertos.
+- **Sozinho** há pás e buracos vazios, mas não há mapas.
+- O desenho e as telas são o pedaço `hunt-floor` (6,6 kB), baixado depois do começo.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
