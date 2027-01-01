@@ -33,7 +33,7 @@ export type Screen =
   | { readonly kind: 'working'; readonly text: string }
   | { readonly kind: 'dock'; readonly dock: DockState; readonly busy: boolean; readonly error?: string }
   | { readonly kind: 'trouble'; readonly trouble: Trouble }
-  | { readonly kind: 'sea'; readonly open: boolean; readonly busy: boolean; readonly error?: string }
+  | { readonly kind: 'sea'; readonly busy: boolean; readonly error?: string }
   | { readonly kind: 'solo' };
 
 /** Quem sou eu, para o canto da entrada: lembrado neste navegador, para não baixar nada só para dizê-lo. */
@@ -269,12 +269,6 @@ export class Lobby {
 
   // Mar.
 
-  toggleMenu(open = this.screen.kind === 'sea' && !this.screen.open): void {
-    if (this.screen.kind !== 'sea') return;
-    this.options.port.pause(open);
-    this.replace({ kind: 'sea', open, busy: false });
-  }
-
   /** Se a volta ao cais é com este jogador. */
   get captain(): boolean {
     const { crew, session, network } = this;
@@ -318,7 +312,7 @@ export class Lobby {
   private show(screen: Screen): void {
     this.turn++;
     this.replace(screen);
-    this.options.port.pause(screen.kind !== 'solo' && !(screen.kind === 'sea' && !screen.open));
+    this.options.port.pause(screen.kind !== 'solo' && screen.kind !== 'sea');
   }
 
   private replace(screen: Screen): void {
@@ -491,7 +485,7 @@ export class Lobby {
         },
       });
       session.onEvent((event) => this.hear(event, session));
-      this.show({ kind: 'sea', open: false, busy: false });
+      this.show({ kind: 'sea', busy: false });
     }, (error) => this.stranded(error), () => this.board(id));
   }
 

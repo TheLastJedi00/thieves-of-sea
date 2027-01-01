@@ -54,11 +54,6 @@
   font-size: 13px;
 }
 
-.lobby .pixels {
-  display: block;
-  image-rendering: pixelated;
-}
-
 /* Cada pixel do letreiro tem 2 px na tela, ou 3 no nome do jogo. */
 .lobby h1 .pixels {
   width: calc(var(--w) * 2px);
@@ -233,44 +228,16 @@
   gap: 8px;
 }
 
-/* No mar e sozinho, sobra só um botão, e o resto da tela é do jogo. */
+/* No mar e sozinho, a tela é do jogo. */
 .lobby-sea,
 .lobby-solo {
-  pointer-events: none;
-}
-
-.lobby-sea:not(.lobby-open),
-.lobby.lobby-solo {
   overflow: hidden;
-  background: none;
+  pointer-events: none;
+  background: none !important;
 }
 
-.lobby-sea .lobby-sheet > *,
-.lobby-solo .lobby-sheet > * {
-  pointer-events: auto;
-}
-
-.lobby-sea.lobby-open {
-  pointer-events: auto;
-}
-
-:is(.lobby-sea:not(.lobby-open), .lobby-solo) .lobby-sheet {
-  position: static;
-  width: auto;
-  padding: 0;
-  background: none;
-  border: none;
-  outline: none;
-  box-shadow: none;
-}
-
-.lobby .lobby-tab {
-  position: fixed;
-  top: calc(var(--safe-top) + 12px);
-  right: calc(var(--safe-right) + 12px);
-  min-height: 44px;
-  font-size: 13px;
-  background: var(--parchment);
+:is(.lobby-sea, .lobby-solo) .lobby-sheet {
+  display: contents;
 }
 
 /* Em pé, a folha fica embaixo, perto do polegar. */
@@ -321,7 +288,7 @@
   }
 }
 
-/* Entrada aberta: os seletores e os medidores do jogo saem de trás dela. */
-#app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) :is(.hud, .interaction, .vitals, .crew-hud) {
+/* Entrada ou menu de pausa: os botões e os medidores do jogo saem de trás. */
+#app:has(.lobby:not(.lobby-sea, .lobby-solo)) :is(.hud, .hud-corner, .interaction, .vitals, .crew-hud) {
   visibility: hidden;
 }

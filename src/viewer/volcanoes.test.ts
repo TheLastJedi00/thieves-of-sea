@@ -21,11 +21,17 @@ const { atmosphere, sky } = stormSkyAt(atmosphereAt(day, mix), { storms: [], t: 
 const around: VolcanoWeather = { atmosphere, sky, weather, border: 0, storms: [], share: 1 };
 const birthsOf = (effects: Effects): number[] => Array.from(effects.geometry.getAttribute('span').array).filter((_, i) => i % 4 === 0);
 
+const lit = async (scene = new Scene()): Promise<Volcanoes> => {
+  const view = new Volcanoes(scene, NOW);
+  await view.kindle();
+  return view;
+};
+
 describe('vulcões na cena', () => {
-  it('tiros não apagam a fumaça, nem a fumaça os tiros: são duas malhas de 1 draw call', () => {
+  it('tiros não apagam a fumaça, nem a fumaça os tiros: são duas malhas de 1 draw call', async () => {
     const scene = new Scene();
     const shots = new Effects(NOW);
-    const view = new Volcanoes(scene, NOW);
+    const view = await lit(scene);
     view.update(NOW, eye, around);
     const smoke = birthsOf(view.effects);
     const alive = view.effects.aliveAt(NOW);
@@ -38,8 +44,8 @@ describe('vulcões na cena', () => {
     expect(measure(view.effects)).toEqual({ triangles: 2 * VOLCANO_PARTICLES, drawCalls: 1 });
   });
 
-  it('a coluna fica cheia por ciclos inteiros, e quem chega depois vê a mesma', () => {
-    const [first, late] = [new Volcanoes(new Scene(), NOW), new Volcanoes(new Scene(), NOW)];
+  it('a coluna fica cheia por ciclos inteiros, e quem chega depois vê a mesma', async () => {
+    const [first, late] = [await lit(), await lit()];
     for (let t = 0; t < 100; t += 0.25) first.update(NOW + t, eye, around);
     late.update(NOW + 100, eye, around);
     first.update(NOW + 100, eye, around);
@@ -47,13 +53,25 @@ describe('vulcões na cena', () => {
     expect(columns(first)).toEqual(columns(late));
     // Outro ponto de partida só com o relógio: voltar a hora também refaz a coluna.
     first.update(NOW, eye, around);
-    const again = new Volcanoes(new Scene(), NOW);
+    const again = await lit();
     again.update(NOW, eye, around);
     expect(columns(first)).toEqual(columns(again));
   });
 
-  it('no nível Baixo há metade, com metade dos triângulos', () => {
-    const view = new Volcanoes(new Scene(), NOW);
+  it('a fumaça que chega depois do começo do jogo entra como se sempre tivesse estado lá', async () => {
+    const [first, view] = [await lit(), new Volcanoes(new Scene(), NOW)];
+    view.low = true;
+    view.update(NOW, eye, around);
+    expect(view.effects.aliveAt(NOW)).toBe(0);
+    await view.kindle();
+    first.low = true;
+    for (const each of [first, view]) each.update(NOW + 1, eye, around);
+    expect(birthsOf(view.effects).slice(0, 32)).toEqual(birthsOf(first.effects).slice(0, 32));
+    expect(view.effects.aliveAt(NOW + 1)).toBeGreaterThan(0);
+  });
+
+  it('no nível Baixo há metade, com metade dos triângulos', async () => {
+    const view = await lit();
     view.update(NOW, eye, around);
     const fine = view.effects.aliveAt(NOW);
     view.low = true;
@@ -63,8 +81,8 @@ describe('vulcões na cena', () => {
     expect(measure(view.effects).triangles).toBe(VOLCANO_PARTICLES);
   });
 
-  it('leva o pulso à lava e o clima ao véu do marco', () => {
-    const view = new Volcanoes(new Scene(), NOW);
+  it('leva o pulso à lava e o clima ao véu do marco', async () => {
+    const view = await lit();
     view.update(NOW, eye, around);
     expect(PULSE_UNIFORMS.islandPulses.value[1]).toBe(volcanoAt('monte-trovao', NOW).glow);
     expect(LANDMARK_UNIFORMS.landmarkClarity.value).toBe(1);

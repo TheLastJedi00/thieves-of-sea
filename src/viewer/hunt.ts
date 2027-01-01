@@ -101,6 +101,11 @@ export class Hunt {
     return this.session.treasures[this.session.slot] ?? null;
   }
 
+  /** Como fechar o mapa aberto, ou `null`. */
+  get front(): (() => void) | null {
+    return this.open ? () => (this.open = false) : null;
+  }
+
   /** O balcão dá um mapa: ele vai às mãos quando chegar ao navio. */
   promise(coming: boolean): void {
     this.promised = coming;

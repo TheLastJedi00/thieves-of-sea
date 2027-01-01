@@ -1,5 +1,4 @@
 import { BufferGeometry, Material, type Mesh, type Object3D } from 'three';
-import { measure } from '../core/measure';
 import type { ShipUserData } from '../ships/build-ship';
 import type { Hud } from './hud';
 import type { Stage } from './stage';
@@ -24,7 +23,7 @@ export class Showcase {
     }
     this.current = object;
     this.stage.scene.add(object);
-    this.hud.stats.setFocus(label, measure(object));
+    this.hud.setFocus(label, object);
   }
 }
 

@@ -2,14 +2,22 @@ import './lobby.css';
 import type { NetConfig } from './config';
 import { invitedTo, withInvite } from './invite';
 import { Lobby } from './lobby';
+import type { CrewPage } from '../menu/sheet';
 import type { Network } from './network';
 import type { GamePort } from './port';
 import { LobbyView } from './view';
 
 const NICKNAME = 'thieves-of-sea.apelido';
 
+/** O que o menu de pausa pede à entrada. */
+export interface Entry {
+  readonly crew: CrewPage | null;
+  /** Volta às telas de entrada. */
+  open(): void;
+}
+
 /** Abre a entrada sobre o jogo. Sem `config`, só o modo sozinho está disponível. */
-export function openLobby(container: HTMLElement, port: GamePort, config: NetConfig | null): Lobby {
+export function openLobby(container: HTMLElement, port: GamePort, config: NetConfig | null): Entry {
   // Sem dados do navegador (aba anônima bloqueada, por exemplo), o apelido só não é lembrado.
   const stored = <T>(run: () => T): T | null => {
     try {
@@ -50,5 +58,10 @@ export function openLobby(container: HTMLElement, port: GamePort, config: NetCon
   document.addEventListener('visibilitychange', () => lobby.hide(document.hidden));
   setInterval(() => lobby.tick(), 1000);
   lobby.start();
-  return lobby;
+  return {
+    get crew() {
+      return view.crew;
+    },
+    open: () => lobby.entry(),
+  };
 }

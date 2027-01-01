@@ -69,6 +69,13 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(entry.dynamicImports).toContain(floor.fileName);
   });
 
+  it.each(['menu/sheet.ts', 'viewer/stats.ts', 'viewer/gpu-timer.ts'])('%s, do menu de pausa, está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const chunk = chunkOf(file)!;
+    expect(withImports(entry)).not.toContain(chunk.fileName);
+    expect(entry.dynamicImports).toContain(chunk.fileName);
+  });
+
   it('o desenho dos postos fica fora do começo, num pedaço de até 20 KiB', () => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const outposts = chunkOf('islands/outposts/outposts.ts')!;
