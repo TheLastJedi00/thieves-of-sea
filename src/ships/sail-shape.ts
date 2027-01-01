@@ -12,7 +12,7 @@ import type { MastConfig } from './types';
 /** Atributos de cada vértice: bojo cheio e peso da tremulação; normal do plano da vela e fase. */
 export const SAIL_BULGE_ATTRIBUTE = 'sailBulge';
 export const SAIL_FLAT_ATTRIBUTE = 'sailFlat';
-/** O meio do emblema na textura do pano, em metros. Fora da maior vela, longe de tudo. */
+/** O meio do emblema na textura do pano, em metros. Nas velas sem ele, longe de tudo. */
 export const SAIL_EMBLEM_ATTRIBUTE = 'sailEmblemAt';
 export const NO_EMBLEM = [1e3, 1e3] as const;
 /** Lado do emblema, em metros. */

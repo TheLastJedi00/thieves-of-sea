@@ -307,7 +307,7 @@ Estoque maior dura mais, mas não bate mais forte. A API põe as compras direto 
 
 **Como se pinta**: cada `Paint` ganha um campo opcional que diz a qual parte ela pertence (costado, friso, vela, bandeira). O `MeshBuilder` anota os trechos de vértices de cada parte, e `applyLivery` reescreve só a cor deles. Sem shader nem malha novos no casco. Como a 017 divide a malha entre navios iguais, cada navio passa a ter **só o atributo de cor próprio**, e os demais continuam divididos. A cor vale nos três níveis de distância da 017. A troca leva até 5 ms no Galeão.
 
-**Emblema**: desenho de 40 × 40 pixels com 2,5 m de lado, só na maior vela, misturado no shader das velas por um atributo próprio delas. Ele acompanha bojo e giro, e aparece nos níveis completo e médio da 017. Fica fora da densidade de 64 px/m de propósito: é visto de longe.
+**Emblema**: desenho de 40 × 40 pixels com 2,5 m de lado, na maior vela ou, no Galeão, nas gáveas dos dois mastros redondos (as de baixo ficam tapadas), misturado no shader das velas por um atributo próprio delas. Ele acompanha bojo e giro, e aparece nos níveis completo e médio da 017. Fica fora da densidade de 64 px/m de propósito: é visto de longe.
 
 **Roupa**: trocar a célula do tronco e das pernas na camada `folk` (y de 64 a 127), como a 017 prevê.
 

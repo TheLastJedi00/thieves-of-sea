@@ -9,7 +9,7 @@ import { applyLivery } from './livery';
 import { EMBLEMS, SWATCHES } from './livery-looks';
 import { SHIPS } from './index';
 import { rungTint, type LiveryPaint } from './paints';
-import { largestSail } from './parts/rig';
+import { emblemSails } from './parts/rig';
 import { NO_EMBLEM, SAIL_EMBLEM_ATTRIBUTE } from './sail-shape';
 import { buildForeignShip } from './ship-levels';
 import { outlineOf } from './ship-outline';
@@ -116,28 +116,30 @@ describe.each(SHIPS)('pintura: $name', (config) => {
     disposeModel(other);
   });
 
-  it('o emblema inteiro cabe na maior vela, e só nela', () => {
+  it('o emblema inteiro cabe nas velas dele, e só nelas: a maior ou, no Galeão, as duas gáveas', () => {
     for (const name of ['sails', 'mid'] as const) {
       const geometry = plainOf(config, name);
       const at = geometry.getAttribute(SAIL_EMBLEM_ATTRIBUTE) as BufferAttribute;
       const uv = geometry.getAttribute('surfaceUv') as BufferAttribute;
-      const inside: number[] = [];
-      for (let i = 0; i < at.count; i++) if (at.getX(i) !== NO_EMBLEM[0]) inside.push(i);
-      expect(new Set(inside.map((i) => `${at.getX(i)},${at.getY(i)}`)).size).toBe(1);
-      // Os triângulos da vela cobrem os quatro cantos do emblema.
-      const [cx, cy] = [at.getX(inside[0]), at.getY(inside[0])];
-      for (const [dx, dy] of [[-1.25, -1.25], [1.25, -1.25], [1.25, 1.25], [-1.25, 1.25]]) {
-        const [x, y] = [cx + dx, cy + dy];
-        let covered = false;
-        for (let k = 0; k < inside.length; k += 3) {
-          const [a, b, c] = [0, 1, 2].map((j) => [uv.getX(inside[k + j]) - x, uv.getY(inside[k + j]) - y]);
-          const sides = [a[0] * b[1] - a[1] * b[0], b[0] * c[1] - b[1] * c[0], c[0] * a[1] - c[1] * a[0]];
-          covered ||= sides.every((s) => s >= -1e-6) || sides.every((s) => s <= 1e-6);
+      const bySail = new Map<string, number[]>();
+      for (let i = 0; i < at.count; i++) if (at.getX(i) !== NO_EMBLEM[0]) bySail.set(`${at.getX(i)},${at.getY(i)}`, [...(bySail.get(`${at.getX(i)},${at.getY(i)}`) ?? []), i]);
+      expect(bySail.size).toBe(config.id === 'galleon' ? 2 : 1);
+      for (const inside of bySail.values()) {
+        // Os triângulos da vela cobrem os quatro cantos do emblema.
+        const [cx, cy] = [at.getX(inside[0]), at.getY(inside[0])];
+        for (const [dx, dy] of [[-1.25, -1.25], [1.25, -1.25], [1.25, 1.25], [-1.25, 1.25]]) {
+          const [x, y] = [cx + dx, cy + dy];
+          let covered = false;
+          for (let k = 0; k < inside.length; k += 3) {
+            const [a, b, c] = [0, 1, 2].map((j) => [uv.getX(inside[k + j]) - x, uv.getY(inside[k + j]) - y]);
+            const sides = [a[0] * b[1] - a[1] * b[0], b[0] * c[1] - b[1] * c[0], c[0] * a[1] - c[1] * a[0]];
+            covered ||= sides.every((s) => s >= -1e-6) || sides.every((s) => s <= 1e-6);
+          }
+          expect(covered, `${name}: canto ${dx}, ${dy}`).toBe(true);
         }
-        expect(covered, `${name}: canto ${dx}, ${dy}`).toBe(true);
       }
     }
-    expect(largestSail(config)).toBeDefined();
+    expect(emblemSails(config).map(({ type }) => type)).toEqual(config.id === 'galleon' ? ['square', 'square'] : ['gaff']);
   });
 });
 

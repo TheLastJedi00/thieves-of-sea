@@ -51,7 +51,7 @@ export interface SailSpec {
   /** Raio do rolo da vela recolhida. */
   roll: number;
   edges: SailEdges;
-  /** A maior vela leva o emblema. */
+  /** Se leva o emblema (`emblemSails`). */
   emblem: boolean;
 }
 
