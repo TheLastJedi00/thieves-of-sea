@@ -1,7 +1,11 @@
-import { Color, Vector3, Vector4 } from 'three';
+import { Color, DataTexture, RedFormat, Vector3, Vector4 } from 'three';
 import { FLASH_COLOR } from '../atmosphere/storm-sky';
 import { MAX_WALLS } from '../atmosphere/storm-wall';
 import { STORM_RADIUS } from '../climate/storms';
+
+/** Até as nuvens chegarem, nada tapa o sol. */
+const clear = new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
+clear.needsUpdate = true;
 
 /**
  * Valores da atmosfera para os shaders: um objeto só, dividido por todos os materiais da cena e
@@ -34,6 +38,15 @@ export const ATMOSPHERE_UNIFORMS = {
   /** Cor das nuvens junto à água e no alto. */
   atmosphereStormLow: { value: new Color() },
   atmosphereStormHigh: { value: new Color() },
+  /** Sombra das nuvens ao nível do mar (ver `cloud-shade.ts`): canto e lado do mapa, em metros, e força. */
+  atmosphereShades: { value: clear },
+  atmosphereShadeFrame: { value: new Vector4(0, 0, 1, 0) },
+  /** 1: a beira da sombra tem um degrau no meio. */
+  atmosphereShadeStepped: { value: 0 },
+  /** Nuvens no reflexo da água, por rumo e altura, com a cor média delas e a força. */
+  atmosphereMirrors: { value: clear },
+  atmosphereMirrorTint: { value: new Color() },
+  atmosphereMirrorShare: { value: 0 },
 };
 
 /** Trecho do olhar dentro de uma tempestade e nuvem atravessada nele: a mesma conta de `storm-wall.ts`, conferida por teste. */
@@ -72,6 +85,25 @@ uniform int atmosphereStormCount;
 uniform float atmosphereStormTop;
 uniform vec3 atmosphereStormLow;
 uniform vec3 atmosphereStormHigh;
+uniform sampler2D atmosphereShades;
+uniform vec4 atmosphereShadeFrame;
+uniform float atmosphereShadeStepped;
+uniform sampler2D atmosphereMirrors;
+uniform vec3 atmosphereMirrorTint;
+uniform float atmosphereMirrorShare;
+/** Quanto da luz do astro chega a este ponto, com as nuvens de bom tempo. */
+float atmosphereSunShare = 1.0;
+
+/** A mesma parte, num ponto do mundo. A beira da sombra é em blocos de 4 m. */
+float atmosphereShadeAt(vec3 point) {
+  if (atmosphereShadeFrame.w <= 0.0) return 1.0;
+  vec2 ground = (floor((point.xz - atmosphereSun.xz * max(point.y, 0.0) / max(atmosphereSun.y, 0.25)) / 4.0) + 0.5) * 4.0;
+  vec2 at = (ground - atmosphereShadeFrame.xy) / atmosphereShadeFrame.z;
+  // Fora do mapa a sombra some com a névoa.
+  float here = texture2D(atmosphereShades, at).r * step(abs(at.x - 0.5), 0.49) * step(abs(at.y - 0.5), 0.49);
+  float shade = mix(step(0.5, here), 0.5 * (step(0.42, here) + step(0.58, here)), atmosphereShadeStepped);
+  return 1.0 - atmosphereShadeFrame.w * shade;
+}
 ${STORM_DEPTH_GLSL}
 /** Céu dessas cores na direção \`dir\` (unitária), sem disco nem estrelas. Abaixo do horizonte, segue a cor dele. */
 vec3 skyOf(vec3 horizon, vec3 zenith, vec3 glow, vec3 dir) {
@@ -118,6 +150,10 @@ vec3 atmosphereStormed(vec3 color, vec3 air, vec3 dir, float distance) {
 /** Céu refletido na água, com as tempestades numa conta mais barata: ele pesa pouco na cor dela. */
 vec3 atmosphereMirrored(vec3 dir) {
   vec3 color = atmosphereSky(dir);
+  if (atmosphereMirrorShare > 0.0) {
+    float cloud = texture2D(atmosphereMirrors, vec2(atan(dir.x, -dir.z) * 0.1591549 + 0.5, asin(clamp(dir.y, 0.0, 1.0)) * 0.6366198)).r;
+    color = mix(color, atmosphereMirrorTint * (atmosphereHorizon + atmosphereSunLight * 0.12 * atmosphereSunClear), atmosphereMirrorShare * cloud);
+  }
   for (int i = 0; i < ${MAX_WALLS}; i++) {
     if (i >= atmosphereStormCount) break;
     vec4 storm = atmosphereStorms[i];

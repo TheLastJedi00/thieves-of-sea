@@ -1,5 +1,6 @@
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
+import type { CloudBank } from './lighting/cloud-bank';
 import type { QualitySettings } from './atmosphere/quality';
 import { stormSkyAt } from './atmosphere/storm-sky';
 import { underwater } from './atmosphere/underwater';
@@ -150,6 +151,8 @@ let particles = 0;
 let volcanoes: Volcanoes;
 /** As construções dos postos avançados, baixadas logo depois do começo. */
 let outposts: Outposts | null = null;
+/** As nuvens de bom tempo, com a sombra delas, baixadas logo depois do começo. */
+let clouds: CloudBank | null = null;
 const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
@@ -157,6 +160,7 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   if (battle) battle.effects.limit = particles;
   if (volcanoes) volcanoes.low = settings.fewPlumes;
   islands.quality = settings;
+  if (clouds) clouds.effects = settings.clouds;
   if (outposts) outposts.low = settings.fewPlumes;
   effects = settings;
 });
@@ -364,7 +368,8 @@ stage.onUpdate((dt) => {
   // Debaixo d'água, a névoa é a água, e as tempestades ficam do lado de fora.
   const atmosphere = depth === null ? air.atmosphere : underwater(air.atmosphere, { mix: weather.mix, color: waterColorAt(weather.mix, eye.x, eye.z) }, depth);
   const sky = depth === null ? air.sky : { ...air.sky, walls: [] };
-  stage.lighting.update(atmosphere, sky);
+  stage.lighting.update(atmosphere, sky, now);
+  clouds?.update({ t: now, eye, atmosphere, mix: weather.mix, submerged: depth !== null });
   ocean.seeFromBelow(depth === null ? null : air.atmosphere);
   islands.underwater = volcanoes.submerged = depth !== null;
   const enclosure = 1 - shade.update(dev?.outside || player.deck ? null : player.view.feet, now, dt);
@@ -606,11 +611,17 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
 }
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
 
 stage.start();
 
 void volcanoes.kindle().catch(() => undefined);
+
+void import('./lighting/cloud-bank').then(({ CloudBank }) => {
+  clouds = new CloudBank();
+  clouds.effects = effects.clouds;
+  stage.scene.add(clouds);
+}).catch(() => undefined);
 
 // O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.
 void import('./islands/outposts/outposts').then(async ({ Outposts }) => {
