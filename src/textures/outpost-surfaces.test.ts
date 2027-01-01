@@ -4,7 +4,8 @@ import { expectSeamless, hash, mean } from './art-suite';
 import { OUTPOST_SURFACES, OUTPOST_TEXTURE_BYTES, OutpostTextures } from './outpost-surfaces';
 import { arrayTextureBytes, generateSurfaceData } from './surface-textures';
 import { LAYER_SIZE, SURFACES, drawSurface } from './surfaces';
-import { WARES, WARES_DECALS, WARES_RESERVED } from './wares-art';
+import { TREASURE_DECALS } from './treasure-cuts';
+import { WARES, WARES_DECALS } from './wares-art';
 
 describe('texturas dos postos', () => {
   it('cabem em 0,5 MiB, e o catálogo dos navios, em 24 camadas e 4 MiB', () => {
@@ -50,11 +51,11 @@ describe('texturas dos postos', () => {
 
 describe('placas e mercadorias', () => {
   const art = drawSurface(WARES);
-  const cuts = Object.entries(WARES_DECALS);
+  const cuts = Object.entries({ ...WARES_DECALS, ...TREASURE_DECALS });
 
-  it('cabem na camada, sem se sobrepor nem entrar no lugar reservado aos tesouros', () => {
+  it('cabem na camada, sem se sobrepor', () => {
     const taken = new Uint8Array(LAYER_SIZE ** 2);
-    for (const [name, { x, y, w, h }] of [...cuts, ['reservado', WARES_RESERVED] as const]) {
+    for (const [name, { x, y, w, h }] of cuts) {
       for (let j = y; j < y + h; j++) {
         for (let i = x; i < x + w; i++) {
           expect(i < LAYER_SIZE && j < LAYER_SIZE && taken[j * LAYER_SIZE + i] === 0, name).toBe(true);
@@ -62,9 +63,6 @@ describe('placas e mercadorias', () => {
         }
       }
     }
-    const { x, y, w, h } = WARES_RESERVED;
-    const empty = art.getColor(x, y).join();
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) expect(art.getColor(i, j).join()).toBe(empty);
   });
 
   it('cada recorte tem desenho e relevo próprios', () => {

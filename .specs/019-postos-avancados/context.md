@@ -194,10 +194,10 @@ Manejo da carga, com as velocidades da 016 e da 018 (2,1 m/s a pé, 1,2 m/s a na
 |---|---|---|---|
 | Simples | 50% | 300 | Contorno da ilha com um X |
 | De ferro | 35% | 450 | Contorno com o X, sem o norte |
-| De coroa | 15% | 800 | Enigma: nome da ilha, um marco dela, rumo e passos |
+| De coroa | 15% | 800 | Enigma: nome da ilha, um marco dela e os passos em duas direções |
 
 - O contorno vem de `src/world/`, **sem o nome da ilha**: a tripulação o compara com a mesa do capitão. O mapa é um item de mão, e `E` o abre na tela.
-- Exemplo de enigma: "Na Ilha da Rede, do ponto mais alto, vinte passos a sudeste". O marco é um `FindSpot` da ilha ou o cume, a até 60 passos. Um passo é um metro.
+- Exemplo de enigma: "Ilha da Sentinela. Conte a partir da torre: doze passos ao norte e vinte a leste". O marco é um `FindSpot` da ilha, com nome que só ele tem nela, a até 150 passos. Um passo é um metro. São duas direções, e não um rumo só, porque "a sudeste" erraria até 23 m, e só se desenterra a 1,5 m do lugar.
 - **Onde**: num dos `digSpotsOf` da ilha, de 4 a 8 por ilha média ou grande: areia, capim ou terra, a céu aberto, com até 15° e longe da lava. A 014 dá 61, e a 015, 60.
 - **Pá**: duas por navio, grátis, num suporte do convés. É um item de mão, some se for jogada no mar e volta em 60 s.
 - **Cavar**: segurar `E` a até 1,5 m do X, **12 s** sozinho, 6 s em dois, com a regra de trabalho da 008. Fora do lugar, 4 s abrem um buraco vazio, que some em 2 min.
@@ -211,7 +211,7 @@ Manejo da carga, com as velocidades da 016 e da 018 (2,1 m/s a pé, 1,2 m/s a na
 | Bom (prataria, tecido fino) | 40% | 130 |
 | Raro (relicário, instrumento náutico) | 20% | 260 |
 
-Média de 130. Ficam nos pontos de achado e boiando no mar. O que está debaixo d'água é solto com `E` e sobe sozinho (018).
+Média de 130, e de 144 com os raros em dobro. Ficam nos pontos de achado e boiando no mar. O que está debaixo d'água é solto com `E` e sobe sozinho (018).
 
 ### 4. Saque
 
@@ -244,10 +244,10 @@ Ouro por hora, na média dos dez postos, com 1 pessoa na Chalupa, 2 no Bergantim
 | Entrega média | 4,3 km | 374 | 17 min | 1.325 | 1.115 | 860 | Baixo |
 | Entrega longa | 5,2 km | 432 | 20 min | 1.310 | 1.140 | 905 | Médio: mais tempo exposto |
 | Tesouro | Ilha a até 2,5 km, ida e volta, e 5 min de procura | 428 em média | 20 min | 1.280 | 1.050 | 870 | Médio: de 300 a 800 |
-| Salvados | 3 ilhas, 6 objetos | 780 | 49 min | 965 | 1.110 | 1.020 | Médio: carga acumulada |
+| Salvados | 3 ilhas, 6 objetos, com o dobro de raros em grutas, ruínas e naufrágios | 862 | 49 min | 1.065 | 1.225 | 1.125 | Médio: carga acumulada |
 | Saque | Metade dos ataques vence; carga alheia de 650 | 0 ou 650 | 25 ou 34 min | ≈ 660 | ≈ 660 | ≈ 660 | Alto: vencendo, 1.150 |
 
-- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 39%.
+- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 31%.
 - O posto e o vento pesam mais que a escolha: no Galeão, a entrega média vai de 640 a 1.105 por hora, conforme o porto de saída.
 - O saque rende menos em média e põe a própria carga em jogo, mas uma Chalupa cheia vale até 1.900.
 - **Combinar** contrato, mapa e salvados na mesma viagem é o caminho mais rápido, e também o que mais tem a perder.
@@ -263,7 +263,7 @@ Ouro por hora, na média dos dez postos, com 1 pessoa na Chalupa, 2 no Bergantim
 - Os pontos são os de `findSpotsOf`: 62 na 013, 54 na 014 e 61 na 015, **177** ao todo.
 - `lootAt(semente, ponto, ciclo)` diz o que há em cada ponto: 40% vazio e o resto conforme a tabela dos salvados. Grutas, ruínas e naufrágios (`grotto`, `ruin`, `wreck`) têm o dobro da chance de raro.
 - **Ciclo de 48 min** (dois dias do jogo), defasado por ilha para o mapa não se encher de uma vez. No mar, 12 objetos por ciclo, a até 600 m das rotas entre postos, com pontos `mar.1` a `mar.12`.
-- São ≈ 14.000 de ouro por ciclo: há para quatro tripulações, sem esgotar.
+- São ≈ 16.000 de ouro por ciclo: há para quatro tripulações, sem esgotar.
 - **Pegar** é uma transação no RTDB, em `m/{m}/x/{ponto}`, que grava ciclo, jogador e hora do servidor. Ganha o primeiro, e os outros veem o objeto sumir. Ponto já pego só volta no ciclo seguinte.
 - O RTDB não aceita ponto em chaves, e os `id` da 013 têm (`papagaio-rei.gruta.1`). Nas chaves, `.` vira `_`, por uma função só, em `schema.ts`.
 - O objeto pego vira carga (018) com a identidade `<mapa>:<ponto>:<ciclo>`. Baú e caixote usam a da missão. É essa identidade que impede vender duas vezes.

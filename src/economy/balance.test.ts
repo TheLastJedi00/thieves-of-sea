@@ -4,7 +4,9 @@ import type { ShipConfig } from '../ships/types';
 import { HARBORS } from '../world/harbors';
 import { ISLANDS, type Island } from '../world/islands';
 import { destinationsOf } from './contracts';
-import { CHEST_ODDS, CONTRACT_CRATES, crateValue, GOODS } from './prices';
+import { lootAt } from './loot';
+import { CONTRACT_CRATES, crateValue, GOODS } from './prices';
+import { treasureAt, treasureIslands } from './treasure';
 import { sailingTime } from './trip';
 
 /**
@@ -20,8 +22,9 @@ const DIG = 12;
 const SEARCH = 5 * 60;
 /** Tripulação de cada navio na conta, e as partes do ouro. */
 const CREW: Readonly<Record<string, number>> = { sloop: 1, brigantine: 2, galleon: 4 };
-/** Dos lugares de achado, 40% estão vazios. */
-const FULL_SPOTS = 0.6;
+/** Mapas do tesouro e ciclos de achados na média. */
+const DRAWS = 400;
+const CYCLES = 200;
 const NOW = 31_589_000;
 const HOURS = Array.from({ length: 24 }, (_, k) => NOW + k * 3600);
 
@@ -54,18 +57,27 @@ const delivery = (third: 0 | 1 | 2): Trip => (ship, people, { id, place }, t) =>
   return { gold: mean(trips.map(({ gold }) => gold)), seconds: mean(trips.map(({ seconds }) => seconds)) };
 };
 
-const treasure: Trip = (ship, people, { place }, t) => {
-  const big = near(place, ({ kind }) => kind === 'large' || kind === 'medium');
-  const close = big.filter((island) => between(place, island) <= 2500);
-  const choices = close.length >= 5 ? close : big.filter((island) => between(place, island) <= 4000);
-  const gold = (Object.keys(CHEST_ODDS) as (keyof typeof CHEST_ODDS)[]).reduce((sum, kind) => sum + CHEST_ODDS[kind] * GOODS[kind].gold, 0);
-  return { gold, seconds: mean(choices.map((island) => route(ship, [place, island, place], t))) + SEARCH + SHORE + DIG / Math.min(people, 2) + DOCK };
-};
+/** O ouro médio dos baús de cada posto: o mapa diz qual é. */
+const chests = new Map(HARBORS.map(({ id }) => [id, mean(Array.from({ length: DRAWS }, (_, k) => GOODS[treasureAt(id, `missao${k}`)!.chest].gold))]));
+const treasure: Trip = (ship, people, { id, place }, t) => ({
+  gold: chests.get(id)!,
+  seconds: mean(treasureIslands(id).map((island) => route(ship, [place, island, place], t))) + SEARCH + SHORE + DIG / Math.min(people, 2) + DOCK,
+});
 
-const salvage: Trip = (ship, people, { place }, t) => {
+/** As três ilhas mais perto com achados, e o que há neles: quantos pontos estão cheios e quanto vale um objeto. */
+const trove = (first: readonly Island[]): { readonly full: number; readonly gold: number } => {
+  const found = first.flatMap(({ id, finds }) => finds!.flatMap((find) => Array.from({ length: CYCLES }, (_, cycle) => lootAt(19, { id: `${id}.${find.id}`, kind: find.kind }, cycle))));
+  const goods = found.filter((kind) => kind !== null);
+  return { full: goods.length / found.length, gold: mean(goods.map((kind) => GOODS[kind].gold)) };
+};
+const troves = new Map(HARBORS.map(({ id, place }) => {
   const first = near(place, ({ finds }) => (finds?.length ?? 0) >= 2).slice(0, 3);
+  return [id, { first, ...trove(first) }];
+}));
+const salvage: Trip = (ship, people, { id, place }, t) => {
+  const { first, full, gold } = troves.get(id)!;
   const objects = 6;
-  return { gold: objects * 130, seconds: route(ship, [place, ...first, place], t) + carry(Math.round(objects / FULL_SPOTS), people, SHORE) + carry(objects, people, DOCK) };
+  return { gold: objects * gold, seconds: route(ship, [place, ...first, place], t) + carry(Math.round(objects / full), people, SHORE) + carry(objects, people, DOCK) };
 };
 
 const TRIPS = { 'Entrega curta': delivery(0), 'Entrega média': delivery(1), 'Entrega longa': delivery(2), Tesouro: treasure, Salvados: salvage };
@@ -76,7 +88,7 @@ const TABLE: Readonly<Record<keyof typeof TRIPS, readonly number[]>> = {
   'Entrega média': [1325, 1115, 860],
   'Entrega longa': [1310, 1140, 905],
   Tesouro: [1280, 1050, 870],
-  Salvados: [965, 1110, 1020],
+  Salvados: [1065, 1225, 1125],
 };
 const TOLERANCE = 0.05;
 /** Saque: metade dos ataques vence, por uma carga alheia de 650, em 25 ou 34 minutos. */
@@ -97,7 +109,7 @@ it('todo ganho pacífico fica perto de 1.000 por hora, e nenhum domina', () => {
     const rates = RATES.map(({ rates }) => rates[i]);
     expect(Math.min(...rates), name).toBeGreaterThan(800);
     expect(Math.max(...rates), name).toBeLessThan(1400);
-    expect(Math.max(...rates) / Math.min(...rates), name).toBeLessThan(1.45);
+    expect(Math.max(...rates) / Math.min(...rates), name).toBeLessThan(1.35);
   }
   // A Chalupa rende mais em viagens; nos salvados, mais braços compensam o navio lento.
   const [sloop, , galleon] = RATES.find(({ name }) => name === 'Entrega média')!.rates;
