@@ -134,8 +134,8 @@ describe('sozinho', () => {
     ...DEPART, 46: { post: 'brace', index: 1, dir: 1 }, 49: null, 55: { post: 'helm', index: 0, dir: -1 }, 57: null, 75: { post: 'helm', index: 0, dir: 1 }, 79: null,
     110: { post: 'sail', index: 0, dir: -1 }, 113: null, 130: 'drop',
   };
-  /** Rumo à ilha do meio. */
-  const ASHORE: ShipPlace = { x: 0, z: 180, heading: 0 };
+  /** Rumo à ilha do meio, longe do cais: numa estaca, o instante do choque depende do arredondamento. */
+  const ASHORE: ShipPlace = { x: -14, z: 180, heading: 0 };
 
   it.each([['em viagem', 'sloop', OPEN, CRUISE, false], ['até encalhar', 'brigantine', ASHORE, DEPART, true]] as [string, ShipId, ShipPlace, Script, boolean][])('%s: rota, controles, baús e canhões seguem os da spec 016 no mesmo roteiro', async (_, ship, place, script, strands) => {
     const game = await solo(ship, place);

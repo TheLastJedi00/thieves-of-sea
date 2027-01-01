@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_HEIGHT, STEP_HEIGHT, overlaps, type NavSpace, type Vec3 } from '../player/nav';
 import { MOVE_SPEED, createPlayer, stepPlayer, type PlayerState } from '../player/player';
 import { drop, walk } from '../player/reach';
+import { outpostAt } from '../outposts/outposts';
 import { Rng } from '../textures/pixel-art';
 import { barredProblems } from './barred';
 import type { Island } from './islands';
@@ -203,6 +204,20 @@ function wrongStep(space: NavSpace, before: Vec3, now: Vec3): string | null {
   return null;
 }
 
+/** Num posto avançado, a frente e os fundos de cada balcão e a ponta do cais. */
+function outpostGoals(island: Island, land: Pick<Land, 'terrainAt'>): Goal[] {
+  const outpost = outpostAt(island, land);
+  if (!outpost) return [];
+  const { vendors, fixtures: { ladders: [{ landing }] } } = outpost;
+  return [
+    ...vendors.flatMap(({ shop, x, y, z, heading }) => [
+      { name: `${shop}, atrás do balcão`, x, y, z },
+      { name: `${shop}, diante do balcão`, x: x + Math.sin(heading) * 2.2, y, z: z - Math.cos(heading) * 2.2 },
+    ]),
+    { name: 'ponta do cais', ...landing },
+  ];
+}
+
 export interface LandSuiteOptions {
   readonly land?: Land;
   readonly solids?: Solids;
@@ -227,6 +242,8 @@ export function describeLandNav(title: string, islands: readonly Island[], { lan
             ...findSpotsOf(island, land).filter(({ y }) => y > SWIM).map(({ id, x, y, z }) => ({ name: id, x, y, z })),
             ...digSpotsOf(island, land).map(({ id, x, y, z }) => ({ name: id, x, y, z })),
             ...(harbor ? [{ name: 'esplanada', x: harbor.plaza.x, y: harbor.plaza.y, z: harbor.plaza.z }] : []),
+            // Diante de cada balcão e na ponta do cais.
+            ...outpostGoals(island, land),
             ...goals(island),
           ];
           expect(goalProblems(reach, places)).toEqual([]);

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS } from '../../world/islands';
 import { SOLIDS } from '../../world/solids';
-import type { KitPiece } from '../../world/pieces';
+import { isKitPiece } from '../../world/pieces';
 import { expectSound, meshOf, trianglesOf } from './piece-suite';
 
 const islands = ISLANDS.filter(({ region }) => region === 'middle' || region === 'palms');
-const pieces = islands.flatMap((island) => SOLIDS.piecesOf(island) as readonly KitPiece[]);
+const pieces = islands.flatMap((island) => SOLIDS.piecesOf(island).filter(isKitPiece));
 
 describe('conteúdo do Mar das Palmeiras e do Porto do Meio', () => {
   it('soma 62 achados, 6 grutas, 8 ruínas e 6 naufrágios', () => {
