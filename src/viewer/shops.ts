@@ -39,8 +39,8 @@ export interface ShopsPort {
   panel(events: PanelEvents): { show(state: PanelState | null): void; dispose(): void };
   note(text: string | null): void;
   announce(text: string, seconds?: number): void;
-  /** O balcão deu um mapa do tesouro a este jogador. */
-  mapTaken?(): void;
+  /** O balcão vai dar um mapa do tesouro a este jogador, ou desistiu de dar. */
+  mapTaken?(coming: boolean): void;
 }
 
 export interface ShopsFrame {
@@ -237,10 +237,14 @@ export class Shops {
         this.leave();
         this.pleased(shop, post, `${mission.crates.length} caixotes no cais, para ${harborName(mission.to)}`);
       } else if (deal.kind === 'map') {
-        port.mapTaken?.();
-        await teller.takeMap(id);
+        // Antes do pedido: o mapa pode chegar pela rede antes da resposta.
+        port.mapTaken?.(true);
+        await teller.takeMap(id).catch((error: unknown) => {
+          port.mapTaken?.(false);
+          throw error;
+        });
+        // Quem fala aqui é o aviso do mapa, e não o vendedor.
         this.leave();
-        this.pleased(shop, post, null);
       } else if (deal.kind === 'abandon') {
         await teller.abandon(deal.mission);
         port.announce(deal.map ? 'Mapa devolvido' : 'Entrega abandonada');

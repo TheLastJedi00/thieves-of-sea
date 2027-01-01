@@ -52,7 +52,7 @@ class Bench {
       vendors: { prompt: () => null, sold: this.sold },
       session: { get contract() { return bench.contract; }, cargo: { me: '0', get all() { return bench.cargo; }, ask: async () => true, spill: () => undefined } },
       teller: solo ? null : new Teller(this.bank as unknown as Bank, 'aB3dE9'),
-      mapTaken: () => void this.taken++,
+      mapTaken: (coming) => void (this.taken += coming ? 1 : -1),
       give: (...it) => void this.given.push(it),
       panel: (events) => { this.events = events; return { show: (state) => void (this.shown = state), dispose: () => undefined }; },
       note: (text) => void (this.line = text),
@@ -97,6 +97,17 @@ describe('mapa do tesouro', () => {
     await settle();
     expect(b.bank.accept).toHaveBeenCalledWith({ key: expect.any(String), map: 'aB3dE9', post: HOME, kind: 'map' });
     expect([b.taken, b.shops.isOpen]).toEqual([1, false]);
+  });
+
+  it('recusado, ninguém fica à espera do mapa', async () => {
+    b.bank.accept.mockRejectedValueOnce(new CallError('offer-gone', 'x'));
+    b.step('buyer', press('interact'));
+    b.events.tab(1);
+    b.step('buyer');
+    b.events.act();
+    b.step('buyer');
+    await settle();
+    expect(b.taken).toBe(0);
   });
 });
 

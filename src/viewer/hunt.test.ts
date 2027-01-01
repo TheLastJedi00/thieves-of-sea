@@ -182,7 +182,7 @@ describe('o mapa aberto', () => {
   it('abre na mão ou com a pá em terra, fecha com um toque, e some com a missão', async () => {
     const { hunters: [ana], run, give } = await open(1);
     await run(100);
-    ana.hunt.promise();
+    ana.hunt.promise(true);
     const map = mapOf('abcDEF012345');
     await give(map);
     expect(ana.grip.item).toEqual({ kind: 'map' });

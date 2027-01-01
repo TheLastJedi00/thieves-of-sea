@@ -101,9 +101,9 @@ export class Hunt {
     return this.session.treasures[this.session.slot] ?? null;
   }
 
-  /** O balcão deu um mapa: ele vai às mãos quando chegar ao navio. */
-  promise(): void {
-    this.promised = true;
+  /** O balcão dá um mapa: ele vai às mãos quando chegar ao navio. */
+  promise(coming: boolean): void {
+    this.promised = coming;
   }
 
   /** Antes de o corpo andar: com o mapa aberto, os botões são dele. */
