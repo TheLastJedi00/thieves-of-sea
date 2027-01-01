@@ -32,6 +32,12 @@ describe('naufrágio e volta', () => {
     const [a, b, other] = fleet.sailors;
     expect(await fleet.wait(b.session.order({ kind: 'take', item: 'ball' }))).toMatchObject({ done: true });
     expect(await fleet.wait(b.session.order({ kind: 'cook', item: freshItem('pork') }))).toMatchObject({ done: true });
+    // Comprado no Armazém, acima do básico, e a aparência: um se perde com o navio, a outra não.
+    const ship = nodes.ship(0).read(fleet.server.peek(nodes.ship(0).path))!;
+    const basic = fullStock(modelOf('sloop').stores).fresh.ball;
+    fleet.server.put({ [nodes.stock(0, 'ball').path]: basic + 8, [nodes.ship(0).path]: nodes.ship(0).write({ ...ship, livery: '3.0.0.1.2' }) });
+    await fleet.run(1000);
+    expect(a.shipOf().gear.stock.fresh.ball).toBe(basic + 8);
     fill(fleet);
     await fleet.run(2000);
     const sunk = sinksAt(officially(fleet), hull)!;
@@ -54,6 +60,7 @@ describe('naufrágio e volta', () => {
       expect(ship.controls.sails.every(({ value, rate }) => value === 0 && rate === 0)).toBe(true);
     }
     expect(b.shipOf().gear).toMatchObject({ stock: { fresh: fullStock(modelOf('sloop').stores).fresh, cooked: [] }, stove: { meat: null } });
+    expect(b.shipOf().livery).toBe('3.0.0.1.2');
     expect(inTruce(b.shipOf().damage, b.t)).toBe(true);
     // E volta a navegar.
     b.session.work({ post: 'sail', index: 0, dir: 1 });
