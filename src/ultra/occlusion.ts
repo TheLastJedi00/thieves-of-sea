@@ -1,5 +1,5 @@
-import { LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, RedFormat, ShaderMaterial, Vector2, WebGLRenderTarget, type PerspectiveCamera, type Texture, type WebGLRenderer } from 'three';
-import { FULLSCREEN_VERTEX, fullscreen } from './fullscreen';
+import { LinearFilter, Matrix4, NearestFilter, RedFormat, Vector2, WebGLRenderTarget, type Mesh, type PerspectiveCamera, type ShaderMaterial, type Texture, type WebGLRenderer } from 'three';
+import { pass } from './fullscreen';
 
 /** Metros em volta do ponto em que algo ainda o sombreia. */
 const RADIUS = 0.7;
@@ -7,7 +7,8 @@ const RADIUS = 0.7;
 const REACH = [35, 70] as const;
 const SAMPLES = 12;
 
-const VIEW_AT = /* glsl */ `
+/** Posição, no espaço da câmera, do que se vê num ponto da tela. */
+export const VIEW_AT = /* glsl */ `
 uniform sampler2D depths;
 uniform mat4 unproject;
 vec3 viewAt(vec2 uv) {
@@ -83,9 +84,8 @@ export class Occlusion {
   constructor(depths: Texture) {
     depths.minFilter = depths.magFilter = NearestFilter;
     const common = { depths: { value: depths }, pixel: this.pixel, unproject: this.unproject };
-    const pass = (fragmentShader: string, uniforms: object): Mesh => fullscreen(new ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader, uniforms: { ...common, ...uniforms }, depthTest: false, depthWrite: false, blending: NoBlending }));
-    this.gather = pass(GATHER, { scale: this.scale });
-    this.smooth = pass(SMOOTH, { rough: { value: this.first.texture } });
+    this.gather = pass(GATHER, { ...common, scale: this.scale });
+    this.smooth = pass(SMOOTH, { ...common, rough: { value: this.first.texture } });
   }
 
   get texture(): Texture {

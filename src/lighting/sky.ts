@@ -74,8 +74,14 @@ void main() {
       }
     }
   }
-  if (atmosphereStormCount > 0) color = stormSky(color, air, dir);
-  gl_FragColor = vec4(color, 1.0);
+  // O alfa passa de 1 no céu limpo e mais ainda no astro: só o Ultra o lê, para os raios e o halo.
+  float open = 1.05 + 0.9 * step(0.02, distance(color, air)) * step(0.9, dot(dir, atmosphereSun));
+  if (atmosphereStormCount > 0) {
+    vec3 clear = color;
+    color = stormSky(color, air, dir);
+    open = mix(1.0, open, step(distance(color, clear), 0.04));
+  }
+  gl_FragColor = vec4(color, open);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   // Meio passo de ruído: o gradiente não forma faixas em 8 bits.
