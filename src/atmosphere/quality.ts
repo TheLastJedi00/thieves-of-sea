@@ -73,7 +73,7 @@ const LEVELS: Record<Exclude<QualityLevel, 'ultra'>, QualitySettings> = {
 };
 
 /** O Ultra é o Alto mais o que o pedaço dele acrescenta; lá, o brilho do molhado sai da rugosidade. Só entra por escolha: o Auto nunca chega a ele. */
-export const QUALITY: Record<QualityLevel, QualitySettings> = { ...LEVELS, ultra: { ...LEVELS.high, label: 'Ultra', ultra: true, shadowMap: 3072, wet: { dark: 0.45, sun: 0, sky: 0 } } };
+export const QUALITY: Record<QualityLevel, QualitySettings> = { ...LEVELS, ultra: { ...LEVELS.high, label: 'Ultra', ultra: true, shadowMap: 3072, rainDrops: 1024, particles: 512, wet: { dark: 0.45, sun: 0, sky: 0 } } };
 
 const MIN_FPS = 30;
 /** Janela da média de FPS, em segundos. */
