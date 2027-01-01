@@ -3,6 +3,7 @@ import { CREW_SIZE, mapNodes, MAX_MAPS, MAX_PLAYERS, MAX_SHIPS, ROOT, SHIP_SLOTS
 import type { ShipSlot } from '../../src/net/position';
 import type { Changes } from '../../src/net/transport';
 import type { Bank } from './bank';
+import { BARE, type Purse } from './purse';
 import { Refusal } from './errors';
 import { randomId } from './random';
 import { Survey, type Mooring } from './survey';
@@ -31,7 +32,7 @@ export const wiped = (paths: readonly string[]): Changes => Object.fromEntries(p
 
 /** O mapa e as vagas: o que a API põe e tira deles. */
 export class Sea {
-  constructor(private readonly bank: Bank, private readonly now: () => number) {}
+  constructor(private readonly bank: Bank, private readonly now: () => number, private readonly purse: Pick<Purse, 'looksOf'>) {}
 
   /** O banco agora, depois de apagar o que venceu. Não há tarefa agendada: cada pedido de tripulação limpa. */
   async survey(): Promise<Survey> {
@@ -82,23 +83,26 @@ export class Sea {
     return found!;
   }
 
-  /** Grava no mapa o navio reservado, novo e parado no posto, com a tripulação nos lugares dele. */
-  async launch({ map, slot, berth }: Pick<Mooring, 'map' | 'slot' | 'berth'>, { members }: Crew, version: number): Promise<void> {
+  /** Grava no mapa o navio reservado, novo e parado no posto, com a tripulação nos lugares dele. Ele veste a aparência de quem zarpa. */
+  async launch({ map, slot, berth }: Pick<Mooring, 'map' | 'slot' | 'berth'>, { members }: Crew, captain: string, version: number): Promise<void> {
     const { bank } = this;
     const { voyageFrom } = await import('./harbors');
     const m = mapNodes(map);
     const now = this.now();
     // Dois navios podem chegar juntos a um mapa novo: a semente é a do primeiro.
     await bank.transact(m.info, (info) => (info ? undefined : { version, seed: randomInt(SEEDS), createdAt: now }));
-    const players = (await bank.read(m.players)) ?? {};
+    const aboard = Object.keys(members);
+    const [seated, looks] = await Promise.all([bank.read(m.players), this.purse.looksOf(aboard)]);
+    const players = seated ?? {};
+    const livery = looks[aboard.indexOf(captain)]?.livery;
     await bank.patch({
       // O que sobrou de quem usou esta vaga e estes lugares antes.
       ...wiped(Object.entries(players).filter(([, it]) => it.ship === slot || berth.seats.includes(it.seat)).map(([uid]) => m.player(uid).path)),
       ...wiped(shipNodes(map, slot)),
       ...wiped(berth.seats.flatMap((seat) => seatNodes(map, seat))),
-      ...Object.fromEntries(Object.entries(members).map(([uid, { nickname, place, joinedAt }]) => [m.player(uid).path, m.player(uid).write({ ship: slot, seat: berth.seats[place], nickname, joinedAt })])),
+      ...Object.fromEntries(Object.entries(members).map(([uid, { nickname, place, joinedAt }], i) => [m.player(uid).path, m.player(uid).write({ ship: slot, seat: berth.seats[place], nickname, joinedAt, outfit: looks[i].outfit || undefined })])),
       [m.voyage(slot).path]: voyageFrom(berth.harbor, now),
-      [m.ship(slot).path]: m.ship(slot).write({ ship: berth.ship, crew: berth.crew, harbor: berth.harbor }),
+      [m.ship(slot).path]: m.ship(slot).write({ ship: berth.ship, crew: berth.crew, harbor: berth.harbor, livery: livery === BARE ? undefined : livery }),
     });
   }
 

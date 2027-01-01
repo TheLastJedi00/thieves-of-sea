@@ -6,6 +6,7 @@ import type { Bank } from './bank';
 import { Refusal } from './errors';
 import { checkRoom, type Meter } from './limits';
 import type { Profiles } from './profiles';
+import type { Purse } from './purse';
 import { LETTERS, randomId, randomText } from './random';
 import { SEAT_TIME, seatNodes, wiped, type Sea } from './sea';
 import type { Mooring, Survey } from './survey';
@@ -33,6 +34,7 @@ export class Crews {
     private readonly profiles: Pick<Profiles, 'nicknameOf' | 'sailed'>,
     private readonly meter: Meter,
     private readonly now: () => number,
+    private readonly purse: Pick<Purse, 'looksOf'>,
   ) {}
 
   async create(uid: string, ship: unknown): Promise<CrewReply> {
@@ -133,7 +135,7 @@ export class Crews {
     const { value } = await this.bank.transact(ROOT.crew(id), async (it) => {
       if (!it || it.sailing) return undefined;
       if (it.ship !== berth.ship) throw new Refusal('busy', 1);
-      await this.sea.launch(mooring, it, version);
+      await this.sea.launch(mooring, it, uid, version);
       return { ...it, captain: uid, sailing: { map, slot } };
     });
     if (!value) {
@@ -235,10 +237,11 @@ export class Crews {
     const { nickname, place, joinedAt } = crew.members[uid];
     const seat = berth.seats[place];
     if (player?.seat === seat && player.ship === slot && left.length === 0) return;
+    const [{ outfit }] = await this.purse.looksOf([uid]);
     await bank.patch({
       ...wiped(left.map((who) => m.player(who).path)),
       ...(await this.vacated({ map, slot }, seat)),
-      [m.player(uid).path]: m.player(uid).write({ ship: slot, seat, nickname, joinedAt }),
+      [m.player(uid).path]: m.player(uid).write({ ship: slot, seat, nickname, joinedAt, outfit: outfit || undefined }),
     });
     // O navio voltou ao cais nesse meio-tempo.
     if ((await bank.read(m.ship(slot)))?.crew !== id) await bank.patch({ [m.player(uid).path]: null });

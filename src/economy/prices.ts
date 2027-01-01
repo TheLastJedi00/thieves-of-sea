@@ -1,3 +1,4 @@
+import type { StockKind } from '../items/items';
 import type { ShipConfig } from '../ships/types';
 
 /**
@@ -55,6 +56,8 @@ export const SUPPLIES = {
   plank: { name: 'Tábua', gold: 6 },
 } as const;
 export type Supply = keyof typeof SUPPLIES;
+/** O que se paga por um item do estoque: toda espécie de carne custa o mesmo. */
+export const supplyOf = (kind: StockKind): Supply => (kind === 'ball' || kind === 'bomb' || kind === 'plank' ? kind : 'meat');
 
 /** O estoque guardado passa do básico até este múltiplo dele. */
 export const STOCK_LIMIT = 2;

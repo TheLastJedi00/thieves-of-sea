@@ -449,6 +449,11 @@ describe('o que a tripulação muda', () => {
       await allowed('bia', { [path]: 2 * full - 1 });
     }
     await denied('bia', { [`m/${MAP}/e/0/s/ouro`]: 1 });
+    // As marcas das compras, que a API deixa ao lado, não atrapalham, e ninguém as muda.
+    const { path } = m.stock(OWN, 'ball');
+    await put({ [`m/${MAP}/e/0/s/z`]: ['pedido-1'], [path]: 3 });
+    await allowed('bia', { [path]: 2 });
+    for (const value of [null, ['pedido-2']]) await denied('bia', { [`m/${MAP}/e/0/s/z`]: value });
   });
 
   it('carnes assadas: uma por vez, até 40', async () => {

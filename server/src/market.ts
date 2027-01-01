@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { Cargo } from '../../src/cargo/cargo';
 import { contractAt, cratePay, metersBetween } from '../../src/economy/contracts';
-import { CONTRACT_CRATE, CONTRACT_CRATES, crateFrom, crateId } from '../../src/economy/prices';
-import type { MissionReply, MissionRequest, SaleReply, SaleRequest } from '../../src/net/api';
+import { CONTRACT_CRATE, CONTRACT_CRATES, crateFrom, crateId, STOCK_LIMIT, SUPPLIES, supplyOf } from '../../src/economy/prices';
+import { fullStock, STOCK_KINDS, type StockKind } from '../../src/items/items';
+import type { MissionReply, MissionRequest, PurchaseReply, PurchaseRequest, SaleReply, SaleRequest } from '../../src/net/api';
 import { mapNodes, MAX_COURSE_SPEED, MISSION_PATTERN, seaTime, shipFrameId, SHIP_SLOTS, type ActiveContract, type ShipId } from '../../src/net/schema';
 import { buyerOf, type Buyer } from '../../src/outposts/outposts';
 import { WORLD } from '../../src/player/frames';
@@ -10,17 +11,22 @@ import { brigantine } from '../../src/ships/configs/brigantine';
 import { galleon } from '../../src/ships/configs/galleon';
 import { sloop } from '../../src/ships/configs/sloop';
 import type { ShipConfig } from '../../src/ships/types';
+import { courseAt } from '../../src/sea/ship-motion';
+import { HARBORS } from '../../src/world/harbors';
 import { ISLANDS } from '../../src/world/islands';
 import { aboard, checkNear, type Aboard } from './aboard';
 import { Refusal, type Unchecked } from './errors';
-import { earn, entry, keyFrom, replyOf, walletFrom, walletPath } from './purse';
+import { earn, entry, isRecent, keyFrom, replyOf, walletFrom, walletPath, type Cause, type Order, type Purse } from './purse';
 import { LETTERS } from './random';
 import type { Services } from './services';
+import { stocksOf } from './stocks';
 import type { Doc, Edit } from './vault';
 
 const HULLS: Readonly<Record<ShipId, ShipConfig>> = { sloop, brigantine, galleon };
 /** Até onde se fala com a Feitoria, em metros: o alcance das mãos, com folga para o atraso da posição. */
 const COUNTER_REACH = 15;
+/** Até onde o navio fica do lugar de atracar, para o Armazém o abastecer, em metros. */
+const SUPPLY_REACH = 150;
 /** Um lugar de caixote está livre se não há volume a menos disto, em metros. */
 const DROP_ROOM = 0.6;
 
@@ -67,7 +73,7 @@ function buyerAt(post: unknown): Buyer {
 
 /** O comércio dos postos. Traz o mapa do mundo e o vento: só as rotas dele carregam este arquivo. */
 export class Market {
-  constructor(private readonly services: Pick<Services, 'bank' | 'vault' | 'now'>) {}
+  constructor(private readonly services: Pick<Services, 'bank' | 'vault' | 'now'>, private readonly purse: Purse) {}
 
   /** Aceita um contrato. O documento da missão se grava por último: com ele, está tudo feito. */
   async accept(uid: string, { key, map, post, kind, to }: Unchecked<MissionRequest>): Promise<MissionReply> {
@@ -180,6 +186,47 @@ export class Market {
     await this.clear(who.map, object);
     if (!reply) throw new Refusal('sold');
     return reply;
+  }
+
+  /**
+   * Compra suprimentos para o navio de quem pede. Cobra primeiro e entrega depois, com a marca do pedido no próprio
+   * estoque: se a entrega falha, repetir a chave a completa, sem cobrar nem entregar de novo.
+   */
+  async supply(uid: string, { key: rawKey, map, post, item, count }: Unchecked<PurchaseRequest>): Promise<PurchaseReply> {
+    const { bank, now } = this.services;
+    const key = keyFrom(rawKey);
+    const harbor = HARBORS.find(({ id }) => id === post);
+    if (!harbor || !(STOCK_KINDS as readonly unknown[]).includes(item) || !Number.isInteger(count) || (count as number) < 1) throw new Refusal('invalid');
+    const [kind, units] = [item as StockKind, count as number];
+    const cause: Cause = { reason: 'purchase', ref: `${kind} x${units}`, map: map as string };
+
+    const who = await aboard(bank, uid, map).catch((error: unknown) => error as Refusal);
+    let order: Order | null;
+    try {
+      if (who instanceof Error) throw who;
+      const { m, slot, ship } = who;
+      const [voyage, stocks] = await Promise.all([bank.read(m.voyage(slot)), bank.read(stocksOf(who.map, slot))]);
+      const place = voyage && courseAt(voyage.course, seaTime(now()));
+      if (!place || Math.hypot(place.x - harbor.place.x, place.z - harbor.place.z) > SUPPLY_REACH) throw new Refusal('ship-far');
+      const basic = fullStock(HULLS[ship.ship].stores).fresh[kind];
+      if ((stocks?.fresh[kind] ?? basic) + units > STOCK_LIMIT * basic) throw new Refusal('stock-full');
+      order = await this.purse.order(uid, key, cause, (wallet) => ({ ...wallet, gold: wallet.gold - units * SUPPLIES[supplyOf(kind)].gold }));
+    } catch (error) {
+      // Cheio, ou longe, talvez depois deste mesmo pedido, que se repete.
+      order = error instanceof Refusal && error.code !== 'invalid' ? await this.purse.find(uid, key, cause) : null;
+      if (!order) throw error;
+    }
+    if (!(who instanceof Error) && (order.fresh || isRecent(order, now()))) await this.deliver(who, key, kind, units);
+    return { item: kind, count: units, wallet: order.reply };
+  }
+
+  /** Põe a compra nos baús, uma vez só. */
+  private async deliver({ map, slot, ship }: Aboard, key: string, kind: StockKind, units: number): Promise<void> {
+    const basic = fullStock(HULLS[ship.ship].stores).fresh[kind];
+    await this.services.bank.transact(stocksOf(map, slot), (it) => {
+      const { fresh, orders } = it ?? { fresh: {}, orders: [] };
+      return orders.includes(key) ? undefined : { fresh: { ...fresh, [kind]: Math.min((fresh[kind] ?? basic) + units, STOCK_LIMIT * basic) }, orders: [...orders, key] };
+    });
   }
 
   /** O que um volume é, pela identidade dele, ou `null` se não se vende. */

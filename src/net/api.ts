@@ -1,5 +1,6 @@
 import type { ShipSlot } from './position';
 import type { LookId } from '../economy/prices';
+import type { StockKind } from '../items/items';
 import type { ActiveContract, ShipId } from './schema';
 
 /** O que o jogo e a API dizem um ao outro. Só tipos: quem chama e quem responde importam daqui. */
@@ -40,6 +41,10 @@ export type ApiErrorCode =
   | 'no-share'
   /** Não houve tempo de chegar até aqui, ou a conta já ganhou o máximo: `retryAfter` diz quanto falta. */
   | 'too-soon' | 'sale-limit'
+  /** O navio está longe do posto, ou o item já chegou ao dobro do básico. */
+  | 'ship-far' | 'stock-full'
+  /** A aparência já é da conta, ou ainda não é. */
+  | 'owned' | 'not-owned'
   | 'internal';
 
 export interface ApiError {
@@ -129,5 +134,24 @@ export interface SaleReply {
   readonly object: string;
   /** O que esta conta recebeu: 0 se ela não estava a bordo quando o volume foi recolhido. Cada colega recebe o valor cheio. */
   readonly gold: number;
+  readonly wallet: WalletReply;
+}
+
+/** Comprar no Ateliê (`item` é uma aparência), ou no Armazém, para o navio ancorado a até 150 m de `post`. */
+export type PurchaseRequest = Keyed & ({ readonly item: LookId } | { readonly item: StockKind; readonly count: number; readonly map: string; readonly post: string });
+export interface PurchaseReply {
+  readonly item: LookId | StockKind;
+  readonly count: number;
+  readonly wallet: WalletReply;
+}
+
+/** Vestir o que já é da conta: o navio, a pessoa ou os dois. `map`: onde se navega, ou `null` no cais. */
+export interface LiveryRequest extends Keyed {
+  readonly map: string | null;
+  /** Como `economy/livery.ts` a escreve. */
+  readonly livery?: string;
+  readonly outfit?: number;
+}
+export interface LiveryReply {
   readonly wallet: WalletReply;
 }
