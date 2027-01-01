@@ -1,6 +1,6 @@
 import type { ShipSlot } from './position';
 import type { LookId } from '../economy/prices';
-import type { ShipId } from './schema';
+import type { ActiveContract, ShipId } from './schema';
 
 /** O que o jogo e a API dizem um ao outro. Só tipos: quem chama e quem responde importam daqui. */
 
@@ -30,6 +30,10 @@ export type ApiErrorCode =
   | 'conflict'
   /** Falta ouro. */
   | 'no-gold'
+  /** Quem pede não está num navio deste mapa, ou está longe da loja. */
+  | 'not-aboard' | 'too-far'
+  /** A Feitoria já não oferece este contrato, ou a tripulação já tem um. */
+  | 'offer-gone' | 'mission-active'
   | 'internal';
 
 export interface ApiError {
@@ -86,4 +90,24 @@ export interface CrewReply {
   /** Lugar no cais, para a presença. */
   readonly place: number;
   readonly sailing: { readonly map: string; readonly slot: ShipSlot } | null;
+}
+
+/**
+ * O que toda escrita da economia leva: uma chave única, sorteada por quem pede (`newKey`). Repetir o pedido com a mesma
+ * chave devolve a mesma resposta, sem novo efeito: depois de uma falha, insiste-se com ela.
+ */
+export interface Keyed {
+  readonly key: string;
+}
+/** Aceitar um contrato, diante da Feitoria de `post`. O mapa do tesouro será outro `kind`. */
+export interface MissionRequest extends Keyed {
+  readonly map: string;
+  readonly post: string;
+  readonly kind: 'contract';
+  /** O posto de destino de uma das ofertas. */
+  readonly to: string;
+}
+export interface MissionReply {
+  /** A mesma que a tripulação vê em `m/{m}/k/{n}`. */
+  readonly mission: ActiveContract & { readonly kind: 'contract' };
 }

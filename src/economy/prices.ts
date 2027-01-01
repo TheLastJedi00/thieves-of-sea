@@ -25,6 +25,12 @@ export const isGoods = (kind: string): kind is GoodsKind => Object.hasOwn(GOODS,
 export const CONTRACT_CRATE = 'contract';
 /** Caixotes por contrato, e quanto paga cada um: uma parte fixa e outra por quilômetro. */
 export const CONTRACT_CRATES = 2;
+/** A identidade do caixote `n` de um contrato, e o contrato de um caixote, ou `null` se o volume é outra coisa. */
+export const crateId = (mission: string, n: number): string => `${mission}:${n}`;
+export function crateFrom(id: string): { readonly mission: string; readonly n: number } | null {
+  const [, mission, n] = /^([A-Za-z0-9]{12}):([1-9])$/.exec(id) ?? [];
+  return mission ? { mission, n: Number(n) } : null;
+}
 const CRATE_BASE = 50;
 const CRATE_PER_KM = 32;
 /** Parte que se recebe fora do prazo, ou por um caixote de outra tripulação. */

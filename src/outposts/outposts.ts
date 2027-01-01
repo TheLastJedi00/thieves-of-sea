@@ -1,5 +1,6 @@
 import { clamp } from '../core/math';
 import type { Ladder } from '../player/ladder';
+import type { Vec3 } from '../player/nav';
 import type { Station } from '../player/targeting';
 import type { Fixtures } from '../world/fixtures';
 import type { Island } from '../world/islands';
@@ -101,7 +102,7 @@ function shopParts(shop: Shop, region: RegionId, x: number, y: number, z: number
     // As paredes dos lados param no balcão: por ali também se sai.
     ...[-1, 1].map((side) => put('wall', side * (w / 2 - 0.1), 0, d / 4 - 0.1, { turn: 1, width: d / 2 - 0.2, height: eaves })),
     ...[-1, 1].map((side) => put('post', side * (w / 2 - 0.15), 0, -d / 2 + 0.15, { height: eaves, turn: side < 0 ? 0 : 2 })),
-    put('counter', 0, 0, -0.5),
+    put('counter', 0, 0, COUNTER_BACK),
     put('shelf', shop === 'dyer' ? 1.3 : -1.3, 0, d / 2 - 0.4, { width: 2.2 }),
     put('roof', 0, eaves, 0, { height: RIDGE[region] }),
     put('sign', 0, raised ? eaves + 0.3 : eaves - 0.75, raised ? -d / 2 - 0.5 : -d / 2 - 0.1),
@@ -159,10 +160,43 @@ function laddersOf({ id }: Island, data: OutpostData, harbor: Harbor): Ladder[] 
   });
 }
 
+/** A Feitoria olha para o cais, do lado de fora dele, longe do navio: o meio da frente dela, no espaço do cais. */
+function buyerSpot({ pier }: OutpostData): { readonly out: number; readonly x: number; readonly z: number; readonly turn: Quarter } {
+  const out = Math.sign(pier) || 1;
+  return { out, x: out * (PIER.width / 2 + PLATFORM.deep - SHOP.depth / 2), z: (PLATFORM.from + PLATFORM.to) / 2, turn: out > 0 ? 3 : 1 };
+}
+/** O balcão, à frente do meio da loja, e a altura em que a mira o acha. */
+const COUNTER_BACK = -0.5;
+const COUNTER_AIM = COUNTER.height + 0.1;
+
+/** Onde a Feitoria de uma ilha atende, e os lugares dos caixotes que ela entrega, na outra beira do cais. */
+export interface Buyer {
+  readonly counter: Readonly<Vec3>;
+  readonly drops: readonly Readonly<Vec3>[];
+}
+/** Dois caixotes para cada navio do mapa, e a distância entre eles e da beira, em metros. */
+const DROPS = 8;
+const DROP_GAP = 0.95;
+const DROP_EDGE = 0.5;
+
+/** A Feitoria sem montar o posto nem ler o terreno: a API a procura a cada venda. `null`: a ilha não tem posto. */
+export function buyerOf(island: Island): Buyer | null {
+  const data = OUTPOSTS.find(({ id }) => id === island.id);
+  const harbor = data && harborOf(island);
+  if (!harbor) return null;
+  const root = rootOf(data, harbor);
+  const { out, x, z, turn } = buyerSpot(data);
+  const [cx, , cz] = partPoint(part('base', x, 0, z, { turn }), 0, 0, COUNTER_BACK);
+  return {
+    counter: { ...beside(root, cx, cz), y: PIER.height + COUNTER_AIM },
+    drops: Array.from({ length: DROPS }, (_, i) => ({ ...beside(root, -out * (PIER.width / 2 - DROP_EDGE), -1 - i * DROP_GAP), y: PIER.height })),
+  };
+}
+
 /** O cais com a Feitoria e as estacas até o fundo. */
 function pierOf(site: Site, harbor: Harbor): OutpostPiece {
   const { data, ground } = site;
-  const { pier, length = PIER.length } = data;
+  const { length = PIER.length } = data;
   const root = rootOf(data, harbor);
   const at = (x: number, z: number): { x: number; z: number } => beside(root, x, z);
   const under = (x: number, z: number): number => {
@@ -183,13 +217,12 @@ function pierOf(site: Site, harbor: Harbor): OutpostPiece {
   };
   for (const z of span(-length + 0.3, Math.min(inland - 1, 0), bay)) for (const side of [-1, 1]) stake(side * (half - 0.25), z);
 
-  // A Feitoria olha para o cais, do lado de fora dele, longe do navio.
-  const out = Math.sign(pier) || 1;
+  const { out, ...buyer } = buyerSpot(data);
   const { deep, from, to } = PLATFORM;
   const middle = out * (half + deep / 2);
   parts.push(part('deck', middle, top, (from + to) / 2, { width: deep, depth: to - from }));
   for (const z of span(from + 0.3, to - 0.3, 3)) for (const away of [deep / 2, deep - 0.3]) stake(out * (half + away), z);
-  parts.push(...shopParts('buyer', site.island.region, out * (half + deep - SHOP.depth / 2), top, (from + to) / 2, out > 0 ? 3 : 1));
+  parts.push(...shopParts('buyer', site.island.region, buyer.x, top, buyer.z, buyer.turn));
 
   // Luzes, guindaste e carga ao longo do piso, sem tomar a passagem.
   parts.push(
@@ -289,7 +322,7 @@ function outpostOf(island: Island, index: number, land: Pick<Land, 'terrainAt'>)
       }
       if (p.kind === 'counter') {
         const shop = SHOPS[next++];
-        stations.push({ kind: shop, index, position: inWorld(0, COUNTER.height + 0.1, 0), room: null });
+        stations.push({ kind: shop, index, position: inWorld(0, COUNTER_AIM, 0), room: null });
         const { x, y, z } = inWorld(0, 0, 1.1);
         counters.push({ shop, x, y, z, heading: piece.heading + (p.turn * Math.PI) / 2 });
       }
