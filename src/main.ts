@@ -58,6 +58,7 @@ import { ChartView } from './viewer/chart-view';
 import type { Aboard, AboardPort } from './viewer/aboard';
 import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
+import type { Vendors } from './viewer/vendors';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
 import { Fleet } from './viewer/fleet';
@@ -158,6 +159,12 @@ const gather = once(async () => {
   });
   vitalsHud.root.after(company.hud.root);
   return company;
+});
+/** Os vendedores dos postos. Baixam-se depois do começo ou, em rede, antes do mapa; sem eles, o jogo segue. */
+let vendors: Vendors | null = null;
+const hire = once(async () => {
+  const { Vendors } = await import('./viewer/vendors');
+  vendors = new Vendors(stage, battle, interaction);
 });
 /** O dano, a água a bordo, os consertos, a carga e o naufrágio. Baixa-se depois do começo ou, em rede, antes do mapa. */
 let aboard: Aboard | null = null;
@@ -372,8 +379,8 @@ stage.onUpdate((dt) => {
   const offered = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, buckets, wet: aboard?.repairs.wet(own, now), doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
   const prompt = cargo || !aboard ? offered : aboard.repairs.prompt(offered, target, own, now);
   const ladder = feet && ladderPrompt(player.body, player.target?.kind === 'ladder');
-  const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : drifting && !survival.trip ? CURRENT_PROMPT : null);
-  // Diante de uma escada ou do farol, ainda se usa o que está na mão.
+  const outside = ladder || (aimed?.kind === 'beacon' ? beaconPrompt(lighthouse.litAt, grip.item ? 'item' : 'free', now) : vendors?.prompt(aimed) ?? (drifting && !survival.trip ? CURRENT_PROMPT : null));
+  // Diante de uma escada, do farol ou de um balcão, ainda se usa o que está na mão.
   interaction.showPrompt(survival.dead ? null : outside ? withItem(outside, prompt?.interactAlt) : (prompt ?? (feet && aboard?.shipwreck.sighted(stage.camera, fleet.others, now)) ?? null));
   vitalsHud.update(survival, now);
   homeward.hidden = adrift || !canReturn(player.body, own.frame.id, survival.vitals) || survival.trip !== null;
@@ -388,6 +395,8 @@ stage.onUpdate((dt) => {
     interaction.announce(beyond ? BORDER_NOTICES.out : BORDER_NOTICES.back, now, 4);
   }
   interaction.update(now);
+  // Por último: uma conversa só entra onde nenhum aviso entrou.
+  vendors?.update({ feet, others: company?.crew.people ?? [], eye, night: atmosphere.night, listening: !survival.dead && !operator.reading, t: now });
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
 
   company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room, t: now });
@@ -503,6 +512,7 @@ async function sailAlone(id: string): Promise<void> {
   if (boarding.session !== session) return parts.aboard.dispose();
   solo = parts;
   aboard = parts.aboard;
+  await hire().catch(() => undefined);
 }
 
 const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {
@@ -513,7 +523,7 @@ const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ 
 hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get vendors() { return vendors; } } });
 
 stage.start();
 
@@ -537,7 +547,7 @@ const port: GamePort = {
   modelOf: (ship) => company!.modelOf(ship),
   seabed: SEABED,
   prepare: once(async () => {
-    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard')]);
+    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard'), hire().catch(() => undefined)]);
     crewed = parts;
     // As malhas que falharem se fazem quando alguém chegar.
     await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);

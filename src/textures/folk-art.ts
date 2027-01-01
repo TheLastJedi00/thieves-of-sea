@@ -1,14 +1,14 @@
+import { both, drawBase } from './folk-brush';
 import { PALETTE } from './palette';
-import { organicField, PixelArt, Rng, shiftRGB, type Material, type Rect } from './pixel-art';
+import type { PixelArt, Rect, Rng } from './pixel-art';
+import { repaint } from './surface-textures';
 import { DECALS, SURFACES, surfaceLayer, type SurfaceDef } from './surfaces';
+import { drawVendors } from './vendor-art';
 
-/** O que a spec 019 vai desenhar na camada: rostos dos vendedores e roupas. Até lá, fica vazio. */
-export const FOLK_RESERVED: readonly Rect[] = [
-  { x: 0, y: 16, w: 128, h: 16 },
-  { x: 0, y: 64, w: 128, h: 64 },
-];
+/** O que a entrega B da spec 019 vai desenhar na camada: as roupas à venda. Até lá, fica vazio. */
+export const FOLK_RESERVED: readonly Rect[] = [{ x: 0, y: 64, w: 128, h: 64 }];
 
-/** Desenha a parte dos jogadores. As costas espelham a frente, e o meio da célula é o meio do corpo. */
+/** Desenha os jogadores e os vendedores. As costas espelham a frente, e o meio da célula é o meio do corpo. */
 function drawFolk(art: PixelArt, rng: Rng): void {
   art.fill({ color: [0, 0, 0], height: 0.5 });
   for (let i = 0; i < 4; i++) drawFace(art, rng, DECALS[`face${i as 0 | 1 | 2 | 3}`], i);
@@ -21,22 +21,17 @@ function drawFolk(art: PixelArt, rng: Rng): void {
   drawBoots(art, rng, DECALS.boots);
   drawBelt(art, rng, DECALS.belt);
   drawBase(art, rng, DECALS.skin, PALETTE.skin, 0.16);
+  drawVendors(art, rng);
 }
 
 /** A camada `folk` pintada. Só se baixa com quem a veste: `repaint` a põe no lugar da lisa. */
 export const FOLK: SurfaceDef = { ...SURFACES[surfaceLayer('folk')], draw: drawFolk };
 
-/** Fundo com manchas suaves do material. */
-function drawBase(art: PixelArt, rng: Rng, d: Rect, ramp: Material, contrast: number): void {
-  const field = organicField(rng, art.size, 7, 7);
-  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) art.pixel(d.x + x, d.y + y, { color: shiftRGB(ramp.base, field(x, y) * contrast, ramp), height: 0.6 + field(x, y) * 0.08 });
-}
-
-/** Pixels de um lado do meio da célula, com o espelho do outro. */
-function both(art: PixelArt, d: Rect, fromMiddle: number, y: number, w: number, h: number, delta: number, ramp: Material): void {
-  const middle = d.x + d.w / 2;
-  art.shift(middle + fromMiddle, d.y + y, w, h, delta, ramp);
-  art.shift(middle - fromMiddle - w, d.y + y, w, h, delta, ramp);
+let painted = false;
+/** Pinta a camada, uma vez só, por quem chegar antes: outra pessoa ou um vendedor. A textura inteira sobe de novo: faça-o numa espera. */
+export function paintFolk(): void {
+  if (!painted) repaint(FOLK);
+  painted = true;
 }
 
 /**

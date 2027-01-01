@@ -72,6 +72,8 @@ export class Battle {
   victim: Victim | null = null;
   /** Os voos que acabaram neste quadro: deles saem os golpes nos navios. */
   landings: readonly Landing[] = [];
+  /** Chamado a cada disparo, fim de bala e explosão, com o lugar e o instante: é o que assusta os vendedores. */
+  onBang: ((position: Vec3, t: number) => void) | null = null;
   private blasts: Blast[] = [];
   private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
@@ -124,6 +126,7 @@ export class Battle {
     const burst: Burst = { position, carry, t, seed: seedOf(t), detail: detailAt(distance) };
     this.effects.emit(muzzleBlast(burst, out));
     this.say('bam', burst, distance);
+    this.onBang?.(position, t);
     this.shake(distance, t);
     const inShip = turnToShip(pose, out);
     this.flash(ship, new Vector3(muzzle.x + inShip.x / 2, muzzle.y + inShip.y / 2, muzzle.z + inShip.z / 2), null, t);
@@ -317,6 +320,7 @@ export class Battle {
     }
     const back = { x: -v.x / flat, y: 0, z: -v.z / flat };
     const burst: Burst = { position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) };
+    if (!thrown && !explodes) this.onBang?.(position, t);
     if (kind === 'hull' && !thrown) this.effects.emit(splinters(burst, back));
     if (soil) this.effects.emit(groundBurst(burst, back, soil, thrown ? 0.3 : 1));
     if (explodes) this.explode({ ...position, y: position.y + (kind === 'water' ? 1 : 0) }, { x: 0, y: 0, z: 0 }, t, kind === 'hull' ? 'cabum' : 'bum', struck, struck && struck.data.roomAt(this.inShip(struck, position)));
@@ -327,6 +331,7 @@ export class Battle {
     const burst: Burst = { position, carry, t, seed: seedOf(t), detail: detailAt(distance) };
     this.effects.emit(explosion(burst));
     this.say(name, burst, distance);
+    this.onBang?.(position, t);
     this.shake(distance, t);
     if (struck) this.flash(struck, this.inShip(struck, position), room, t);
   }

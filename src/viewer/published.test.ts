@@ -43,6 +43,13 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(withImports(aboard)).not.toContain(chunkOf('viewer/solo-damage.ts')!.fileName);
   });
 
+  it.each(['viewer/vendors.ts', 'crew/vendor-body.ts', 'crew/vendor-looks.ts', 'outposts/gestures.ts', 'outposts/talk.ts', 'textures/vendor-art.ts'])('%s, dos vendedores, também está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    expect(withImports(chunkOf('viewer/vendors.ts')!)).toContain(chunkOf(file)!.fileName);
+    expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
+    expect(entry.dynamicImports).toContain(chunkOf('viewer/vendors.ts')!.fileName);
+  });
+
   it('nada do painel de desenvolvimento vai junto', () => {
     for (const file of ['viewer/dev-panel.ts', 'viewer/dev-hooks.ts', 'viewer/dev-rival.ts', 'viewer/dev-cargo.ts']) expect(chunkOf(file)).toBeUndefined();
   });
