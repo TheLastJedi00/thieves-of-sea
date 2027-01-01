@@ -1,0 +1,161 @@
+/* O balcão aberto: embaixo no retrato, à direita na paisagem. O jogo continua por trás. */
+.shop-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  max-height: 60%;
+  padding: 8px calc(var(--safe-right) + 10px) calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 10px);
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.9);
+  border-top: 3px solid var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: auto;
+}
+
+.shop-panel[hidden],
+.shop-panel [hidden] {
+  display: none;
+}
+
+.shop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+}
+
+.shop-head strong {
+  color: #ffd873;
+  white-space: nowrap;
+}
+
+.shop-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+
+.shop-rows {
+  flex: 1 1 auto;
+  min-height: 48px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: 6px 0;
+}
+
+.shop-panel button {
+  min-height: 48px;
+  padding: 4px 10px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: rgba(20, 13, 9, 0.6);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.shop-tabs button {
+  flex: none;
+}
+
+.shop-panel button[aria-selected='true'] {
+  color: var(--ink);
+  background: var(--parchment);
+}
+
+.shop-rows button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.shop-color {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--ink);
+}
+
+.shop-name {
+  grid-column: 2;
+}
+
+.shop-name small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.shop-status {
+  grid-column: 3;
+  text-align: right;
+}
+
+.shop-note {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.shop-foot {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.shop-foot .shop-act {
+  flex: 1;
+  text-align: center;
+  color: var(--ink);
+  background: var(--parchment);
+}
+
+.shop-foot .shop-act:disabled {
+  color: inherit;
+  background: rgba(20, 13, 9, 0.6);
+}
+
+.shop-panel kbd {
+  margin-right: 6px;
+  font: inherit;
+  opacity: 0.7;
+}
+
+@media (orientation: landscape) {
+  .shop-panel {
+    left: auto;
+    top: 0;
+    width: min(45%, 460px);
+    max-height: none;
+    padding-top: calc(var(--safe-top) + 8px);
+    padding-left: 10px;
+    border-top: 0;
+    border-left: 3px solid var(--ink);
+  }
+}
+
+@media (pointer: coarse) {
+  .shop-panel kbd {
+    display: none;
+  }
+}
+
+/* A entrega em curso, sob a vida e o fôlego. */
+.contract-note {
+  padding: 3px 10px;
+  text-align: center;
+  background: rgba(42, 29, 20, 0.78);
+  border-left: 4px solid #ffd873;
+}

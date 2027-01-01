@@ -51,13 +51,22 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(entry.dynamicImports).toContain(chunkOf('viewer/vendors.ts')!.fileName);
   });
 
-  it.each(['viewer/wardrobe.ts', 'ships/livery.ts', 'ships/livery-looks.ts', 'textures/emblem-art.ts'])('%s, da aparência comprada, está lá, num pedaço fora do começo', (file) => {
+  it.each(['viewer/wardrobe.ts', 'ships/livery.ts', 'ships/livery-looks.ts', 'textures/emblem-art.ts'])('%s, da aparência comprada, está lá, fora do começo', (file) => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const wardrobe = chunkOf('viewer/wardrobe.ts')!;
-    expect(chunkOf(file)!.fileName).toBe(wardrobe.fileName);
-    expect(withImports(entry)).not.toContain(wardrobe.fileName);
+    // Paletas e nomes são também do Ateliê: ficam num pedaço que os dois dividem.
+    expect(withImports(wardrobe)).toContain(chunkOf(file)!.fileName);
+    expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
     expect(entry.dynamicImports).toContain(wardrobe.fileName);
     for (const clothes of ['crew/outfits.ts', 'textures/outfit-art.ts']) expect(withImports(entry)).not.toContain(chunkOf(clothes)!.fileName);
+  });
+
+  it.each(['viewer/shops.ts', 'viewer/shop-panel.ts', 'economy/counter.ts', 'net/teller.ts'])('%s, das lojas, está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const floor = chunkOf('viewer/shop-floor.ts')!;
+    expect(withImports(floor)).toContain(chunkOf(file)!.fileName);
+    expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
+    expect(entry.dynamicImports).toContain(floor.fileName);
   });
 
   it('o desenho dos postos fica fora do começo, num pedaço de até 20 KiB', () => {

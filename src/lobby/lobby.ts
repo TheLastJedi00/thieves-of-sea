@@ -481,7 +481,15 @@ export class Lobby {
     this.follow('Içando as velas…', () => this.openMap(id), ({ session, crew }) => {
       this.session = session;
       this.crew = crew;
-      this.options.port.board(session);
+      const { api } = this.network!;
+      const anonymous = (): boolean => this.google === null;
+      this.options.port.board(session, {
+        profile: () => api.profile(), accept: (it) => api.accept(it), abandon: (map, mission) => api.abandon(map, mission),
+        sell: (it) => api.sell(it), buy: (it) => api.buy(it), wear: (it) => api.wear(it),
+        get anonymous() {
+          return anonymous();
+        },
+      });
       session.onEvent((event) => this.hear(event, session));
       this.show({ kind: 'sea', open: false, busy: false });
     }, (error) => this.stranded(error), () => this.board(id));
