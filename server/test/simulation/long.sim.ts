@@ -72,7 +72,7 @@ class Spread {
     return `mediana ${this.at(0.5).toFixed(digits)}, 99% ${this.at(0.99).toFixed(digits)}, máximo ${this.at(1).toFixed(digits)} (${this.values.length})`;
   }
 }
-const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), handover: new Spread() };
+const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), bumped: new Spread(), handover: new Spread() };
 
 const call = async (...request: Parameters<ApiBench['call']>): Promise<CrewReply> => {
   const { status, body } = await bench.call(...request);
@@ -193,7 +193,8 @@ function watch(): void {
         // A volta de um naufrágio: o único salto que vale, e só para um porto.
         if (leap > 50 && HARBORS.some(({ place }) => Math.hypot(place.x - x, place.z - z) < 1)) continue;
         if (leap > 500 && moved.delete(key)) continue;
-        spreads.leap.add(Math.max(0, leap - (9.5 * STEP) / 1000));
+        // Quem bate para de repente, e os outros só o sabem um atraso depois.
+        (ship.voyage.touches?.length ? spreads.bumped : spreads.leap).add(Math.max(0, leap - (9.5 * STEP) / 1000));
       }
       if (!sample || !steady || !official || sailor === captain || net.now < captain.steadySince + STEADY) continue;
       const right = courseAt(official.voyage.course, truth);
@@ -526,7 +527,7 @@ it(`${MINUTES} min de jogo com 4 tripulações e 12 pessoas`, async () => {
     `feito: ${JSON.stringify(deeds)}`, `quedas e disputas: ${JSON.stringify(tally)}`,
     `tráfego, MB por hora e jogador: de ${Math.min(...rates).toFixed(1)} a ${Math.max(...rates).toFixed(1)}, média ${(rates.reduce((a, b) => a + b) / rates.length).toFixed(1)}`,
     `relógio, ms: ${spreads.clock.toString(0)}`, `navio com a rota estável, m: ${spreads.route}`, `navio com a rota a mudar, m: ${spreads.moving}`,
-    `salto do navio num passo, m: ${spreads.leap}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`,
+    `salto do navio num passo, m: ${spreads.leap}`, `salto de quem bate noutro, m: ${spreads.bumped}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`,
     ...report, `recusas: ${JSON.stringify(refusals)}`, ...failures.map((it) => `FALHA ${it}`), '',
   ].join('\n'));
 
@@ -536,6 +537,7 @@ it(`${MINUTES} min de jogo com 4 tripulações e 12 pessoas`, async () => {
   expect(spreads.handover.at(1)).toBeLessThanOrEqual(14);
   // Só salta quem, sem ninguém no comando, tocou o fundo.
   expect(spreads.leap.at(0.99998)).toBeLessThan(0.5);
+  expect(spreads.bumped.at(0.999)).toBeLessThan(2);
   // Quem ainda não soube que um navio virou o vê noutro lugar. Só a vítima conta o dano, e na tela dela.
   expect(impacts.unequal / Math.max(impacts.pairs, 1)).toBeLessThan(0.02);
   expect(deeds['tiro repetido'] ?? 0).toBe(0);
