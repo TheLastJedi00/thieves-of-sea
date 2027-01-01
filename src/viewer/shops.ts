@@ -102,6 +102,11 @@ export class Shops {
     return this.open !== null;
   }
 
+  /** Como fechar o painel aberto, ou `null`. */
+  get front(): (() => void) | null {
+    return this.open && (() => this.leave());
+  }
+
   /** O posto aonde vai a entrega em curso, para a mesa do capitão. */
   get destination(): { readonly x: number; readonly z: number } | null {
     const { contract } = this.port.session;

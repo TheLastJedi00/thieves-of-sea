@@ -5,7 +5,7 @@ import type { StormSky } from '../atmosphere/storm-sky';
 import type { Weather } from '../climate/climate';
 import type { Storm } from '../climate/storms';
 import { Effects } from '../effects/effects';
-import { VolcanoField } from '../effects/volcanoes';
+import type { VolcanoField } from '../effects/volcanoes';
 import { isPulsing, setPulse } from '../islands/heat-glow';
 import type { Beacon } from '../lighting/lamp-glow';
 import type { Terrain } from '../islands/terrain';
@@ -32,7 +32,9 @@ export interface VolcanoWeather {
 /** Os vulcões na cena: atividade, fumaça, faíscas e o véu do Monte Trovão. Tudo sai do relógio. */
 export class Volcanoes {
   readonly effects: Effects;
-  private readonly field: VolcanoField;
+  /** De onde nasce cada partícula: baixado depois do começo (`kindle`). */
+  private field: VolcanoField | null = null;
+  private coarse: boolean;
   readonly silhouette = new Silhouette(MOUNTAIN.island, LAND);
   private view: LandmarkView | null = null;
   private readonly peak = MOUNTAIN.mouth!;
@@ -45,15 +47,21 @@ export class Volcanoes {
 
   constructor(scene: Scene, start: number, coarse = false) {
     this.effects = new Effects(start, { capacity: VOLCANO_PARTICLES, volcanic: true });
-    this.field = new VolcanoField(volcanoes(), LAND.terrainAt, coarse);
-    this.low = coarse;
+    this.low = this.coarse = coarse;
     scene.add(this.effects, this.silhouette);
+  }
+
+  /** Traz a fumaça e as faíscas. Elas já entram como se sempre tivessem estado lá. */
+  async kindle(): Promise<void> {
+    const { VolcanoField } = await import('../effects/volcanoes');
+    this.field = new VolcanoField(volcanoes(), LAND.terrainAt, this.coarse);
   }
 
   /** Metade das partículas, no nível Baixo. */
   set low(coarse: boolean) {
-    this.field.low = coarse;
-    this.field.reset();
+    this.coarse = coarse;
+    if (this.field) this.field.low = coarse;
+    this.field?.reset();
     this.effects.reset();
     this.effects.limit = coarse ? VOLCANO_PARTICLES / 2 : VOLCANO_PARTICLES;
   }
@@ -78,7 +86,7 @@ export class Volcanoes {
     if (t < this.last) effects.reset();
     this.last = t;
     effects.follow(eye);
-    effects.put(field.advance(t, eye));
+    if (field) effects.put(field.advance(t, eye));
     effects.update(t, atmosphere);
     effects.visible &&= !this.submerged;
   }

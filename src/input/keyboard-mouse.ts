@@ -145,6 +145,11 @@ export class KeyboardMouse implements InputSource {
     this.listeners.abort();
   }
 
+  /** Prende o mouse de novo, se ele for do jogo agora. */
+  grab(): void {
+    if (this.active && !this.locked) this.lock();
+  }
+
   /** O navegador pode recusar (logo depois de um Esc, por exemplo): resta o olhar por arrasto. */
   private lock(): void {
     try {

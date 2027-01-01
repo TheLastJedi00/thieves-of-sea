@@ -1,0 +1,65 @@
+/* Painel de desenvolvimento, ao lado dos botões do canto. */
+.hud-dev {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-left: 58px;
+}
+
+.hud-dev :is(button, select) {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.hud-dev button:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+@media (max-width: 480px) {
+  .hud-dev :is(button, select) {
+    padding: 0 10px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+}
+
+.hud:not(.hud-open):has(~ .reading) > .hud-dev {
+  display: none;
+}
+
+/* O painel de desenvolvimento só se recolhe em telas pequenas. */
+.hud-toggle {
+  display: none;
+}
+
+@media (max-width: 600px), (max-height: 480px) {
+  .hud-toggle {
+    display: grid;
+  }
+
+  .hud:not(.hud-open) > .hud-dev {
+    display: none;
+  }
+
+  .hud-open {
+    overflow-y: auto;
+  }
+
+  .hud-open ~ .interaction {
+    visibility: hidden;
+  }
+}

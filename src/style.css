@@ -57,109 +57,11 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 12px;
-}
-
-.hud-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hud button,
-.hud select {
-  pointer-events: auto;
-  min-height: 44px;
-  padding: 0 14px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink);
-  background: var(--parchment);
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 var(--ink);
-  cursor: pointer;
-}
-
-.hud button[aria-checked='true'],
-.hud button[aria-pressed='true'] {
-  color: var(--parchment);
-  background: var(--accent);
-}
-
-.hud button[hidden] {
-  display: none;
-}
-
-.hud button:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 var(--ink);
-}
-
-.stats {
-  pointer-events: none;
-  white-space: pre-wrap;
-  font-size: 12px;
-  line-height: 1.5;
-  padding: 6px 10px;
-  color: var(--parchment);
-  background: rgba(42, 29, 20, 0.78);
-  border: 2px solid var(--ink);
-}
-
-.hud-top,
-.hud-dev {
-  justify-content: center;
-}
-
-.hud-dev,
-.hud-top:has(+ .hud-dev:empty) {
-  margin-bottom: auto;
-}
-
-.hud-dev:empty {
-  display: none;
-}
-
-/* Rótulos em uma linha. */
-.hud-top button {
-  white-space: nowrap;
-}
-
-.selector {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.selector[hidden] {
-  display: none;
-}
-
-.selector button {
-  flex: 1 1 0;
-}
-
-@media (max-width: 480px) {
-  .hud button {
-    padding: 0 10px;
-    font-size: 12px;
-    letter-spacing: 0.04em;
-  }
-
-  .stats {
-    font-size: 11px;
-  }
 }
 
 /* Botões de ícone: pergaminho translúcido em repouso, com a borda e o desenho firmes, e cheio ao apertar. */
@@ -213,53 +115,14 @@ body {
   height: 60px;
 }
 
-/* Os do canto do alto, um embaixo do outro, também nas telas de entrada. */
+/* Os do canto do alto, um embaixo do outro. */
 .hud-corner {
   position: absolute;
-  z-index: 1;
   top: max(12px, var(--safe-top));
   left: max(12px, var(--safe-left));
   display: grid;
   gap: 10px;
   pointer-events: none;
-}
-
-.hud-menu {
-  display: none;
-}
-
-/* Na entrada, só a tela cheia. */
-#app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .hud-corner > :not(.fullscreen) {
-  display: none;
-}
-
-@media (max-width: 600px), (max-height: 480px) {
-  .hud-menu {
-    display: grid;
-  }
-
-  .hud-open {
-    padding-top: calc(max(12px, var(--safe-top)) + 60px);
-  }
-
-  .hud-open ~ .hud-corner > :not(.hud-menu) {
-    display: none;
-  }
-
-  .hud:not(.hud-open) > .hud-row {
-    display: none;
-  }
-
-  .hud-open ~ .interaction {
-    visibility: hidden;
-  }
-}
-
-/* Deitado, a folha das telas de entrada ocupa a esquerda. */
-@media (max-height: 480px) and (orientation: landscape) {
-  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .hud-corner {
-    inset: auto max(8px, var(--safe-right)) max(12px, var(--safe-bottom)) auto;
-  }
 }
 
 /* Mira, aviso de ação e indicador do timão. */
@@ -530,11 +393,7 @@ body {
   margin-left: auto;
 }
 
-/* Mapa aberto: os seletores saem de cima dele, e a mira se destaca no pergaminho. */
-.hud:not(.hud-open):has(~ .reading) > .hud-row {
-  display: none;
-}
-
+/* Mapa aberto: a mira se destaca no pergaminho. */
 .reading .crosshair {
   width: 14px;
   height: 14px;
@@ -564,7 +423,7 @@ body {
 
 /* Deitado, o texto do mapa fica sob a pausa, no lugar dos outros botões do canto. */
 @media (min-aspect-ratio: 8 / 5) and (max-height: 480px) {
-  .hud-corner:has(~ .reading) > :not(.hud-menu) {
+  .hud-corner:has(~ .reading) > :not(:first-child) {
     display: none;
   }
 }
@@ -669,38 +528,8 @@ body {
   }
 }
 
-/* Celular deitado. Opções: os botões à esquerda, uma linha por seletor, e o painel à direita, abaixo do botão da entrada. */
+/* Celular deitado. */
 @media (max-height: 420px) {
-  .hud-open {
-    display: grid;
-    grid-template-columns: 46px max-content minmax(0, 1fr);
-    align-content: start;
-    padding-top: max(12px, var(--safe-top));
-  }
-
-  .hud-open .hud-bottom {
-    display: contents;
-  }
-
-  .hud-open .hud-top,
-  .hud-open .selector {
-    grid-column: 2;
-  }
-
-  .hud-open .selector button {
-    flex: auto;
-    padding: 0 6px;
-    font-size: 11px;
-  }
-
-  .stats {
-    grid-area: 1 / 3 / span 4;
-    align-self: start;
-    margin-top: 52px;
-    font-size: 10px;
-    line-height: 1.25;
-  }
-
   .helm-gauge,
   .gun-gauge {
     bottom: calc(var(--safe-bottom) + 12px);

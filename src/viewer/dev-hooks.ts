@@ -136,7 +136,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     const { own } = fleet;
     return rival && isLost(rival.slot) ? [] : [...(own && !isLost(own.slot) ? [{ id: String(own.slot), voyage: own.voyage, controls: own.controls, profile: own.data.profile }] : []), ...(stranger && !isLost(stranger.slot) ? [neighbourOf(stranger)] : [])];
   };
-  hud.stats.setLine('ram', () => {
+  hud.setLine('ram', () => {
     const shock = fleet.own?.voyage.touches?.find((touch) => touch.shock)?.shock;
     return shock ? `Choque a ${shock.speed.toFixed(1)} m/s` : '';
   });
@@ -270,7 +270,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       const { own } = fleet;
       probing = on;
       probes.show(on && own ? own.object : null, own?.data.profile);
-      hud.stats.setLine('depth', () => (probing && fleet.own ? probes.update(fleet.own.data.profile, placeOf(fleet.own, clock.now())) : ''));
+      hud.setLine('depth', () => (probing && fleet.own ? probes.update(fleet.own.data.profile, placeOf(fleet.own, clock.now())) : ''));
     },
     boarded: (own) => {
       if (probing) probes.show(own.object, own.data.profile);

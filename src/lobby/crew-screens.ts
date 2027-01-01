@@ -88,17 +88,14 @@ export function aboard({ session, nickname }: Lobby): readonly { readonly name: 
   return session ? [{ name: `${nickname} (você)`, present: true }, ...session.mates.filter(({ crewmate }) => crewmate).map(({ nickname, present }) => ({ name: nickname, present }))] : [];
 }
 
-export function drawSea(lobby: Lobby, { open, busy, error }: Extract<Screen, { kind: 'sea' }>, say: Say): Child[] {
-  const { session, crew } = lobby;
-  const status = session?.status === 'reconnecting' && h('p', { className: 'lobby-status', role: 'status' }, 'Reconectando…');
-  if (!open) return [status, button('menu', 'Tripulação', () => lobby.toggleMenu(true), 'lobby-tab', { 'aria-expanded': 'false' })];
+/** O que o menu de pausa mostra da viagem. */
+export function drawSea(lobby: Lobby, { busy, error }: Extract<Screen, { kind: 'sea' }>, say: Say): Child[] {
+  const { crew } = lobby;
   return [
-    status,
-    heading('A bordo'),
+    h('h2', {}, 'A bordo'),
     h('ol', { className: 'lobby-roll' }, ...aboard(lobby).map(({ name, present }) => h('li', { className: present ? '' : 'away' }, h('span', {}, name), h('small', {}, present ? '' : 'fora')))),
     crew && h('section', {}, h('h2', {}, 'Convidar'), invite(crew.code, say)),
     errorLine(error),
-    button('continue', 'Continuar', () => lobby.toggleMenu(false), 'lobby-main'),
     row(
       button('dock', busy ? 'Um momento…' : 'Voltar ao cais', () => lobby.dockShip(), '', { disabled: busy || !lobby.captain, title: lobby.captain ? 'Encerra a viagem para toda a tripulação' : 'Só o capitão encerra a viagem' }),
       button('leave', 'Sair', () => lobby.leave(), 'lobby-quiet')),

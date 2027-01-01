@@ -254,8 +254,6 @@ it('zarpar leva todos ao mar, com uma conexão cada; o capitão volta ao cais co
   const { world, ana, bia } = await sailing();
   expect([ana.kind, bia.kind, ana.paused, world.server.connections]).toEqual(['sea', 'sea', false, 2]);
   expect([ana.session?.mates.length, ana.lobby.captain, bia.lobby.captain]).toEqual([1, true, false]);
-  ana.lobby.toggleMenu();
-  expect(ana.paused).toBe(true);
   ana.lobby.dockShip();
   await world.run(4000);
   expect([ana.kind, bia.kind, ana.session, bia.session, world.server.connections]).toEqual(['dock', 'dock', null, null, 2]);

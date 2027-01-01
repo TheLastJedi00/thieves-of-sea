@@ -1,17 +1,18 @@
-import { createPixelButton } from '../ui/pixel-button';
+import type { Hud } from './hud';
 
-/** Botão de tela cheia, no jogo e nas telas de entrada. Onde o navegador não a oferece (iPhone), ele não existe. */
-export function addFullscreenButton(container: HTMLElement): void {
-  if (!document.fullscreenEnabled) return;
-  const button = createPixelButton('full', 'Tela cheia', true);
-  button.classList.add('fullscreen');
-  button.addEventListener('click', () => {
-    // Com o foco no botão, `Espaço` o apertaria de novo.
-    button.blur();
-    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    // O navegador pode recusar: o jogo segue como estava.
-    change.catch(() => undefined);
-  });
-  document.addEventListener('fullscreenchange', () => button.setAttribute('aria-label', document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia'));
-  container.append(button);
+/** Entra na tela cheia ou sai dela. O navegador pode recusar: o jogo segue como estava. */
+export function toggleFullscreen(): void {
+  const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  change.catch(() => undefined);
+}
+
+/** No toque, fora da tela cheia, um botão que pisca para chamar a ela. No resto, ela fica no menu de pausa. */
+export function inviteFullscreen(hud: Hud): void {
+  // O iPhone não a oferece.
+  if (!document.fullscreenEnabled || !matchMedia('(pointer: coarse)').matches) return;
+  const button = hud.createButton('full', 'Tela cheia', toggleFullscreen);
+  button.classList.add('blink');
+  const show = (): void => void (button.hidden = document.fullscreenElement !== null);
+  document.addEventListener('fullscreenchange', show);
+  show();
 }

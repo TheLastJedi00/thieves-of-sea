@@ -10,7 +10,7 @@ export const QUALITY_CHOICES: { id: QualityChoice; label: string }[] = [
 /** Nível de qualidade em uso: o escolhido ou, no Auto, o que o aparelho acompanha. */
 export class QualityControl {
   private auto: AutoQuality;
-  private choice: QualityChoice = 'auto';
+  choice: QualityChoice = 'auto';
   private applied: QualityLevel | null = null;
 
   constructor(
