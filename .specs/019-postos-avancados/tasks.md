@@ -158,6 +158,24 @@ Decisões:
 
 Medidas: vestir o Galeão, 1,2 ms na primeira vez e 0,1 nas seguintes, no Node; começo do jogo, de 477,56 para 478,60 kB com gzip; paletas e emblemas, 4,0 kB à parte; pedaço das pessoas, mais 0,4 kB; nenhum triângulo nem draw call novo; texturas em 4.194.240 bytes, **sem folga**: camada nova não cabe.
 
+### Fase 8: lojas (concluída)
+
+O que a Entrega C usa:
+
+- **Balcões**: `economy/counter.ts` monta as linhas, `viewer/shops.ts` as leva às mãos e `net/teller.ts` faz os pedidos. Objeto novo que se vende entra em `saleOffer`; balcão novo, em `viewer/shop-floor.ts`.
+- **Volume novo**: uma linha em `cargo/kinds.ts` e um modelo em `ships/cargo-models.ts`.
+- **Destino no mapa**: o quarto argumento de `ChartView.update`.
+
+Decisões:
+
+- Suprimentos vêm em lotes: 4 balas, 1 bomba, 2 carnes e 2 tábuas. O Armazém sozinho só completa o básico, de graça.
+- Comprar uma aparência já a veste, e quem tem um conjunto usa cada parte dele.
+- O painel só abre com as mãos livres. Com ele aberto, anda-se para a frente e para trás; de lado, troca-se de categoria.
+- O mesmo pedido, com a mesma chave, se repete se a resposta se perde. O objeto só sai das mãos com a venda confirmada.
+- O aviso da conta anônima aparece uma vez, a partir de 500 de ouro, e não a cada compra.
+
+Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atrasado (60%) nos três navios; os sete suprimentos comprados e usados; aparência e roupa vistas por outra tripulação; venda com a rede cortada antes do pedido e com a resposta perdida, paga uma vez só; venda sob uma bomba; painel por toque em retrato (60% da altura) e paisagem (45% da largura); conta anônima ligada ao Google. O naufrágio com estoque comprado está em `shipwreck.test.ts`.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
