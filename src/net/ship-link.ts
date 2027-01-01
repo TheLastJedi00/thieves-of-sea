@@ -1,11 +1,13 @@
 import { IDLE_CANNON, settle, type Cannon } from '../combat/cannon';
 import { EMPTY_CHART, type Chart } from '../controls/chart-table';
+import type { Company } from '../controls/alongside';
 import type { Seabed } from '../controls/grounding';
 import { createControls, moor, type ShipControls } from '../controls/ship-controls';
 import { startVoyage, type Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
 import type { ShipDamage } from '../damage/damage';
 import { floodOf, type Flood } from '../damage/flood';
+import { woundsOf } from '../damage/wounds';
 import type { Gear } from '../items/crew';
 import { EMPTY_STOVE } from '../items/galley';
 import { fullStock, STOCK_KINDS, type Ammo, type StockKind } from '../items/items';
@@ -23,7 +25,7 @@ import { CourseView } from './route';
 import { shipFrameId, type DamageReport, type MapNodes, type NodeRef, type Post, type ShipInfo } from './schema';
 import type { ShipState } from './session';
 import type { ShipModel } from './ship-model';
-import { isLaidUp, layUp } from './vacancy';
+import { holdDamage, isLaidUp, layUp } from './vacancy';
 import { Topic, type TopicOptions, type Wire } from './wire';
 
 /** O navio parado no porto em que nasceu. */
@@ -39,6 +41,8 @@ export interface ShipLinkOptions {
   readonly own: boolean;
   readonly sea: () => SeaState;
   readonly seabed?: Seabed;
+  /** Os outros navios, para este não voltar dentro de nenhum. */
+  company?(): Company | undefined;
   /** Uma bomba explodiu dentro de um canhão. */
   burst(gun: number, t: number, ammo: Ammo): void;
 }
@@ -76,8 +80,11 @@ export class ShipLink {
   /** Desde quando está sem ninguém, a ponto de sumir, ou `null`; e se já sumiu. */
   vanishedAt: number | null = null;
   gone = false;
-  private laidUp: { readonly version: number; readonly at: number; readonly rest: ReturnType<typeof layUp> } | null = null;
+  private laidUp: { readonly version: number; readonly at: number; readonly rest: ReturnType<typeof layUp>; readonly damage: ShipDamage | null } | null = null;
   private readonly seabed: Seabed | undefined;
+  private readonly company: (() => Company | undefined) | undefined;
+  /** Se ninguém pôs ainda em marcha o navio que voltou: o dano é o de quando ele sumiu. */
+  private sleeping = false;
   /** Rota e controles como se mostram, já sem saltos. */
   private shown: Pick<ShipState, 'voyage' | 'controls'>;
 
@@ -87,10 +94,11 @@ export class ShipLink {
     readonly slot: ShipSlot,
     readonly info: ShipInfo,
     readonly model: ShipModel,
-    { own, sea, seabed, burst }: ShipLinkOptions,
+    { own, sea, seabed, company, burst }: ShipLinkOptions,
   ) {
     this.own = own;
     this.seabed = seabed;
+    this.company = company;
     const place = harborPlace(info.harbor);
     this.start = {
       slot, ship: info.ship, own,
@@ -173,7 +181,12 @@ export class ShipLink {
 
   /** O dano que vale agora, ou `null` num navio inteiro. */
   get hurt(): ShipDamage | null {
-    return this.damage.value?.damage ?? null;
+    return (this.sleeping ? this.laidUp?.damage : this.damage.value?.damage) ?? null;
+  }
+
+  /** Alguém assumiu o navio: dali em diante vale o que está no banco. */
+  wake(): void {
+    this.sleeping = false;
   }
 
   /** A água a bordo, com o dano de agora: o navio afunda nela como na tela de cada um. */
@@ -208,6 +221,7 @@ export class ShipLink {
 
   /** Leva o que se mostra até `t`. `voyage` e `controls`: os de quem é o responsável, ou os do banco. */
   show(t: number, voyage?: Voyage): void {
+    this.sleeping = false;
     if (this.gone) {
       // Quando voltar, aparece onde estiver, sem deslizar até lá.
       this.route = new CourseView();
@@ -215,6 +229,7 @@ export class ShipLink {
       return;
     }
     const rest = voyage ? null : this.asleep(t);
+    this.sleeping = rest !== null;
     this.reveal(t, voyage ?? rest?.voyage ?? this.official, rest?.controls ?? this.parts.controls);
   }
 
@@ -223,7 +238,11 @@ export class ShipLink {
     const { vanishedAt: at, official } = this;
     if (at === null || t < at || !isLaidUp(official, at)) return null;
     const { version } = this.wire;
-    if (this.laidUp?.at !== at || this.laidUp.version !== version) this.laidUp = { version, at, rest: layUp(official, this.parts.controls, this.model, at, at, this.seabed) };
+    if (this.laidUp?.at !== at || this.laidUp.version !== version) {
+      const damage = this.damage.value?.damage ?? null;
+      const wounds = damage ? woundsOf(damage, this.model.hull) : undefined;
+      this.laidUp = { version, at, rest: layUp(official, this.parts.controls, this.model, at, t, this.seabed, this.company?.(), wounds), damage: damage && holdDamage(damage, this.model.hull, at, t) };
+    }
     return this.laidUp.rest;
   }
 

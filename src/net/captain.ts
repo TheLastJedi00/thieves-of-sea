@@ -31,6 +31,9 @@ const STALL_TIME = 1;
 export const idealsOf = (controls: ShipControls, { masts }: ShipModel, place: ShipPlace, t: number): number[] =>
   trimsAt(controls, masts, place, t).map(({ ideal }, i) => ideal / masts[i].swing);
 
+/** Em que navios este encosta, e o último choque com cada um: muda, e a rota se publica na hora. */
+const contactsOf = ({ touches = [] }: Voyage): string => touches.map(({ other, near, off, shock }) => `${other}${near}${off}${shock?.t ?? ''}`).join();
+
 export interface CaptainOptions {
   readonly seabed?: Seabed;
   /** Dá a identidade a um tiro: o caminho e o valor a gravar, e o que fazer com ele depois. */
@@ -69,22 +72,26 @@ export class Captain {
 
   /** Assume o navio em `t`, a partir só do que está no banco. Se ele tinha sumido sem ninguém, acorda-o onde sumiu. */
   take(t: number): void {
-    const { ship } = this;
+    const { ship, nodes } = this;
     const { vanishedAt } = ship;
     const { controls } = ship.parts;
     const voyage = ship.voyage.value;
+    const { keeper } = this.options;
+    ship.wake();
+    keeper?.take();
     if (!voyage) this.voyage = startVoyage(courseAt(ship.official.course, t), t);
     else if (vanishedAt !== null && t > vanishedAt && isLaidUp(voyage, vanishedAt)) {
       const rest = layUp(voyage, controls, ship.model, vanishedAt, t, this.options.seabed, this.options.company?.(), this.options.wounds?.());
       this.voyage = rest.voyage;
+      for (const shock of rest.groundings) keeper?.bump(shock);
+      const report = keeper?.wake(vanishedAt, t);
       // Antes da rota: só ela o acorda, e uma queda entre as duas o deixa como estava.
-      void this.wire.write(this.changesOf(controls, rest.controls));
+      void this.wire.write({ ...this.changesOf(controls, rest.controls), ...(report && { [nodes.damage(ship.slot).path]: nodes.damage(ship.slot).write(report) }) });
     } else this.voyage = takeOver(voyage, controls, ship.model, t, this.options.seabed, this.options.company?.(), this.options.wounds?.());
     this.echo = voyage;
     this.since = this.ranAt = t;
     this.publishedAt = -Infinity;
     this.gunners = [];
-    this.options.keeper?.take();
     ship.rigging.reset();
   }
 
@@ -104,6 +111,7 @@ export class Captain {
     const was = this.voyage!;
     const { voyage, groundings } = advance(was, ship.parts.controls, model, t, this.options.seabed, wounds, this.options.company?.());
     this.voyage = voyage;
+    for (const shock of groundings) keeper?.bump(shock);
     for (const shock of groundings) if (shock.t >= this.since - LATE_FUSE) this.options.grounded(shock);
     ship.show(t, voyage);
     this.fire(t);
@@ -120,7 +128,7 @@ export class Captain {
     this.due ||= course !== was.course;
     // Os degraus de velocidade, que o vento muda a toda hora numa curva, esperam um pouco. O resto vai já, e a rota
     // nunca fica atrás dos controles: quem assumir a refaz com eles.
-    const urgent = report !== null || next !== controls || voyage.aground !== was.aground || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
+    const urgent = report !== null || next !== controls || voyage.aground !== was.aground || contactsOf(voyage) !== contactsOf(was) || voyage.seat !== was.seat || turn !== was.course.turn || driftX !== was.course.driftX || driftZ !== was.course.driftZ;
     const changes: Record<string, Changes[string]> = {};
     if (urgent || t >= this.publishedAt + (this.due ? STEP_INTERVAL : REFRESH_TIME)) {
       const node = nodes.voyage(slot);

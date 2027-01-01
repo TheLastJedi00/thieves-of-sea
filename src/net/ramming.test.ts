@@ -3,11 +3,14 @@ import { companyOf } from '../controls/alongside';
 import { DEEP, FLEET, gapOf, known, NOW, placeAt, sailing, type Sailing } from '../controls/ram-suite';
 import { dropAnchor } from '../controls/ship-controls';
 import { advance } from '../controls/voyage';
-import { apart } from '../damage/ramming';
+import { atRest } from '../controls/work';
+import { intact, isSunk, levelAt, type ShipDamage } from '../damage/damage';
+import { apart, type Placed } from '../damage/ramming';
 import { courseAt } from '../sea/ship-motion';
 import { takeOver } from './route';
 import type { ShipSlot } from './position';
-import { Fleet, modelOf, OPEN } from './test-fleet';
+import { seaTime } from './schema';
+import { Fleet, modelOf, nodes, OPEN, type Sailor } from './test-fleet';
 import { layUp } from './vacancy';
 
 describe('quem assume um navio que tocou noutro', () => {
@@ -58,11 +61,7 @@ describe('dois responsáveis, no transporte em memória', () => {
       { ship: 'brigantine', crew: 1, place: { ...OPEN, heading: Math.PI / 2 } },
     ]);
     const [a, b] = fleet.sailors;
-    const company = (me: typeof a) => () => companyOf(
-      String(me.slot),
-      me.session ? me.session.ships.filter(({ slot }) => slot !== me.slot).map(({ slot, ship, voyage, controls }) => ({ id: String(slot), voyage, controls, profile: modelOf(ship).profile })) : [],
-    );
-    await fleet.wait(Promise.all([a, b].map((sailor) => sailor.open({ delay: 120 }, undefined, company(sailor)))));
+    await fleet.open(() => ({ delay: 300, jitter: 100 }));
     await fleet.run(1000);
     a.session.work({ post: 'sail', index: 0, dir: 1 });
     let least = Infinity;
@@ -75,12 +74,92 @@ describe('dois responsáveis, no transporte em memória', () => {
     console.info(`Menor distância entre as rotas oficiais: ${least.toFixed(2)} m; ${mine.map(({ speed }) => speed.toFixed(2))} e ${his.map(({ speed }) => speed.toFixed(2))} m/s`);
     expect(mine[0]).toMatchObject({ kind: 'ship', other: '1' });
     expect(his[0]).toMatchObject({ kind: 'ship', other: '0' });
-    expect(Math.abs(mine[0].t - his[0].t)).toBeLessThan(0.35);
+    expect(Math.abs(mine[0].t - his[0].t)).toBeLessThan(0.6);
     expect(mine[0].speed).toBeCloseTo(his[0].speed, 0);
     expect(least).toBeGreaterThan(-0.3);
     // Os dois veem o mesmo.
     const [seenA, seenB] = [a, b].map((viewer) => apart(official(0, viewer), official(1, viewer)).gap);
     expect(seenA).toBeGreaterThan(-0.1);
     expect(Math.abs(seenA - seenB)).toBeLessThan(0.3);
+  });
+
+  const officially = (fleet: Fleet, slot: ShipSlot) => nodes.damage(slot).read(fleet.server.peek(nodes.damage(slot).path))?.damage ?? null;
+  const gapNow = (fleet: Fleet, viewer: Sailor): number => apart(...([0, 1] as const).map((slot) => ({ plan: modelOf(viewer.shipOf(slot).ship).profile.plan, place: courseAt(viewer.shipOf(slot).voyage.course, seaTime(fleet.server.now)) })) as [Placed, Placed]).gap;
+  const rams = (damage: ShipDamage | null) => damage?.recent.filter((id) => id.startsWith('ram:')) ?? [];
+  const shockOf = (fleet: Fleet, slot: ShipSlot) => nodes.voyage(slot).read(fleet.server.peek(nodes.voyage(slot).path))?.touches?.[0].shock ?? null;
+  /** Uma chalupa vai de velas abertas para o lado da outra, parada. Quem bate de proa quase nunca fura o próprio casco. */
+  const course = async (crews: readonly [number, number] = [1, 1]): Promise<Fleet> => {
+    const fleet = await new Fleet([{ ship: 'sloop', crew: crews[0], place: { ...OPEN, z: OPEN.z + 90 } }, { ship: 'sloop', crew: crews[1], place: { ...OPEN, heading: Math.PI / 2 } }]).open((seat) => ({ delay: 100 + 50 * seat, jitter: 100 }));
+    await fleet.run(1000);
+    fleet.sailors[0].session.work({ post: 'sail', index: 0, dir: 1 });
+    await fleet.run(8000);
+    fleet.sailors[0].session.work(null);
+    return fleet;
+  };
+  const untilTouch = async (fleet: Fleet, room = 0.3): Promise<void> => void (await fleet.run(60_000, 50, () => gapNow(fleet, fleet.sailors[0]) < room));
+
+  it('o choque fura o atingido, uma vez, e vai com a rota dos dois para quem assumir depois', { timeout: 60_000 }, async () => {
+    const fleet = await course();
+    await untilTouch(fleet);
+    await fleet.run(2500);
+    expect(rams(officially(fleet, 1))).toHaveLength(1);
+    expect(officially(fleet, 1)!.holes.length).toBeGreaterThan(0);
+    expect(Math.abs(shockOf(fleet, 0)!.t - shockOf(fleet, 1)!.t)).toBeLessThan(0.6);
+    await fleet.run(10_000);
+    expect(rams(officially(fleet, 1))).toHaveLength(1);
+    expect(gapNow(fleet, fleet.sailors[0])).toBeGreaterThan(-0.1);
+  });
+
+  it.each([['do atingido', 'antes', 5, [1, 2]], ['do atingido', 'no instante', 0.3, [1, 2]], ['de quem bate', 'antes', 5, [2, 1]], ['de quem bate', 'no instante', 0.3, [2, 1]]] as const)('o responsável %s cai %s do choque: o furo se conta uma vez, e os cascos acabam separados', { timeout: 120_000 }, async (_, _when, room, crews) => {
+    const fleet = await course(crews);
+    const slot = crews[0] === 2 ? 0 : 1;
+    const crew = fleet.sailors.filter((it) => it.slot === slot);
+    await untilTouch(fleet, room);
+    const captain = crew.find(({ session }) => session.responsible)!;
+    captain.link.drop();
+    await fleet.run(25_000);
+    const heir = crew.find((it) => it !== captain)!;
+    expect(heir.session.responsible).toBe(true);
+    expect(rams(officially(fleet, 1))).toHaveLength(1);
+    for (const viewer of fleet.sailors.filter((it) => it !== captain)) expect(gapNow(fleet, viewer)).toBeGreaterThan(-0.1);
+  });
+
+  it('navio sem ninguém: os outros batem nele, e quem volta o acha fora do outro casco, com a água de quando sumiu', { timeout: 180_000 }, async () => {
+    const fleet = await course();
+    const [rammer, victim] = fleet.sailors;
+    const { hull } = modelOf('sloop');
+    const t = seaTime(fleet.server.now);
+    fleet.server.put({ [nodes.damage(1).path]: nodes.damage(1).write({ damage: { ...intact(hull, t), holes: [{ slot: 0, source: 'ball', mend: atRest(0) }] }, tally: {} }) });
+    await untilTouch(fleet, 15);
+    victim.session.close();
+    await untilTouch(fleet);
+    await fleet.run(1000);
+    expect(shockOf(fleet, 0)).not.toBeNull();
+    await fleet.run(50_000);
+    expect(rammer.session.ships.map(({ slot }) => slot)).toEqual([0]);
+    const since = fleet.server.now;
+    await fleet.run(400_000, 500);
+    await fleet.wait(victim.open({ delay: 80 }, 'volta'));
+    expect(isSunk(victim.shipOf().damage!, hull, victim.t)).toBe(false);
+    await fleet.run(3000);
+    const damage = officially(fleet, 1)!;
+    expect(damage.holes).toHaveLength(1);
+    expect(damage.water.since).toBeGreaterThan(seaTime(since) + 390);
+    expect(levelAt(damage, hull, victim.t)).toBeLessThan(0.5);
+    expect(gapNow(fleet, victim)).toBeGreaterThan(0);
+  });
+
+  it('navio em trégua não é furado; no fundo, não colide', { timeout: 60_000 }, async () => {
+    const fleet = await course();
+    const { hull } = modelOf('sloop');
+    const t = seaTime(fleet.server.now);
+    fleet.server.put({ [nodes.damage(1).path]: nodes.damage(1).write({ damage: intact(hull, t, 1, t + 300), tally: {} }) });
+    await untilTouch(fleet);
+    await fleet.run(3000);
+    expect([officially(fleet, 0)?.holes ?? [], officially(fleet, 1)!.holes]).toEqual([[], []]);
+
+    const other = await course();
+    other.server.put({ [nodes.damage(1).path]: nodes.damage(1).write({ damage: { ...intact(hull, t), water: { amount: hull.capacity, since: seaTime(other.server.now) } }, tally: {} }) });
+    expect(await other.run(25_000, 50, () => gapNow(other, other.sailors[0]) < -1)).toBeLessThan(25_000);
   });
 });

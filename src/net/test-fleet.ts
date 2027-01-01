@@ -1,4 +1,3 @@
-import type { Company } from '../controls/alongside';
 import { startVoyage } from '../controls/voyage';
 import { createBody, type Body } from '../player/frames';
 import { createVitals, type Vitals } from '../player/vitals';
@@ -59,10 +58,10 @@ export class Sailor {
   }
 
   /** Abre a sessão. Chame `fleet.server.advance` para ela chegar ao fim. */
-  open(network: Partial<Network> = {}, connection = `c${this.seat}`, company?: () => Company): Promise<Session> {
+  open(network: Partial<Network> = {}, connection = `c${this.seat}`): Promise<Session> {
     this.link = this.fleet.server.connect(this.uid, network);
     const { link } = this;
-    return openSession({ transport: link, map: MAP, uid: this.uid, connection, deviceNow: () => link.deviceNow(), modelOf, company }).then((session) => {
+    return openSession({ transport: link, map: MAP, uid: this.uid, connection, deviceNow: () => link.deviceNow(), modelOf }).then((session) => {
       this.session = session;
       session.onEvent((event) => this.events.push(event));
       return session;

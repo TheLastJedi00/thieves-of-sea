@@ -1,7 +1,7 @@
 import { aim } from '../combat/cannon';
 import { MAX_FLIGHT, toWorld } from '../combat/flight';
 import type { Chart } from '../controls/chart-table';
-import type { Company } from '../controls/alongside';
+import { companyOf, type Company } from '../controls/alongside';
 import type { Wounds } from '../controls/ship-controls';
 import type { Seabed } from '../controls/grounding';
 import type { Item } from '../items/items';
@@ -66,7 +66,7 @@ export interface SessionOptions {
   readonly seabed?: Seabed;
   /** Quando a água no porão apagou o fogão do navio deste jogador, em segundos do relógio do mar. */
   fireOutAt?(): number;
-  /** Os outros navios que o próprio pode tocar. Sem isto, os cascos se atravessam. */
+  /** Sozinho, os outros navios que o próprio pode tocar. Em rede, a sessão os conhece. */
   company?(): Company | undefined;
   /** O dano do navio deste jogador, como a rota e as mãos o sentem. */
   wounds?(): Wounds | undefined;
@@ -204,13 +204,16 @@ class LiveSession implements Session {
     this.waterAt = (x, z, t) => waterHeight(sea(), x, z, t);
     this.frameOf = (ship) => (ship === null ? WORLD : (this.links.get(ship)?.frame ?? null));
     this.own = this.addShip(this.slot, berth);
-    this.keeper = new DamageKeeper(this.own, nodes.damage(this.slot));
+    this.keeper = new DamageKeeper(this.own, nodes.damage(this.slot), (id) => {
+      const other = this.links.get(Number(id) as ShipSlot);
+      return other ? { plan: other.model.profile.plan, damage: other.hurt } : null;
+    });
     this.item = resumed.item;
     this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, alone ? options.fireOutAt : () => this.own.flooded?.fireOutAt ?? Infinity);
     this.lease = new LeaseKeeper(transport, nodes.lease(this.slot), this.seat, () => this.clock.serverNow);
     this.captain = new Captain(this.wire, nodes, this.own, {
       seabed,
-      company: options.company,
+      company: () => (alone ? options.company?.() : this.companyOf(this.slot)),
       wounds: () => this.wounds,
       ...(!alone && {
         keeper: this.keeper,
@@ -534,12 +537,20 @@ class LiveSession implements Session {
       own: slot === this.slot,
       sea: this.options.sea ?? (() => LIVE_SEA),
       seabed: this.options.seabed,
+      company: () => this.companyOf(slot),
       burst: (gun, t, ammo) => {
         if (t >= this.wire.now() - MAX_FLIGHT) this.emit({ kind: 'burst', slot, gun, t, ammo });
       },
     });
     this.links.set(slot, link);
     return link;
+  }
+
+  /** Os navios em que o do lugar `slot` pode tocar: os que estão no mapa e não afundam. */
+  private companyOf(slot: ShipSlot): Company {
+    const { t } = this;
+    const others = [...this.links.values()].filter((link) => link.slot !== slot && !link.gone && !(link.hurt && isSunk(link.hurt, link.model.hull, t)));
+    return companyOf(String(slot), others.map(({ slot: other, official: voyage, parts: { controls }, model: { profile } }) => ({ id: String(other), voyage, controls, profile })));
   }
 
   /** Um navio chegou ao mapa ou saiu dele. */

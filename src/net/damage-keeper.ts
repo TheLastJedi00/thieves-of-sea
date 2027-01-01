@@ -1,4 +1,5 @@
 import { sailAngle } from '../controls/sailing';
+import type { Grounding } from '../controls/grounding';
 import type { Wounds } from '../controls/ship-controls';
 import { VOYAGE_TICK } from '../controls/voyage';
 import { bail, intact, isSunk, strike, type Blow, type ShipDamage } from '../damage/damage';
@@ -6,13 +7,16 @@ import { pourBack } from '../damage/bucket';
 import { endTruce, isArmed } from '../damage/homecoming';
 import type { DamagedHull } from '../damage/hull';
 import { isUnderway, jobOf, mendTogether, sameJob, type Mender } from '../damage/repair';
-import { blackBlow, forgetOld, type Rigged } from '../damage/sources';
+import { blackBlow, forgetOld, groundBlow, ramBlow, type Rigged } from '../damage/sources';
+import { inTruce } from '../damage/truce';
 import { woundsOf } from '../damage/wounds';
 import type { Item } from '../items/items';
 import type { ShipPlace } from '../sea/ship-motion';
+import type { HullPlan } from '../ships/hull-plan';
 import { borderAt } from '../world/border';
 import { settled, type DamageReport, type Hands, type NodeRef, type Tally } from './schema';
 import type { ShipLink } from './ship-link';
+import { holdDamage } from './vacancy';
 
 /** Um da tripulação: o que as mãos dele fazem, ou `null` se ele caiu da rede, e o que há nelas. */
 export interface Crewman {
@@ -23,6 +27,12 @@ export interface Crewman {
 
 /** O golpe que algo dá no navio, com o dano e o mastreamento daquela hora, ou `null`. */
 export type BlowOf = (hull: DamagedHull, damage: ShipDamage, rig: Rigged) => Blow | null;
+
+/** Outro navio, para quem bate nele. */
+export interface Rival {
+  readonly plan: HullPlan;
+  readonly damage: ShipDamage | null;
+}
 
 /** Por quanto tempo se guarda o que atingiu o navio, em segundos: o prazo da concessão. Quem o assume refaz o que o outro não gravou. */
 const REPLAY_TIME = 12;
@@ -46,11 +56,27 @@ export class DamageKeeper {
   private fresh = false;
   private felt: { readonly damage: ShipDamage; readonly wounds: Wounds } | null = null;
 
-  constructor(private readonly ship: ShipLink, private readonly node: NodeRef<DamageReport>) {}
+  constructor(private readonly ship: ShipLink, private readonly node: NodeRef<DamageReport>, private readonly rival: (id: string) => Rival | null = () => null) {}
 
   /** Algo atingiu o navio em `t`. */
   hurt(t: number, blowOf: BlowOf): void {
     this.hits = [...this.hits.filter((hit) => hit.t >= t - REPLAY_TIME), { t, blowOf, done: false }];
+  }
+
+  /** O navio tocou o fundo, uma pedra ou outro navio. Este leva só a sua metade. */
+  bump(shock: Grounding): void {
+    const other = shock.other === undefined ? null : this.rival(shock.other);
+    const truce = inTruce(other?.damage, shock.t);
+    this.hurt(shock.t, (hull, damage, rig) => (shock.kind !== 'ship' ? groundBlow(hull, damage, shock) : other && ramBlow(hull, damage, rig, shock, String(this.ship.slot), other.plan, truce)));
+  }
+
+  /** O navio que tinha sumido em `vanishedAt` volta em `t`: o que bateu nele até sumir vale, e o resto do tempo, não. */
+  wake(vanishedAt: number, t: number): DamageReport | null {
+    const { ship, node } = this;
+    const { hull } = ship.model;
+    const report = ship.damage.value;
+    const damage = this.suffer(report?.damage ?? intact(hull, vanishedAt));
+    return report || damage.recent.length > 0 ? settled(node, { damage: holdDamage(damage, hull, vanishedAt, t), tally: report?.tally ?? {} }) : null;
   }
 
   /** O dano como a rota e as mãos o sentem. */
@@ -109,12 +135,7 @@ export class DamageKeeper {
       tally[seat] = { ...counted, buckets: inBuckets(hands!.buckets) };
     }
 
-    for (const hit of this.hits) {
-      if (hit.done) continue;
-      hit.done = true;
-      const blow = hit.blowOf(hull, damage, this.riggedAt(damage, hit.t));
-      if (blow) damage = strike(damage, blow, hull);
-    }
+    damage = this.suffer(damage);
     const black = this.roam(damage, hull, place, t);
     if (black) damage = strike(damage, black, hull);
     if (isArmed(ship.parts.gear.cannons, crew.map(({ item }) => item))) damage = endTruce(damage, hull, t);
@@ -122,6 +143,18 @@ export class DamageKeeper {
     const same = before ? damage === before : damage.holes.length === 0 && damage.water.amount === 0 && damage.recent.length === 0;
     if (same && JSON.stringify(tally) === told) return null;
     return settled(this.node, { damage: { ...damage, recent: forgetOld(damage.recent, t) }, tally });
+  }
+
+  /** Os golpes que ainda não se aplicaram. */
+  private suffer(damage: ShipDamage): ShipDamage {
+    const { hull } = this.ship.model;
+    for (const hit of this.hits) {
+      if (hit.done) continue;
+      hit.done = true;
+      const blow = hit.blowOf(hull, damage, this.riggedAt(damage, hit.t));
+      if (blow) damage = strike(damage, blow, hull);
+    }
+    return damage;
   }
 
   /** Quem prega de verdade: com uma tábua que ainda vale. Primeiro quem já pregava ali, depois pela ordem dos lugares. */

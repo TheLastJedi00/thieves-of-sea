@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createControls } from '../controls/ship-controls';
 import { startVoyage, VOYAGE_TICK } from '../controls/voyage';
+import { intact, waterAt } from '../damage/damage';
 import { courseAt } from '../sea/ship-motion';
 import { seaTime, serverMs } from './schema';
 import { modelOf, OPEN } from './test-fleet';
-import { ADRIFT_TIME, isLaidUp, layUp, vanishTime } from './vacancy';
+import { ADRIFT_TIME, holdDamage, isLaidUp, layUp, vanishTime } from './vacancy';
 
 const NOW = 31_536_000;
 const ms = (t: number): number => serverMs(NOW + t);
@@ -44,5 +45,18 @@ describe('navio sem ninguém', () => {
     expect([...rest.sails, ...rest.yards, rest.helm, rest.anchor].every(({ rate, since }) => rate === 0 && since === NOW + 500)).toBe(true);
     expect([rest.sails[0].value, rest.anchor.value]).toEqual([0, 1]);
     expect(seaTime(ms(0))).toBeCloseTo(NOW, 6);
+  });
+
+  it('a água, a trégua e os consertos param enquanto não há ninguém; o que encheu antes fica no fundo', () => {
+    const { hull } = modelOf('sloop');
+    const hole = { slot: 0, source: 'ball', mend: { value: 0.2, rate: 0.1, since: NOW } } as const;
+    const leaking = { ...intact(hull, NOW, 2, NOW + 60), holes: [hole] };
+    const held = holdDamage(leaking, hull, NOW + 30, NOW + 5000);
+    expect(held.water).toEqual({ amount: waterAt(leaking, hull, NOW + 30), since: NOW + 5000 });
+    expect(held).toMatchObject({ life: 2, truceUntil: NOW + 5030, holes: [{ mend: { rate: 0 } }] });
+    // De novo, sem ter chegado a acordar: nada se soma duas vezes.
+    expect(holdDamage(held, hull, NOW + 30, NOW + 6000)).toMatchObject({ water: { amount: held.water.amount, since: NOW + 6000 }, truceUntil: NOW + 6030 });
+    const full = { ...leaking, water: { amount: hull.capacity, since: NOW } };
+    expect(holdDamage(full, hull, NOW + 30, NOW + 5000)).toBe(full);
   });
 });
