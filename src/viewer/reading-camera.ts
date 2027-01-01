@@ -2,7 +2,7 @@ import { Matrix4, Quaternion, Vector3, type Object3D, type PerspectiveCamera } f
 import { DRAG_SPAN } from '../controls/chart-table';
 import { clamp, lerp, smoothstep } from '../core/math';
 import { DRAG_LOOK_SPEED, type Look } from '../input/actions';
-import { CHART_SIZE } from './chart-view';
+import { CHART_SIZE } from '../controls/chart';
 import { FIRST_PERSON_FOV } from './first-person';
 
 /** Tempo para se inclinar sobre a mesa, e para se erguer dela, em segundos. */
