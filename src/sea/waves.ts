@@ -1,6 +1,8 @@
 import { climateAt, type ClimateNodes } from '../climate/climate';
+import { smoothstep } from '../core/math';
+import { coastAwayAt } from '../world/coast-nodes';
 import { waterDepthAt } from '../world/shore-nodes';
-import { seaNodes, type SeaState } from './sea-state';
+import { seaNodes, waveSharesAt, type SeaState, type WaveShares } from './sea-state';
 
 /**
  * Matemática das ondas: única fonte da superfície do mar, para a lógica (altura sob o navio)
@@ -124,6 +126,18 @@ const AMPLITUDES = SEA_STATES.map(({ amplitudes }) => amplitudes);
 /** Peso de cada modelo de mar (soma 1). Amplitudes, cores e espuma saem desta mistura. */
 export type SeaMix = Readonly<Record<SeaStateId, number>>;
 
+/** Distância à costa, em metros, até onde o mar é todo Litoral e de onde é todo Alto mar. */
+export const SHELTER = [60, 120] as const;
+
+/**
+ * Mistura só das ondas: o abrigo de cada ilha acalma o mar em volta dela, em qualquer região, e a
+ * Tempestade passa por cima. Cor, luz e vento continuam com a mistura do clima.
+ */
+export function swellMix({ storm }: SeaMix, { open, room }: WaveShares, away: number): SeaMix {
+  const offshore = open + smoothstep(...SHELTER, away) * Math.max(0, room - storm);
+  return { coast: Math.max(0, 1 - offshore - storm), open: offshore, storm };
+}
+
 /** Soma de k·A: abaixo de 1, a superfície nunca se dobra sobre si mesma. */
 export const steepness = ({ amplitudes }: Swell): number => amplitudes.reduce((sum, amplitude, i) => sum + WAVES[i >> 1].k * amplitude, 0);
 
@@ -134,6 +148,10 @@ export interface SeaMoment {
   readonly originZ: number;
   /** Profundidade da água em repouso num ponto do mundo, em metros. */
   readonly depthAt: (x: number, z: number) => number;
+  /** Distância à costa mais próxima num ponto do mundo, em metros. */
+  readonly awayAt: (x: number, z: number) => number;
+  /** O que um mar imposto deixa às ondas de cada lugar. */
+  readonly shares: WaveShares;
   /**
    * Fase de cada trem na origem, em [0, 2π). Reduzida em precisão dupla, para o relógio
    * absoluto e as posições distantes não fazerem a água tremer na GPU.
@@ -145,9 +163,9 @@ export interface SeaMoment {
 
 /**
  * Mar no instante `t` (segundos), com posições relativas à origem dada: use uma perto dos pontos que vai
- * consultar. Com `lag`, as ondas são as de `lag` segundos atrás, e o clima, o de agora. `depthAt` só muda em testes.
+ * consultar. Com `lag`, as ondas são as de `lag` segundos atrás, e o clima, o de agora. `depthAt` e `awayAt` só mudam em testes.
  */
-export function seaMoment(state: SeaState, t: number, { originX = 0, originZ = 0, lag = 0, depthAt = waterDepthAt } = {}): SeaMoment {
+export function seaMoment(state: SeaState, t: number, { originX = 0, originZ = 0, lag = 0, depthAt = waterDepthAt, awayAt = coastAwayAt } = {}): SeaMoment {
   const { x, z, size, values } = seaNodes(state, originX, originZ, t);
   const phases = new Float64Array(TRAINS.length);
   WAVES.forEach(({ k, omega }, i) => {
@@ -159,7 +177,7 @@ export function seaMoment(state: SeaState, t: number, { originX = 0, originZ = 0
       phases[n] = positive < TAU ? positive : 0; // −ε + 2π arredonda para 2π
     }
   });
-  return { originX, originZ, depthAt, phases, nodes: { x: x - originX, z: z - originZ, size, values } };
+  return { originX, originZ, depthAt, awayAt, shares: waveSharesAt(state, t), phases, nodes: { x: x - originX, z: z - originZ, size, values } };
 }
 
 interface Vec3 {
@@ -188,15 +206,15 @@ const swell = createSwell();
  * horizontal: a busca iterativa acha o ponto de repouso que cai em (x, z).
  */
 export function surfaceAt(sea: SeaMoment, x: number, z: number, tolerance = TOLERANCE): SurfaceSample {
-  const { originX, originZ, depthAt, phases, nodes } = sea;
+  const { originX, originZ, depthAt, awayAt, shares, phases, nodes } = sea;
   const { trains, amplitudes } = swell;
   const count = trains.length;
   let x0 = x;
   let z0 = z;
   for (let n = 0; n < (tolerance < TOLERANCE ? 60 : MAX_ITERATIONS); n++) {
-    // O clima e a profundidade são os do ponto de repouso, como na GPU.
+    // O clima, o abrigo e a profundidade são os do ponto de repouso, como na GPU.
     const { heading, mix } = climateAt(nodes, x0, z0);
-    swellFor(heading, mix, swell);
+    swellFor(heading, swellMix(mix, shares, awayAt(originX + x0, originZ + z0)), swell);
     shoal(swell, depthAt(originX + x0, originZ + z0));
     let nextX = x;
     let nextZ = z;

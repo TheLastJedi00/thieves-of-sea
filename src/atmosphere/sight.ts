@@ -3,14 +3,21 @@ import { lerp, smoothstep } from '../core/math';
 import type { Atmosphere } from './atmosphere';
 
 /** Entre estas distâncias, em metros, o casco se desfaz de dia e à noite. */
-const HULL_FADE = { day: [1800, 2400], night: [80, 160] } as const;
+const HULL_FADE = { day: [1200, 1600], night: [80, 160] } as const;
 /** Até onde se vê uma luz, em metros. */
 const LIGHT_REACH = { clear: 800, storm: 350 };
 /** Folga além do fim da névoa antes de deixar de desenhar o navio: ele tem comprimento e altura. */
 const FOG_MARGIN = 40;
 
-/** Até onde se vê a luz de um farol, em metros: três vezes a de um navio. */
-export const LIGHTHOUSE_REACH = { clear: 2400, storm: 1050 } as const;
+/** Até onde se vê a luz de um farol, em metros: quatro vezes a de um navio, e mais que a de um posto. */
+export const LIGHTHOUSE_REACH = { clear: 3200, storm: 1050 } as const;
+
+/** Até onde se veem os lampiões de um posto avançado, em metros: um porto se distingue de um navio. */
+export const OUTPOST_REACH = { clear: 2400, storm: 700 } as const;
+
+/** Força da luz de um posto vista de longe, de 0 a 1. */
+export const outpostSight = (atmosphere: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number =>
+  lightSight(atmosphere, distance, lerp(OUTPOST_REACH.clear, OUTPOST_REACH.storm, atmosphere.rain));
 
 /** Força da luz de um farol vista de longe, de 0 a 1, com a mesma curva de `lightSight`. */
 export function lighthouseSight({ night, rain }: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {

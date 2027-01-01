@@ -1,6 +1,6 @@
 import { Group, LinearSRGBColorSpace, Color, Mesh, Sphere, SRGBColorSpace, Vector3, type BufferGeometry, type MeshLambertMaterial } from 'three';
 import type { Atmosphere } from '../../atmosphere/atmosphere';
-import { lightSight } from '../../atmosphere/sight';
+import { OUTPOST_REACH, outpostSight } from '../../atmosphere/sight';
 import { windAt } from '../../climate/climate';
 import { clamp, invLerp, lerp, smoothstep } from '../../core/math';
 import { cookingSmoke, type Particle } from '../../effects/recipes';
@@ -22,6 +22,7 @@ import { WorkQueue } from '../../world/work-queue';
 import type { Lod } from './brush';
 import { MILL_HUB, smokesOf } from './landmark-mesh';
 import { PIECE_STEPS } from '../pieces/packed-mesh';
+import { isBetween, Skyline } from '../skyline';
 import { KIND_STEP, KINDS, OUTPOST_CODE } from './looks';
 import { createOutpostMaterial, createOutpostUniforms, LAMP_REACH, type OutpostUniforms } from './outpost-material';
 import { geometriesOf, originOf, packOutpost, type OutpostMesh } from './outpost-mesh';
@@ -38,6 +39,8 @@ const BUDGET = 2;
 const DUSK = [0.25, 0.45] as const;
 /** De perto, o halo de um lampião é discreto, para não cobrir o que ele ilumina. */
 const HALO = { from: [1.5, 6], near: 0.3, full: 60 } as const;
+/** Entre estas distâncias, em metros, os lampiões de um posto se juntam num só: há 2 km entre um posto e outro. */
+const MERGE = [700, 950] as const;
 /** Fumaça das chaminés do marco: baforadas por segundo e até onde se desenha. */
 const SMOKE = { rate: 1.1, reach: 420, most: 3 } as const;
 
@@ -69,7 +72,7 @@ export interface OutpostView {
  * um posto e outro, e nunca há dois em detalhe.
  */
 export class Outposts extends Group {
-  /** Os lampiões do posto mais perto, para `LampGlow`. Vazia de dia e longe. */
+  /** Os lampiões dos postos ao alcance, para `LampGlow`. Vazia de dia. */
   beacons: readonly Beacon[] = [];
   /** Lampiões do posto mais perto, no mundo, e quanto estão acesos, de 0 a 1: também iluminam os vendedores. */
   lamps: readonly LampSpot[] = [];
@@ -91,6 +94,7 @@ export class Outposts extends Group {
   private painted = false;
   private arriving = true;
   private puffed = -Infinity;
+  private readonly hills = new Map<Site, Skyline>();
 
   /** `emit` solta a fumaça. */
   constructor(private readonly emit?: (particles: readonly Particle[]) => void, private readonly land: Pick<Land, 'terrainAt'> = LAND) {
@@ -163,7 +167,7 @@ export class Outposts extends Group {
     this.close.outpostTime.value = t % 7200;
     const { dirX, dirZ } = windAt(nearest.x, nearest.z, t);
     this.close.outpostWind.value.set(dirX, dirZ, clamp(windStrength(mix), 0, 1));
-    this.beacons = this.lit > 0 ? this.lamps.map(([x, y, z]) => ({ x, y, z, reach: 0, radius: 0, sight: this.halo(atmosphere, Math.hypot(x - eye.x, y - eye.y, z - eye.z)) })) : [];
+    this.beacons = this.lit > 0 ? this.lightsOf(eye, atmosphere, dt) : [];
     if (post && distance < SMOKE.reach) this.smoke(post, t);
   }
 
@@ -175,7 +179,25 @@ export class Outposts extends Group {
   }
 
   private halo(atmosphere: Pick<Atmosphere, 'night' | 'rain'>, distance: number): number {
-    return this.lit * lightSight(atmosphere, distance) * invLerp(HALO.from[0], HALO.from[1], distance) * lerp(HALO.near, 1, invLerp(HALO.from[1], HALO.full, distance));
+    return this.lit * outpostSight(atmosphere, distance) * invLerp(HALO.from[0], HALO.from[1], distance) * lerp(HALO.near, 1, invLerp(HALO.from[1], HALO.full, distance));
+  }
+
+  /**
+   * Os lampiões de todos os postos ao alcance, com ou sem a malha deles, do mais perto ao mais longe. De longe um
+   * posto é uma luz só: assim a troca do mais perto não se vê, e todos cabem em `LampGlow`.
+   */
+  private lightsOf(eye: Readonly<Vector3>, atmosphere: OutpostView['atmosphere'], dt: number): Beacon[] {
+    const near = this.sites.map((site) => ({ site, away: Math.hypot(site.x - eye.x, site.z - eye.z) })).filter(({ away }) => away < OUTPOST_REACH.clear).sort((a, b) => a.away - b.away);
+    return near.flatMap(({ site, away }) => {
+      const few = invLerp(...MERGE, away);
+      const lamps = outpostAt(site.island, this.land)?.lamps ?? [];
+      // Nada além da névoa se desenha: quem tapa a luz de um porto distante é o relevo, conferido à parte.
+      let hills = this.hills.get(site);
+      if (!hills) this.hills.set(site, (hills = new Skyline(this.land.terrainAt, isBetween)));
+      if (few > 0 && lamps[0]) hills.update(eye, { x: lamps[0][0], y: lamps[0][1], z: lamps[0][2] }, dt);
+      const clear = 1 - few * hills.cover;
+      return lamps.slice(0, few < 1 ? undefined : 1).map(([x, y, z], i) => ({ x, y, z, reach: 0, radius: 0, sight: this.halo(atmosphere, Math.hypot(x - eye.x, y - eye.y, z - eye.z)) * clear * (i > 0 ? 1 - few : 1) }));
+    });
   }
 
   private smoke(post: Outpost, t: number): void {

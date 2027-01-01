@@ -7,7 +7,8 @@ import { EMPTY_CHART, type Chart } from '../controls/chart-table';
 import { measure } from '../core/measure';
 import { SHIPS, buildShip } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
-import { CHART_SIZE, ChartView } from './chart-view';
+import { CHART_SIZE } from '../controls/chart';
+import { ChartView } from './chart-view';
 
 const TABLE = new Vector3(0, 0.8, 5);
 const lamps = (buildShip(SHIPS[0]).userData as ShipUserData).parts.lamps.uniforms;

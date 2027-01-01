@@ -1,6 +1,6 @@
 import { Vector2 } from 'three';
 import { NODE_STEP } from '../climate/climate';
-import { FAN, FAN_SHIFTS, FAN_STEP, SEA_STATES, SHOALING, TRAINS, WAVES, type SeaMoment } from '../sea/waves';
+import { FAN, FAN_SHIFTS, FAN_STEP, SEA_STATES, SHELTER, SHOALING, TRAINS, WAVES, type SeaMoment } from '../sea/waves';
 import { FOAM_TRAIL } from './foam';
 import { waveReach } from './ocean-grid';
 import { SHORE_GLSL, createShoreUniforms, setShoreUniforms } from './shore-map';
@@ -26,14 +26,17 @@ export const createWaveUniforms = () => ({
   /** Rumo do vento, Alto mar, Tempestade e cinza de cada nó, e o lugar do primeiro, a partir da origem das fases. */
   waveNodes: { value: new Float32Array(4 * NODES * NODES) },
   waveNodesAt: { value: new Vector2() },
+  /** O que um mar imposto deixa às ondas: `WaveShares`. */
+  waveShares: { value: new Vector2(0, 1) },
   ...createShoreUniforms(),
 });
 
-export function setWaveUniforms(uniforms: ReturnType<typeof createWaveUniforms>, { originX, originZ, phases, nodes }: SeaMoment): void {
-  const { wavePhases, waveNodes, waveNodesAt } = uniforms;
+export function setWaveUniforms(uniforms: ReturnType<typeof createWaveUniforms>, { originX, originZ, phases, nodes, shares }: SeaMoment): void {
+  const { wavePhases, waveNodes, waveNodesAt, waveShares } = uniforms;
   wavePhases.value.set(phases);
   waveNodes.value.set(nodes.values);
   waveNodesAt.value.set(nodes.x, nodes.z);
+  waveShares.value.set(shares.open, shares.room);
   setShoreUniforms(uniforms, originX, originZ);
 }
 
@@ -48,6 +51,7 @@ ${SHORE_GLSL}
 uniform vec4 wavePhases[${TRAINS.length / 4}];
 uniform vec4 waveNodes[${NODES * NODES}];
 uniform vec2 waveNodesAt;
+uniform vec2 waveShares;
 
 // xy: primeira direção do leque, z: número de onda, w: alcance.
 const vec4 OCEAN_WAVES[${N}] = vec4[${N}](
@@ -81,12 +85,17 @@ vec3 oceanMix(vec4 climate) {
   return vec3(max(0.0, 1.0 - climate.y - climate.z), climate.yz);
 }
 
+/** O mesmo, só para as ondas: o abrigo das ilhas acalma o mar em volta delas. A conta de \`swellMix\`. */
+vec3 oceanSwell(vec2 p, vec4 climate) {
+  float offshore = waveShares.x + smoothstep(${SHELTER[0]}.0, ${SHELTER[1]}.0, coastAway(p)) * max(0.0, waveShares.y - climate.z);
+  return vec3(max(0.0, 1.0 - offshore - climate.z), offshore, climate.z);
+}
+
 /**
- * Deslocamento da água com o clima e a profundidade de \`p\`. Devolve também a normal e a compressão (jacobiano) da água
+ * Deslocamento da água com o rumo do vento, a mistura das ondas (\`oceanSwell\`) e a profundidade de \`p\`. Devolve também a normal e a compressão (jacobiano) da água
  * agora e nos instantes do rastro de espuma.
  */
-vec3 oceanWave(vec2 p, vec4 climate, float depth, float distance, out vec3 waveNormal, out vec3 compression) {
-  vec3 seas = oceanMix(climate);
+vec3 oceanWave(vec2 p, float heading, vec3 seas, float depth, float distance, out vec3 waveNormal, out vec3 compression) {
   vec3 offset = vec3(0.0);
   float xx = 1.0, xz = 0.0, zz = 1.0, yx = 0.0, yz = 0.0;
   vec3 past1 = vec3(1.0, 0.0, 1.0), past2 = past1; // xx, xz, zz
@@ -95,7 +104,7 @@ vec3 oceanWave(vec2 p, vec4 climate, float depth, float distance, out vec3 waveN
     if (distance >= w.w) continue;
     float amplitude = dot(OCEAN_SWELL[i].xyz, seas) * (1.0 - smoothstep(w.w * ${float(FADE_START)}, w.w, distance));
     amplitude *= clamp(depth * w.z * ${float(1 / (SHOALING * 2 * Math.PI))}, 0.0, 1.0);
-    float turn = climate.x * ${float(1 / FAN_STEP)} + OCEAN_SWELL[i].w;
+    float turn = heading * ${float(1 / FAN_STEP)} + OCEAN_SWELL[i].w;
     float share = (turn - floor(turn)) * ${float(Math.PI / 2)};
     // Resto em inteiros, a partir de um número positivo: em ponto flutuante, algumas GPUs o arredondam para ${FAN}.
     int first = int(floor(turn)) + ${100 * FAN};

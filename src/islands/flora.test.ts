@@ -42,7 +42,7 @@ const look = (flora: Flora, dx: number, dz: number, y = 8, islands = [JUNGLE]): 
 const listOf = ({ data, count, stride }: Instances) => Array.from({ length: count }, (_, i) => ({ x: data[i * stride], y: data[i * stride + 1], z: data[i * stride + 2], from: data[i * stride + 6], to: data[i * stride + 7] }));
 
 describe('modelos', () => {
-  it('cabem em 64 KiB, e cada um na sua malha', () => {
+  it('cabem em 60 KiB, e cada um na sua malha', () => {
     const { book } = new Flora(uniforms);
     expect(book.bytes).toBeLessThanOrEqual(ISLAND_DATA_BYTES.models);
     console.info(`Modelos: ${(book.bytes / 1024).toFixed(1)} KiB, ${models.length} modelos`);

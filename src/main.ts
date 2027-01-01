@@ -1,5 +1,8 @@
 import './style.css';
 import { atmosphereAt } from './atmosphere/atmosphere';
+import type { CloudBank } from './lighting/cloud-bank';
+import type { SeaMix } from './sea/waves';
+import type { WakeMap } from './ocean/wake-map';
 import type { QualitySettings } from './atmosphere/quality';
 import { stormSkyAt } from './atmosphere/storm-sky';
 import { underwater } from './atmosphere/underwater';
@@ -25,6 +28,8 @@ import type { Outposts } from './islands/outposts/outposts';
 import { CliffSpray } from './ocean/cliff-spray';
 import { focusOf } from './ocean/focus';
 import { HullSpray } from './ocean/hull-spray';
+import { setWetLook } from './textures/wet-surface';
+import { Soaking } from './viewer/soaking';
 import { Ocean } from './ocean/ocean';
 import { waterColorAt } from './ocean/shallows';
 import { SHORE_MAP_BYTES } from './ocean/shore-map';
@@ -52,13 +57,12 @@ import { SeaClock, systemTime } from './sea/clock';
 import { liveShare, seaWeather } from './sea/sea-state';
 import { waterHeight } from './sea/waves';
 import { SHIPS, buildShip } from './ships';
-import { CHART_TEXTURE_BYTES, prepareChart } from './textures/chart-art';
 import { getSurfaceTextures } from './textures/surface-textures';
 import { SURFACES } from './textures/surfaces';
 import { WATER_TEXTURE_BYTES } from './textures/water-textures';
 import type { ShipUserData } from './ships/build-ship';
 import { Battle } from './viewer/battle';
-import { ChartView } from './viewer/chart-view';
+import type { ChartView } from './viewer/chart-view';
 import type { Aboard, AboardPort } from './viewer/aboard';
 import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
@@ -135,7 +139,7 @@ document.addEventListener('fullscreenchange', () => !document.fullscreenElement 
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
 hud.setLine('textures', () => `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
-hud.setLine('water', () => `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · costa ${Math.round(SHORE_MAP_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
+hud.setLine('water', () => `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · costa ${Math.round(SHORE_MAP_BYTES / 1024)} KiB · mapa ${chartView ? Math.round(chartView.bytes / 1024) : 0} KiB`);
 
 const rain = new Rain();
 stage.scene.add(rain);
@@ -150,6 +154,10 @@ let particles = 0;
 let volcanoes: Volcanoes;
 /** As construções dos postos avançados, baixadas logo depois do começo. */
 let outposts: Outposts | null = null;
+/** As nuvens de bom tempo, com a sombra delas, baixadas logo depois do começo. */
+let clouds: CloudBank | null = null;
+/** A esteira dos navios, baixada logo depois do começo. */
+let wakes: WakeMap | null = null;
 const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
@@ -157,7 +165,10 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   if (battle) battle.effects.limit = particles;
   if (volcanoes) volcanoes.low = settings.fewPlumes;
   islands.quality = settings;
+  if (clouds) clouds.effects = settings.clouds;
+  if (wakes) wakes.effects = settings.wake;
   if (outposts) outposts.low = settings.fewPlumes;
+  setWetLook(settings.wet);
   effects = settings;
 });
 hud.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
@@ -171,6 +182,7 @@ const deviceNow = (): number => systemTime() + ahead;
 const clock = new SeaClock(deviceNow);
 const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
+const soaking = new Soaking();
 const cliffSpray = new CliffSpray(spray, clock.now());
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
@@ -225,7 +237,9 @@ const homeward = hud.createButton('ship', 'Voltar ao navio', () => player.surviv
 
 /** O item na mão e o que voa, desenhados com o navio do jogador. */
 let items: ItemView | null = null;
+/** O mapa aberto na mesa do capitão, baixado logo depois do começo: só se vê na sala dele. */
 let chartView: ChartView | null = null;
+let charts: typeof import('./viewer/chart-view') | null = null;
 const stranding = new Stranding();
 /** O navio cujos conveses barram a chuva: o último em que o jogador esteve. */
 let sheltering: Vessel | Deck | null = null;
@@ -347,7 +361,7 @@ stage.onUpdate((dt) => {
     if (turn.fate === 'died') deckhand.fallDead(own, now);
     else if (turn.fate === 'returned') deckhand.grip = EMPTY_GRIP;
     aboard?.freight.handle({ target: player.target, actions: hands, fate: turn.fate, free: deckhand.free }, now);
-    readingCamera.update(dt, reading, ship, chartView!.table);
+    readingCamera.update(dt, reading, ship, ship.getObjectByName('map_table')!.position);
   }
   const { sea, day } = skies;
   // Com a câmera em órbita, o mar fica no navio; de resto, em quem olha.
@@ -364,7 +378,8 @@ stage.onUpdate((dt) => {
   // Debaixo d'água, a névoa é a água, e as tempestades ficam do lado de fora.
   const atmosphere = depth === null ? air.atmosphere : underwater(air.atmosphere, { mix: weather.mix, color: waterColorAt(weather.mix, eye.x, eye.z) }, depth);
   const sky = depth === null ? air.sky : { ...air.sky, walls: [] };
-  stage.lighting.update(atmosphere, sky);
+  stage.lighting.update(atmosphere, sky, now);
+  clouds?.update({ t: now, eye, atmosphere, mix: weather.mix, submerged: depth !== null });
   ocean.seeFromBelow(depth === null ? null : air.atmosphere);
   islands.underwater = volcanoes.submerged = depth !== null;
   const enclosure = 1 - shade.update(dev?.outside || player.deck ? null : player.view.feet, now, dt);
@@ -426,14 +441,16 @@ stage.onUpdate((dt) => {
     sheltering = deck;
     rain.setShip({ object: deck.object, cover: deck.data.cover });
   }
-  prepareChart();
+  charts?.prepareChart();
   const stranded = stranding.update(own.voyage, data.profile, now);
   if (stranded && deck === own) interaction.announce(stranded, now, 3);
   const place = placeOf(own, now);
   // Fora da sala, a mesa mostra a carta pintada no tampo.
-  chartView!.visible = deck === own && room === 'cabin';
-  chartView!.reading.value = readingCamera.amount;
-  if (chartView!.visible) chartView!.update(own.chart, place, storms, shops?.destination);
+  if (chartView) {
+    chartView.visible = deck === own && room === 'cabin';
+    chartView.reading.value = readingCamera.amount;
+    if (chartView.visible) chartView.update(own.chart, place, storms, shops?.destination);
+  }
   const cargo = feet && !operator.reading && !operator.steering ? (aboard?.freight.prompt(load, now) ?? null) : null;
   const offered = cargo ?? (operator.reading ? chartPrompt(own.chart, place, storms) : (operator.steering ? null : gearPrompt(own.gear, grip, target, now, { mode, hungry, buckets, ...hunt?.kit, wet: aboard?.repairs.wet(own, now), doused: now >= (own.flood?.fireOutAt ?? Infinity) })) ?? promptFor(operator, workTarget(grip, target), own.controls, data.masts, trims.map(({ deviation }) => fullnessLabel(deviation)), now, depthUnder(own, now), stranding.label));
   const mended = cargo || !aboard ? offered : aboard.repairs.prompt(offered, target, own, now);
@@ -466,9 +483,13 @@ stage.onUpdate((dt) => {
   setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
   // Encalhado ou afundando, o casco não bate nas ondas.
-  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, aboard ? (it, slams) => {
-    if (it.key === own.frame.id) aboard!.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
-  } : undefined);
+  hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, (it, slams) => {
+    soaking.splash(afloat.find((ship) => ship.frame.id === it.key)!, slams);
+    if (it.key === own.frame.id) aboard?.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
+  });
+  const mixAt = (x: number, z: number): SeaMix => seaWeather(sea, now, x, z).mix;
+  soaking.update(afloat, mixAt, atmosphere, dt);
+  wakes?.update(afloat.map((it) => ({ key: it.frame.id, course: it.voyage.course, length: it.data.length, beam: it.data.beam, still: it.voyage.aground !== null || now >= sinksAt(it) })), mixAt, now, focusOf(ship.position, eye));
   lighthouse.update(now, eye, atmosphere, dt);
   volcanoes.update(now, eye, { atmosphere, sky, weather, border, storms, share });
   outposts?.update({ eye, atmosphere, mix: weather.mix, t: now, dt });
@@ -490,7 +511,17 @@ stage.onUpdate((dt) => {
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
+stage.onBeforeRender(() => {
+  if (ocean.passes.enabled) wakes?.render(stage.renderer);
+});
 stage.onBeforeRender(() => stage.lighting.rays.prepare(stage.renderer, stage.scene, stage.camera));
+
+/** Abre o mapa na mesa do capitão. Chamado de novo quando o pedaço dele chega. */
+function spreadChart({ object, data }: Vessel): void {
+  chartView?.dispose();
+  chartView = charts && new charts.ChartView(data.parts.lamps.uniforms, object.getObjectByName('map_table')!.position);
+  if (chartView) object.add(chartView);
+}
 
 /** Põe o jogador no timão de um navio deste tipo: o da sessão, com o estado que ela dá, ou um parado, perto do de antes. */
 function takeShip(id: string, berth: ShipState | null): Vessel {
@@ -513,9 +544,7 @@ function takeShip(id: string, berth: ShipState | null): Vessel {
   items?.dispose();
   items = new ItemView(data.parts.lamps.uniforms);
   object.add(items);
-  chartView?.dispose();
-  chartView = new ChartView(data.parts.lamps.uniforms, object.getObjectByName('map_table')!.position);
-  object.add(chartView);
+  spreadChart(own);
   setAfloat(fleet.afloat);
   stage.lighting.follow(object);
   rain.setShip({ object, cover: data.cover });
@@ -606,11 +635,27 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
 }
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
 
 stage.start();
 
 void volcanoes.kindle().catch(() => undefined);
+
+void import('./lighting/cloud-bank').then(({ CloudBank }) => {
+  clouds = new CloudBank();
+  clouds.effects = effects.clouds;
+  stage.scene.add(clouds);
+}).catch(() => undefined);
+
+void import('./viewer/chart-view').then((chunk) => {
+  charts = chunk;
+  if (fleet.own) spreadChart(fleet.own);
+}).catch(() => undefined);
+
+void import('./ocean/wake-map').then(({ WakeMap }) => {
+  wakes = new WakeMap(ocean);
+  wakes.effects = effects.wake;
+}).catch(() => undefined);
 
 // O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.
 void import('./islands/outposts/outposts').then(async ({ Outposts }) => {

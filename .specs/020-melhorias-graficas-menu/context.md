@@ -144,7 +144,8 @@ A **altura das ondas** de Litoral deixa de ser uma média por região e passa a 
 | **Acima de 120 m** | 100% **Alto mar** |
 
 - **Tempestade**: permanece inalterada — controlada por `stormStrengthAt(storms, x, z)` dentro do raio das tempestades itinerantes. Onde há tempestade, ela se sobrepõe ao litoral/alto-mar como hoje (`(1 - storm)` para a mistura litoral/alto-mar, mais `storm`), preservando o amortecimento físico por profundidade (`shoal`) em águas rasas para que as ondas nunca atravessem o fundo.
-- **Ondas separadas do clima**: `weather.mix` continua como está, com `coast` por região em `seas.ts`. Dele saem a força do vento (`windStrength`, que dá a velocidade dos navios e os prazos da economia), a cor do mar (`SEA_RAMPS`), a transparência, a luz e a névoa. Uma mistura nova, **só das ondas**, sai da distância à costa e da tempestade, e é lida por quem usa amplitude: `surfaceAt`, vertex shader, espuma das cristas, altura de crista, batidas do casco e dos paredões.
+- **Ondas separadas do clima**: `weather.mix` continua como está, com `coast` por região em `seas.ts`. Dele saem a força do vento (`windStrength`, que dá a velocidade dos navios e os prazos da economia), a cor do mar (`SEA_RAMPS`), a transparência, a luz e a névoa. Uma mistura nova, **só das ondas**, sai da distância à costa e da tempestade, e é lida por quem usa amplitude: `surfaceAt`, vertex shader, espuma das cristas, altura de crista e batidas do casco.
+- **Paredões como hoje**: os jatos nos paredões continuam com a mistura do clima. No Litoral eles não existem, e lê-los pelo abrigo os apagaria fora das tempestades. A onda que estoura vem do mar aberto.
 - **Determinismo CPU ↔ GPU**: CPU e GPU leem **os mesmos nós arredondados** e interpolam igual, como já fazem com a profundidade (`shore-nodes.ts`). O campo é **novo**, de 0 a 128 m em passos de 1 m e com um nó a cada 16 m. `SHORE_REACH` continua em 32 m: esticá-lo a 128 m no mesmo mapa de 8 bits daria passos de 1 m à espuma dos paredões, que hoje tem 0,25 m.
 - **Fora da janela** (`SHORE_SPAN` de 1.024 m), o desenho usa alto-mar: a essa distância as ondas já quase não aparecem. A CPU consulta qualquer ponto do mapa.
 - O `?dev` continua podendo impor um mar inteiro.
@@ -197,7 +198,7 @@ Além das tempestades, o céu ganha nuvens comuns, determinísticas a partir do 
 
 - **Desenho**: os tufos de `puffs`, nos pixels de `CLOUD_PIXEL`, com base reta, beira recortada e luz em 6 degraus. São nuvens **separadas e com silhueta própria**, como num cenário de pixel art; não um véu contínuo nem faixas esticadas no horizonte.
 - **Tamanho**: de 15 a 60 pixels de largura, sem pixels soltos de ruído. Junto ao horizonte ficam menores e somem na névoa.
-- **Onde se calculam**: só no `Sky` e no reflexo do céu. `atmosphereSky`, que todo material usa na névoa, continua sem nuvens.
+- **Onde se calculam**: cada nuvem tem um lugar no mundo (`climate/clouds.ts`), e é dele que saem o desenho, a sombra e o reflexo. O desenho é uma malha à parte (`CloudBank`, 1 draw call, baixada depois do começo), atrás das tempestades. `atmosphereSky`, que todo material usa na névoa, continua sem nuvens.
 
 | Região | Aparência das nuvens | Cobertura aproximada |
 |---|---|---|
@@ -229,6 +230,8 @@ Além das tempestades, o céu ganha nuvens comuns, determinísticas a partir do 
 | **Alto** | **Projeção sincronizada** com o campo de nuvens do céu: avalia a densidade das nuvens no ponto interceptado pelo raio em direção a `atmosphereSun`, fazendo cada nuvem projetar sombra coerente sobre mar, ilhas, construções e navio | Sem shadow map extra, mas coerente 1:1 com a posição das nuvens e do sol |
 | **Ultra** | Projeção sincronizada de alta definição integrada com a cobertura real (incluindo nuvens de tempestade), com penumbra suave e recorte na luz volumétrica | Coerência total entre nuvens no céu, sombras no mar/ilhas e feixes de luz no ar |
 
+**Decisão da execução:** os quatro perfis leem o mesmo mapa (64 × 64, 4 KiB, refeito na CPU a cada quadro com as nuvens do céu), com 1 leitura de textura. Assim a sombra é coerente com o céu também no Baixo e no Médio, sem máscara à parte; o que muda é a força (30%, 45% e 55% da luz direta) e o degrau da beira.
+
 Em todos os perfis a sombra tem **beira recortada em blocos**, na grade da superfície, com um degrau intermediário no Alto e dois no Ultra: nada de mancha desfocada. A textura da máscara, se houver, entra no orçamento dos efeitos: a das ilhas está cheia (2.047,5 de 2.048 KiB), e a da água se enche com a camada da esteira.
 
 As sombras das nuvens modulam apenas a luz direta do astro (preservando a luz ambiente e as luminárias) e somem suavemente à noite ou quando a tempestade já encobriu o sol.
@@ -259,6 +262,7 @@ Em **todos os perfis gráficos**, a distância de renderização é reduzida e a
 - **Corte de renderização**: `VIEW_RANGE.far`, a saia do oceano (`ocean-grid.ts`), `FARTHEST` (`islands/sight.ts`) e a distância de carga/desenho das formas distantes das ilhas são reduzidos em conjunto com o novo `fogEnd`, economizando vértices e draw calls em todos os perfis.
 - **Monte Trovão (marco do mapa)**: único relevo visto além da névoa. Mantém véu próprio (`atmosphere/landmark.ts`), com silhueta muito fraca de dia e o clarão da cratera à noite, para orientar.
 - **Tempestades**: só o alto da nuvem passa da bruma, a até **2,5 km do centro** (1,5 km da beira), já desbotado, com a base sumida na névoa. É o aviso para desviar; mais longe, não aparece. `wallsInSight` passa a usar esse limite, e não `fogEnd`.
+- **Na borda do mapa**: a mais de 4.800 m do centro, em dois trechos sem ilha, a mais próxima chega a 1.140 m, um pouco além do piso.
 - **Navios**: o casco some com a névoa, entre 1.200 e 1.600 m de dia, em vez de 1.800 a 2.400 m (`hullSight`). À noite, nada muda.
 - **Luzes de construções à noite além de 2 km**:
   - Construções com lâmpadas acesas (postos avançados e marcos iluminados) atravessam a névoa à noite como pontos de luz visíveis além dos 2 km (**≈ 2.400 m** em tempo limpo, reduzido na Tempestade), mesmo com a ilha já escondida.

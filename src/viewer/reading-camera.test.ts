@@ -5,7 +5,7 @@ import { IDLE_OPERATOR } from '../controls/operator';
 import { DRAG_LOOK_SPEED, lookFromDrag, NO_ACTIONS, NO_CHOICE, NO_MOVE } from '../input/actions';
 import { MAP_HALF } from '../world/map';
 import { FIRST_PERSON_FOV } from './first-person';
-import { CHART_SIZE } from './chart-view';
+import { CHART_SIZE } from '../controls/chart';
 import { READING_TIME, ReadingCamera } from './reading-camera';
 
 const TABLE = new Vector3(0, 1.3, 5);

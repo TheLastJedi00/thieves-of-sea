@@ -154,10 +154,10 @@ export const ISLAND_DATA_BYTES = {
   sheets: 5 * (257 ** 2 * 2 + 129 ** 2),
   /** 24 formas de 33 × 33 e 48 de 17 × 17, com um solo a cada dois nós, em fila numa textura de 256 de largura. */
   distant: 256 * (2 * Math.ceil((24 * 33 ** 2 + 48 * 17 ** 2) / 256) + Math.ceil((24 * 17 ** 2 + 48 * 9 ** 2) / 256)),
-  /** Janela da costa: profundidade em 16 bits e distância em 128 × 128 de 8 bits. */
-  shore: 256 ** 2 * 2 + 128 ** 2,
+  /** Janela da costa: profundidade em 16 bits, distância em 128 × 128 e abrigo em 64 × 64, de 8 bits. */
+  shore: 256 ** 2 * 2 + 128 ** 2 + 64 ** 2,
   /** Vértices dos modelos instanciados. */
-  models: 64 * 1024,
+  models: 60 * 1024,
 } as const;
 
 /** Teto das texturas comuns e de dados. As camadas de cada região têm o próprio, de 768 KiB. */

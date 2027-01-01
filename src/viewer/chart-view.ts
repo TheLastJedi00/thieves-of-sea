@@ -1,6 +1,6 @@
 import { Color, DataArrayTexture, Mesh, SRGBColorSpace, Vector4, type BufferAttribute, type MeshLambertMaterial, type Vector3 } from 'three';
 import { ACTIVE_STORMS, type Storm } from '../climate/storms';
-import { CHART, inChart, metersPerPixel, shipOnChart, snapView, toChart, type ChartView as View } from '../controls/chart';
+import { CHART, CHART_SIZE, inChart, metersPerPixel, shipOnChart, snapView, toChart, type ChartView as View } from '../controls/chart';
 import { MAX_MARKERS } from '../controls/chart-markers';
 import { viewOf, type Chart } from '../controls/chart-table';
 import { MeshBuilder, SURFACE_AO_ATTRIBUTE, SURFACE_ZONES_ATTRIBUTE, v3, type UV } from '../core/mesh-builder';
@@ -10,8 +10,9 @@ import { BAND, CHART_TEXTURE, createChartPixels, drawChart, ROSE, SPRITES, type 
 import { createSurfaceMaterial, type LampUniforms } from '../textures/surface-material';
 import { LAYER_SIZE, TEXELS_PER_METER } from '../textures/surfaces';
 
-/** O pergaminho sobre o tampo de 1 × 0,75 m, em metros: sobra uma beira de madeira. */
-export const CHART_SIZE = { x: 0.94, z: (0.94 * CHART.height) / CHART.width } as const;
+/** O desenho das ilhas, adiantado uma por quadro. */
+export { prepareChart } from '../textures/chart-art';
+
 const PIXEL = CHART_SIZE.x / CHART.width;
 /** Alturas sobre o tampo: o papel, os marcadores e o navio. */
 const LIFT = { map: 0.003, marker: 0.004, ship: 0.005 } as const;
@@ -175,6 +176,11 @@ export class ChartView extends Mesh {
     const { w, h } = SPRITES.marker;
     this.put(2 + MAX_MARKERS, { ...SPRITES.marker, w: w * GOAL_SCALE, h: h * GOAL_SCALE }, goal && toChart(view, goal.x, goal.z), LIFT.marker);
     this.geometry.getAttribute('position').needsUpdate = true;
+  }
+
+  /** Memória de GPU do desenho. */
+  get bytes(): number {
+    return this.pixels.byteLength;
   }
 
   dispose(): void {

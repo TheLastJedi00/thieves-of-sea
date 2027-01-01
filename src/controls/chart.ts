@@ -14,6 +14,9 @@ export const CHART = { width: 256, height: 192 } as const;
 export const ZOOMS = [1, 2, 4, 8] as const;
 export type Zoom = (typeof ZOOMS)[number];
 
+/** O pergaminho sobre o tampo de 1 × 0,75 m, em metros: sobra uma beira de madeira. */
+export const CHART_SIZE = { x: 0.94, z: (0.94 * CHART.height) / CHART.width } as const;
+
 /** O que o mapa mostra. O centro é o ponto na mira. Serializável. */
 export interface ChartView {
   readonly x: number;

@@ -75,6 +75,19 @@ function cellWalls(rng: Rng, size: number, cells: number): Field {
 }
 
 /**
+ * Água revolvida da esteira: riscos curtos e tortos, uns atravessados nos outros. A altura também é um limiar: com pouca
+ * espuma, só as lascas das cristas; com muita, manchas.
+ */
+export function drawWake(art: PixelArt, rng: Rng): void {
+  const { size } = art;
+  const [dx, dy] = [organicField(rng, size, 20, 20), organicField(rng, size, 20, 20)];
+  const long = warp(organicField(rng, size, 32, 9), dx, dy, 9);
+  const cross = warp(organicField(rng, size, 10, 26), dy, dx, 7);
+  const fleck = organicField(rng, size, 5, 5);
+  art.height.set(rankNormalize(paintHeights(art, (x, y) => 0.6 * long(x, y) + 0.45 * cross(x, y) + 0.3 * fleck(x, y))));
+}
+
+/**
  * Espuma: renda de paredes de bolha, grandes e pequenas, mais cheia em algumas manchas. A
  * altura é o **limiar** com que cada pixel aparece: com pouca espuma, só os cordões; com
  * muita, os vãos se fecham.

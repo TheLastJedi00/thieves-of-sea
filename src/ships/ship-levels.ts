@@ -1,5 +1,6 @@
 import { Mesh, Vector2, type Group, type Material, type Object3D, type Texture } from 'three';
 import { ditherMaterial, type LampUniforms } from '../textures/surface-material';
+import type { WetUniforms } from '../textures/wet-surface';
 import { buildShip, type ShipUserData } from './build-ship';
 import { createOutlineMaterial } from './ship-materials';
 import { SHIP_LEVELS, type ShipLevel } from './ship-level';
@@ -22,10 +23,10 @@ export class ShipLevels {
   private readonly ranges: Readonly<Record<ShipLevel, { readonly value: Vector2 }>> = { full: { value: new Vector2(0, 1) }, mid: { value: new Vector2(0, 1) }, far: { value: new Vector2(0, 1) } };
   private readonly objects: Readonly<Record<ShipLevel, readonly Object3D[]>>;
 
-  constructor(config: ShipConfig, full: readonly (Object3D & { material: Material | Material[] })[], poses: Texture, lamps: LampUniforms) {
+  constructor(config: ShipConfig, full: readonly (Object3D & { material: Material | Material[] })[], poses: Texture, lamps: LampUniforms, wet: WetUniforms) {
     for (const { material } of full) ditherMaterial(material as Material, this.ranges.full);
     this.outlines = (['mid', 'far'] as const).map((level) => {
-      const mesh = new Mesh(outlineOf(config, level), createOutlineMaterial(poses, lamps, this.ranges[level]));
+      const mesh = new Mesh(outlineOf(config, level), createOutlineMaterial(poses, lamps, wet, this.ranges[level]));
       mesh.name = level;
       mesh.visible = false;
       return mesh;
@@ -64,6 +65,6 @@ export function buildForeignShip(config: ShipConfig): Group {
   const data = ship.userData as ShipUserData;
   const { poses, lamps } = data.parts;
   const whole = ['hull', 'sails', 'rigging', 'glass', 'moving'].map((name) => ship.getObjectByName(name) as Mesh);
-  data.levels = new ShipLevels(config, whole, poses.texture, lamps.uniforms);
+  data.levels = new ShipLevels(config, whole, poses.texture, lamps.uniforms, data.wet);
   return ship.add(...data.levels.outlines);
 }

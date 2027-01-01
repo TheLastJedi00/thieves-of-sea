@@ -72,17 +72,23 @@ describe('os postos na cena', () => {
     }
   });
 
-  it('os lampiões acendem à noite, cabem no material e se veem até 800 m', () => {
+  it('os lampiões acendem à noite, cabem no material e se veem até 2.400 m, mesmo sem a malha do posto', () => {
     const outposts = new Outposts();
     const at = (away: number, night: number): number => {
       outposts.arrive();
       frame(outposts, 'porto-cinabrio', away, { night });
-      return Math.max(0, ...outposts.beacons.map(({ sight }) => sight!));
+      const home = ISLANDS.find(({ id }) => id === 'porto-cinabrio')!;
+      return Math.max(0, ...outposts.beacons.filter(({ x, z }) => Math.hypot(x - home.x, z - home.z) < 600).map(({ sight }) => sight!));
     };
     expect(at(100, 0)).toBe(0);
     expect(at(100, 1)).toBeGreaterThan(0.9);
-    expect(at(600, 1)).toBeGreaterThan(0.1);
-    expect(at(880, 1)).toBe(0);
+    expect(at(1300, 1)).toBeGreaterThan(0.5);
+    expect(at(2200, 1)).toBeGreaterThan(0.01);
+    expect(shown(outposts)).toHaveLength(0);
+    expect(at(2500, 1)).toBe(0);
+    // De longe, cada posto é uma luz só.
+    at(1300, 1);
+    expect(outposts.beacons.length).toBeLessThanOrEqual(3);
     expect(outposts.lamps.length).toBeLessThanOrEqual(MAX_OUTPOST_LAMPS);
     // Quatro vulcões e o farol dividem os lugares com eles.
     expect(outposts.lamps.length + 5).toBeLessThanOrEqual(MAX_BEACONS);
