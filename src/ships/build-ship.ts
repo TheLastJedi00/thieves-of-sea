@@ -1,3 +1,4 @@
+import { createWetUniforms, type WetUniforms } from '../textures/wet-surface';
 import { Group, LineSegments, Mesh } from 'three';
 import type { HullSolid } from '../player/hull-body';
 import type { ShipNav, Vec3 } from '../player/nav';
@@ -61,6 +62,8 @@ export interface ShipData {
 export interface ShipUserData extends ShipData {
   /** Portas, velas, timão, cabrestante e âncora. */
   parts: ShipParts;
+  /** Quanto cada parte de fora está molhada. */
+  wet: WetUniforms;
   /** O que se desenha dele conforme a distância. Só nos de `buildForeignShip`. */
   levels: ShipLevels | null;
 }
@@ -81,8 +84,9 @@ export interface ShipUserData extends ShipData {
 export function buildShip(config: ShipConfig): Group {
   const { shape, layout, partNames, data, geometries, shafts, anchors: spots } = shipModel(config);
   const poses = new PartPoses(partNames);
+  const wet = createWetUniforms(data.length, data.beam, shape.mainDeckY(0.5));
   const parts = new ShipParts(config, shape, layout, poses);
-  const materials = createShipMaterials(poses.texture, parts.lamps.uniforms);
+  const materials = createShipMaterials(poses.texture, parts.lamps.uniforms, wet);
 
   const hull = new Mesh(geometries.hull, materials.hull);
   hull.name = 'hull';
@@ -113,6 +117,6 @@ export function buildShip(config: ShipConfig): Group {
   const ship = new Group();
   ship.name = config.id;
   ship.add(hull, sails, rigging, glass, moving, buildShafts(shafts), anchors);
-  ship.userData = { ...data, parts, levels: null } satisfies ShipUserData;
+  ship.userData = { ...data, parts, wet, levels: null } satisfies ShipUserData;
   return ship;
 }
