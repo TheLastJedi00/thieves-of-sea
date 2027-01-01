@@ -11,9 +11,9 @@ import { outpostAt, type LampSpot, type Outpost } from '../../outposts/outposts'
 import { windStrength } from '../../sea/wind';
 import type { SeaMix } from '../../sea/waves';
 import { OutpostTextures } from '../../textures/outpost-surfaces';
-import { getSurfaceTextures, repaint } from '../../textures/surface-textures';
+import { getSurfaceTextures } from '../../textures/surface-textures';
 import { LAYER_SIZE } from '../../textures/surfaces';
-import { WARES } from '../../textures/wares-art';
+import { paintWares } from '../../textures/wares-art';
 import type { Stage } from '../../viewer/stage';
 import { ISLANDS, type Island } from '../../world/islands';
 import { LAND, type Land } from '../../world/land';
@@ -102,7 +102,7 @@ export class Outposts extends Group {
       return { island, x, z };
     });
     this.queue.add('art', this.textures.draw(), -1, () => {
-      repaint(WARES);
+      paintWares();
       this.painted = true;
     });
   }

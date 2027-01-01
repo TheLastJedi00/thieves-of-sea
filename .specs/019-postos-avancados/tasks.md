@@ -176,6 +176,22 @@ Decisões:
 
 Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atrasado (60%) nos três navios; os sete suprimentos comprados e usados; aparência e roupa vistas por outra tripulação; venda com a rede cortada antes do pedido e com a resposta perdida, paga uma vez só; venda sob uma bomba; painel por toque em retrato (60% da altura) e paisagem (45% da largura); conta anônima ligada ao Google. O naufrágio com estoque comprado está em `shipwreck.test.ts`.
 
+### Fase 9: achados e pistas (concluída)
+
+- **`src/economy/loot.ts`** diz o que há em cada ponto (`foundAt`), e **`treasure.ts`**, onde está cada baú e o que diz o mapa dele.
+- **Enigma em duas direções**, e não num rumo só: "a sudeste" erraria até 23 m.
+- **Modelos** (`ships/treasure-models.ts`): dez objetos de até 150 triângulos, pá e mapa de até 120. As silhuetas são comparadas aos pares por teste. Os recortes (`textures/treasure-cuts.ts`) ocupam o lugar reservado na camada `wares`, que fica cheia.
+
+### Fase 10: salvados e saque (concluída)
+
+- **Pegar são duas transações**: `m/{m}/x/{ponto}` decide quem ficou, e só então o volume nasce em `g`, nas mãos dessa pessoa ou na água, se estava no fundo. A regra liga os dois pelo campo `x` do volume. Se a conexão cai no meio, o achado se perde, e nunca há dois.
+- **`SalvageDesk`** (`cargo/salvage.ts`) junta à carga o que ainda ninguém pegou: mãos, avisos e desenho não mudaram.
+- **Folga de 10 min** depois do fim do ciclo: o objeto não some diante de quem está ao lado, e a API ainda o compra. Mais velho que isso, a regra recusa: sem ela, dava para recolher um por um os ciclos passados.
+- **Ponto já pego no ciclo seguinte**: o nó só guarda o último. O objeto anterior ainda se vende, e recebe quem já estava na tripulação antes do tempo da viagem.
+- **Sozinho não há achados**: ninguém os compraria.
+- A venda de caixote alheio já tinha saído na Entrega B.
+- Em rede, nos emuladores, com dois navegadores apertando `E` juntos em praia, gruta, ruína, naufrágio, marco e mar: um só ficou com cada objeto. A venda cedo demais foi recusada, e a seguinte, paga.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

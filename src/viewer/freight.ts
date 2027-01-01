@@ -13,6 +13,7 @@ import type { WaterAt } from '../player/water';
 import { lampAt } from '../ships/lamp-at';
 import { terrainAt } from '../world/land';
 import { landSpace } from '../world/land-space';
+import { paintWares } from '../textures/wares-art';
 import { carriedPose, restingPose, type Carrier } from './cargo-poses';
 import { CargoView, type Load } from './cargo-view';
 import type { Deck, Seafarer } from './seafarer';
@@ -61,8 +62,9 @@ export class Freight {
     scene.add(this.view);
   }
 
-  /** O material pronto antes do primeiro volume, sem travar o quadro. */
+  /** O material e as cores prontos antes do primeiro volume, sem travar o quadro. */
   prepare(renderer: WebGLRenderer, camera: PerspectiveCamera): Promise<unknown> {
+    paintWares();
     this.view.visible = true;
     const ready = renderer.compileAsync(this.view, camera, this.scene);
     this.view.visible = false;
