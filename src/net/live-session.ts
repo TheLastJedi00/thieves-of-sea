@@ -14,6 +14,7 @@ import { lighthouseLit, type LitAt } from '../world/lighthouse';
 import { quadrantAt } from '../world/map';
 import { Captain, idealsOf } from './captain';
 import { isSunk, waterAt } from '../damage/damage';
+import { CargoKeeper } from './cargo-keeper';
 import { ClockSync } from './clock-sync';
 import type { Json } from './codec';
 import { isDropped } from './crew-hands';
@@ -140,6 +141,7 @@ class LiveSession implements Session {
   private readonly captain: Captain;
   private readonly own: ShipLink;
   private readonly keeper: DamageKeeper;
+  readonly cargo: CargoKeeper;
   /** Tábuas deste jogador que o navio já deu por pregadas, e as que ele ainda não entregou. */
   private nails = 0;
   private owed = 0;
@@ -208,6 +210,14 @@ class LiveSession implements Session {
       const other = this.links.get(Number(id) as ShipSlot);
       return other ? { plan: other.model.profile.plan, damage: other.hurt } : null;
     });
+    this.cargo = new CargoKeeper(this.wire, transport, nodes, {
+      seat: this.seat,
+      slot: this.slot,
+      spots: modelOf(berth.ship).spots,
+      online: () => this.online,
+      responsible: () => this.responsible,
+      present: () => new Set(this.presences.value?.keys()),
+    });
     this.item = resumed.item;
     this.desk = new GearDesk(transport, nodes, this.slot, this.seat, modelOf(berth.ship).stores, alone ? options.fireOutAt : () => this.own.flooded?.fireOutAt ?? Infinity);
     this.lease = new LeaseKeeper(transport, nodes.lease(this.slot), this.seat, () => this.clock.serverNow);
@@ -241,16 +251,14 @@ class LiveSession implements Session {
     await this.join();
     // Sozinho, a hora é a do aparelho.
     if (!this.alone) await this.clock.start();
-    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands];
+    const topics: readonly Topic<any>[] = [this.presences, this.players, this.beacon, ...this.berths, this.ownHands, ...(this.alone ? [] : [this.cargo.topic])];
     for (const topic of topics) topic.listen(true);
     await Promise.all(topics.map((it) => it.ready));
     await Promise.all([...[...this.links.values(), ...this.crew.values()].map((it) => it.ready()), ...[...this.exits.values()].map((it) => it.ready)]);
     this.stops.push(this.transport.onStatus((status) => this.hearLink(status === 'online')));
     if (this.transport.status !== 'online') this.hearLink(false);
     // As contas com o navio seguem de onde estavam: podem ser as de quem teve este lugar antes.
-    const { buckets, planks } = this.keeper.tallyOf(this.seat);
-    this.hands = { ...IDLE_HANDS, buckets };
-    this.nails = planks;
+    this.nails = this.keeper.tallyOf(this.seat).planks;
     // Quem lê antes do primeiro quadro já vê o que há.
     this.t = this.wire.now();
     if (!this.alone) this.checkVacancies();
@@ -520,7 +528,7 @@ class LiveSession implements Session {
     this.lease.close();
     for (const link of [...this.links.values(), ...this.crew.values()]) link.close();
     for (const exit of this.exits.values()) exit.listen(false);
-    for (const topic of [this.presences, this.players, this.beacon, this.ownHands, ...this.berths]) topic.listen(false);
+    for (const topic of [this.presences, this.players, this.beacon, this.ownHands, this.cargo.topic, ...this.berths]) topic.listen(false);
     this.transport.close();
     this.emit({ kind: 'status', status: 'ended' });
     this.emit({ kind: 'ended', reason });
@@ -671,14 +679,19 @@ class LiveSession implements Session {
       const { hurt: damage, model: { hull } } = this.own;
       if (!damage || isSunk(damage, hull, t)) return 0;
       // O que já se tirou e ainda não se descontou não se tira de novo.
-      const waiting = this.hands.buckets - this.keeper.tallyOf(this.seat).buckets;
+      const waiting = this.buckets - this.keeper.tallyOf(this.seat).buckets;
       const water = Math.floor(Math.min(waterAt(damage, hull, t) - waiting, 1) * 1000) / 1000;
       if (water <= 0) return 0;
-      this.setHands({ ...this.hands, buckets: inBuckets(this.hands.buckets + water) });
+      this.setHands({ ...this.hands, buckets: inBuckets(this.buckets + water) });
       return water;
     },
-    pourBack: (water) => this.setHands({ ...this.hands, buckets: inBuckets(this.hands.buckets - water) }),
+    pourBack: (water) => this.setHands({ ...this.hands, buckets: inBuckets(this.buckets - water) }),
   };
+
+  /** O saldo de baldes deste jogador. Até o primeiro balde, o que o navio já contou. */
+  private get buckets(): number {
+    return this.hands.buckets ?? this.keeper.tallyOf(this.seat).buckets;
+  }
 
   private setHands(hands: Hands): void {
     this.touch();
@@ -752,7 +765,7 @@ class LiveSession implements Session {
     if (!this.online || this.alone) return;
     const changes: Record<string, Json> = {};
     this.mend();
-    this.tell(changes, nodes.hands(seat), this.hands.work || this.hands.dropAnchor || this.hands.buckets ? this.hands : null);
+    this.tell(changes, nodes.hands(seat), this.hands.work || this.hands.dropAnchor || this.hands.buckets !== null ? this.hands : null);
     this.tell(changes, nodes.item(seat), this.giving ? null : self.item);
     this.tell(changes, nodes.vitals(seat), reportVitals(self.vitals, self.killedBy));
     const here: Whereabouts = self.ship ?? quadrantAt(self.body.x, self.body.z);

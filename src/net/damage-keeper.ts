@@ -129,10 +129,10 @@ export class DamageKeeper {
     // O saldo de baldes de cada um, menos o que já se descontou.
     for (const { seat, hands } of crew) {
       const counted = tally[seat] ?? NO_TALLY;
-      const taken = hands ? inBuckets(hands.buckets - counted.buckets) : 0;
+      const taken = hands && hands.buckets !== null ? inBuckets(hands.buckets - counted.buckets) : 0;
       if (taken === 0) continue;
       damage = taken > 0 ? bail(damage, hull, taken, t) : pourBack(damage, hull, -taken, t);
-      tally[seat] = { ...counted, buckets: inBuckets(hands!.buckets) };
+      tally[seat] = { ...counted, buckets: inBuckets(hands!.buckets!) };
     }
 
     damage = this.suffer(damage);

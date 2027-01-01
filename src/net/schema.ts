@@ -106,16 +106,16 @@ export interface Hands {
   /** Mandou soltar a âncora: fica até ela descer, para a ordem não se perder na troca de responsável. */
   readonly dropAnchor: boolean;
   /** Saldo dos baldes que já tirou do porão, menos os que devolveu: o responsável desconta a diferença. */
-  readonly buckets: number;
+  readonly buckets: number | null;
 }
-export const IDLE_HANDS: Hands = { work: null, dropAnchor: false, buckets: 0 };
+export const IDLE_HANDS: Hands = { work: null, dropAnchor: false, buckets: null };
 /** Baldes, em milésimos: as duas pontas da conta se comparam sem sobra. */
 const buckets = num(-1e6, 1e6, 3);
 const hand: Codec<Hand> = as(tuple(oneOf(HAND_POSTS), int(0, MAX_INDEX), oneOf([1, -1])), ([post, index, dir]) => ({ post, index, dir }), ({ post, index, dir }) => [post, index, dir] as const);
 const hands: Codec<Hands> = as(
   fields({ w: nullable(hand), a: nullable(bool), n: nullable(buckets) }),
-  ({ w, a, n }) => ({ work: w, dropAnchor: a ?? false, buckets: n ?? 0 }),
-  ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets || null }),
+  ({ w, a, n }) => ({ work: w, dropAnchor: a ?? false, buckets: n }),
+  ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets }),
 );
 
 export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];

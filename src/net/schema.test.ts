@@ -59,7 +59,7 @@ const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: read
   ['navio', m.ship(0), [{ ship: 'brigantine', crew: 'abcdefghijkl', harbor: 'porto-do-meio' }]],
   ['saída', m.leftAt(0), [SERVER]],
   ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
-  ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }, { work: null, dropAnchor: false, buckets: -0.125 }]],
+  ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }, { work: null, dropAnchor: false, buckets: -0.125 }]],
   ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }]],
   ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
   ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],

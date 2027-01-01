@@ -9,6 +9,8 @@ import type { GearOrder, GearReply } from '../items/orders';
 import type { Body } from '../player/frames';
 import type { Vitals } from '../player/vitals';
 import type { LitAt } from '../world/lighthouse';
+import type { CargoDesk } from '../cargo/desk';
+import type { CargoKeeper } from './cargo-keeper';
 import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
 import type { Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
@@ -143,6 +145,8 @@ export interface Session {
   toggleMarker(view: NonNullable<Chart['view']>): Promise<'placed' | 'removed' | 'full' | 'lost'>;
   /** O dano do próprio navio. Sozinho, ele fica fora da sessão, e isto não faz nada. */
   readonly damage: DamageOffice;
+  /** A carga do mapa. */
+  readonly cargo: CargoDesk & Pick<CargoKeeper, 'tend'>;
   /** Publica um arremesso e devolve o que todos vão ver, com a identidade: é esse que voa aqui. */
   throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport };
   /** Falso se já estava aceso. */

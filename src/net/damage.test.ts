@@ -5,8 +5,9 @@ import { Fleet, modelOf, nodes, OPEN, type Plan, type Sailor } from './test-flee
 import { shotKey } from '../damage/sources';
 import type { Blow } from '../damage/damage';
 import { waterAt } from '../damage/damage';
-import type { MemoryTransport } from './memory-transport';
-import { seaTime } from './schema';
+import type { MemoryTransport, Network } from './memory-transport';
+import type { Cargo } from '../cargo/cargo';
+import { seaTime, type Hand } from './schema';
 
 /** Dano, reparo e naufrágio entre jogadores, no transporte em memória. */
 
@@ -141,5 +142,201 @@ describe('dano pelo responsável', () => {
     mate.item = { kind: 'bomb', litAt: mate.t };
     await fleet.run(1000);
     expect(officially(fleet)!.truceUntil).toBeNull();
+  });
+});
+
+/** O navio do primeiro, com furos nestas vagas, já na tela de todos. */
+const leaking = async (crew: number, slots: readonly number[], network: (seat: number) => Partial<Network> = () => ({ delay: 100, jitter: 40 })): Promise<Fleet> => {
+  const fleet = await new Fleet([{ ship: 'galleon', crew, place: OPEN }, { ship: 'sloop', crew: 1, place: { ...OPEN, x: OPEN.x + 60 } }]).open(network);
+  await fleet.run(1000);
+  const t = seaTime(fleet.server.now);
+  write(fleet, 0, { ...intact(modelOf('galleon').hull, t), water: { amount: 20, since: t }, holes: slots.map((slot) => ({ slot, source: 'ball', mend: atRest(0) })) });
+  await fleet.run(500);
+  return fleet;
+};
+const PLANK = { kind: 'plank' } as const;
+const nailing = (slot: number): Hand => ({ post: 'hole', index: slot, dir: 1 });
+/** As tábuas de cada um, como o jogo as tira da mão. */
+const drains = (fleet: Fleet, used: number[]) => (): boolean => {
+  for (const sailor of fleet.sailors) {
+    if (!sailor.session.damage.nailed(sailor.item?.kind === 'plank')) continue;
+    sailor.item = null;
+    sailor.session.work(null);
+    used.push(sailor.seat);
+  }
+  return false;
+};
+
+describe('a tripulação conserta', () => {
+  it('dois no mesmo furo: um trabalha e gasta a tábua, e o outro fica com a dele', { timeout: 60_000 }, async () => {
+    const fleet = await leaking(3, [0, 1]);
+    const [, b, c] = fleet.sailors;
+    for (const it of [b, c]) {
+      it.item = PLANK;
+      it.session.work(nailing(0));
+    }
+    const used: number[] = [];
+    await fleet.run(modelOf('galleon').hull.holeTime * 1000 + 3000, 50, drains(fleet, used));
+    expect(officially(fleet)).toMatchObject({ holes: [{ slot: 1 }], patched: [0] });
+    expect(used).toHaveLength(1);
+    expect([b, c].filter(({ item }) => item?.kind === 'plank')).toHaveLength(1);
+    // Quem ficou com ela prega o outro.
+    const left = [b, c].find(({ item }) => item)!;
+    left.session.work(nailing(1));
+    await fleet.run(modelOf('galleon').hull.holeTime * 1000 + 3000, 50, drains(fleet, used));
+    expect(officially(fleet)!.holes).toEqual([]);
+    expect(used).toHaveLength(2);
+  });
+
+  it('quem cai no meio deixa o serviço onde estava, e outro o termina no que falta', { timeout: 60_000 }, async () => {
+    const fleet = await leaking(3, [0]);
+    const [, b, c] = fleet.sailors;
+    const { holeTime } = modelOf('galleon').hull;
+    const used: number[] = [];
+    b.item = PLANK;
+    b.session.work(nailing(0));
+    await fleet.run((holeTime * 1000) / 2);
+    b.link.drop();
+    await fleet.run(5000);
+    const { mend } = officially(fleet)!.holes[0];
+    expect(mend.rate).toBe(0);
+    expect(mend.value).toBeGreaterThan(0.2);
+    expect(mend.value).toBeLessThan(0.8);
+    c.item = PLANK;
+    c.session.work(nailing(0));
+    const took = await fleet.run(holeTime * 1000, 50, () => drains(fleet, used)() || officially(fleet)!.holes.length === 0);
+    expect(took).toBeLessThan((1 - mend.value) * holeTime * 1000 + 800);
+    await fleet.run(500, 50, drains(fleet, used));
+    expect(used).toEqual([c.seat]);
+  });
+
+  it('o responsável cai com outro a pregar: o serviço segue, e a tábua sai uma vez', { timeout: 60_000 }, async () => {
+    const fleet = await leaking(3, [0]);
+    const first = leader(fleet);
+    const mate = fleet.sailors.find((it) => it !== first && it.slot === 0)!;
+    const used: number[] = [];
+    mate.item = PLANK;
+    mate.session.work(nailing(0));
+    await fleet.run(1000, 50, drains(fleet, used));
+    first.link.drop();
+    await fleet.run(20_000, 50, drains(fleet, used));
+    expect(officially(fleet)!.holes).toEqual([]);
+    expect(used).toEqual([mate.seat]);
+    expect(officially(fleet, 0)!.patched).toEqual([0]);
+  });
+
+  it('baldes de dois ao mesmo tempo contam todos, também na troca de responsável e na volta de quem os encheu', { timeout: 120_000 }, async () => {
+    const fleet = await leaking(3, []);
+    const { hull } = modelOf('galleon');
+    const first = leader(fleet);
+    const [b, c] = fleet.sailors.filter((it) => it !== first && it.slot === 0);
+    const scoop = (sailor: Sailor): number => sailor.session.damage.dip(sailor.t);
+    expect([scoop(b), scoop(c)]).toEqual([1, 1]);
+    await fleet.run(1500);
+    const now = () => waterAt(officially(fleet)!, hull, seaTime(fleet.server.now));
+    expect(now()).toBe(18);
+    first.link.drop();
+    expect([scoop(b), scoop(c)]).toEqual([1, 1]);
+    b.session.damage.pourBack(1);
+    await fleet.run(16_000);
+    expect(now()).toBe(17);
+    c.session.close();
+    await fleet.wait(c.open({ delay: 60 }, 'volta'));
+    await fleet.run(2000);
+    expect(now()).toBe(17);
+    expect(scoop(c)).toBe(1);
+    await fleet.run(1500);
+    expect(now()).toBe(16);
+    // Um saldo que volta a zero também é dito.
+    for (let i = 0; i < 2; i++) b.session.damage.pourBack(1);
+    await fleet.run(1500);
+    expect(now()).toBe(18);
+  });
+
+  it('ninguém tira mais água do que há, nem antes de o responsável descontar', { timeout: 60_000 }, async () => {
+    const fleet = await leaking(3, [], () => ({ delay: 600 }));
+    const t = seaTime(fleet.server.now);
+    write(fleet, 0, { ...officially(fleet)!, water: { amount: 1.5, since: t } });
+    await fleet.run(1500);
+    const b = fleet.sailors.find((it) => !it.session.responsible && it.slot === 0)!;
+    expect([1, 2, 3].map(() => b.session.damage.dip(b.t))).toEqual([1, 0.5, 0]);
+  });
+
+  it('o inimigo a bordo não conserta, não esvazia nem grava o dano, mas leva a carga', { timeout: 60_000 }, async () => {
+    const fleet = await leaking(1, [0]);
+    const [, enemy] = fleet.sailors;
+    enemy.item = PLANK;
+    enemy.ship = 0;
+    enemy.body = { ...enemy.body, frame: 'ship-0' };
+    enemy.session.work(nailing(0));
+    expect(enemy.session.damage.dip(enemy.t)).toBe(0);
+    await fleet.run(8000);
+    expect(officially(fleet)!.holes).toHaveLength(1);
+    await expect(fleet.wait(enemy.link.write({ [nodes.damage(0).path]: nodes.damage(0).write({ damage: intact(modelOf('galleon').hull, enemy.t), tally: {} }) }))).rejects.toThrow();
+    put(fleet, { id: 'a', kind: 'chest', at: { in: 'ship', ship: 'ship-0', spot: 2 } });
+    await fleet.run(500);
+    expect(await fleet.wait(enemy.session.cargo.ask({ kind: 'take', id: 'a', player: enemy.session.cargo.me }))).toBe(true);
+    await fleet.run(500);
+    expect(cargoAt(fleet, 'a')).toEqual({ in: 'hands', player: String(enemy.seat) });
+  });
+});
+
+const put = (fleet: Fleet, ...list: readonly Cargo[]): void => list.forEach((cargo) => fleet.server.put({ [nodes.cargo(cargo.id).path]: nodes.cargo(cargo.id).write(cargo) }));
+const cargoAt = (fleet: Fleet, id: string) => nodes.cargo(id).read(fleet.server.peek(nodes.cargo(id).path))?.at ?? null;
+const stowed = (id: string, spot: number, ship = 0): Cargo => ({ id, kind: 'chest', at: { in: 'ship', ship: `ship-${ship}`, spot } });
+const tends = (fleet: Fleet) => (): boolean => {
+  for (const { session, link } of fleet.sailors) if (link.status === 'online') session.cargo.tend(({ x, z }) => ({ in: 'water', x, z, depth: 0, since: seaTime(fleet.server.now) }));
+  return false;
+};
+
+describe('a carga entre várias pessoas', () => {
+  const pair = (network: (seat: number) => Partial<Network> = () => ({ delay: 120, jitter: 60 })) => new Fleet([{ ship: 'sloop', crew: 2, place: OPEN }, { ship: 'sloop', crew: 1, place: { ...OPEN, x: OPEN.x + 40 } }]).open(network);
+
+  it('três pegam o mesmo volume: um só o leva, e todos o veem com ele', { timeout: 60_000 }, async () => {
+    const fleet = await pair((seat) => ({ delay: 80 + 60 * seat, jitter: 60 }));
+    put(fleet, stowed('a', 0), stowed('b', 1));
+    await fleet.run(1000);
+    const replies = await fleet.wait(Promise.all(fleet.sailors.map(({ session }) => session.cargo.ask({ kind: 'take', id: 'a', player: session.cargo.me }))));
+    expect(replies.filter(Boolean)).toHaveLength(1);
+    await fleet.run(1000);
+    const winner = { in: 'hands', player: String(fleet.sailors[replies.indexOf(true)].seat) };
+    for (const { session } of fleet.sailors) expect(session.cargo.all.find(({ id }) => id === 'a')?.at).toEqual(winner);
+    // Com as mãos cheias, ele não leva outro.
+    const { session } = fleet.sailors[replies.indexOf(true)];
+    expect(await fleet.wait(session.cargo.ask({ kind: 'take', id: 'b', player: session.cargo.me }))).toBe(false);
+  });
+
+  it('dois pousam no mesmo lugar ao mesmo tempo: um deles passa ao lugar livre', { timeout: 60_000 }, async () => {
+    const fleet = await pair();
+    const [a, b] = fleet.sailors;
+    put(fleet, { id: 'a', kind: 'chest', at: { in: 'hands', player: '0' } }, { id: 'b', kind: 'chest', at: { in: 'hands', player: '1' } });
+    await fleet.run(1000);
+    await fleet.wait(Promise.all([a, b].map(({ session: { cargo } }) => cargo.ask({ kind: 'put', player: cargo.me, at: { in: 'ship', ship: 'ship-0', spot: 0 } }))));
+    await fleet.run(3000, 50, tends(fleet));
+    const spots = ['a', 'b'].map((id) => cargoAt(fleet, id));
+    expect(spots).toEqual([{ in: 'ship', ship: 'ship-0', spot: 0 }, { in: 'ship', ship: 'ship-0', spot: 1 }]);
+  });
+
+  it('quem cai da rede larga o que levava onde estava; quem só hesita, não', { timeout: 60_000 }, async () => {
+    const fleet = await pair();
+    const [, b] = fleet.sailors;
+    put(fleet, { id: 'a', kind: 'chest', at: { in: 'hands', player: '1' } });
+    await fleet.run(3000, 50, tends(fleet));
+    expect(cargoAt(fleet, 'a')).toEqual({ in: 'hands', player: '1' });
+    b.link.drop();
+    await fleet.run(8000, 50, tends(fleet));
+    expect(cargoAt(fleet, 'a')).toMatchObject({ in: 'water' });
+    b.link.restore();
+    await fleet.run(3000, 50, tends(fleet));
+    expect(b.session.cargo.all[0].at).toMatchObject({ in: 'water' });
+  });
+
+  it('o volume vencido some do banco, uma vez', { timeout: 60_000 }, async () => {
+    const fleet = await pair();
+    put(fleet, { id: 'a', kind: 'chest', at: { in: 'water', x: 1500, z: 1000, depth: 0, since: seaTime(fleet.server.now) - 600 } });
+    await fleet.run(500);
+    expect(fleet.sailors[0].session.cargo.all).toEqual([]);
+    await fleet.run(6000, 50, tends(fleet));
+    expect(cargoAt(fleet, 'a')).toBeNull();
   });
 });
