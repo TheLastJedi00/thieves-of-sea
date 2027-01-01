@@ -1,7 +1,7 @@
 import type { ShipSlot } from './position';
 import type { LookId } from '../economy/prices';
 import type { StockKind } from '../items/items';
-import type { ActiveContract, ShipId } from './schema';
+import type { ActiveContract, ActiveTreasure, ShipId } from './schema';
 
 /** O que o jogo e a API dizem um ao outro. Só tipos: quem chama e quem responde importam daqui. */
 
@@ -112,18 +112,12 @@ export interface CrewReply {
 export interface Keyed {
   readonly key: string;
 }
-/** Aceitar um contrato, diante da Feitoria de `post`. O mapa do tesouro será outro `kind`. */
-export interface MissionRequest extends Keyed {
-  readonly map: string;
-  readonly post: string;
-  readonly kind: 'contract';
-  /** O posto de destino de uma das ofertas. */
-  readonly to: string;
-}
-export interface MissionReply {
-  /** A mesma que a tripulação vê em `m/{m}/k/{n}`. */
-  readonly mission: ActiveContract & { readonly kind: 'contract' };
-}
+/** Aceitar um contrato, ou pegar um mapa do tesouro, diante da Feitoria de `post`. `to`: o destino de uma das ofertas. */
+export type MissionRequest = Keyed & { readonly map: string; readonly post: string } & ({ readonly kind: 'contract'; readonly to: string } | { readonly kind: 'map' });
+/** A missão, como a tripulação a vê em `m/{m}/k/{n}`. */
+export type ContractReply = { readonly mission: ActiveContract & { readonly kind: 'contract' } };
+export type TreasureReply = { readonly mission: ActiveTreasure & { readonly kind: 'map' } };
+export type MissionReply = ContractReply | TreasureReply;
 
 /** Vender o que se tem nas mãos, diante da Feitoria de `post`. O valor é a API que diz. */
 export interface SaleRequest extends Keyed {

@@ -90,8 +90,11 @@ describe('só a API escreve', () => {
 
   /** Dados no formato certo: o que barra é quem grava. */
   const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: now() + 900, crates: [1, 2] };
+  const treasure = { id: 'ABCdef123456', from: 'porto-do-meio', chest: 'chestCrown', island: 'papagaio-rei', dig: 1 } as const;
   const economy: [string, string, Json][] = [
-    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract })],
+    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract, map: treasure })],
+    ['o mapa do tesouro', m.treasure(OWN).path, m.treasure(OWN).write(treasure)],
+    ['o baú do mapa', `${m.treasure(OWN).path}/b`, 'chestCrown'],
     ['o contrato', m.contract(OWN).path, m.contract(OWN).write(contract)],
     ['o prazo do contrato', `${m.contract(OWN).path}/d`, now() + 9000],
     ['o valor do contrato', `${m.contract(OWN).path}/v`, 9000],

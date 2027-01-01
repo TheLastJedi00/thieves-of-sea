@@ -10,6 +10,7 @@ import type { Yard } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
 import { atRest, type Work } from '../controls/work';
 import { MEMORY, type BlowSource, type Hole, type MastDamage, type ShipDamage } from '../damage/damage';
+import type { Chest } from '../economy/treasure';
 import type { Stove } from '../items/galley';
 import { AMMO, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type Item, type Meat, type Plank, type StockKind } from '../items/items';
 import type { DamageCause } from '../player/damage';
@@ -416,14 +417,31 @@ export interface ActiveContract {
   /** Números dos caixotes que ainda não foram vendidos. */
   readonly crates: readonly number[];
 }
-/** As missões de um navio. O mapa do tesouro chega com a entrega C da 019. */
+/** O mapa do tesouro que uma tripulação pegou. Acaba com o baú desenterrado, também antes de a API o apagar. */
+export interface ActiveTreasure {
+  readonly id: string;
+  /** Id do posto que o deu: dele e da identidade saem o lugar e a pista (`economy/treasure.ts`). */
+  readonly from: string;
+  readonly chest: Chest;
+  /** Id da ilha, e a posição em `digSpotsOf`. */
+  readonly island: string;
+  readonly dig: number;
+}
+/** As missões de um navio. */
 export interface Quests {
   readonly contract: ActiveContract | null;
+  readonly map: ActiveTreasure | null;
 }
 const contract: Codec<ActiveContract> = as(
   fields({ i: text(MISSION_PATTERN), f: text(HARBOR_PATTERN), t: text(HARBOR_PATTERN), v: int(1, 1e5), d: time, l: list(int(1, 9), 9) }),
   ({ i, f, t, v, d, l }) => ({ id: i, from: f, to: t, value: v, dueAt: d, crates: l }),
   ({ id, from, to, value, dueAt, crates }) => ({ i: id, f: from, t: to, v: value, d: dueAt, l: crates }),
+);
+const CHESTS = ['chestPlain', 'chestIron', 'chestCrown'] as const satisfies readonly Chest[];
+const treasure: Codec<ActiveTreasure> = as(
+  fields({ i: text(MISSION_PATTERN), f: text(HARBOR_PATTERN), b: oneOf(CHESTS), l: text(HARBOR_PATTERN), c: int(0, MAX_INDEX) }),
+  ({ i, f, b, l, c }) => ({ id: i, from: f, chest: b, island: l, dig: c }),
+  ({ id, from, chest, island, dig }) => ({ i: id, f: from, b: chest, l: island, c: dig }),
 );
 
 /** Quem ficou com o que havia num ponto de achado, ou com um baú enterrado. */
@@ -553,9 +571,10 @@ export function mapNodes(id: string) {
     /** Toda a carga do mapa, para escutar. */
     cargoes: { path: at('g'), read: readCargoes },
 
-    /** As missões do navio, e o contrato dele. Só a API as escreve. */
-    quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract) })),
+    /** As missões do navio: o contrato e o mapa do tesouro dele. Só a API as escreve. */
+    quests: (n: ShipSlot) => node<Quests>(at('k', n), fields({ contract: nullable(contract), map: nullable(treasure) })),
     contract: (n: ShipSlot) => node(at('k', n, 'contract'), contract),
+    treasure: (n: ShipSlot) => node(at('k', n, 'map'), treasure),
 
     /** Quem ficou com um achado (`papagaio-rei.gruta.1`, `mar.3`) ou com um baú (`chestSpot`). */
     claim: (spot: string) => node(at('x', keyOf(spot)), claim),

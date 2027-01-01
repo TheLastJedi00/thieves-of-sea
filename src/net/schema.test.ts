@@ -161,8 +161,13 @@ describe('esquema', () => {
   it('o contrato do navio', () => {
     const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: NOW + 900, crates: [1, 2] };
     expect(trip(m.contract(1), contract)).toEqual(contract);
-    expect(trip(m.quests(1), { contract })).toEqual({ contract });
-    expect(m.quests(1).read(null)).toEqual({ contract: null });
+    const map = { id: 'ABCdef123456', from: 'porto-do-meio', chest: 'chestIron', island: 'papagaio-rei', dig: 3 } as const;
+    expect(trip(m.treasure(1), map)).toEqual(map);
+    expect(m.treasure(1).read({ ...(m.treasure(1).write(map) as object), b: 'crate' })).toBeNull();
+    expect(messageBytes(m.treasure(1).path, m.treasure(1).write(map))).toBeLessThanOrEqual(200);
+    expect(trip(m.quests(1), { contract, map })).toEqual({ contract, map });
+    expect(m.quests(1).read({ contract: m.contract(1).write(contract) })).toEqual({ contract, map: null });
+    expect(m.quests(1).read(null)).toEqual({ contract: null, map: null });
     expect(m.contract(1).path).toBe(`${m.quests(1).path}/contract`);
     expect(m.contract(1).read({ ...(m.contract(1).write(contract) as object), i: 'x' })).toBeNull();
     expect(messageBytes(m.contract(1).path, m.contract(1).write(contract))).toBeLessThanOrEqual(300);
