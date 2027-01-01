@@ -15,7 +15,9 @@ import { DESTINATION_GROUPS } from '../world/destinations';
 import type { Company } from '../controls/alongside';
 import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
-import type { Hud, Selector } from './hud';
+import { createSelector, type Selector } from '../ui/selector';
+import './dev-panel.css';
+import type { Hud } from './hud';
 import { OrbitCamera } from './orbit';
 import type { CargoLay } from './dev-cargo';
 import type { Approach, RivalOrder } from './dev-rival';
@@ -188,18 +190,19 @@ export class DevPanel {
     this.orbit = new OrbitCamera(stage.camera, stage.canvas);
     this.orbit.controls.enabled = false;
     this.free = new FreeCamera(stage.camera);
-    // No celular deitado a interface é uma grade.
-    hud.dev.style.gridColumn = '1 / -1';
-    this.camera = hud.createSelector(
+    // Em telas pequenas, o painel fica atrás deste botão, para não cobrir os controles.
+    const toggle = hud.createButton('hand', 'Painel de desenvolvimento', () => hud.root.classList.toggle('hud-open'));
+    toggle.classList.add('hud-toggle');
+    this.camera = createSelector(
       'Câmera',
       [...OUTSIDE, ...FIRST_PERSON_VIEWS.map(({ id, label }) => ({ id, label }))],
       (id) => this.look(id as OutsideView | FirstPersonView),
       hud.dev,
       'captain',
     );
-    hud.createSelector('Mar', [{ id: 'live', label: 'Da região' }, ...SEA_STATES.map(({ id, label }) => ({ id, label }))], (id) => hooks.changeSea(id as SeaChoice), hud.dev);
-    hud.createSelector('Hora', [{ id: 'clock', label: 'Do relógio' }, ...HOURS.map(({ id, label }) => ({ id, label }))], (id) => hooks.changeHour(id as HourChoice), hud.dev);
-    hud.createSelector(
+    createSelector('Mar', [{ id: 'live', label: 'Da região' }, ...SEA_STATES.map(({ id, label }) => ({ id, label }))], (id) => hooks.changeSea(id as SeaChoice), hud.dev);
+    createSelector('Hora', [{ id: 'clock', label: 'Do relógio' }, ...HOURS.map(({ id, label }) => ({ id, label }))], (id) => hooks.changeHour(id as HourChoice), hud.dev);
+    createSelector(
       'Avançar o relógio',
       [1, 10, 60].map((n) => ({ id: String(n), label: `+${n} min` })),
       (id) => id && hooks.advanceClock(Number(id)),
@@ -209,16 +212,16 @@ export class DevPanel {
     hud.dev.append(...hooks.wardrobe.lists());
     const network = new RoughNetwork();
     network.install(window);
-    hud.createSelector(
+    createSelector(
       'Rede',
       Object.entries(NETWORKS).map(([id, { label }]) => ({ id, label })),
       (id) => (network.weather = NETWORKS[id].weather),
       hud.dev,
       'fair',
     );
-    hud.createSelector('Conexão', [{ id: 'up', label: 'Conectado' }, { id: 'down', label: 'Queda' }], (id) => (network.down = id === 'down'), hud.dev, 'up');
-    hud.stats.setLine('traffic', () => trafficLine(hooks.traffic));
-    hud.createSelector(
+    createSelector('Conexão', [{ id: 'up', label: 'Conectado' }, { id: 'down', label: 'Queda' }], (id) => (network.down = id === 'down'), hud.dev, 'up');
+    hud.setLine('traffic', () => trafficLine(hooks.traffic));
+    createSelector(
       'Ajudantes',
       [0, 1, 2, 3].map((n) => ({ id: String(n), label: n === 0 ? 'Sozinho' : `+${n}` })),
       (id) => {
@@ -226,7 +229,7 @@ export class DevPanel {
       },
       hud.dev,
     );
-    hud.createSelector(
+    createSelector(
       'Gente simulada',
       [{ id: 'none', label: 'Ninguém' }, { id: 'crew', label: 'Tripulação' }, { id: 'near', label: 'Posturas a 5 m' }, { id: 'far', label: 'A 30 m' }, { id: 'full', label: '4 navios e 12 pessoas' }] satisfies { id: Cast; label: string }[],
       (id) => {
@@ -236,56 +239,56 @@ export class DevPanel {
       hud.dev,
       'none',
     );
-    hud.createSelector(
+    createSelector(
       'Avisos',
       [{ id: 'drown', label: 'Aviso: afogado' }, { id: 'lava', label: 'Aviso: lava' }, { id: 'ball', label: 'Aviso: derrubado' }] satisfies { id: DamageCause; label: string }[],
       (id) => id && hooks.fell(id as DamageCause),
       hud.dev,
       '',
     );
-    const other = hud.createSelector(
+    const other = createSelector(
       'Navio de teste',
       [{ id: '', label: 'Sem navio' }, ...[60, 250, 400, 1000, 2300].map((m) => ({ id: String(m), label: `${m} m` }))],
       (id) => hooks.testShip(id === '' ? null : Number(id)),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Rival',
       [{ id: '', label: 'Sem rival' }, { id: 'sloop', label: 'Rival: Chalupa' }, { id: 'brigantine', label: 'Rival: Bergantim' }, { id: 'galleon', label: 'Rival: Galeão' }],
       (id) => hooks.rival((id || null) as ShipId | null),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'De onde vem o rival',
       [{ id: 'side', label: 'No costado' }, { id: 'head', label: 'De proa' }, { id: 'graze', label: 'Raspando' }],
       (id) => hooks.approach(id as Approach),
       hud.dev,
       'side',
     );
-    hud.createSelector(
+    createSelector(
       'Conduzir o rival',
       ([['sail', 'velas abertas'], ['furl', 'velas recolhidas'], ['port', 'bombordo'], ['midships', 'leme ao meio'], ['starboard', 'estibordo'], ['anchor', 'fundear'], ['weigh', 'subir âncora']] as const).map(([id, label]) => ({ id, label: `Rival: ${label}` })),
       (id) => id && hooks.order(id as RivalOrder),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Luzes do navio de teste',
       [{ id: 'on', label: 'Luzes' }, { id: 'off', label: 'Apagado' }],
       (id) => hooks.testLights(id === 'on'),
       hud.dev,
       'on',
     );
-    hud.createSelector(
+    createSelector(
       'Farol do Norte',
       [{ id: 'off', label: 'Farol apagado' }, { id: 'on', label: 'Acender farol' }],
       (id) => hooks.lightBeacon(id === 'on'),
       hud.dev,
       'off',
     );
-    hud.createSelector(
+    createSelector(
       'Níveis do terreno',
       [{ id: 'off', label: 'Terreno' }, { id: 'on', label: 'Níveis' }],
       (id) => hooks.showLevels(id === 'on'),
@@ -299,29 +302,29 @@ export class DevPanel {
         hooks.travel(to);
       }),
     );
-    hud.createSelector(
+    createSelector(
       'Jogador',
       [{ id: 'beside', label: 'Ao mar' }, { id: 'far', label: 'A 100 m' }, { id: 'beach', label: 'Praia' }, { id: 'pier', label: 'Cais do posto' }, { id: 'fire', label: 'Câmara do fogo' }],
       (id) => id && hooks.strand(id as 'beside' | 'far' | 'beach' | 'pier' | 'fire'),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Vida do jogador',
       [{ id: 'hurt', label: 'Ferir' }, { id: 'heal', label: 'Curar' }, { id: 'breathless', label: 'Sem fôlego' }],
       (id) => id && hooks.ail(id as 'hurt' | 'heal' | 'breathless'),
       hud.dev,
       '',
     );
-    hud.createSelector('Encalhar', [{ id: 'shoal', label: 'Navio a um raso' }], (id) => id && hooks.runAshore(), hud.dev, '');
-    hud.createSelector(
+    createSelector('Encalhar', [{ id: 'shoal', label: 'Navio a um raso' }], (id) => id && hooks.runAshore(), hud.dev, '');
+    createSelector(
       'Sondas do casco',
       [{ id: 'off', label: 'Casco' }, { id: 'on', label: 'Sondas' }],
       (id) => hooks.showProbes(id === 'on'),
       hud.dev,
       'off',
     );
-    hud.createSelector(
+    createSelector(
       'Itens',
       [{ id: 'restock', label: 'Repor baús e tábuas' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
       (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
@@ -330,21 +333,21 @@ export class DevPanel {
     );
     this.holes = createHoleList(hooks.flood);
     hud.dev.append(this.holes);
-    hud.createSelector(
+    createSelector(
       'Porão',
       [{ id: 'patch', label: 'Pregar furos' }, ...[0, 0.25, 0.5, 0.75, 1].map((level) => ({ id: String(level), label: level === 0 ? 'Secar porão' : level === 1 ? 'Encher porão' : `${level * 100}%` }))],
       (id) => id && hooks.flood(id === 'patch' ? id : Number(id)),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Carga',
       [{ id: 'hands', label: 'Caixote nas mãos' }, { id: 'ahead', label: 'Caixote à frente' }, { id: 'bottom', label: 'Caixote no fundo' }, { id: 'ship', label: 'Navio cheio' }, { id: 'many', label: '48 caixotes em volta' }] satisfies { id: CargoLay; label: string }[],
       (id) => id && hooks.stow(id as CargoLay),
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Mastros e timão',
       [
         { id: 'crack', label: 'Rachar mastros' },
@@ -361,7 +364,7 @@ export class DevPanel {
       hud.dev,
       '',
     );
-    hud.createSelector(
+    createSelector(
       'Disparar',
       [{ id: 'loaded', label: 'Disparar carregados' }, { id: 'volley', label: 'Salva' }, { id: 'other', label: 'Tiro do navio de teste' }],
       (id) => hooks.shoot(id as 'loaded' | 'volley' | 'other'),

@@ -1,0 +1,63 @@
+/* O menu de pausa usa a folha da entrada; aqui, só o que é dele. */
+.lobby-pause {
+  z-index: 2;
+  justify-items: center;
+  padding-left: calc(var(--safe-left) + 16px);
+  background: rgba(42, 29, 20, 0.5);
+}
+
+.lobby-pause .lobby-sheet {
+  width: min(460px, 100%);
+}
+
+.pause-head,
+.pause-parts,
+.pause-parts > div {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.lobby-pause button[aria-pressed='true'],
+.lobby-pause .selector button[aria-checked='true'] {
+  color: var(--parchment);
+  background: var(--accent);
+}
+
+.lobby-pause .selector button {
+  min-height: 44px;
+  padding: 4px 8px;
+}
+
+@media (min-width: 700px) {
+  .lobby-pause .lobby-sheet {
+    width: min(780px, 100%);
+  }
+
+  .pause-head {
+    align-items: center;
+  }
+
+  .pause-head,
+  .pause-parts {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 28px;
+  }
+}
+
+/* O convite à tela cheia pisca. */
+.pad.blink:not(.down) {
+  background: #dba63a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pad.blink:not(.down) {
+    animation: pad-blink 1.2s steps(2, jump-none) infinite;
+  }
+}
+
+@keyframes pad-blink {
+  to {
+    background: rgba(239, 226, 196, 0.4);
+  }
+}

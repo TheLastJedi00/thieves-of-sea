@@ -1,0 +1,24 @@
+.stats {
+  margin-top: auto;
+  pointer-events: none;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 10px;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.78);
+  border: 2px solid var(--ink);
+}
+
+.stats[hidden] {
+  display: none;
+}
+
+/* Em tela pequena, no alto, ao lado dos botões do canto: embaixo ficam os controles. */
+@media (max-width: 600px), (max-height: 480px) {
+  .stats {
+    margin: 0 0 0 58px;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+}

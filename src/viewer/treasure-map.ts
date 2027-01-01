@@ -67,10 +67,9 @@ export class TreasureMap {
   private needle: ((degrees: number) => void) | null = null;
   private heading = NaN;
   private shown = '';
-  private readonly stop = new AbortController();
 
   constructor(container: HTMLElement, events: MapEvents) {
-    const { root, stop: { signal } } = this;
+    const { root } = this;
     root.hidden = true;
     root.setAttribute('role', 'dialog');
     this.sheet = element('div', 'map-sheet', root);
@@ -80,10 +79,6 @@ export class TreasureMap {
     this.drop = this.button(foot, '1', 'Largar a pá', () => events.drop());
     this.button(foot, 'E', 'Fechar', () => events.close());
     container.append(root);
-    const closes = (): void => void (!root.hidden && events.close());
-    window.addEventListener('keydown', ({ key }) => key === 'Escape' && closes(), { signal });
-    // Com o ponteiro preso, o navegador guarda o Esc para si, e só o solta.
-    document.addEventListener('pointerlockchange', () => !document.pointerLockElement && closes(), { signal });
   }
 
   /** Só mexe na página quando algo muda. */
@@ -109,7 +104,6 @@ export class TreasureMap {
   }
 
   dispose(): void {
-    this.stop.abort();
     this.root.remove();
   }
 

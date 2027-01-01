@@ -40,7 +40,10 @@ import { freePlaceNear, SEABED } from './controls/grounding';
 import { Stranding } from './controls/stranding';
 import { readConfig } from './lobby/config';
 import { invitedTo } from './lobby/invite';
+import type { Entry } from './lobby';
 import type { GamePort } from './lobby/port';
+import { PauseMenu } from './menu/pause';
+import type { PauseSheet } from './menu/sheet';
 import type { ShipId } from './net/names';
 import type { ShipSlot } from './net/position';
 import type { Resumed, Session, SessionEvent, ShipState } from './net/session';
@@ -66,7 +69,6 @@ import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
 import { Dresser } from './viewer/dresser';
 import { Fleet } from './viewer/fleet';
-import { addFullscreenButton } from './viewer/fullscreen';
 import { Hud } from './viewer/hud';
 import { ItemView } from './viewer/item-view';
 import { InteractionHud } from './viewer/interaction-hud';
@@ -79,7 +81,7 @@ import { Volcanoes } from './viewer/volcanoes';
 import { QUALITY_CHOICES, QualityControl, type QualityChoice } from './viewer/quality-control';
 import { Showcase } from './viewer/showcase';
 import { liveSkies } from './viewer/skies';
-import { Stage } from './viewer/stage';
+import { RENDER_SCALES, Stage } from './viewer/stage';
 import { Submersion } from './viewer/submersion';
 import { createVessel, depthUnder, fighting, floatVessel, freshState, mooringOf, placeOf, poseVessel, sinksAt, splashing, toHelm, type Vessel } from './viewer/vessel';
 import { Rain } from './weather/rain';
@@ -89,6 +91,7 @@ import { terrainAt } from './world/land';
 import { START } from './world/start';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+const coarse = window.matchMedia('(pointer: coarse)').matches;
 const stage = new Stage(app);
 const hud = new Hud(app, stage);
 const showcase = new Showcase(stage, hud);
@@ -98,22 +101,48 @@ stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
 const vitalsHud = new VitalsHud(app);
 const interaction = new InteractionHud(app);
-addFullscreenButton(hud.corner);
 const touch = new TouchControls(stage.canvas, undefined, safeInsets);
-const input = new Input([new KeyboardMouse(stage.canvas), touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
+const keyboard = new KeyboardMouse(stage.canvas);
+const input = new Input([keyboard, touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
 input.enabled = true;
 app.append(touch.element);
+/** A câmera está fora dos olhos do jogador (`?dev`), e uma tela de entrada está na frente. */
+let [watched, entering] = [false, false];
+const handsOn = (): void => void (input.enabled = !watched && !entering && !pause.open);
+/** A entrada do jogo, quando ela existe. */
+let entry: Entry | null = null;
+let sheet: PauseSheet | null = null;
+const printSheet = once(() => import('./menu/sheet'));
+const pause = new PauseMenu({
+  now: () => performance.now(),
+  front: () => shops?.front ?? hunt?.front ?? null,
+  changed: (open, grab) => {
+    handsOn();
+    sheet?.dispose();
+    sheet = null;
+    if (grab) keyboard.grab();
+    if (open) printSheet().then(showSheet, () => {
+      pause.close();
+      interaction.announce('Não deu para abrir o menu: recarregue a página', clock.now(), 6);
+    });
+  },
+});
+hud.createButton('pause', 'Pausa', () => pause.toggle());
+window.addEventListener('keydown', ({ key, repeat }) => key === 'Escape' && !repeat && pause.escape());
+// Com o mouse preso, o navegador guarda o `Esc` para si, e só o solta. Em tela cheia, sai dela.
+document.addEventListener('pointerlockchange', () => !document.pointerLockElement && input.enabled && pause.released());
+document.addEventListener('fullscreenchange', () => !document.fullscreenElement && !coarse && pause.released());
 
 const textureKiB = Math.round(getSurfaceTextures().bytes / 1024);
-hud.stats.setLine('textures', `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
-hud.stats.setLine('water', `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · costa ${Math.round(SHORE_MAP_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
+hud.setLine('textures', () => `Texturas ${textureKiB} KiB · ${SURFACES.length} camadas`);
+hud.setLine('water', () => `Água ${Math.round(WATER_TEXTURE_BYTES / 1024)} KiB · costa ${Math.round(SHORE_MAP_BYTES / 1024)} KiB · mapa ${Math.round(CHART_TEXTURE_BYTES / 1024)} KiB`);
 
 const rain = new Rain();
 stage.scene.add(rain);
 
 const islands = new Archipelago();
 stage.scene.add(islands.terrain, islands.flora);
-hud.stats.setLine('islands', () => islands.summary);
+hud.setLine('islands', () => islands.summary);
 
 let effects: QualitySettings;
 let battle: Battle;
@@ -121,7 +150,7 @@ let particles = 0;
 let volcanoes: Volcanoes;
 /** As construções dos postos avançados, baixadas logo depois do começo. */
 let outposts: Outposts | null = null;
-const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matches ? 'low' : 'high', (settings) => {
+const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   stage.lighting.shadowMap = settings.shadowMap;
   rain.dropLimit = settings.rainDrops;
   particles = settings.particles;
@@ -131,8 +160,7 @@ const quality = new QualityControl(window.matchMedia('(pointer: coarse)').matche
   if (outposts) outposts.low = settings.fewPlumes;
   effects = settings;
 });
-hud.stats.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
-hud.stats.setLine('gpu', () => (stage.gpu.milliseconds === null ? 'GPU sem medida' : `GPU ${stage.gpu.milliseconds.toFixed(1)} ms`));
+hud.setLine('quality', () => `Qualidade ${quality.label} · alvos ${((stage.lighting.shadowBytes + stage.lighting.rays.bytes) / 2 ** 20).toFixed(1)} MiB`);
 
 const ocean = new Ocean();
 stage.scene.add(ocean);
@@ -264,15 +292,19 @@ const dev =
         stage,
         passes: ocean.passes,
         watching: (view) => {
-          input.enabled = view !== 'orbit';
+          watched = view === 'orbit';
+          handsOn();
           interaction.visible = vitalsHud.visible = view === null;
         },
       }))
     : null;
 
+if (dev) hud.showsStats = true;
+
 let lastFrame = performance.now();
 stage.onUpdate((dt) => {
   boarding.update();
+  sheet?.update();
   const now = clock.now();
   // Tempo real do quadro: o `dt` do palco é limitado e esconderia a lentidão.
   const frame = performance.now();
@@ -550,12 +582,28 @@ async function sailAlone(id: string): Promise<void> {
   hunt = seek?.(session) ?? null;
 }
 
-const shipSelector = hud.createSelector('Navio', SHIPS.map(({ id, name }) => ({ id, label: name })), (id) => {
+function chooseShip(id: string): void {
   // Uma versão nova publicada no meio do jogo pode ter levado o que falta baixar.
   sailAlone(id).catch(() => interaction.announce('Não deu para zarpar: recarregue a página', clock.now(), 6));
-});
+}
+chooseShip(SHIPS[0]!.id);
 
-hud.createSelector('Qualidade', QUALITY_CHOICES, (id) => quality.select(id as QualityChoice), hud.bottom);
+/** Mostra a folha do menu, se ele ainda estiver aberto. */
+function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
+  if (!pause.open || sheet) return;
+  sheet = new PauseSheet(app, {
+    settings: [
+      { label: 'Gráficos', options: QUALITY_CHOICES, now: quality.choice, pick: (id) => quality.select(id as QualityChoice) },
+      { label: 'Resolução', options: RENDER_SCALES.map((scale) => ({ id: String(scale), label: `${scale * 100}%` })), now: String(stage.renderScale), pick: (id) => (stage.renderScale = Number(id) as typeof stage.renderScale) },
+    ],
+    crew: () => entry?.crew ?? null,
+    ship: () => fleet.own!.config.id as ShipId,
+    sail: chooseShip,
+    entry: entry && (() => entry!.open()),
+    hud,
+    close: () => pause.close(),
+  });
+}
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
 if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
@@ -596,7 +644,7 @@ const port: GamePort = {
     await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);
   }),
   preview: (ship) => {
-    if (fleet.own?.config.id !== ship) shipSelector.select(ship);
+    if (fleet.own?.config.id !== ship) chooseShip(ship);
   },
   board: (session, bank) => {
     leaveVoyage();
@@ -613,24 +661,24 @@ const port: GamePort = {
     fleet.sync(ships);
     crewed!.muster(player, own, rank(), clock.now());
     resume(own, resumed);
-    shipSelector.visible = false;
   },
   ashore: () => {
     if (!leaveVoyage()) return;
-    shipSelector.visible = true;
     relocate();
     // O navio da viagem ficou com a tripulação: aqui recomeça um igual, no ponto de partida.
     const { id } = fleet.own!.config;
     fleet.own = null;
     player.survival.vitals = createVitals();
-    shipSelector.select(id);
+    chooseShip(id);
   },
   pause: (paused) => {
-    input.enabled = !paused;
+    entering = pause.entry = paused;
+    handsOn();
   },
   announce: (text) => company?.hud.announce(text, clock.now()),
 };
 
 const config = readConfig(import.meta.env);
 // Em desenvolvimento, sem a configuração da rede, o jogo abre direto no modo sozinho.
-if (!import.meta.env.DEV || config || invitedTo(location.search) !== null) void import('./lobby').then(({ openLobby }) => openLobby(app, port, config));
+if (!import.meta.env.DEV || config || invitedTo(location.search) !== null) void import('./lobby').then(({ openLobby }) => (entry = openLobby(app, port, config)));
+void printSheet().then(({ inviteFullscreen }) => inviteFullscreen(hud), () => undefined);

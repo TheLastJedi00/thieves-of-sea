@@ -1,5 +1,6 @@
 import { backTo, button, errorLine, form, h, heading, row, shipPicker, type Child } from './elements';
 import type { Lobby, Screen, Way } from './lobby';
+import type { CrewPage } from '../menu/sheet';
 
 const WAYS: Readonly<Record<Way, string>> = { retry: 'Tentar de novo', reload: 'Recarregar', solo: 'Navegar sozinho', entry: 'Voltar à entrada', return: 'Voltar à tripulação' };
 
@@ -18,12 +19,17 @@ export class LobbyView {
   constructor(container: HTMLElement, private readonly lobby: Lobby, private readonly now: () => number) {
     this.root.append(this.sheet, this.toast);
     // As teclas da entrada não são do jogo.
-    this.root.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Escape' && lobby.screen.kind === 'sea' && lobby.screen.open) lobby.toggleMenu(false);
-    });
+    this.root.addEventListener('keydown', (event) => event.stopPropagation());
     this.root.addEventListener('pointerdown', () => lobby.touch());
     container.append(this.root);
+  }
+
+  /** A tripulação, para o menu de pausa, ou `null` fora do mar. */
+  get crew(): CrewPage | null {
+    const { lobby, screens } = this;
+    const { screen } = lobby;
+    if (screen.kind !== 'sea' || !screens) return null;
+    return { key: JSON.stringify([screen, screens.aboard(lobby), lobby.captain, lobby.crew?.code]), draw: (say) => screens.drawSea(lobby, screen, say) };
   }
 
   update(): void {
@@ -34,7 +40,7 @@ export class LobbyView {
     const key = this.keyOf(screen);
     if (key === this.drawn) return;
     this.drawn = key;
-    this.root.className = `lobby lobby-${screen.kind}${screen.kind === 'sea' && screen.open ? ' lobby-open' : ''}`;
+    this.root.className = `lobby lobby-${screen.kind}`;
     this.sheet.replaceChildren(...this.draw(screen).filter((it): it is Node | string => Boolean(it)));
     const changed = this.shown !== screen.kind;
     this.shown = screen.kind;
@@ -52,7 +58,7 @@ export class LobbyView {
   /** O que muda o desenho: sem mudança, nada se refaz, e um toque no meio dela não se perde. */
   private keyOf(screen: Screen): string {
     const { lobby } = this;
-    return JSON.stringify([screen, lobby.nickname, lobby.google, screen.kind === 'trouble' && this.waitOf(screen.trouble.retryAt), screen.kind === 'sea' && [this.screens!.aboard(lobby), lobby.captain, lobby.crew?.code, lobby.session?.status]]);
+    return JSON.stringify([screen, lobby.nickname, lobby.google, screen.kind === 'trouble' && this.waitOf(screen.trouble.retryAt), screen.kind === 'sea' && lobby.session?.status]);
   }
 
   private waitOf(at = 0): number {
@@ -116,9 +122,9 @@ export class LobbyView {
         ];
       }
       case 'sea':
-        return this.screens!.drawSea(lobby, screen, this.say);
+        return [lobby.session?.status === 'reconnecting' && h('p', { className: 'lobby-status', role: 'status' }, 'Reconectando…')];
       case 'solo':
-        return [button('menu', 'Entrada', () => lobby.entry(), 'lobby-tab')];
+        return [];
     }
   }
 }

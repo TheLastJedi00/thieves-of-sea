@@ -1,0 +1,18 @@
+.selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selector button {
+  flex: 1 1 0;
+}
+
+.selector button[hidden] {
+  display: none;
+}
+
+.selector button[aria-checked='true'] {
+  color: var(--parchment);
+  background: var(--accent);
+}
