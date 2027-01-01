@@ -324,6 +324,58 @@ Medidas:
 - **Atraso de 250 ms**: nenhuma sobreposição e até 0,51 m/s de diferença entre as metades. Na rede em memória, a menor folga foi de 0,16 m.
 - **Bundle**: começo + 0,97 KiB sobre a fase 1 (462,92 de JS e 2,60 de CSS), e + 2,76 sobre a `main`.
 
+### Fase 7: naufrágio (concluída, com a conferência no navegador interrompida)
+
+Só funciona em desenvolvimento, sozinho, como o resto do dano: no jogo publicado, nenhum navio se quebra ainda.
+
+O que fica pronto, tudo **puro** e serializável, menos `Shipwreck`:
+
+- **Pose** (`damage/sinking.ts`): `STAGES` (6, 8, 12, 20 e 30 s), `wreckOf(dano, hull)` e `sunken(...)`. `Flood` ganhou `sinksAt`, `leaveAt`, `spillsAt`, `goneAt` e `carry(pose, t)`. O recorte do mar se desliga por `awash` em `Ocean.setShips`.
+- **Pessoas** (`player/abandon.ts`): `abandon(corpo, navio, mar, t)` tira quem está nos cômodos aos 6 s e o passa ao nado; `outlook` escolhe para onde ele olha. `Survival` recebe `adrift`: sem navio, ninguém volta a ele.
+- **Volta** (`damage/homecoming.ts`): `harborFor(naufrágio, outros)`, `renewed(dano, hull, t)` (inteiro, `life` + 1 e trégua), `endTruce`, `isArmed`, `isRescued` e `revived`. Os portos vêm de `HARBORS` (`world/harbors.ts`), que `server/src/harbors.ts` reexporta.
+- **Trégua** (`damage/truce.ts`): `inTruce(dano, t)`. A flâmula (`parts/vanes.ts`) sai de `truceUntil`.
+- **Carga** (`cargo/spill.ts`): `spill(lista, naufrágio, t)` serve de transação: repetida, devolve o mesmo objeto. `CargoDesk.spill` a pede.
+- **`viewer/shipwreck.ts`** (`Shipwreck`): `bringBack` põe o navio no porto (só sozinho); `update` percebe a volta, leva o jogador, anuncia e encerra a trégua; `sighted` dá o "Em trégua" da mira.
+- **Dano na rota**: a sessão aceita `wounds()`, e `Captain`, `takeOver`, `layUp`, `workTogether` e `Rigging.pull` o recebem. `woundsOf` zera velocidade e giro com o porão cheio.
+- **Fontes de dano**, em `SoloDamage`: `bump` (encalhe e choque), `blast` (bomba na mão ou no canhão, de `Battle.takeBlasts`), `slam` (Tempestade, ouvida em `HullSpray.update`), `roam` (Águas Negras) e `land` (tiros). O rival do `?dev` também se fere, e quem afunda sai da `Company`.
+- `Fleet.worldOf` já sabe dos mastros caídos: a bala passa por onde eles estavam.
+
+Para a fase 8:
+
+- Dar `wounds()` e `company()` à sessão em rede. Em `ShipLink.asleep`, `layUp` ainda não recebe nenhum dos dois.
+- O responsável aplica os golpes acima ao dano do navio dele e publica. As Águas Negras pedem o passo em que a borda foi cruzada, que hoje fica só na memória de `SoloDamage`: quem assume precisa tirá-lo da rota ou recomeçar a conta.
+- Aos 6 e aos 12 s, o responsável grava `spill`, com `aboard` de **todos** os tripulantes a bordo.
+- Aos 30 s, ele grava numa escrita só: `renewed`, estoque cheio, controles recolhidos com a âncora no fundo e a rota parada em `harborFor`. `SoloBench.renew` mostra o que muda. As regras só aceitam esse salto e a troca do estoque com `life` novo.
+- `Shipwreck.update` já reage ao `life` novo; `bringBack` não deve rodar em rede. Falta espalhar quem volta junto no convés: hoje todos cairiam no mesmo ponto.
+- `endTruce` quando alguém a bordo se arma (`isArmed`, com os itens de todos). `battle.victim` já é nulo em navio em trégua.
+- Baixar `Shipwreck` fora do `?dev` com o resto do dano.
+
+Decisões e desvios da spec:
+
+- O nado começa quando a água chega a 1,2 m nos pés de cada um (de 6 a 16 s, conforme o lugar), e não aos 8 s para todos: na popa que sobe, o corpo nadaria no ar.
+- A carga das mãos se solta aos 6 s, com quem sai, e a dos lugares, aos 12.
+- Quem volta com o navio larga na água o volume que pegou enquanto nadava.
+- Com todos os portos ocupados, vale o mais perto.
+- A flâmula toma o lugar da bandeira durante a trégua, para caber na Chalupa.
+- Os navios de mentira do painel voltam onde estavam, e não num porto.
+- A água só é ouvida a cada segundo cheio: o navio pode levar até 5 s para parar, e não 4.
+
+Medidas:
+
+- **Triângulos**: Chalupa 4.937, Bergantim 7.791 e Galeão 12.584 (+7 cada, da flâmula).
+- **Bundle** do começo: JS 472,98 e CSS 2,78 KiB com gzip (+1,5 nesta fase). Na spec, cerca de +12,5 de 14, sem contar a tela cheia.
+- **Testes**: 336 arquivos e 3.652 testes, todos passando, sobre o último commit de código da fase.
+
+**Visto no navegador**, antes de a conferência ser suspensa: a Chalupa afundando de fora, do timão e do porão; o Bergantim, da sala e, à noite na Tempestade, de fora; o Galeão, de fora e do porão; a saída aos 6 s, o nado, a volta ao porto com estoque e flâmula e a carga à tona.
+
+**Falta ver**:
+
+- as fontes de dano novas em jogo (encalhe, choque, bomba a bordo, Tempestade e Águas Negras) e o navio atrasado pela água: só têm testes;
+- o naufrágio em toque, 390 × 844 e 844 × 390;
+- do timão do Bergantim e do Galeão, do porão do Bergantim e das salas da Chalupa e do Galeão;
+- o "Em trégua" ao mirar outro navio;
+- os testes e os tipos de `server/`, que não tem dependências nesta worktree.
+
 ### Fase 8: rede (concluída nos testes automáticos)
 
 Falta vê-la no navegador e jogá-la com outras pessoas.

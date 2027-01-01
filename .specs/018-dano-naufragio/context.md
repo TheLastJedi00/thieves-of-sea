@@ -449,7 +449,7 @@ No modo sozinho, tudo funciona com o transporte local, e o navio de teste do pai
 - **Desenho da carga**: uma malha só, refeita quando muda o conjunto à vista, com as posições numa textura, como `PartPoses`.
 - **Texturas**: nenhuma camada nova. Furo, remendo, rachadura, jorro, balde e tábua cabem na área livre da camada `tackle` (56 × 128 pixels). A 019 precisa das três camadas que restam no catálogo.
 - **Itens**: balde e tábua com até 120 triângulos.
-- **Bundle**, em KiB com gzip, contra a `main` depois da 017 (462,8 no começo, com o CSS): começo **+ 14**; o que se baixa depois, sozinho ou em rede, **+ 22** (eram 12: carga, dano, água e reparo já somam 17,1, e nada disso atrasa o começo); o SDK e o transporte, nada. O limite da 017 já estava no fim, então esta spec tem o próprio. O que só existe depois de o navio aparecer (dano, carga e colisão da sessão) fica fora do começo, junto de `live-session.ts` ou num pedaço próprio.
+- **Bundle**, em KiB com gzip, contra a `main` depois da 017 (462,8 no começo, com o CSS): começo **+ 14**; o que se baixa depois, sozinho ou em rede, **+ 32** (eram 12, e depois 22: as contas não tinham a rede nem o naufrágio, e nada disso atrasa o começo); o SDK e o transporte, nada. O limite da 017 já estava no fim, então esta spec tem o próprio. O que só existe depois de o navio aparecer (dano, carga e colisão da sessão) fica fora do começo, junto de `live-session.ts` ou num pedaço próprio.
 - **Colisão**: até 0,1 ms por passo de 1/20 s com quatro navios juntos, e nada com eles longe.
 - **Contas**: nível, vazão e naufrágio sem laço pelo tempo decorrido.
 - **Sem dependência nova.**

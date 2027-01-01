@@ -23,6 +23,9 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
   alturas de convés, seções e interiores. As peças (`src/ships/parts/`) consultam a forma em vez
   de repetir números; uma peça nova recebe `PartContext` (`ctx.config`, `ctx.shape`, builders,
   `ctx.decal()`, `ctx.anchor()`).
+- **Lugares contados pela ordem**: `layout.holeSlots` (vagas de furo) e `ShipConfig.cargo` (carga) vão pela rede como
+  índices. Peça nova não pode tapá-los, e mudar móvel, canhão ou escada pode mudá-los: rode `src/ships/` e suba o `SCHEMA_VERSION`.
+- **Parte que se quebra** sai da peça com `ctx.detach`, sem triângulo novo. A Chalupa tem só 63 triângulos livres.
 - **Configuração paramétrica**: tudo o que difere entre navios fica em `ShipConfig`
   (`src/ships/types.ts`, valores em `src/ships/configs/`). Um navio novo deve exigir só uma config.
 - **Pintura**: toda face recebe uma `Paint` = camada da texture array + tinta (cor do vértice

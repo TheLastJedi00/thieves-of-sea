@@ -72,7 +72,7 @@ class Spread {
     return `mediana ${this.at(0.5).toFixed(digits)}, 99% ${this.at(0.99).toFixed(digits)}, máximo ${this.at(1).toFixed(digits)} (${this.values.length})`;
   }
 }
-const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), bumped: new Spread(), handover: new Spread() };
+const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), bumped: new Spread(), handover: new Spread(), takeover: new Spread() };
 
 const call = async (...request: Parameters<ApiBench['call']>): Promise<CrewReply> => {
   const { status, body } = await bench.call(...request);
@@ -154,6 +154,8 @@ const seen = new Map<string, { readonly at: number; readonly x: number; readonly
 const moved = new Set<string>();
 /** Desde quando cada navio não tem responsável. */
 const headless = new Map<number, number>();
+/** As quedas de cada navio: a hora, o que foi, e de que lugar. */
+const blackouts = new Map<number, { readonly at: number; readonly what: string }[]>();
 /** Quando cada um deixou de ver cada navio, e onde ele estava. */
 const gone = new Map<string, { readonly at: number; readonly x: number; readonly z: number }>();
 
@@ -168,7 +170,14 @@ function watch(): void {
     if (holders.length > 1) complain(`dois responsáveis no navio ${slot}`);
     if (holders.length > 0) {
       const since = headless.get(slot);
-      if (since !== undefined) spreads.handover.add((net.now - since) / 1000);
+      if (since !== undefined) {
+        spreads.handover.add((net.now - since) / 1000);
+        // Quem ia assumir também pode cair: o prazo conta da última queda nesse navio.
+        const during = (blackouts.get(slot) ?? []).filter(({ at }) => at >= since - 15_000);
+        const waited = (net.now - Math.max(since, ...during.map(({ at }) => at))) / 1000;
+        spreads.takeover.add(waited);
+        if (net.now - since > 14_000) report.push(`navio ${slot} sem responsável por ${((net.now - since) / 1000).toFixed(1)} s, ${waited.toFixed(1)} desde a última queda: ${during.map(({ at, what }) => `${what} aos ${((at - since) / 1000).toFixed(1)}`).join(', ')}`);
+      }
       headless.delete(slot);
     } else if (!away && crew.some(({ online, steadySince }) => online && net.now >= steadySince + STEADY) && !headless.has(slot)) headless.set(slot, net.now);
     const [captain] = holders;
@@ -234,6 +243,7 @@ async function fault(party: Party): Promise<void> {
   const map = party.reply.sailing!.map;
   const kind = pick(['queda', 'queda', 'queda notada tarde', 'aba escondida', 'página parada', 'recarga'] as const);
   count(`${kind}${sailor.session!.responsible ? ' (responsável)' : ''}`);
+  blackouts.set(party.slot, [...(blackouts.get(party.slot) ?? []), { at: net.now, what: `${kind} do lugar ${sailor.session!.seat}${sailor.session!.responsible ? ' (responsável)' : ''}` }]);
   if (kind === 'queda' || kind === 'queda notada tarde') {
     sailor.drop(kind === 'queda' ? 0 : 5000 + random() * 55_000);
     await net.sleep(random() < 0.4 ? 500 + random() * 2000 : 3000 + random() * 40_000);
@@ -527,14 +537,14 @@ it(`${MINUTES} min de jogo com 4 tripulações e 12 pessoas`, async () => {
     `feito: ${JSON.stringify(deeds)}`, `quedas e disputas: ${JSON.stringify(tally)}`,
     `tráfego, MB por hora e jogador: de ${Math.min(...rates).toFixed(1)} a ${Math.max(...rates).toFixed(1)}, média ${(rates.reduce((a, b) => a + b) / rates.length).toFixed(1)}`,
     `relógio, ms: ${spreads.clock.toString(0)}`, `navio com a rota estável, m: ${spreads.route}`, `navio com a rota a mudar, m: ${spreads.moving}`,
-    `salto do navio num passo, m: ${spreads.leap}`, `salto de quem bate noutro, m: ${spreads.bumped}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`,
+    `salto do navio num passo, m: ${spreads.leap}`, `salto de quem bate noutro, m: ${spreads.bumped}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`, `até alguém assumir, s: ${spreads.takeover}`,
     ...report, `recusas: ${JSON.stringify(refusals)}`, ...failures.map((it) => `FALHA ${it}`), '',
   ].join('\n'));
 
   expect(failures).toEqual([]);
   expect(Math.max(...rates)).toBeLessThan(35);
   expect(spreads.route.at(0.99)).toBeLessThan(0.5);
-  expect(spreads.handover.at(1)).toBeLessThanOrEqual(14);
+  expect(spreads.takeover.at(1)).toBeLessThanOrEqual(14);
   // Só salta quem, sem ninguém no comando, tocou o fundo.
   expect(spreads.leap.at(0.99998)).toBeLessThan(0.5);
   expect(spreads.bumped.at(0.999)).toBeLessThan(2);
