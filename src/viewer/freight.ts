@@ -1,6 +1,7 @@
 import { Matrix4, Quaternion, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { carriedBy, type Cargo, type CargoOrder } from '../cargo/cargo';
 import type { CargoDesk } from '../cargo/desk';
+import type { SalvageDesk } from '../cargo/salvage';
 import { lie, type CargoShip, type Surroundings } from '../cargo/drop';
 import { abandon, askCargo, cargoPrompt, cargoStations, type Porter } from '../cargo/hands';
 import type { Prompt } from '../controls/operator';
@@ -56,7 +57,7 @@ export class Freight {
   private last: Porter | null = null;
   private trails = new Map<string, Trail>();
 
-  constructor(private readonly scene: Scene, readonly desk: CargoDesk, private readonly player: Seafarer, private readonly announce: (text: string) => void) {
+  constructor(private readonly scene: Scene, readonly desk: CargoDesk & Partial<Pick<SalvageDesk, 'look'>>, private readonly player: Seafarer, private readonly announce: (text: string) => void) {
     scene.add(this.view);
   }
 
@@ -119,6 +120,7 @@ export class Freight {
   /** Desenha tudo, com os navios já no lugar em `t`. */
   draw(camera: PerspectiveCamera, t: number): void {
     const eye = camera.position;
+    this.desk.look?.(eye, t);
     const loads: Load[] = [];
     const trails = new Map<string, Trail>();
     for (const cargo of this.desk.all) {

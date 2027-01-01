@@ -1,6 +1,7 @@
 import { Matrix4, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { CargoDesk } from '../cargo/desk';
 import { dropPlace } from '../cargo/drop';
+import { SalvageDesk } from '../cargo/salvage';
 import { toShip } from '../combat/flight';
 import type { Landing } from '../combat/projectiles';
 import type { Job } from '../damage/repair';
@@ -114,10 +115,11 @@ export class Aboard {
   readonly repairs: Repairs;
   readonly shipwreck: Shipwreck;
 
-  constructor(private readonly port: AboardPort, readonly damage: Wounding, private readonly cargo: CargoDesk & Partial<Pick<Session['cargo'], 'tend'>>, private readonly alone: AloneParts | null) {
+  /** `voyage`: em rede, de onde saem os achados. Sozinho não há quem os compre. */
+  constructor(private readonly port: AboardPort, readonly damage: Wounding, private readonly cargo: CargoDesk & Partial<Pick<Session['cargo'], 'tend'>>, private readonly alone: AloneParts | null, voyage: Pick<Session, 'map' | 'salvage'> | null = null) {
     const { scene, fleet, player, deckhand, battle, spray, ripples, bars, moved, rank, waterAt, groundAt, now } = port;
     const announce = (text: string, seconds?: number): void => port.announce(text, seconds);
-    this.freight = new Freight(scene, cargo, player, announce);
+    this.freight = new Freight(scene, voyage ? new SalvageDesk(cargo, voyage.salvage, voyage.map) : cargo, player, announce);
     this.freight.carrierOf = (seat) => this.carrierOf(Number(seat));
     this.flooding = new Flooding(damage, ripples);
     this.shipwreck = new Shipwreck({ player, deckhand, alone, freight: () => this.freight, moved, rank, waterAt, groundAt, announce });

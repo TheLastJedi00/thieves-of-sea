@@ -49,7 +49,7 @@ export function sessionRules(server: MemoryServer, map: string, seats: Readonly<
     if (kind === 'x') return at(after, 'u') === client && at(after, 'at') === now && (before === null || (at(after, 'c') as number) > (at(before, 'c') as number));
     if (kind === 'g' && before === null) {
       const claim = nodes.claim(String(at(after, 'x'))).read(server.peek(nodes.claim(String(at(after, 'x'))).path));
-      return at(after, 'h') === me.seat && claim?.uid === client && now < claim.at + CLAIM_TIME;
+      return (at(after, 'h') === me.seat || at(after, 'w') !== null) && claim?.uid === client && now < claim.at + CLAIM_TIME;
     }
     if (kind === 'g') return before !== null && carries(server, map, me, before, after, seaTime(now));
     if (Number(owner) !== me.slot) return false;

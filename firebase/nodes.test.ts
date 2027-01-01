@@ -417,6 +417,8 @@ describe('carga', () => {
       await denied('ana', born(0, id, keyOf('mar.1')));
       await denied('ana', born(0, id, keyOf(spot), { in: 'ship', ship: 'ship-0', spot: 0 }));
       await allowed('ana', born(0));
+      await put({ [m.cargo(id).path]: null });
+      await allowed('ana', born(0, id, keyOf(spot), { in: 'water', x: 10, z: 20, depth: 4, since: now() }));
       await put(born(0));
       await denied('ana', born(0));
       await put(old('ana', cycle, CLAIM_TIME + 2000), { [m.cargo(id).path]: null });

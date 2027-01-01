@@ -150,11 +150,11 @@ const CARGO_MOVES = [
   `(data.hasChild('s') && newData.hasChild('w') && ${holdsShip("data.child('s/0').val()")})`,
   `(data.hasChild('g') && data.child('g/0').val() >= 0 && newData.hasChild('w') && ${holdsShip("data.child('g/0').val()")})`,
 ].join(' || ');
-/** Pôr um volume no mapa é da API, ou de quem acaba de ficar com um achado (`x`, a chave dele): direto nas próprias mãos. */
+/** Pôr um volume no mapa é da API, ou de quem acaba de ficar com um achado (`x`, a chave dele): direto nas próprias mãos, ou na água, solto do fundo. */
 const found = `${map}.child('x/' + newData.child('x').val())`;
 const CARGO_FOUND = [
   "newData.child('x').isString()",
-  `newData.child('h').val() === ${mySeat}`,
+  `(newData.child('h').val() === ${mySeat} || newData.hasChild('w'))`,
   `${found}.child('u').val() === auth.uid`,
   `now < ${found}.child('at').val() + ${CLAIM_TIME}`,
   `($id === $m + ':' + newData.child('x').val() + ':' + ${found}.child('c').val() || 'bau_' + $id === newData.child('x').val() + ':bau')`,
