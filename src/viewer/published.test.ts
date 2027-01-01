@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { build, type Rollup } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -48,6 +49,15 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(withImports(chunkOf('viewer/vendors.ts')!)).toContain(chunkOf(file)!.fileName);
     expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
     expect(entry.dynamicImports).toContain(chunkOf('viewer/vendors.ts')!.fileName);
+  });
+
+  it('o desenho dos postos fica fora do começo, num pedaço de até 20 KiB', () => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const outposts = chunkOf('islands/outposts/outposts.ts')!;
+    expect(outposts.isEntry).toBe(false);
+    expect(entry.dynamicImports).toContain(outposts.fileName);
+    for (const file of ['islands/outposts/kit-mesh.ts', 'islands/outposts/landmark-mesh.ts', 'textures/outpost-art.ts', 'textures/wares-art.ts']) expect(chunkOf(file)!.fileName, file).toBe(outposts.fileName);
+    expect(gzipSync(outposts.code).length).toBeLessThan(20 * 1024);
   });
 
   it('nada do painel de desenvolvimento vai junto', () => {

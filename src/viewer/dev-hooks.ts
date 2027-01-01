@@ -15,7 +15,7 @@ import { changeSea } from '../sea/sea-state';
 import type { ShipPlace } from '../sea/ship-motion';
 import { beaconStand } from '../world/beacon-post';
 import { stormPlace } from '../world/destinations';
-import { beforeShoal, nearestBeach, SHOAL_SPEED } from '../world/dev-places';
+import { beforeShoal, nearestBeach, nearestPier, SHOAL_SPEED } from '../world/dev-places';
 import { deathNotice } from '../crew/notices';
 import type { Battle } from './battle';
 import type { Company } from './company';
@@ -244,7 +244,8 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       const { beam } = own.data;
       const swimmer = (away: number): Body => ({ ...createBody(WORLD.id, x + Math.cos(heading) * away, 0.25 - EYE_HEIGHT, z + Math.sin(heading) * away, -heading + Math.PI / 2), mode: 'swim', grounded: false });
       const beach = where === 'beach' ? nearestBeach({ x, z }) : null;
-      const body = where === 'beside' ? swimmer(beam / 2 + 3) : where === 'far' ? swimmer(100) : where === 'fire' ? beaconStand() : beach && createBody(WORLD.id, beach.at.x, beach.at.y, beach.at.z, -beach.seaward);
+      const pier = nearestPier({ x, z });
+      const body = where === 'pier' ? createBody(WORLD.id, pier.at.x, pier.at.y, pier.at.z, -pier.heading) : where === 'beside' ? swimmer(beam / 2 + 3) : where === 'far' ? swimmer(100) : where === 'fire' ? beaconStand() : beach && createBody(WORLD.id, beach.at.x, beach.at.y, beach.at.z, -beach.seaward);
       if (body) player.place(body, fleet.ships, now);
     },
     runAshore: () => {

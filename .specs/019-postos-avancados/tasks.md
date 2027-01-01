@@ -23,6 +23,46 @@ Decisões, onde a spec não fechava com o código:
 - Entre uma coisa solta e outra, ou nada ou espaço de sobra: num vão de 35 cm, quem saltava ficava entalado.
 - Os balcões só se montam com alguém a até 70 m do meio da esplanada: ler o terreno dos dez ao abrir o jogo custava de 18 a 34 ms no computador.
 
+### Fase 2: construções (concluída)
+
+O que as próximas fases usam:
+
+- **`src/islands/outposts/`**: o desenho, baixado por `import()` logo depois do começo. `Outposts` cuida do posto mais perto: `lamps` e `lit` dizem onde estão os lampiões e quanto ardem, para iluminar os vendedores. Peça nova entra em `kit-mesh.ts` (marco, em `landmark-mesh.ts`), com as cores de `looks.ts`.
+- **Número de superfície**: a camada dos navios mais 32 vezes o que ela faz (nada, vidro de lampião, brasa, pano ao vento), ou 128 mais a camada dos postos.
+- **Camada `wares`**: nasce lisa e se pinta com os postos (`repaint(WARES)`), como a `folk`. Os recortes ficam em `WARES_DECALS`. `WARES_RESERVED`, de 128 × 56 px, espera baús, pá e mapa da entrega C. O catálogo está com 23 camadas: cabe só `emblems`.
+- `Part.shop` diz de que loja é a peça.
+- **`?dev`**: grupo "Postos, a 300 m" na lista de viagens e "Cais do posto" em Jogador.
+
+Decisões e desvios:
+
+- Níveis Médio e Alto usam a mesma malha: todo o detalhe pensado coube nos 9.500 do Médio.
+- Marcos de 12 a 15 m, e não de 9,5 a 12, para se lerem a 300 m. As caixas sólidas da torre do sino, do mirante, da garça, da forja e do moinho mudaram com eles, e as suítes da fase 1 passam.
+- Com toldo, e debaixo da palha, a placa fica em pé sobre o beiral.
+- A silhueta não lê textura: a cor média de cada superfície vai no vértice. Assim o catálogo dos postos só ocupa a placa de vídeo até 440 m.
+- `MAX_BEACONS` passou de 8 a 16: o posto usa até 8 lugares.
+- As luzes dos lampiões não chegam ao chão da ilha, que é outro material: só às construções.
+- O pedaço dos postos tem 19,2 KiB, e não os 12 previstos: os nove marcos e as texturas somam mais da metade. Não pesa no começo.
+
+Medidas:
+
+| Posto | Silhueta | Baixo | Médio e Alto |
+|---|---|---|---|
+| Porto do Meio | 1.184 | 3.989 | 5.232 |
+| Porto Palmeira | 1.104 | 4.313 | 4.922 |
+| Ancoradouro da Garça | 1.143 | 4.051 | 4.704 |
+| Porto Maré Alta | 1.126 | 4.671 | 5.296 |
+| Porto Bigorna | 976 | 3.991 | 4.846 |
+| Cais da Fuligem | 1.180 | 4.423 | 5.452 |
+| Porto Cinábrio | 1.010 | 4.179 | 5.022 |
+| Porto Rochedo | 1.210 | 4.489 | 5.370 |
+| Farol do Norte | 1.006 | 4.225 | 5.086 |
+| Porto da Quilha | 1.488 | 5.103 | 5.970 |
+
+- Um draw call no quadro, dois durante a troca entre 232 e 250 m, e mais um no render do que está debaixo d'água.
+- Texturas dos postos: 512 KiB. Malha: até uns 260 KiB por posto.
+- Começo do jogo: 0,4 KiB a mais (461,27 para 461,68 KiB com gzip).
+- Montar um posto: uns 60 ms no Node, em fatias de menos de 1 ms, com até 2 ms por quadro. Repintar `wares`: 5 ms, uma vez.
+
 ### Fase 3: vendedores (concluída)
 
 O que as próximas fases usam:
