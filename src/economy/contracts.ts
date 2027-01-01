@@ -27,7 +27,8 @@ export interface Contract extends Omit<Offer, 'meters'> {
 
 const placeOf = (id: string) => HARBORS.find((harbor) => harbor.id === id)?.place ?? null;
 
-function metersBetween(from: string, to: string): number | null {
+/** Em linha reta, entre os lugares de atracar de dois postos. */
+export function metersBetween(from: string, to: string): number | null {
   const [a, b] = [placeOf(from), placeOf(to)];
   return a && b && Math.hypot(a.x - b.x, a.z - b.z);
 }

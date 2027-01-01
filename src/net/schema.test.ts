@@ -147,10 +147,28 @@ describe('esquema', () => {
     expect(CODE_ALPHABET).not.toMatch(/[01OI]/);
   });
 
-  it('a geração, a aparência e a roupa das próximas specs não atrapalham a leitura', () => {
+  it('a aparência e a roupa chegam com o navio e com o jogador, e uma estranha não esconde o resto', () => {
     expect(m.voyage(0).read({ ...(m.voyage(0).write(voyage) as object), g: 2 })).not.toBeNull();
-    expect(m.ship(0).read({ k: 'sloop', t: 'abcdefghijkl', p: 'x', livery: [1, 2] })).not.toBeNull();
-    expect([m.damage(0).path, m.cargo('a').path, m.quests(1), m.livery(2), m.outfit('u')]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1', 'm/aB3dE9/b/2/livery', 'm/aB3dE9/u/u/outfit']);
+    const ship = { ship: 'sloop', crew: 'abcdefghijkl', harbor: 'x' } as const;
+    const ana = { ship: 0, seat: 1, nickname: 'Ana', joinedAt: SERVER } as const;
+    expect(trip(m.ship(0), { ...ship, livery: '12.10.3.0.12' })).toEqual({ ...ship, livery: '12.10.3.0.12' });
+    expect(trip(m.player('u'), { ...ana, outfit: 6 })).toEqual({ ...ana, outfit: 6 });
+    for (const livery of [[1, 2], '1.2.3', '1.2.3.4.5.6', '123.0.0.0.0', 'azul', 7]) expect(m.ship(0).read({ ...(m.ship(0).write(ship) as object), livery }), String(livery)).toEqual(ship);
+    for (const outfit of [7, -1, 1.5, 'capa', 0]) expect(m.player('u').read({ ...(m.player('u').write(ana) as object), outfit }), String(outfit)).toEqual(ana);
+  });
+
+  it('o contrato do navio', () => {
+    const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: NOW + 900, crates: [1, 2] };
+    expect(trip(m.contract(1), contract)).toEqual(contract);
+    expect(trip(m.quests(1), { contract })).toEqual({ contract });
+    expect(m.quests(1).read(null)).toEqual({ contract: null });
+    expect(m.contract(1).path).toBe(`${m.quests(1).path}/contract`);
+    expect(m.contract(1).read({ ...(m.contract(1).write(contract) as object), i: 'x' })).toBeNull();
+    expect(messageBytes(m.contract(1).path, m.contract(1).write(contract))).toBeLessThanOrEqual(300);
+  });
+
+  it('os nós das specs têm o nome combinado', () => {
+    expect([m.damage(0).path, m.cargo('a').path, m.quests(1).path]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1']);
     expect(m.find('papagaio-rei.gruta.1')).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
     const finds = ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`));
     expect(new Set(finds.map(keyOf)).size).toBe(finds.length);

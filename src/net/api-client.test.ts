@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { VERSION_HEADER } from './api';
-import { ApiClient } from './api-client';
+import { ApiClient, newKey } from './api-client';
 import { SCHEMA_VERSION } from './schema';
 
 type Reply = { readonly status: number; readonly body?: unknown } | 'fora do ar';
@@ -33,6 +33,32 @@ it('a escolha entre dois progressos vai com a conta que fica', async () => {
   const { api, asked } = client({ status: 200, body: {} });
   await api.keep('a outra', 'a que fica');
   expect(asked[0].init).toMatchObject({ body: '{"drop":"a outra"}', headers: { Authorization: 'Bearer a que fica' } });
+});
+
+it('o comércio vai só com identidades, e a chave é de quem pede, para repetir com ela', async () => {
+  const { api, asked } = client(refusal('busy'), { status: 200, body: {} }, { status: 204 }, ...Array.from({ length: 4 }, () => ({ status: 200, body: {} })));
+  const [key, map, post] = ['chave-123', 'aB3dE9', 'porto-do-meio'];
+  await api.accept({ key, map, post, kind: 'contract', to: 'porto-palmeira' });
+  await api.abandon(map, 'abcdefghijkl');
+  await api.sell({ key, map, post, object: 'abcdefghijkl:1' });
+  await api.buy({ key, map, post, item: 'ball', count: 2 });
+  await api.buy({ key, item: 'hull.3' });
+  await api.wear({ key, map: null, outfit: 2 });
+  expect(asked.map(({ url, init }) => [init.method, url.replace('https://api.exemplo/v1/', ''), init.body && JSON.parse(init.body as string)])).toEqual([
+    ['POST', 'missions', { key, map, post, kind: 'contract', to: 'porto-palmeira' }],
+    ['POST', 'missions', { key, map, post, kind: 'contract', to: 'porto-palmeira' }],
+    ['DELETE', 'missions/abcdefghijkl?map=aB3dE9', undefined],
+    ['POST', 'sales', { key, map, post, object: 'abcdefghijkl:1' }],
+    ['POST', 'purchases', { key, map, post, item: 'ball', count: 2 }],
+    ['POST', 'purchases', { key, item: 'hull.3' }],
+    ['PUT', 'livery', { key, map: null, outfit: 2 }],
+  ]);
+});
+
+it('cada chave é única, e a API a aceita', () => {
+  const keys = Array.from({ length: 1000 }, newKey);
+  expect(new Set(keys).size).toBe(1000);
+  for (const key of keys) expect(key).toMatch(/^[A-Za-z0-9-]{8,40}$/);
 });
 
 it('ocupado se repete sozinho, depois do que a API pediu, até desistir', async () => {

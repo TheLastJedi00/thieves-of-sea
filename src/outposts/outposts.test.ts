@@ -14,7 +14,7 @@ import { LAND } from '../world/land';
 import { landSpace } from '../world/land-space';
 import { SOLIDS } from '../world/solids';
 import { OUTPOSTS } from './data';
-import { footingProblems, outpostAt, PIER, SHOPS, type Outpost } from './outposts';
+import { buyerOf, footingProblems, outpostAt, PIER, SHOPS, type Outpost } from './outposts';
 
 const NOW = 31_400_000;
 const POSTS: readonly Outpost[] = OUTPOSTS.map(({ id }) => outpostAt(ISLANDS.find((island) => island.id === id)!, LAND)!);
@@ -89,6 +89,29 @@ describe('os dez postos', () => {
       for (const { x, y, z, shop } of vendors) if (overlaps(landSpace(), x, z, y)) problems.push(`${island.id}: ${shop} sem lugar`);
     }
     expect([...new Set(problems)]).toEqual([]);
+  });
+});
+
+describe('a Feitoria para a API, sem ler o terreno', () => {
+  it.each(each)('%s: o balcão é o do posto, e os caixotes ficam no piso do cais, perto dele, com passagem ao lado', (_, { island, fixtures: { stations }, pieces: [pier] }) => {
+    const { counter, drops } = buyerOf(island)!;
+    for (const axis of ['x', 'y', 'z'] as const) expect(counter[axis]).toBeCloseTo(stations[0].position[axis], 6);
+    expect(drops).toHaveLength(8);
+    drops.forEach((at, i) => {
+      expect(landSpace().supportAt(at.x, at.z, at.y, 0.3)?.y).toBeCloseTo(at.y, 6);
+      // O volume inteiro cabe no piso, sem entrar em nada.
+      for (const [dx, dz] of [[-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]]) expect(landSpace().supportAt(at.x + dx, at.z + dz, at.y, 0.3)?.y).toBeCloseTo(at.y, 6);
+      expect(overlaps(landSpace(), at.x, at.z, at.y)).toBe(false);
+      expect(Math.hypot(at.x - counter.x, at.z - counter.z)).toBeLessThan(10);
+      for (const other of drops.slice(0, i)) expect(Math.hypot(at.x - other.x, at.z - other.z)).toBeGreaterThan(0.8);
+      // Do meio do cais para o lado de fora: por onde se anda fica livre.
+      const across = (at.x - pier.x) * Math.cos(pier.heading) + (at.z - pier.z) * Math.sin(pier.heading);
+      expect(Math.abs(across)).toBeGreaterThan(0.95);
+    });
+  });
+
+  it('ilha sem posto não tem Feitoria', () => {
+    expect(buyerOf(ISLANDS.find(({ kind }) => kind !== 'outpost')!)).toBeNull();
   });
 });
 

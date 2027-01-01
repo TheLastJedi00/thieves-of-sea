@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { VERSION_HEADER } from '../../src/net/api';
 import { SCHEMA_VERSION } from '../../src/net/schema';
@@ -33,6 +33,19 @@ it('responde fora do repositório, sem node_modules por perto', async () => {
   expect([refused.status, await refused.json()]).toMatchObject([401, { error: { code: 'signed-out' } }]);
 });
 
+it('acorda sem o mapa do mundo nem o Three.js, que só algumas rotas carregam', () => {
+  const seen = new Set<string>();
+  const walk = (file: string): string => {
+    if (seen.has(file)) return '';
+    seen.add(file);
+    const code = readFileSync(file, 'utf8');
+    return [code, ...[...code.matchAll(/(?:from|import)"(\.[^"]+)"/g)].map(([, path]) => walk(join(dirname(file), path)))].join('');
+  };
+  const code = walk(join(folder, 'index.js'));
+  expect(seen.size).toBeGreaterThan(1);
+  for (const heavy of ['papagaio-rei', 'WebGLRenderer', 'BufferGeometry']) expect(code.includes(heavy), heavy).toBe(false);
+});
+
 it('zarpa: a matemática do mar e o mapa do jogo estão no pacote', async () => {
   const { token } = await signUp();
   const ask = async (method: string, path: string, body?: object) => {
@@ -41,5 +54,9 @@ it('zarpa: a matemática do mar e o mapa do jogo estão no pacote', async () => 
   };
   await ask('PUT', 'profile', { nickname: 'Ana' });
   const { code } = await ask('POST', 'crews', { ship: 'sloop' });
-  expect(await ask('POST', `crews/${code}/sail`)).toMatchObject({ code, sailing: { slot: expect.any(Number) } });
+  const { sailing } = await ask('POST', `crews/${code}/sail`);
+  expect(sailing).toMatchObject({ slot: expect.any(Number) });
+  // O comércio também se carrega do pacote.
+  const contract = { key: 'pedido-1', map: sailing.map, post: 'porto-do-meio', kind: 'contract', to: 'porto-palmeira' };
+  expect(await ask('POST', 'missions', contract)).toMatchObject({ error: { code: 'too-far' } });
 });
