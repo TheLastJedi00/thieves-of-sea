@@ -21,6 +21,7 @@ import { createPosedDepthMaterial } from '../textures/surface-material';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
 import { lookOf } from './looks';
+import { outfitOf } from './outfits';
 import { blend, createBones, figureOf, poseKey, solve, type Figure, type Grasp, type Triple } from './pose';
 
 /** Até onde o corpo tem todos os detalhes, em metros, e a folga para trocar de volta. */
@@ -106,7 +107,7 @@ function template(key: string, build: () => BufferGeometry): BufferGeometry {
   if (!geometry) templates.set(key, (geometry = build()));
   return geometry;
 }
-const bodyOf = (ship: ShipSlot, seat: number, detail: Detail) => template(`${ship}/${seat}/${detail}`, () => buildBody(lookOf(ship, seat), detail));
+const bodyOf = (ship: ShipSlot, seat: number, detail: Detail, outfit = 0) => template(`${ship}/${seat}/${detail}/${outfit}`, () => buildBody(lookOf(ship, seat), detail, outfitOf(outfit)));
 const itemOf = (kind: ItemKind) =>
   template(kind, () => {
     const b = new MeshBuilder();
@@ -270,15 +271,15 @@ export class Crew extends Mesh<BufferGeometry> {
     return memory;
   }
 
-  /** Junta as malhas de quem está na tela. Só quando muda quem está, o que tem na mão ou o detalhe. */
+  /** Junta as malhas de quem está na tela. Só quando muda quem está, o que veste, o que tem na mão ou o detalhe. */
   private compose(bodies: readonly { readonly mate: MateState; readonly memory: Memory }[]): void {
     const held = (mate: MateState, detail: Detail) => (detail === 'near' && mate.item ? mate.item.kind : null);
-    const composition = bodies.map(({ mate, memory: { detail } }) => `${mate.ship}/${mate.seat}/${detail}/${held(mate, detail)}`).join();
+    const composition = bodies.map(({ mate, memory: { detail } }) => `${mate.ship}/${mate.seat}/${mate.outfit}/${detail}/${held(mate, detail)}`).join();
     if (composition === this.composition) return;
     this.composition = composition;
     const pieces = bodies.flatMap(({ mate, memory: { detail } }, row) => {
       const item = held(mate, detail);
-      return [bodyOf(mate.ship, mate.seat, detail), ...(item ? [itemOf(item)] : [])].map((source) => ({ source, row }));
+      return [bodyOf(mate.ship, mate.seat, detail, mate.outfit), ...(item ? [itemOf(item)] : [])].map((source) => ({ source, row }));
     });
     const { geometry } = this;
     for (const [name, { itemSize }] of Object.entries(pieces[0].source.attributes)) {

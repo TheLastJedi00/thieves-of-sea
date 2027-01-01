@@ -1,12 +1,16 @@
-import { Vector3, type BufferGeometry } from 'three';
+import { Color, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import type { ShipSlot } from '../net/position';
 import { PART_ATTRIBUTE } from '../ships/part-poses';
-import { FOLK, FOLK_RESERVED } from '../textures/folk-art';
+import { FOLK } from '../textures/folk-art';
+import { OUTFIT_CELLS } from '../textures/outfit-art';
 import { DECALS, drawSurface, surfaceLayer, TEXELS_PER_METER } from '../textures/surfaces';
+import { VENDOR_CELLS } from '../textures/vendor-art';
 import { BODY_PARTS, BONES, buildBody, DETAILS } from './body';
 import { CREW_COLORS, lookOf } from './looks';
+import { LOOKS } from '../economy/prices';
+import { OUTFITS, outfitOf } from './outfits';
 
 const SEATS = Array.from({ length: 16 }, (_, seat) => seat);
 const LIMIT = { near: 350, far: 120 };
@@ -40,18 +44,14 @@ const standing = (geometry: BufferGeometry): Vector3[] => {
 describe('camada folk', () => {
   const art = drawSurface(FOLK);
 
-  it('deixa vazia a área das roupas da spec 019', () => {
-    for (const { x, y, w, h } of FOLK_RESERVED) {
-      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) expect([...art.getColor(i, j), art.getHeight(i, j)], `(${i}, ${j})`).toEqual([0, 0, 0, 0.5]);
-    }
-  });
-
-  it('nenhum recorte dela entra na área reservada nem noutro recorte', () => {
-    const cells = Object.entries(DECALS).filter(([, { surface }]) => surface === 'folk').map(([name, rect]) => ({ name, ...rect }));
-    expect(cells).toHaveLength(13);
+  it('nenhum recorte dela entra noutro, e todos têm desenho', () => {
+    const cells = [DECALS, VENDOR_CELLS, OUTFIT_CELLS].flatMap((cells) => Object.entries(cells)).filter(([, { surface }]) => surface === 'folk').map(([name, rect]) => ({ name, ...rect }));
+    expect(cells).toHaveLength(13 + Object.keys(VENDOR_CELLS).length + 8);
     const apart = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
     cells.forEach((cell, i) => {
-      for (const reserved of FOLK_RESERVED) expect(apart(cell, reserved), cell.name).toBe(true);
+      const colors = new Set<string>();
+      for (let j = 0; j < cell.h; j++) for (let i = 0; i < cell.w; i++) colors.add(art.getColor(cell.x + i, cell.y + j).join());
+      expect(colors.size, cell.name).toBeGreaterThan(5);
       for (const other of cells.slice(i + 1)) expect(apart(cell, other), `${cell.name} e ${other.name}`).toBe(true);
     });
   });
@@ -83,6 +83,7 @@ describe('aparência', () => {
 
 describe.each(DETAILS)('corpo %s', (detail) => {
   const bodies = SEATS.map((seat) => buildBody(lookOf(0, seat), detail));
+  const dressed = OUTFITS.flatMap((outfit) => SEATS.map((seat) => buildBody(lookOf(0, seat), detail, outfit)));
 
   it('cabe no orçamento de triângulos', () => {
     const counts = bodies.map(trianglesOf);
@@ -105,10 +106,26 @@ describe.each(DETAILS)('corpo %s', (detail) => {
     for (const p of bodies.flatMap(standing)) expect(Math.hypot(p.x, 0)).toBeLessThan(0.29);
   });
 
-  it('só usa os recortes da camada folk, sem chegar à área da 019', () => {
-    for (const geometry of bodies) {
+  it('a roupa não muda a forma do corpo, e a cor da tripulação continua na cintura e na gola', () => {
+    expect(OUTFITS).toHaveLength(LOOKS.outfit.options);
+    expect(outfitOf(0)).toBeNull();
+    dressed.forEach((geometry, k) => {
+      const plain = bodies[k % SEATS.length];
+      expect(geometry.getAttribute('position').array).toEqual(plain.getAttribute('position').array);
+      const [p, part, color] = ['position', PART_ATTRIBUTE, 'color'].map((name) => geometry.getAttribute(name));
+      const crew = new Color(CREW_COLORS[0]);
+      const ys = Array.from({ length: p.count }, (_, i) => i).filter((i) => part.getX(i) === 0 && Math.abs(color.getX(i) - crew.r) + Math.abs(color.getY(i) - crew.g) + Math.abs(color.getZ(i) - crew.b) < 1e-5).map((i) => p.getY(i));
+      expect(ys.some((y) => y < 0.13), 'cintura').toBe(true);
+      expect(ys.some((y) => y > 0.5), 'gola').toBe(true);
+    });
+    // Seis roupas, seis troncos diferentes.
+    expect(new Set(OUTFITS.map(({ torso }) => `${torso.x},${torso.y}`)).size).toBe(6);
+  });
+
+  it('só usa os recortes da camada folk', () => {
+    for (const geometry of [...bodies, ...dressed]) {
       const [uv, layer] = [geometry.getAttribute(SURFACE_UV_ATTRIBUTE), geometry.getAttribute(SURFACE_LAYER_ATTRIBUTE)];
-      const cells = Object.values(DECALS).filter(({ surface }) => surface === 'folk');
+      const cells = [...Object.values(DECALS).filter(({ surface }) => surface === 'folk'), ...Object.values(OUTFIT_CELLS)];
       for (let i = 0; i < uv.count; i += 3) {
         expect(layer.getX(i)).toBe(surfaceLayer('folk'));
         const [u, v] = [0, 1].map((k) => ((uv.getComponent(i, k) + uv.getComponent(i + 1, k) + uv.getComponent(i + 2, k)) / 3) * TEXELS_PER_METER);
