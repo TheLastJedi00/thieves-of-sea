@@ -191,6 +191,11 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 - **Ilha**: relevo, trilhas, plantas, peças, animais, achados e lugares de cavar vão nos dados. Escreva antes o teste com
   `describeContent`. Trilha da praia ao topo de até 30°, praia de 3° a 8°, tudo dentro de raio + baixio.
 
+- **Construção de posto**: a peça nasce em `src/outposts/parts.ts`, com medidas e caixas (`solidOf`), e só depois ganha
+  desenho em `islands/outposts/kit-mesh.ts` (marco em `landmark-mesh.ts`), lido da mesma lista. Até 6.500 triângulos por
+  posto no Baixo, 1 draw call. O que muda a silhueta vai também na forma distante (≤ 1.500, sem textura).
+- **Vendedor** (`crew/vendor-body.ts`): até 500 triângulos, em peças de `VENDOR_PARTS`; variação entre postos é só tinta.
+
 ## 9. Checklist de nova peça
 
 1. **Config**: o que varia entre navios entra em `ShipConfig` (com padrão sensato).

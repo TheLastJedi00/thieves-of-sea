@@ -82,6 +82,14 @@ Decisões, onde a spec não fechava com o código:
 
 Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3 ms para montar um posto e 0,04 ms por quadro, no computador. Começo do jogo: +0,23 kB (gzip). O pedaço dos vendedores tem 7,8 kB, acima dos 6 pretendidos, e divide com o dos outros jogadores o corpo e a pose (8,6 kB), que quem joga sozinho passa a baixar.
 
+### Fase 4: release A
+
+- A fala dos vendedores sobe para o alto da tela com menos de 500 px de altura: a 30% ela cobria o rosto de quem falava.
+- A luz dos vendedores segue `Outposts.lit`, a mesma dos lampiões.
+- No Chrome, com a tela emulada: as escadas dos dez postos, metade deles na Tempestade; as três lojas de dia e à noite; bala na loja; a Chalupa contra a ponta do cais, que para nas estacas com um furo.
+- No Porto da Quilha, o que tem mais triângulos: 120 FPS nos três níveis, com 56,3, 74,9 e 77,8 mil triângulos e de 22 a 25 draw calls, em mais ou menos 4 ms de GPU, no computador.
+- Começo do jogo: 477,56 kB com gzip, 5,2 a mais que antes da spec.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
