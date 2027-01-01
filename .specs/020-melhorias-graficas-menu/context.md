@@ -262,6 +262,7 @@ Em **todos os perfis gráficos**, a distância de renderização é reduzida e a
 - **Corte de renderização**: `VIEW_RANGE.far`, a saia do oceano (`ocean-grid.ts`), `FARTHEST` (`islands/sight.ts`) e a distância de carga/desenho das formas distantes das ilhas são reduzidos em conjunto com o novo `fogEnd`, economizando vértices e draw calls em todos os perfis.
 - **Monte Trovão (marco do mapa)**: único relevo visto além da névoa. Mantém véu próprio (`atmosphere/landmark.ts`), com silhueta muito fraca de dia e o clarão da cratera à noite, para orientar.
 - **Tempestades**: só o alto da nuvem passa da bruma, a até **2,5 km do centro** (1,5 km da beira), já desbotado, com a base sumida na névoa. É o aviso para desviar; mais longe, não aparece. `wallsInSight` passa a usar esse limite, e não `fogEnd`.
+- **Na borda do mapa**: a mais de 4.800 m do centro, em dois trechos sem ilha, a mais próxima chega a 1.140 m, um pouco além do piso.
 - **Navios**: o casco some com a névoa, entre 1.200 e 1.600 m de dia, em vez de 1.800 a 2.400 m (`hullSight`). À noite, nada muda.
 - **Luzes de construções à noite além de 2 km**:
   - Construções com lâmpadas acesas (postos avançados e marcos iluminados) atravessam a névoa à noite como pontos de luz visíveis além dos 2 km (**≈ 2.400 m** em tempo limpo, reduzido na Tempestade), mesmo com a ilha já escondida.
