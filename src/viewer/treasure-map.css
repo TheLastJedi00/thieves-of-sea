@@ -153,7 +153,8 @@
   }
 }
 
-/* O aviso do topo passa por cima do mapa. */
+/* O aviso sobe e passa por cima do mapa, sem cobrir o desenho. */
 #app:has(.treasure-map:not([hidden])) .toast {
+  top: calc(var(--safe-top) + 12px);
   z-index: 4;
 }
