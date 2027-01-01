@@ -1,4 +1,4 @@
-import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer, type Camera, type Object3D } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { Lighting } from '../lighting/lighting';
 import { installToneMapping } from '../lighting/tone-mapping';
 import type { GpuTimer } from './gpu-timer';
@@ -17,7 +17,9 @@ export const maxPixelRatio = (): number => (window.matchMedia('(pointer: coarse)
 export interface FrameOutput {
   /** Memória dos alvos de render. */
   readonly bytes: number;
-  render(renderer: WebGLRenderer, scene: Object3D, camera: Camera): void;
+  /** Ainda não está pronto: a imagem anterior fica na tela, e o mundo segue. */
+  readonly waiting: boolean;
+  render(): void;
   dispose(): void;
 }
 
@@ -112,11 +114,12 @@ export class Stage {
     this.renderer.info.reset();
     for (const fn of this.updaters) fn(dt, this.elapsed);
     this.lighting.setCamera(this.camera);
+    if (this.output?.waiting) return;
     this.renderer.shadowMap.needsUpdate = true;
     const { gpu } = this;
     gpu?.begin();
     for (const fn of this.beforeRender) fn(dt, this.elapsed);
-    if (this.output) this.output.render(this.renderer, this.scene, this.camera);
+    if (this.output) this.output.render();
     else this.renderer.render(this.scene, this.camera);
     gpu?.end();
     for (const fn of this.afterRender) fn(dt, this.elapsed);

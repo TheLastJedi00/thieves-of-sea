@@ -159,7 +159,10 @@ let outposts: Outposts | null = null;
 let clouds: CloudBank | null = null;
 /** A esteira dos navios, baixada logo depois do começo. */
 let wakes: WakeMap | null = null;
-const ultra = new UltraSwitch(stage, async () => (await import('./ultra/frame')).openUltra(stage), () => {
+const ultra = new UltraSwitch(stage, async () => {
+  const { UltraFrame } = await import('./ultra/frame');
+  return () => new UltraFrame(stage);
+}, () => {
   quality.select('high');
   interaction.announce('O Ultra não pôde ser carregado', clock.now(), 4);
 });

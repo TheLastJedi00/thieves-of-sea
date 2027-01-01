@@ -1,4 +1,4 @@
-import { Box3, Color, DirectionalLight, Group, HemisphereLight, Sphere, Vector3, type Camera, type Object3D } from 'three';
+import { Box3, Color, DirectionalLight, Group, HemisphereLight, RedFormat, Sphere, Vector3, type Camera, type Object3D } from 'three';
 import type { Atmosphere, LinearRGB } from '../atmosphere/atmosphere';
 import type { StormSky } from '../atmosphere/storm-sky';
 import { coverAlong } from '../atmosphere/storm-wall';
@@ -119,9 +119,9 @@ export class Lighting extends Group {
     this.fitShadow();
   }
 
-  /** Memória do mapa de sombras: cor e profundidade, com 4 bytes cada. */
+  /** Memória do mapa de sombras: 4 bytes de profundidade e 4 de cor, ou 1 no Ultra. */
   get shadowBytes(): number {
-    return this.sun.castShadow ? this.sun.shadow.mapSize.x ** 2 * 8 : 0;
+    return this.sun.castShadow ? this.sun.shadow.mapSize.x ** 2 * (this.sun.shadow.map?.texture.format === RedFormat ? 5 : 8) : 0;
   }
 
   /** Tamanho fixo por navio: o texel não muda com o balanço. */
