@@ -6,12 +6,13 @@ import type { GlowPoint } from './glow-points';
 import type { HullCutout } from './hull-cutout';
 import type { HullProfile } from './hull-profile';
 import type { ShipLadder } from './ladder';
-import type { Gun, RoomId } from './layout';
+import type { Gun, RoomId, ShipLayout } from './layout';
 import type { CoverSpan } from './rain-cover';
 import { PartPoses } from './part-poses';
 import type { ShipLevels } from './ship-levels';
 import { createShipMaterials } from './ship-materials';
 import { shipModel } from './ship-model';
+import type { RigTargets } from './rig-targets';
 import { ShipParts } from './ship-parts';
 import { buildShafts } from './parts/shafts';
 import type { HandlingConfig, MastConfig, MotionConfig, ShipConfig, StoresConfig } from './types';
@@ -47,10 +48,14 @@ export interface ShipData {
   /** Se uma bala neste ponto acertou o casco, e se um item arremessado do navio encosta nele. */
   hit(point: Vec3): boolean;
   touch(point: Vec3): boolean;
+  /** Mastros, vergas e timão, como uma bala os encontra. */
+  rig: RigTargets;
   /** O que se opera com as mãos. */
   stations: readonly Station[];
   /** Escadas de mão, por onde se sobe da água ao convés. */
   ladders: readonly ShipLadder[];
+  /** Onde a carga se guarda. */
+  cargoSpots: ShipLayout['cargoSpots'];
 }
 
 export interface ShipUserData extends ShipData {

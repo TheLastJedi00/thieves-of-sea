@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { nextDawn } from '../../../src/atmosphere/day';
 import { startVoyage } from '../../../src/controls/voyage';
-import { fullStock, ITEM_KINDS, type Item, type ItemKind, type Meat } from '../../../src/items/items';
+import { fullStock, STOCK_KINDS, type Item, type Meat, type StockKind } from '../../../src/items/items';
 import type { GearOrder } from '../../../src/items/orders';
 import type { CrewReply } from '../../../src/net/api';
 import { mapNodes, ROOT, seaTime, type MapNodes, type MapSlots, type Post } from '../../../src/net/schema';
 import type { ShipSlot } from '../../../src/net/position';
 import { modelOf, OPEN } from '../../../src/net/test-fleet';
 import { ADRIFT_TIME } from '../../../src/net/vacancy';
+import { HARBORS } from '../../../src/world/harbors';
 import { courseAt } from '../../../src/sea/ship-motion';
 import { ApiBench, player, type Account } from '../bench';
 import { acceleratedRules, FastNet, STEP } from './fast-net';
@@ -35,6 +36,8 @@ const random = (): number => {
   return ((r ^ (r >>> 14)) >>> 0) / 2 ** 32;
 };
 const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
+
+const FULL = fullStock(modelOf('brigantine').stores).fresh;
 
 interface Party {
   readonly accounts: readonly Account[];
@@ -69,7 +72,7 @@ class Spread {
     return `mediana ${this.at(0.5).toFixed(digits)}, 99% ${this.at(0.99).toFixed(digits)}, máximo ${this.at(1).toFixed(digits)} (${this.values.length})`;
   }
 }
-const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), handover: new Spread() };
+const spreads = { clock: new Spread(), route: new Spread(), moving: new Spread(), body: new Spread(), leap: new Spread(), bumped: new Spread(), handover: new Spread(), takeover: new Spread() };
 
 const call = async (...request: Parameters<ApiBench['call']>): Promise<CrewReply> => {
   const { status, body } = await bench.call(...request);
@@ -100,7 +103,7 @@ async function sail(party: Party): Promise<void> {
   party.reply = await call('POST', `crews/${code}/sail`, captain);
   party.slot = party.reply.sailing!.slot;
   for (const sailor of everyone()) sailor.forget([0, 1, 2].map((i) => party.slot * CREW + i));
-  const hold = new Hold(fullStock(modelOf('brigantine').stores).fresh);
+  const hold = new Hold(FULL);
   for (const sailor of party.sailors) [sailor.hold, sailor.item] = [hold, null];
 }
 
@@ -151,6 +154,8 @@ const seen = new Map<string, { readonly at: number; readonly x: number; readonly
 const moved = new Set<string>();
 /** Desde quando cada navio não tem responsável. */
 const headless = new Map<number, number>();
+/** As quedas de cada navio: a hora, o que foi, e de que lugar. */
+const blackouts = new Map<number, { readonly at: number; readonly what: string }[]>();
 /** Quando cada um deixou de ver cada navio, e onde ele estava. */
 const gone = new Map<string, { readonly at: number; readonly x: number; readonly z: number }>();
 
@@ -165,7 +170,14 @@ function watch(): void {
     if (holders.length > 1) complain(`dois responsáveis no navio ${slot}`);
     if (holders.length > 0) {
       const since = headless.get(slot);
-      if (since !== undefined) spreads.handover.add((net.now - since) / 1000);
+      if (since !== undefined) {
+        spreads.handover.add((net.now - since) / 1000);
+        // Quem ia assumir também pode cair: o prazo conta da última queda nesse navio.
+        const during = (blackouts.get(slot) ?? []).filter(({ at }) => at >= since - 15_000);
+        const waited = (net.now - Math.max(since, ...during.map(({ at }) => at))) / 1000;
+        spreads.takeover.add(waited);
+        if (net.now - since > 14_000) report.push(`navio ${slot} sem responsável por ${((net.now - since) / 1000).toFixed(1)} s, ${waited.toFixed(1)} desde a última queda: ${during.map(({ at, what }) => `${what} aos ${((at - since) / 1000).toFixed(1)}`).join(', ')}`);
+      }
       headless.delete(slot);
     } else if (!away && crew.some(({ online, steadySince }) => online && net.now >= steadySince + STEADY) && !headless.has(slot)) headless.set(slot, net.now);
     const [captain] = holders;
@@ -187,8 +199,11 @@ function watch(): void {
       // Além do que a marcha e a deriva mais rápidas permitem.
       if (steady && before?.at === net.now - STEP) {
         const leap = Math.hypot(x - before.x, z - before.z);
+        // A volta de um naufrágio: o único salto que vale, e só para um porto.
+        if (leap > 50 && HARBORS.some(({ place }) => Math.hypot(place.x - x, place.z - z) < 1)) continue;
         if (leap > 500 && moved.delete(key)) continue;
-        spreads.leap.add(Math.max(0, leap - (9.5 * STEP) / 1000));
+        // Quem bate para de repente, e os outros só o sabem um atraso depois.
+        (ship.voyage.touches?.length ? spreads.bumped : spreads.leap).add(Math.max(0, leap - (9.5 * STEP) / 1000));
       }
       if (!sample || !steady || !official || sailor === captain || net.now < captain.steadySince + STEADY) continue;
       const right = courseAt(official.voyage.course, truth);
@@ -228,6 +243,7 @@ async function fault(party: Party): Promise<void> {
   const map = party.reply.sailing!.map;
   const kind = pick(['queda', 'queda', 'queda notada tarde', 'aba escondida', 'página parada', 'recarga'] as const);
   count(`${kind}${sailor.session!.responsible ? ' (responsável)' : ''}`);
+  blackouts.set(party.slot, [...(blackouts.get(party.slot) ?? []), { at: net.now, what: `${kind} do lugar ${sailor.session!.seat}${sailor.session!.responsible ? ' (responsável)' : ''}` }]);
   if (kind === 'queda' || kind === 'queda notada tarde') {
     sailor.drop(kind === 'queda' ? 0 : 5000 + random() * 55_000);
     await net.sleep(random() < 0.4 ? 500 + random() * 2000 : 3000 + random() * 40_000);
@@ -262,7 +278,7 @@ async function faults(): Promise<void> {
 }
 
 /** Muda um estoque por fora, como a API da 019 fará, e põe a diferença na conta. */
-async function supply({ slot, sailors }: Party, kind: ItemKind, amount: number): Promise<void> {
+async function supply({ slot, sailors }: Party, kind: StockKind, amount: number): Promise<void> {
   let before = 0;
   const full = fullStock(modelOf('brigantine').stores).fresh[kind];
   await bench.services.bank.transact(m.stock(slot, kind), (stock) => {
@@ -279,7 +295,23 @@ async function stores(): Promise<void> {
       if (party.away || party.sailors.some(({ drafted }) => drafted)) continue;
       const { slot } = party;
       const stock = await bench.services.bank.get(`${m.root}/e/${slot}/s`) as Record<string, number> | null;
-      for (const kind of ITEM_KINDS) if ((stock?.[kind] ?? Infinity) <= 1 && !party.sailors.some(({ drafted }) => drafted)) await supply(party, kind, fullStock(modelOf('brigantine').stores).fresh[kind]);
+      for (const kind of STOCK_KINDS) if ((stock?.[kind] ?? Infinity) <= 1 && !party.sailors.some(({ drafted }) => drafted)) await supply(party, kind, fullStock(modelOf('brigantine').stores).fresh[kind]);
+    }
+  }
+}
+
+/** O navio que volta do fundo traz o básico: a conta dos itens dele recomeça, com o que estava nas mãos. */
+async function wrecks(): Promise<void> {
+  while (!over) {
+    await net.sleep(500);
+    for (const party of parties) {
+      const { slot, sailors } = party;
+      const life = m.damage(slot).read(await bench.services.bank.get(m.damage(slot).path))?.damage.life ?? 0;
+      const { hold } = sailors[0];
+      if (life <= hold!.life) continue;
+      count('naufrágios');
+      const renewed = new Hold(FULL, life, sailors.flatMap(({ item }) => item?.kind ?? []));
+      for (const sailor of sailors) sailor.hold = renewed;
     }
   }
 }
@@ -374,6 +406,7 @@ const report: string[] = [];
 
 /** Some por 90 s e volta. */
 async function shortAbsence(party: Party): Promise<void> {
+  const { life } = party.sailors[0].hold!;
   const place = await vanish(party, 90);
   for (const sailor of party.sailors) sailor.restore();
   await net.sleep(6000);
@@ -381,7 +414,7 @@ async function shortAbsence(party: Party): Promise<void> {
   const back = courseAt(own.voyage.course, seaTime(net.now));
   const gap = Math.hypot(back.x - place.x, back.z - place.z);
   report.push(`navio de volta a ${gap.toFixed(2)} m de onde sumiu, velas em ${own.controls.sails.map(({ value }) => value.toFixed(2)).join(' e ')}`);
-  if (gap > 3) complain(`o navio voltou a ${gap.toFixed(1)} m de onde sumiu`);
+  if (gap > 3 && party.sailors[0].own!.damage?.life === life) complain(`o navio voltou a ${gap.toFixed(1)} m de onde sumiu`);
   party.away = false;
 }
 
@@ -416,7 +449,7 @@ async function audit(): Promise<void> {
     hands.forEach((item, i) => {
       if (JSON.stringify(item) !== JSON.stringify(sailors[i].item)) complain(`na mão de ${sailors[i].nickname}: ${JSON.stringify(sailors[i].item)}, e no banco: ${JSON.stringify(item)}`);
     });
-    for (const kind of ITEM_KINDS) {
+    for (const kind of STOCK_KINDS) {
       const fresh = (await read(m.stock(slot, kind))) ?? fullStock(modelOf('brigantine').stores).fresh[kind];
       const present = fresh + [...cooked, stove, ...hands].filter((it: Item | null) => it?.kind === kind).length;
       const { extra, missing } = hold.verdict(kind, present);
@@ -427,7 +460,7 @@ async function audit(): Promise<void> {
       totals.used += hold.used[kind];
     }
     const [first, ...rest] = sailors.map(({ own }) => own!);
-    for (const other of rest) for (const part of ['gear', 'controls', 'posts'] as const) {
+    for (const other of rest) for (const part of ['gear', 'controls', 'posts', 'damage'] as const) {
       const [a, b] = [first, other].map((ship) => JSON.stringify(part === 'gear' ? { ...ship.gear } : ship[part]));
       if (a !== b) complain(`navio ${slot}: ${part} diferente entre dois tripulantes: ${a} e ${b}`);
     }
@@ -465,7 +498,7 @@ it(`${MINUTES} min de jogo com 4 tripulações e 12 pessoas`, async () => {
   const [first, second] = [parties[1], parties[2]];
   const bytes = new Map(everyone().map(({ uid }) => [uid, net.downloaded.get(uid) ?? 0]));
   const games = everyone().map((sailor) => sailor.play(() => over));
-  const jobs = [faults(), disputes(), beacon(), stores()];
+  const jobs = [faults(), disputes(), beacon(), stores(), wrecks()];
   const absences: Promise<void>[] = [];
   const real = performance.now();
   for (let past = 0; past < MINUTES * 60_000; past += STEP) {
@@ -504,16 +537,17 @@ it(`${MINUTES} min de jogo com 4 tripulações e 12 pessoas`, async () => {
     `feito: ${JSON.stringify(deeds)}`, `quedas e disputas: ${JSON.stringify(tally)}`,
     `tráfego, MB por hora e jogador: de ${Math.min(...rates).toFixed(1)} a ${Math.max(...rates).toFixed(1)}, média ${(rates.reduce((a, b) => a + b) / rates.length).toFixed(1)}`,
     `relógio, ms: ${spreads.clock.toString(0)}`, `navio com a rota estável, m: ${spreads.route}`, `navio com a rota a mudar, m: ${spreads.moving}`,
-    `salto do navio num passo, m: ${spreads.leap}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`,
+    `salto do navio num passo, m: ${spreads.leap}`, `salto de quem bate noutro, m: ${spreads.bumped}`, `corpo dos outros, m: ${spreads.body}`, `sem responsável, s: ${spreads.handover}`, `até alguém assumir, s: ${spreads.takeover}`,
     ...report, `recusas: ${JSON.stringify(refusals)}`, ...failures.map((it) => `FALHA ${it}`), '',
   ].join('\n'));
 
   expect(failures).toEqual([]);
   expect(Math.max(...rates)).toBeLessThan(35);
   expect(spreads.route.at(0.99)).toBeLessThan(0.5);
-  expect(spreads.handover.at(1)).toBeLessThanOrEqual(14);
+  expect(spreads.takeover.at(1)).toBeLessThanOrEqual(14);
   // Só salta quem, sem ninguém no comando, tocou o fundo.
   expect(spreads.leap.at(0.99998)).toBeLessThan(0.5);
+  expect(spreads.bumped.at(0.999)).toBeLessThan(2);
   // Quem ainda não soube que um navio virou o vê noutro lugar. Só a vítima conta o dano, e na tela dela.
   expect(impacts.unequal / Math.max(impacts.pairs, 1)).toBeLessThan(0.02);
   expect(deeds['tiro repetido'] ?? 0).toBe(0);

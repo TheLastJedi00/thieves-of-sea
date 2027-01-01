@@ -28,8 +28,11 @@ export interface PartState {
   slide: number;
   /** Destaque de quem está na mira, de 0 a 1. */
   glow: number;
+  /** 1 na peça que não está mais ali: some inteiro o cabo com uma ponta nela. */
+  gone: number;
 }
-const CHANNEL: Record<keyof PartState, number> = { shade: 0, open: 1, slide: 2, glow: 3 };
+/** O último é o componente livre do texel do vento. */
+const CHANNEL: Record<keyof PartState, number> = { shade: 0, open: 1, slide: 2, glow: 3, gone: 7 };
 
 /**
  * Movimento de cada peça móvel de um navio, em relação ao lugar em que foi construída. Fica numa

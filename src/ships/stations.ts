@@ -6,8 +6,10 @@ import { PROP_SIZE, type ShipLayout } from './layout';
 import { CAPSTAN_PART } from './parts/anchor';
 import { barrelPart } from './parts/cannons';
 import { HELM_PART, WHEEL } from './parts/fittings';
+import { holePart } from './parts/holes';
 import { chestsOf, lidPart, PAN_PART, panSpot } from './parts/galley';
 import { bracePart, halyardPart } from './parts/tackle';
+import { bucketPart, hookSpot, pileSpot, PLANKS_PART } from './parts/tools';
 import type { ShipConfig } from './types';
 
 /** Tudo o que se opera com as mãos num navio, com o ponto em que se mira. */
@@ -33,6 +35,8 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
     ),
   ),
   ...layout.holdProps.filter(({ kind }) => kind === 'stove').map((spot, index): Station => ({ kind: 'stove', index, position: panSpot(spot), room: 'hold' })),
+  { kind: 'planks', index: 0, position: pileSpot(layout), room: 'hold' },
+  { kind: 'bucketHook', index: 0, position: hookSpot(layout), room: 'hold' },
   ...layout.halyards.map(({ mast, position }): Station => ({ kind: 'sail', index: mast, position, room: null })),
   ...layout.braces.map(({ position }, index): Station => ({ kind: 'brace', index, position, room: null })),
   ...layout.lamps.map(({ position, room }, index): Station => ({ kind: 'lamp', index, position, room })),
@@ -59,9 +63,18 @@ export function stationPart({ kind, index }: Station): string | null {
       return lidPart('ammo', index);
     case 'stove':
       return PAN_PART;
+    case 'planks':
+      return PLANKS_PART;
+    case 'bucketHook':
+      return bucketPart(index);
+    case 'hole':
+      return holePart(index);
+    case 'stump':
     case 'mapTable':
     case 'ladder':
     case 'beacon':
+    case 'cargo':
+    case 'cargoSpot':
       return null;
   }
 }

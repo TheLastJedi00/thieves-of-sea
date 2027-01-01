@@ -1,5 +1,6 @@
 import { Vector3, type Object3D } from 'three';
 import { HOURS, type HourChoice } from '../atmosphere/day';
+import { shipModel } from '../ships/ship-model';
 import { FIRST_PERSON_FOV, FIRST_PERSON_VIEWS, viewsOf, type FirstPersonView } from './first-person';
 import { ITEM_KINDS, type ItemKind } from '../items/items';
 import { ITEM_NAMES } from '../items/crew';
@@ -7,13 +8,17 @@ import type { MateState, ShipState } from '../net/session';
 import type { TrafficReport } from '../net/traffic';
 import type { DamageCause } from '../player/damage';
 import type { SeaChoice } from '../sea/sea-state';
+import type { ShipId } from '../net/names';
 import type { ShipPlace } from '../sea/ship-motion';
 import { SEA_STATES } from '../sea/waves';
 import { DESTINATION_GROUPS } from '../world/destinations';
+import type { Company } from '../controls/alongside';
 import type { InputActions } from '../input/actions';
 import { FreeCamera } from './free-camera';
 import type { Hud, Selector } from './hud';
 import { OrbitCamera } from './orbit';
+import type { CargoLay } from './dev-cargo';
+import type { Approach, RivalOrder } from './dev-rival';
 import type { Cast } from './rehearsal';
 import { FAIR, RoughNetwork, type Weather } from './rough-network';
 import type { Stage } from './stage';
@@ -38,6 +43,9 @@ const NETWORKS: Readonly<Record<string, { readonly label: string; readonly weath
   rough: { label: '300 ms e perda', weather: { delay: 300, jitter: 100, loss: 0.05 } },
 };
 
+/** O que se quebra só na aparência. */
+export type Wreck = 'crack' | 'fell' | 'raise' | 'yards' | 'helm' | 'mend';
+
 export interface DevHooks {
   /** O que a sessão em rede já baixou, ou `null` sozinho. */
   readonly traffic: TrafficReport | null;
@@ -57,6 +65,14 @@ export interface DevHooks {
   advanceClock(minutes: number): void;
   /** Põe um navio parado à frente da proa, a tantos metros, ou o tira com `null`. */
   testShip(distance: number | null): void;
+  /** Lança um navio contra o do jogador, ou o tira com `null`; muda de que lado vem; e o conduz. */
+  rival(ship: ShipId | null): void;
+  approach(from: Approach): void;
+  order(order: RivalOrder): void;
+  /** Leva os navios de mentira até `t`. */
+  sail(t: number): void;
+  /** Os navios de mentira em que o do jogador pode bater. */
+  readonly company: Company | undefined;
   /** Escolhe os jogadores e navios simulados. */
   cast(id: Cast): void;
   /** Os jogadores simulados, como estão em `t`. */
@@ -79,8 +95,14 @@ export interface DevHooks {
   boarded(ship: Vessel): void;
   /** Mostra a profundidade e os pontos do casco que a sondam. */
   showProbes(on: boolean): void;
+  /** Abre furos nas vagas, prega todos os que há ou deixa o porão com uma parte de água, de 0 a 1. Só sozinho. */
+  flood(what: { readonly holes: readonly number[] } | 'patch' | number): void;
   /** Dispara sem pavio: os canhões carregados, todos, ou um do navio de teste. */
   shoot(what: 'loaded' | 'volley' | 'other'): void;
+  /** Põe caixotes de teste perto do jogador, no navio dele, ou por toda parte. */
+  stow(where: CargoLay): void;
+  /** Quebra ou conserta, sem tábuas, o mastreamento e o timão do navio do jogador e do de teste. Só sozinho. `mast`: o de `fell`. */
+  wreck(what: Wreck, mast: number): void;
   /** Põe um item na mão do jogador, ou a esvazia com `null`. */
   give(kind: ItemKind | null): void;
   /** Pinta cada nível de detalhe do terreno de uma cor. */
@@ -114,6 +136,28 @@ function createTravelList(travel: DevHooks['travel']): HTMLSelectElement {
   return list;
 }
 
+/** Lista das vagas de furo do navio. Volta ao título depois de cada escolha. */
+function createHoleList(flood: DevHooks['flood']): HTMLSelectElement {
+  const list = document.createElement('select');
+  list.setAttribute('aria-label', 'Abrir furo');
+  list.addEventListener('change', () => {
+    const holes = list.value.split(',').map(Number);
+    list.value = '';
+    list.blur();
+    flood({ holes });
+  });
+  return list;
+}
+
+function offerHoles(list: HTMLSelectElement, { config }: Vessel): void {
+  const { holeSlots } = shipModel(config).layout;
+  list.replaceChildren(
+    new Option('Abrir furo…', ''),
+    new Option('Todos', holeSlots.map((_, i) => i).join()),
+    ...holeSlots.map(({ side, low }, i) => new Option(`${i + 1}: ${low ? 'baixo' : 'alto'}, a ${side > 0 ? 'estibordo' : 'bombordo'}`, String(i))),
+  );
+}
+
 /** O tráfego da sessão: quanto baixou, a média por hora e os tipos de mensagem mais comuns. */
 export function trafficLine(report: TrafficReport | null): string {
   if (!report) return 'Rede: sozinho';
@@ -133,6 +177,7 @@ export class DevPanel {
   /** Onde o navio estava no último quadro da câmera livre. */
   private readonly left = new Vector3();
   private readonly camera: Selector;
+  private readonly holes: HTMLSelectElement;
   private view: OutsideView | FirstPersonView = 'captain';
   private ship: Object3D | null = null;
 
@@ -202,6 +247,27 @@ export class DevPanel {
       '',
     );
     hud.createSelector(
+      'Rival',
+      [{ id: '', label: 'Sem rival' }, { id: 'sloop', label: 'Rival: Chalupa' }, { id: 'brigantine', label: 'Rival: Bergantim' }, { id: 'galleon', label: 'Rival: Galeão' }],
+      (id) => hooks.rival((id || null) as ShipId | null),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'De onde vem o rival',
+      [{ id: 'side', label: 'No costado' }, { id: 'head', label: 'De proa' }, { id: 'graze', label: 'Raspando' }],
+      (id) => hooks.approach(id as Approach),
+      hud.dev,
+      'side',
+    );
+    hud.createSelector(
+      'Conduzir o rival',
+      ([['sail', 'velas abertas'], ['furl', 'velas recolhidas'], ['port', 'bombordo'], ['midships', 'leme ao meio'], ['starboard', 'estibordo'], ['anchor', 'fundear'], ['weigh', 'subir âncora']] as const).map(([id, label]) => ({ id, label: `Rival: ${label}` })),
+      (id) => id && hooks.order(id as RivalOrder),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
       'Luzes do navio de teste',
       [{ id: 'on', label: 'Luzes' }, { id: 'off', label: 'Apagado' }],
       (id) => hooks.testLights(id === 'on'),
@@ -253,8 +319,41 @@ export class DevPanel {
     );
     hud.createSelector(
       'Itens',
-      [{ id: 'restock', label: 'Repor baús' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
+      [{ id: 'restock', label: 'Repor baús e tábuas' }, { id: 'none', label: 'Mãos livres' }, ...ITEM_KINDS.map((kind) => ({ id: kind, label: ITEM_NAMES[kind] }))],
       (id) => (id === 'restock' ? hooks.restock() : hooks.give(id === 'none' ? null : (id as ItemKind))),
+      hud.dev,
+      '',
+    );
+    this.holes = createHoleList(hooks.flood);
+    hud.dev.append(this.holes);
+    hud.createSelector(
+      'Porão',
+      [{ id: 'patch', label: 'Pregar furos' }, ...[0, 0.25, 0.5, 0.75, 1].map((level) => ({ id: String(level), label: level === 0 ? 'Secar porão' : level === 1 ? 'Encher porão' : `${level * 100}%` }))],
+      (id) => id && hooks.flood(id === 'patch' ? id : Number(id)),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Carga',
+      [{ id: 'hands', label: 'Caixote nas mãos' }, { id: 'ahead', label: 'Caixote à frente' }, { id: 'bottom', label: 'Caixote no fundo' }, { id: 'ship', label: 'Navio cheio' }, { id: 'many', label: '48 caixotes em volta' }] satisfies { id: CargoLay; label: string }[],
+      (id) => id && hooks.stow(id as CargoLay),
+      hud.dev,
+      '',
+    );
+    hud.createSelector(
+      'Mastros e timão',
+      [
+        { id: 'crack', label: 'Rachar mastros' },
+        ...[0, 1, 2].map((i) => ({ id: `fell-${i}`, label: `Derrubar mastro ${i + 1}` })),
+        { id: 'raise', label: 'Erguer mastros' },
+        { id: 'yards', label: 'Quebrar vergas' },
+        { id: 'helm', label: 'Quebrar timão' },
+        { id: 'mend', label: 'Navio inteiro' },
+      ],
+      (id) => {
+        const [what, mast] = id.split('-');
+        if (what) hooks.wreck(what as Wreck, Number(mast ?? 0));
+      },
       hud.dev,
       '',
     );
@@ -270,6 +369,16 @@ export class DevPanel {
   /** Os navios de mentira. */
   get ships(): readonly ShipState[] {
     return this.hooks.ships;
+  }
+
+  /** Leva os navios de mentira até `t`. */
+  sail(t: number): void {
+    this.hooks.sail(t);
+  }
+
+  /** Os navios de mentira em que o do jogador pode bater. */
+  get company(): Company | undefined {
+    return this.hooks.company;
   }
 
   /** Os ajudantes seguem as mãos do jogador, já como estão neste quadro. */
@@ -307,6 +416,7 @@ export class DevPanel {
   /** O jogador já está no timão do navio novo; o ponto de partida escolhido se mantém, se houver. */
   setShip(ship: Vessel): void {
     this.ship = ship.object;
+    offerHoles(this.holes, ship);
     this.hooks.boarded(ship);
     const views = viewsOf(ship.object);
     this.camera.offer([...OUTSIDE.map(({ id }) => id), ...views]);

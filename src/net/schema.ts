@@ -1,16 +1,20 @@
 import { fuseEnd, type AimAxis, type Cannon } from '../combat/cannon';
 import { MAX_AIRBORNE } from '../combat/projectiles';
 import type { Shot } from '../combat/flight';
+import type { Cargo } from '../cargo/cargo';
 import type { Aground } from '../controls/aground';
+import type { Touch } from '../controls/alongside';
 import { ZOOMS, type ChartView } from '../controls/chart';
 import { MAX_MARKERS, type Marker } from '../controls/chart-markers';
 import type { Seat } from '../controls/seat';
 import type { Yard } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
-import type { Work } from '../controls/work';
+import { atRest, type Work } from '../controls/work';
+import { MEMORY, type BlowSource, type Hole, type MastDamage, type ShipDamage } from '../damage/damage';
 import type { Stove } from '../items/galley';
-import { AMMO, isMeat, ITEM_KINDS, MEATS, type Ammo, type Item, type ItemKind, type Meat } from '../items/items';
+import { AMMO, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type Item, type Meat, type Plank, type StockKind } from '../items/items';
 import type { DamageCause } from '../player/damage';
+import { WORLD, type FrameId } from '../player/frames';
 import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/vitals';
 import { SEA_EPOCH } from '../sea/clock';
 import type { ShipCourse } from '../sea/ship-motion';
@@ -29,7 +33,7 @@ import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlo
 export * from './names';
 
 /** Sobe a cada mudança que uma versão antiga não entende: mapas de versões diferentes não se misturam. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const SHIP_IDS = Object.keys(CREW_SIZE) as ShipId[];
 /** A maior tripulação. */
@@ -41,7 +45,10 @@ export const LEASE_RENEWAL = 5_000;
 
 /** O que as regras conferem na rota, em m/s, e até onde se vai do centro do mapa, em metros. */
 export const MAX_COURSE_SPEED = 8;
-export const MAX_DRIFT_SPEED = 1.5;
+/** O vento leva a 0,25; encostado noutro casco, a velocidade de lado também é deriva. */
+export const MAX_DRIFT_SPEED = 8;
+/** O que se anda ao todo entre duas rotas. */
+export const MAX_TRAVEL_SPEED = 9.5;
 export const WORLD_LIMIT = 10_000;
 /** Maiores índices dos postos de qualquer navio. */
 const MAX_INDEX = 63;
@@ -79,9 +86,12 @@ const yard: Codec<Yard> = as(
 
 const meat: Codec<Meat> = as(tuple(oneOf(MEATS), num(0, 1e6, 3)), ([kind, cooked]) => ({ kind, cooked }), ({ kind, cooked }) => [kind, cooked] as const);
 const ammo: Codec<Ammo> = as(tuple(oneOf(AMMO), nullable(time)), ([kind, litAt]) => ({ kind, litAt }), ({ kind, litAt }) => [kind, litAt] as const);
+const plank: Codec<Plank> = as(tuple(oneOf(['plank'] as const)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
+/** Vazio, só o nome. */
+const bucket: Codec<Bucket> = as(tuple(oneOf(['bucket'] as const), nullable(share)), ([kind, water]) => ({ kind, water: water ?? 0 }), ({ kind, water }) => [kind, water || null] as const);
 const item: Codec<Item> = {
-  write: (value) => (isMeat(value) ? meat.write(value) : ammo.write(value)),
-  read: (raw) => meat.read(raw) ?? ammo.read(raw),
+  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : bucket.write(value)),
+  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw),
 };
 
 // O que cada jogador diz de si.
@@ -98,15 +108,17 @@ export interface Hands {
   readonly work: Hand | null;
   /** Mandou soltar a âncora: fica até ela descer, para a ordem não se perder na troca de responsável. */
   readonly dropAnchor: boolean;
-  /** Baldes que já tirou do porão (018): o responsável desconta a diferença. */
-  readonly buckets: number;
+  /** Saldo dos baldes que já tirou do porão, menos os que devolveu: o responsável desconta a diferença. */
+  readonly buckets: number | null;
 }
-export const IDLE_HANDS: Hands = { work: null, dropAnchor: false, buckets: 0 };
+export const IDLE_HANDS: Hands = { work: null, dropAnchor: false, buckets: null };
+/** Baldes, em milésimos: as duas pontas da conta se comparam sem sobra. */
+const buckets = num(-1e6, 1e6, 3);
 const hand: Codec<Hand> = as(tuple(oneOf(HAND_POSTS), int(0, MAX_INDEX), oneOf([1, -1])), ([post, index, dir]) => ({ post, index, dir }), ({ post, index, dir }) => [post, index, dir] as const);
 const hands: Codec<Hands> = as(
-  fields({ w: nullable(hand), a: nullable(bool), n: nullable(int(0, 1e9)) }),
-  ({ w, a, n }) => ({ work: w, dropAnchor: a ?? false, buckets: n ?? 0 }),
-  ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets || null }),
+  fields({ w: nullable(hand), a: nullable(bool), n: nullable(buckets) }),
+  ({ w, a, n }) => ({ work: w, dropAnchor: a ?? false, buckets: n }),
+  ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets }),
 );
 
 export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
@@ -188,11 +200,91 @@ const settling: Codec<Seat> = as(
   ([at, from, to]) => ({ at, from: { held: from[0], lean: from[1] }, to: { held: to[0], lean: to[1] } }),
   ({ at, from, to }) => [at, [from.held, from.lean], [to.held, to.lean]] as const,
 );
-/** Rota, encalhe e último passo. O último choque (`k`) e a geração (`g`) chegam com a 018. */
+const point = num(-200, 200, 3);
+const shock = tuple(time, point, point, point, num(-1, 1, 6), num(-1, 1, 6), num(0, 50, 3));
+/** O contato com outro navio: o que o responsável por ele, ou quem assumir este, não tira da rota. */
+const touch: Codec<Omit<Touch, 'other'>> = as(
+  tuple(tick, oneOf([0, 1, 2]), nullable(shock)),
+  ([tick, state, hit]) => ({
+    tick, near: state === 1, off: state === 2, push: null, over: null, guess: null,
+    shock: hit && { t: hit[0], point: { x: hit[1], y: hit[2], z: hit[3] }, normal: { x: hit[4], y: 0, z: hit[5] }, speed: hit[6] },
+  }),
+  ({ tick, near, off, shock: hit }) => [tick, off ? 2 : near ? 1 : 0, hit && ([hit.t, hit.point.x, hit.point.y, hit.point.z, hit.normal.x, hit.normal.z, hit.speed] as const)] as const,
+);
+/** Rota, encalhe, último passo e os contatos, por vaga do outro navio. */
 const voyage: Codec<Voyage> = as(
-  fields({ c: course, p: tick, a: nullable(aground), s: nullable(settling) }),
-  ({ c, p, a, s }) => ({ course: c, tick: p, aground: a, ...(s && { seat: s }) }),
-  ({ course, tick, aground, seat }) => ({ c: course, p: tick, a: aground, s: seat ?? null }),
+  fields({ c: course, p: tick, a: nullable(aground), s: nullable(settling), k: dictionary(/^\d{1,2}$/, touch, 8) }),
+  ({ c, p, a, s, k }) => ({ course: c, tick: p, aground: a, ...(s && { seat: s }), ...(Object.keys(k).length > 0 && { touches: Object.entries(k).map(([other, it]) => ({ other, ...it })) }) }),
+  ({ course, tick, aground, seat, touches = [] }) => ({ c: course, p: tick, a: aground, s: seat ?? null, k: Object.fromEntries(touches.map(({ other, ...it }) => [other, it])) }),
+);
+
+/** O que cada lugar já entregou ao navio: baldes descontados do saldo dele e tábuas pregadas. Passa de uma vida do navio à outra. */
+export interface Tally {
+  readonly buckets: number;
+  readonly planks: number;
+}
+export interface DamageReport {
+  readonly damage: ShipDamage;
+  readonly tally: Readonly<Record<string, Tally>>;
+}
+export const BLOW_SOURCES = ['ball', 'bomb', 'ground', 'ram', 'storm', 'black'] as const satisfies readonly BlowSource[];
+const MAX_HOLES = 20;
+const source: Codec<BlowSource> = as(int(0, BLOW_SOURCES.length - 1), (i) => BLOW_SOURCES[i], (it) => BLOW_SOURCES.indexOf(it));
+/** Um conserto que ninguém começou não se escreve. */
+const mend: Codec<Work> = as(nullable(work(0, 1)), (it) => it ?? atRest(0), (it) => (it.value === 0 && it.rate === 0 ? null : it));
+const hole: Codec<Hole> = as(tuple(int(0, MAX_HOLES - 1), source, mend), ([slot, source, mend]) => ({ slot, source, mend }), ({ slot, source, mend }) => [slot, source, mend] as const);
+const brokenMast: Codec<MastDamage> = as(
+  fields({ h: nullable(int(0, 9)), f: nullable(tuple(time, oneOf([1, -1]))), p: nullable(int(0, 9)), r: nullable(time), y: nullable(bool), w: mend }),
+  ({ h, f, p, r, y, w }) => ({ hits: h ?? 0, fell: f && { at: f[0], side: f[1] }, planks: p ?? 0, raisedAt: r, yard: y ?? false, mend: w }),
+  ({ hits, fell, planks, raisedAt, yard, mend }) => ({ h: hits || null, f: fell && ([fell.at, fell.side] as const), p: planks || null, r: raisedAt, y: yard || null, w: mend }),
+);
+/** Um mastro inteiro é só um 0: a lista guarda quantos há. */
+const mast: Codec<MastDamage> = {
+  write: (value) => {
+    const raw = brokenMast.write(value);
+    return Object.keys(raw as object).length === 0 ? 0 : raw;
+  },
+  read: (raw) => brokenMast.read(raw === 0 ? null : raw),
+};
+/** As identidades dos golpes. */
+const BLOW_PATTERN = /^[\w:-]{1,40}$/;
+const damage: Codec<DamageReport> = as(
+  fields({
+    v: nullable(int(0, 1e6)), h: list(hole, MAX_HOLES), p: list(int(0, MAX_HOLES - 1), MAX_HOLES), w: tuple(num(0, 200, 3), time), m: list(mast, 3),
+    t: nullable(work(0, 1)), u: nullable(time), e: list(text(BLOW_PATTERN), MEMORY), k: dictionary(/^\d{1,2}$/, tuple(buckets, int(0, 1e6)), MAX_PLAYERS),
+  }),
+  ({ v, h, p, w, m, t, u, e, k }) => ({
+    damage: { life: v ?? 0, holes: h, patched: p, water: { amount: w[0], since: w[1] }, masts: m, helm: { broken: t !== null, mend: t ?? atRest(0) }, truceUntil: u, recent: e },
+    tally: Object.fromEntries(Object.entries(k).map(([seat, [buckets, planks]]) => [seat, { buckets, planks }])),
+  }),
+  ({ damage: { life, holes, patched, water, masts, helm, truceUntil, recent }, tally }) => ({
+    v: life || null, h: holes, p: patched, w: [water.amount, water.since] as const, m: masts, t: helm.broken ? helm.mend : null, u: truceUntil, e: recent,
+    k: Object.fromEntries(Object.entries(tally).map(([seat, { buckets, planks }]) => [seat, [buckets, planks] as const])),
+  }),
+);
+
+/** O navio de uma vaga, como espaço: o mesmo nome em todo cliente. */
+export const shipFrameId = (slot: ShipSlot): FrameId => `ship-${slot}`;
+const slotOf = (id: FrameId): ShipSlot => Number(id.slice(5)) as ShipSlot;
+/** Em terra, -1: o banco tira o nulo do meio de uma lista. */
+const space: Codec<FrameId> = as(oneOf([-1, ...SHIP_SLOTS]), (it) => (it < 0 ? WORLD.id : shipFrameId(it as ShipSlot)), (id) => (id === WORLD.id ? -1 : slotOf(id)));
+/** Um volume: nas mãos de um lugar, guardado num navio, no chão ou na água. Um, e só um, dos quatro. */
+const cargo: Codec<Omit<Cargo, 'id'>> = as(
+    fields({ k: text(/^[\w-]{1,24}$/), h: nullable(seat), s: nullable(tuple(slot, int(0, 15))), g: nullable(tuple(space, plane, num(-200, 400, 3), plane, time)), w: nullable(tuple(plane, plane, num(0, 200, 3), time)) }),
+    ({ k, h, s, g, w }): Omit<Cargo, 'id'> => ({
+      kind: k,
+      at: h !== null ? { in: 'hands', player: String(h) }
+        : s ? { in: 'ship', ship: shipFrameId(s[0]), spot: s[1] }
+        : g ? { in: 'ground', frame: g[0], x: g[1], y: g[2], z: g[3], since: g[4] }
+        : { in: 'water', x: w?.[0] ?? 0, z: w?.[1] ?? 0, depth: w?.[2] ?? 0, since: w?.[3] ?? 0 },
+    }),
+    ({ kind, at }) => ({
+      k: kind,
+      h: at.in === 'hands' ? Number(at.player) : null,
+      s: at.in === 'ship' ? ([slotOf(at.ship), at.spot] as const) : null,
+      g: at.in === 'ground' ? ([at.frame, at.x, at.y, at.z, at.since] as const) : null,
+      w: at.in === 'water' ? ([at.x, at.z, at.depth, at.since] as const) : null,
+    }),
 );
 
 // O navio, mudado pela tripulação.
@@ -357,6 +449,13 @@ export const ROOT = {
   leftAt: (crew: string, place: number) => node(`off/${crew}/${place}`, serverTime),
 } as const;
 
+const withId = (id: string): Codec<Cargo> => as(cargo, (it) => ({ id, ...it }), ({ kind, at }) => ({ kind, at }));
+/** Um volume que não passa na leitura não esconde os outros. */
+function readCargoes(raw: unknown): readonly Cargo[] {
+  return typeof raw === 'object' && raw !== null ? Object.entries(raw).flatMap(([id, value]) => (isCargo(value) ? (withId(id).read(value) ?? []) : [])) : [];
+}
+const isCargo = (raw: unknown): boolean => typeof raw === 'object' && raw !== null && ['h', 's', 'g', 'w'].filter((key) => (raw as Record<string, unknown>)[key] != null).length === 1;
+
 /** Os nós de um mapa. `n` é o navio, e `j`, o lugar do jogador. */
 export function mapNodes(id: string) {
   const at = (...parts: readonly (string | number)[]): string => ['m', id, ...parts].join('/');
@@ -391,7 +490,7 @@ export function mapNodes(id: string) {
     helm: (n: ShipSlot) => node(at('c', n, 'h'), work(-1, 1)),
     anchor: (n: ShipSlot) => node(at('c', n, 'a'), work(0, 1)),
 
-    stock: (n: ShipSlot, kind: ItemKind) => node(at('e', n, 's', kind), int(0, MAX_STOCK)),
+    stock: (n: ShipSlot, kind: StockKind) => node(at('e', n, 's', kind), int(0, MAX_STOCK)),
     cooked: (n: ShipSlot) => node(at('e', n, 'k'), list(meat, MAX_COOKED)),
     stove: (n: ShipSlot) => node(at('e', n, 'f'), stove),
     charge: (n: ShipSlot, gun: number) => node(at('e', n, 'c', gun), charge),
@@ -402,9 +501,13 @@ export function mapNodes(id: string) {
     /** Lugar de quem assumiu o posto. */
     post: (n: ShipSlot, post: Post) => node(at('e', n, 'p', postKey(post)), seat),
 
-    // Reservados: o conteúdo e as regras chegam com a 018 e a 019.
-    damage: (n: ShipSlot) => at('d', n),
-    cargo: (cargo: string) => at('g', cargo),
+    damage: (n: ShipSlot) => node(at('d', n), damage),
+    /** Um volume. A identidade dele é a própria chave. */
+    cargo: (id: string): NodeRef<Cargo> => node(at('g', id), withId(id)),
+    /** Toda a carga do mapa, para escutar. */
+    cargoes: { path: at('g'), read: readCargoes },
+
+    // Reservados: o conteúdo e as regras chegam com a 019.
     find: (spot: string) => at('x', keyOf(spot)),
     quests: (n: ShipSlot) => at('k', n),
     livery: (n: ShipSlot) => at('b', n, 'livery'),
@@ -417,7 +520,7 @@ export type MapNodes = ReturnType<typeof mapNodes>;
 export const keyOf = (name: string): string => name.replaceAll('.', '_');
 
 /** Limites que as regras do banco repetem. */
-export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, itemKinds: ITEM_KINDS } as const;
+export const LIMITS = { positionLength: POSITION_LENGTH, maxCannon: MAX_CANNON, maxIndex: MAX_INDEX, maxStock: MAX_STOCK, maxCooked: MAX_COOKED, maxHoles: MAX_HOLES, itemKinds: STOCK_KINDS } as const;
 
 // Tempo.
 /** Hora do servidor, em milissegundos, no relógio do mar, em segundos; e o contrário. */

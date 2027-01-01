@@ -11,6 +11,7 @@ import { buildRailing } from './openings';
 import { buildChest, buildStove, CHEST_OF, chestsOf } from './galley';
 import { buildChimney, buildProp } from './props';
 import { buildFlight } from './stairs';
+import { buildTools } from './tools';
 
 /** Distância entre vaus (vigas sob o convés de cima). */
 const BEAM_SPACING = 1.25;
@@ -276,7 +277,7 @@ export function buildHold(ctx: PartContext): void {
 
   for (const chest of ['food', 'ammo'] as const) chestsOf(layout, chest).forEach((spot, i) => buildChest(ctx, spot, i));
   for (const spot of layout.holdProps) {
-    if (CHEST_OF[spot.kind]) continue;
+    if (CHEST_OF[spot.kind] || spot.kind === 'planks') continue;
     if (spot.kind !== 'stove') buildProp(solid, spot);
     else {
       buildStove(ctx, spot);
@@ -284,6 +285,7 @@ export function buildHold(ctx: PartContext): void {
       buildChimney(solid, spot, ceiling(s));
     }
   }
+  buildTools(ctx);
   viewAnchor(ctx, 'hold', room, from, -1, 0.8);
   const named: [string, string][] = [['stove', 'stove'], ['ammo', 'ammo'], ['chest', 'supplies']];
   for (const [kind, name] of named) {

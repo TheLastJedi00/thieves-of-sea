@@ -14,7 +14,7 @@ const pork = (cooked: number): Meat => ({ kind: 'pork', cooked });
 const STOVE = { kind: 'stove', index: 0 } as const;
 
 function crew(item: Item | null = null) {
-  let gear = createGear({ meat: 1, ball: 2, bomb: 1 }, 1);
+  let gear = createGear({ meat: 1, ball: 2, bomb: 1, plank: 1 }, 1);
   let grip: Grip = { ...EMPTY_GRIP, item };
   return {
     get gear() { return gear; },
@@ -34,7 +34,7 @@ const TARGETS: readonly TargetState[] = KINDS.flatMap((kind) => [{ kind }, { kin
 describe('regras das mãos', () => {
   it('nenhuma combinação de item e alvo muda com fome', () => {
     for (const hand of HANDS) {
-      for (const target of TARGETS) expect(mainDeed(hand, target, true), `${hand?.kind} ${JSON.stringify(target)}`).toBe(mainDeed(hand, target));
+      for (const target of TARGETS) expect(mainDeed(hand, target, { hungry: true }), `${hand?.kind} ${JSON.stringify(target)}`).toBe(mainDeed(hand, target));
     }
   });
 
@@ -52,17 +52,17 @@ describe('regras das mãos', () => {
     const inHand: Deed[] = [null, 'throw', 'throw', 'throw', 'lightBomb', 'throw'];
     for (const kind of KINDS.filter((k) => k !== 'ladder' && k !== 'beacon')) {
       const ropes = ['sail', 'brace', 'capstan', 'helm', 'mapTable'].includes(kind);
-      expect(hands.map((h) => mainDeed(h, { kind }, true)), kind).toEqual(main[kind] ?? busy);
+      expect(hands.map((h) => mainDeed(h, { kind }, { hungry: true })), kind).toEqual(main[kind] ?? busy);
       expect(hands.map((h) => sideDeed(h, { kind })), kind).toEqual(ropes ? ['operate', ...inHand.slice(1)] : inHand);
     }
-    expect(hands.map((h) => mainDeed(h, { kind: 'stove', filled: true }, true))).toEqual(['takeOut', null, null, null, null, null]);
+    expect(hands.map((h) => mainDeed(h, { kind: 'stove', filled: true }, { hungry: true }))).toEqual(['takeOut', null, null, null, null, null]);
     expect(hands.map((h) => sideDeed(h, { kind: 'cannon', filled: true }))).toEqual(hands.map(() => 'lightFuse'));
   });
 
   it('sem alvo, só a carne se come, e só com fome', () => {
     for (const hand of HANDS) {
       expect(mainDeed(hand, null)).toBeNull();
-      expect(mainDeed(hand, null, true)).toBe(hand && 'cooked' in hand ? 'eat' : null);
+      expect(mainDeed(hand, null, { hungry: true })).toBe(hand && 'cooked' in hand ? 'eat' : null);
     }
   });
 });

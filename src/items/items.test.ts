@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StationKind } from '../player/targeting';
 import { browning, COOKING, cook, donenessOf, EMPTY_STOVE, meatLabel, PAN_TIME, roasting, takeOut, type Stove } from './galley';
-import { freshItem, fullStock, isMeat, ITEM_KINDS, MEATS, store, takeCooked, takeFresh, type Item, type Meat, type Stock } from './items';
+import { freshItem, fullStock, isMeat, STOCK_KINDS, MEATS, store, takeCooked, takeFresh, type Item, type Meat, type Stock } from './items';
 import { mainDeed, sideDeed, type TargetState } from './rules';
 
 /** Sorteio com semente, para a sequência ser sempre a mesma. */
@@ -21,7 +21,7 @@ describe('estoque', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const next = random(seed);
       const pick = <T,>(list: readonly T[]) => list[Math.floor(next() * list.length)];
-      let stock = fullStock({ meat: 2, ball: 5, bomb: 3 });
+      let stock = fullStock({ meat: 2, ball: 5, bomb: 3, plank: 4 });
       let stove = EMPTY_STOVE;
       let hand: Item | null = null;
       let t = 0;
@@ -29,7 +29,7 @@ describe('estoque', () => {
         t += next() * 3;
         const act = Math.floor(next() * 5);
         if (act === 0 && !hand) {
-          const taken = takeFresh(stock, pick(ITEM_KINDS));
+          const taken = takeFresh(stock, pick(STOCK_KINDS));
           if (taken) ({ stock, item: hand } = taken);
         } else if (act === 1 && !hand) {
           const taken = takeCooked(stock, Math.floor(next() * 3));
@@ -44,14 +44,14 @@ describe('estoque', () => {
           const out = takeOut(stove, t);
           if (out) [stove, hand] = [out.stove, out.meat];
         }
-        for (const kind of ITEM_KINDS) expect(count(stock, stove, hand, kind)).toBe(kind === 'ball' ? 5 : kind === 'bomb' ? 3 : 2);
-        for (const kind of ITEM_KINDS) expect(stock.fresh[kind]).toBeGreaterThanOrEqual(0);
+        for (const kind of STOCK_KINDS) expect(count(stock, stove, hand, kind)).toBe(kind === 'ball' ? 5 : kind === 'bomb' ? 3 : kind === 'plank' ? 4 : 2);
+        for (const kind of STOCK_KINDS) expect(stock.fresh[kind]).toBeGreaterThanOrEqual(0);
       }
     }
   });
 
   it('acaba, e a carne assada volta com o mesmo ponto', () => {
-    let stock = fullStock({ meat: 1, ball: 1, bomb: 0 });
+    let stock = fullStock({ meat: 1, ball: 1, bomb: 0, plank: 1 });
     expect(takeFresh(stock, 'bomb')).toBeNull();
     stock = takeFresh(stock, 'pork')!.stock;
     expect(takeFresh(stock, 'pork')).toBeNull();
@@ -61,7 +61,7 @@ describe('estoque', () => {
   });
 
   it('bomba acesa não se guarda', () => {
-    expect(store(fullStock({ meat: 1, ball: 1, bomb: 1 }), { kind: 'bomb', litAt: 3 })).toBeNull();
+    expect(store(fullStock({ meat: 1, ball: 1, bomb: 1, plank: 1 }), { kind: 'bomb', litAt: 3 })).toBeNull();
   });
 });
 

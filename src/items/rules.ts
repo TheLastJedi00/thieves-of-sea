@@ -1,24 +1,41 @@
 import { accepts, type StationKind } from '../player/targeting';
-import { chestOf, isLit, isMeat, type Item } from './items';
+import { chestOf, isAmmo, isLit, isMeat, type Item } from './items';
 
 /** O que se sabe do alvo para decidir o que as mãos podem fazer com ele. */
 export interface TargetState {
   readonly kind: StationKind;
-  /** Fogão ou canhão com algo dentro. */
+  /** Fogão ou canhão com algo dentro, ou gancho com balde. */
   readonly filled?: boolean;
   /** Canhão recuando ou com o pavio aceso: não recebe munição nem se acende. */
   readonly busy?: boolean;
+  /** Há o que consertar ali com uma tábua. */
+  readonly broken?: boolean;
 }
 
-/** O que cada botão faz. `operate` é o trabalho de `src/controls`, que pede as mãos livres (menos as luminárias). */
-export type Deed = 'operate' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | 'eat' | null;
+/** O que as mãos podem fazer além do que o alvo oferece. */
+export interface Readiness {
+  /** Há vida a recuperar: sem isso, não se come, para não perder comida. */
+  readonly hungry?: boolean;
+  /** Há água do porão aos pés. */
+  readonly wet?: boolean;
+}
+
+/** O que cada botão faz. `operate` é o trabalho de `src/controls`, que pede as mãos livres (menos as luminárias). `mend`, `fill` e `pour` mudam o dano do navio (`src/damage/`). */
+export type Deed = 'operate' | 'take' | 'mend' | 'fill' | 'pour' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | 'eat' | null;
 
 /** Se o alvo pede as mãos livres, e elas não estão. */
 export const handsNeeded = (hand: Item | null, target: TargetState | null): boolean => hand !== null && target !== null && !accepts(target.kind, 'item');
 
-/** Ação principal (E). `hungry`: se há vida a recuperar, para não perder comida. */
-export function mainDeed(hand: Item | null, target: TargetState | null, hungry = false): Deed {
-  if (!target) return hungry && hand && isMeat(hand) ? 'eat' : null;
+/** Ação principal (E): o que o alvo oferece e, sem isso, encher o balde. Comer, só sem alvo. */
+export function mainDeed(hand: Item | null, target: TargetState | null, { hungry, wet }: Readiness = {}): Deed {
+  if (hand?.kind === 'plank' && target?.broken) return 'mend';
+  const offered = target && offeredBy(hand, target);
+  if (offered || !hand) return offered;
+  if (hand.kind === 'bucket') return wet && hand.water === 0 ? 'fill' : null;
+  return !target && hungry && isMeat(hand) ? 'eat' : null;
+}
+
+function offeredBy(hand: Item | null, target: TargetState): Deed {
   if (handsNeeded(hand, target)) return null;
   switch (target.kind) {
     case 'foodChest':
@@ -31,7 +48,15 @@ export function mainDeed(hand: Item | null, target: TargetState | null, hungry =
       if (!hand) return target.filled ? 'takeOut' : null;
       return isMeat(hand) && !target.filled ? 'cook' : null;
     case 'cannon':
-      return hand && !isMeat(hand) && !target.filled && !target.busy ? 'load' : 'man';
+      return hand && isAmmo(hand) && !target.filled && !target.busy ? 'load' : 'man';
+    case 'planks':
+      return !hand ? 'take' : hand.kind === 'plank' ? 'store' : null;
+    case 'bucketHook':
+      if (!hand) return target.filled ? 'take' : null;
+      return hand.kind === 'bucket' && hand.water === 0 ? 'store' : null;
+    case 'hole':
+    case 'stump':
+      return null;
     default:
       return 'operate';
   }
@@ -41,5 +66,7 @@ export function mainDeed(hand: Item | null, target: TargetState | null, hungry =
 export function sideDeed(hand: Item | null, target: TargetState | null): Deed {
   if (target?.kind === 'cannon' && target.filled && !target.busy) return 'lightFuse';
   if (!hand) return target && !accepts(target.kind, 'item') ? 'operate' : null;
+  // Um balde vazio não se arremessa: ele nunca se perde.
+  if (hand.kind === 'bucket') return hand.water > 0 ? 'pour' : null;
   return hand.kind === 'bomb' && !isLit(hand) ? 'lightBomb' : 'throw';
 }

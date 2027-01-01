@@ -40,9 +40,9 @@ Módulo **puro**, como `src/controls/`: sem Three.js, DOM, sorteio nem leitura d
 ```ts
 interface ShipDamage {
   life: number;                                    // geração: sobe 1 a cada volta de naufrágio
-  holes: { slot: number; mend: Work }[];           // furos abertos
+  holes: { slot: number; source: Blow['source']; mend: Work }[]; // furos abertos, e de onde vieram
   patched: number[];                               // vagas com remendo
-  water: { amount: number; since: number };        // baldes no porão, no instante `since`
+  water: { amount: number; since: number };        // baldes no porão, no instante `since`: o da última mudança do dano
   masts: { hits: number; fell: { at: number; side: 1 | -1 } | null; planks: number; raisedAt: number | null; yard: boolean; mend: Work }[];
   helm: { broken: boolean; mend: Work };
   truceUntil: number | null;
@@ -53,11 +53,13 @@ interface Blow {
   source: 'ball' | 'bomb' | 'ground' | 'ram' | 'storm' | 'black';
   t: number;
   holes: number[]; masts: number[]; yards: number[]; helm: boolean;
+  side: 1 | -1;                                    // bordo para onde tomba o mastro que cair
 }
 ```
 
-- `strike(damage, blow, t)` aplica um golpe, uma vez só por `id`.
-- `waterAt(damage, t)` devolve os baldes, e `sinksAt(damage)`, o instante em que o porão enche, ou `null`.
+- `strike(damage, blow, hull, t)` aplica um golpe, uma vez só por `id`. `hull` é o tipo do navio (`DamagedHull`): capacidade, vazão, vagas e altura do convés.
+- `waterAt(damage, hull, t)` devolve os baldes, e `sinksAt(damage, hull)`, o instante em que o porão enche, ou `null`.
+- Identidade: a de um tiro é `<lugar>-<sequência>:<instante>`; a das outras origens, `<origem>:<passo do relógio>`. Delas saem também os descansos entre golpes, sem estado a mais.
 - Quem muda o estado antes grava em `water` o valor daquele instante, como `setRate` faz com o trabalho.
 
 ## Furos
@@ -94,10 +96,11 @@ Procuradas no modelo atual: longe de móveis, canhoneiras e anteparas, a pelo me
 | Choque com o fundo | 1 baixo a partir de 4,5 m/s | Encalhar devagar não fura |
 | Outro navio | 0 a 3 | Ver [Colisão entre navios](#colisão-entre-navios-srcdamagerammingts) |
 | Tempestade | 1 alto | Com `weatherAt(x, z, t).mix.storm` ≥ 0,5 (012), batida do casco com força ≥ 0,5 (`slamsAt`), no máximo uma a cada 45 s e com até 3 furos dela abertos |
-| Águas Negras | 1 a cada 5 s; 2 a partir da metade da faixa | Baixos primeiro, em bordos alternados |
+| Águas Negras | 1 a cada 5 s; 2 a partir da metade da faixa | O primeiro, 5 s depois da borda. Baixos primeiro, em bordos alternados |
 
+- As pontas maciças valem para tiros. No choque com o fundo ou obstáculos, quase sempre de proa, abre a vaga baixa mais próxima do bordo atingido, a qualquer distância.
 - Choques seguidos com o fundo ou obstáculos contam no máximo um golpe a cada 10 s: soltar o navio não o destrói.
-- Em 10 minutos simulados de Tempestade com o mar de popa, nenhuma batida; de proa, a força 0,5 foi passada 11 vezes na Chalupa, 69 no Bergantim e 47 no Galeão. **Correr com as ondas é a defesa.**
+- Em 10 minutos simulados de Tempestade com o mar de popa, nenhuma batida. De proa, o número muda muito com o trecho: em seis trechos, a força 0,5 foi passada de 1 a 47 vezes na Chalupa, de 8 a 68 no Bergantim e de 6 a 45 no Galeão. O intervalo de 45 s e o máximo de 3 furos seguram o dano. **Correr com as ondas é a defesa.**
 
 ### Aparência
 
@@ -199,7 +202,7 @@ Sem agir, o navio afundaria em 62 s. No pior momento, ele anda a 85%. **Reparar 
 
 ### Como são atingidos
 
-O voo passa a testar o **trecho** de cada passo contra cápsulas: cada mastro (raio + 0,10 m), a verga mais baixa ou retranca de cada um (+ 0,10 m) e a roda do timão (esfera de 0,60 m). `World.hullAt` vira `strikeAt(from, to, t)`, com navio, peça e ponto. Vale o primeiro contato, e a bala para nele. Velas e cabos continuam atravessáveis.
+O voo passa a testar o **trecho** de cada passo contra cápsulas: cada mastro (raio + 0,10 m), a verga mais baixa ou retranca de cada um (+ 0,10 m) e a roda do timão (esfera de 0,60 m). `World.hullAt` vira `strikeAt(from, to, t, since)`, com navio, peça e ponto; `since` é o instante de `from`, para cada ponta do trecho usar a pose do navio na hora dela. Vale o primeiro contato, e a bala para nele. Velas e cabos continuam atravessáveis.
 
 | Peça | Quebra com | Efeito | Aparência |
 |---|---|---|---|
@@ -293,7 +296,7 @@ Nenhum responsável escreve a rota do outro navio, e nenhum espera a rede:
 2. A divergência só aparece quando uma ordem ainda está a caminho. Com 250 ms de atraso e as rampas de 4 s, são poucos centímetros.
 3. Cada um publica, com a rota, o último choque: `{ other, t, point, normal, speed }`. Quem recebe o choque de um navio com o qual não registrou contato até 1 s antes ou depois confere se os cascos estavam a até **2 m** naquele instante e, se sim, aplica a sua metade. Assim, um raspão visto por um só lado vale para os dois.
 4. O golpe tem a identidade `ram:<navios em ordem>:<passo>`. Choques do mesmo par a menos de 3 s contam como o mesmo, também depois de trocar o responsável.
-5. Navio sem responsável por alguns segundos continua na rota dele, e os outros param e se afastam. O novo responsável refaz os passos perdidos, com o choque.
+5. Navio sem responsável por alguns segundos continua na rota dele, e os outros param e se afastam. O novo responsável segue de onde os outros o viam (`takeOver`, 017) e só refaz os passos perdidos se nesse tempo ele tocou o fundo **ou outro navio**, com o choque. `layUp` também não o deixa dentro de outro casco.
 
 O dano pode diferir em um furo quando a força cai bem no limite de uma faixa. Isso não importa: cada `ShipDamage` tem um só escritor, e é ele que todos veem.
 
@@ -421,12 +424,12 @@ Ocupa as **duas mãos**: sem item, canhão, corda, timão nem mesa. É o modo `B
 - **Tiro**: todos simulam o `Shot` e mostram lascas na hora. Só o responsável pelo navio **atingido** transforma o impacto em `Blow`, com a identidade do `Shot`. O furo aparece nos outros quando chega.
 - **Colisão**: cada responsável aplica a sua metade, como descrito [acima](#dois-responsáveis-um-resultado). O último choque vai em `m/{m}/r/{n}`, com a rota.
 - Ele também decide encalhe, Tempestade e Águas Negras do próprio navio. A identidade é a origem mais o passo do relógio.
-- **Troca de responsável**: o novo refaz os impactos dos últimos 12 s pelo anel de tiros, e `recent` impede contar em dobro.
+- **Troca de responsável**: o novo refaz os impactos dos últimos 12 s pelo anel de tiros, e `recent` impede contar em dobro. A identidade do tiro leva também o instante do disparo: a sequência recomeça quando um lugar muda de dono.
 - **Pregar**: a tábua está no nó do jogador, e a mão diz o que ele prega. O responsável soma o trabalho e fecha o furo; ao ver o furo fechado, o jogador perde a tábua. Dois no mesmo furo: só o primeiro trabalha e gasta.
 - **Balde**: cada jogador publica o saldo de baldes que tirou, e o responsável desconta a diferença. Nenhum se perde se dois chegam juntos.
 - **Naufrágio**: sai de `sinksAt`. O responsável solta a carga e, na volta, grava dano novo, estoque, controles e rota com `life` + 1. É o único salto de rota que a regra aceita, e só num porto. A troca do estoque inteiro também só vale com `life` novo.
 - **Navio sem ninguém**: afunda se encher nos 30 s em que ainda existe. Depois disso, o tempo do porão para até alguém voltar. Se a vaga é liberada ou o capitão volta ao cais, a carga sobe à tona ali.
-- **Tráfego**: ≈ 260 bytes por mudança. Dois navios em combate, com uma mudança a cada 3 s cada um, somam ≈ 0,6 MB por hora de jogador, dentro do limite de 35 MB. A carga é desprezível.
+- **Tráfego**: ≈ 260 bytes por mudança. Dois navios em combate, com uma mudança a cada 3 s cada um, somam ≈ 0,6 MB por hora de jogador. A carga é desprezível. O pior caso da 017, de 33,7 MB dos 35, **já conta esse volume**: a fase de rede mede de novo e não pode passar dos 35.
 - **Fraude aceita**: um responsável alterado pode se negar a sofrer dano. Não há servidor de jogo, e isso não rende ouro.
 
 No modo sozinho, tudo funciona com o transporte local, e o navio de teste do painel sofre dano.
@@ -441,11 +444,12 @@ No modo sozinho, tudo funciona com o transporte local, e o navio de teste do pai
 ## Orçamentos
 
 - **Por navio**: os limites não mudam (5.000, 8.500 e 15.000 triângulos; 6 draw calls). Esta spec gasta até **100** triângulos na Chalupa, **180** no Bergantim e **240** no Galeão: 6 por vaga, ≈ 34 por mastro dividido, baldes no gancho e lascas.
-- **Aperto na Chalupa**: hoje ela tem 4.644, e a 016 usa até 240 nas escadas. Sobram 116, e esta spec gasta até 100. A primeira task de modelo confere a medida antes de acrescentar peças; o limite não sobe.
+- **Aperto na Chalupa**: medida depois da 017, ela tem 4.856, com as escadas da 016. Sobram **144**, e esta spec gasta até 100. O Bergantim tem 7.636, e o Galeão, 12.349: folgas de 864 e 2.651. A primeira task de modelo confere a medida antes de acrescentar peças; o limite não sobe.
 - **Quadro**: + **2** draw calls e + **3.000** triângulos, só quando há o que desenhar: a água do porão (até 128) e a carga à vista. A até 30 m, 16 volumes completos, de até 150 triângulos; além disso, 32 caixas simples.
 - **Desenho da carga**: uma malha só, refeita quando muda o conjunto à vista, com as posições numa textura, como `PartPoses`.
 - **Texturas**: nenhuma camada nova. Furo, remendo, rachadura, jorro, balde e tábua cabem na área livre da camada `tackle` (56 × 128 pixels). A 019 precisa das três camadas que restam no catálogo.
 - **Itens**: balde e tábua com até 120 triângulos.
+- **Bundle**, em KiB com gzip, contra a `main` depois da 017 (462,8 no começo, com o CSS): começo **+ 14**; o que se baixa depois, sozinho ou em rede, **+ 32** (eram 12, e depois 22: as contas não tinham a rede nem o naufrágio, e nada disso atrasa o começo); o SDK e o transporte, nada. O limite da 017 já estava no fim, então esta spec tem o próprio. O que só existe depois de o navio aparecer (dano, carga e colisão da sessão) fica fora do começo, junto de `live-session.ts` ou num pedaço próprio.
 - **Colisão**: até 0,1 ms por passo de 1/20 s com quatro navios juntos, e nada com eles longe.
 - **Contas**: nível, vazão e naufrágio sem laço pelo tempo decorrido.
 - **Sem dependência nova.**

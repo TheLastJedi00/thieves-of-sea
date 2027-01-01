@@ -52,7 +52,7 @@ class Mate {
     Object.assign(this.own, stateOf(this.sailor.shipOf()));
     this.tower.litAt = this.sailor.session.lighthouse;
     const target: Target | null = kind && { kind, index, position: { x: 0, y: 0, z: 0 }, room: null, frame: kind === 'beacon' ? 'world' : this.own.frame.id };
-    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false }, this.sailor.t, 0.05);
+    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false, buckets: 0 }, this.sailor.t, 0.05);
     this.deckhand.tend(target, actions, this.sailor.t);
   }
 }
@@ -83,6 +83,16 @@ describe('mãos na sessão', () => {
     const [alone, both] = [await reach(1), await reach(2)];
     expect(alone).toBeGreaterThan(0);
     expect(both).toBeGreaterThan(alone * 1.3);
+  });
+
+  it('a tábua que entra com a tecla apertada não abre a vela ao lado', async () => {
+    const { mates: [mate] } = await crew(1);
+    mate.deckhand.nailed = true;
+    mate.frame('sail', 0, HOLD);
+    expect(mate.deckhand.operator.task).toBeNull();
+    mate.frame('sail');
+    mate.frame('sail', 0, E);
+    expect(mate.deckhand.operator.task).not.toBeNull();
   });
 
   it('um pedido da mão por vez: até a resposta, ela não pega outro nem puxa a corda', async () => {

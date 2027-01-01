@@ -18,6 +18,9 @@ const models = new Map<ShipId, ShipModel>();
 /** Cada tipo de navio como a sessão o vê, medido uma vez. */
 export function modelOf(ship: ShipId): ShipModel {
   let model = models.get(ship);
-  if (!model) models.set(ship, (model = sessionModel(buildShip(SHIPS.find(({ id }) => id === ship)!).userData as ShipUserData)));
+  if (!model) {
+    const config = SHIPS.find(({ id }) => id === ship)!;
+    models.set(ship, (model = sessionModel(buildShip(config).userData as ShipUserData, config)));
+  }
   return model;
 }

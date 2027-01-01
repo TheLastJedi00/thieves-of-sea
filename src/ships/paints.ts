@@ -13,6 +13,8 @@ export const PAINTS = Object.fromEntries(SURFACES.map((s) => [s.name, paint(s.na
 
 /** Cor da bandeira, aplicada sobre o tecido claro. */
 export const FLAG_COLOR = '#7a1c1c';
+/** A flâmula de quem está em trégua: mais clara que o tecido, para se ver branca também do lado da sombra. */
+export const TRUCE_COLOR = new Color(1.6, 1.6, 1.55);
 
 /** Cor do cordame (linhas, sem textura). */
 export const ROPE_COLOR = new Color('#2a1d14');

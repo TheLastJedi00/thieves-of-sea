@@ -87,7 +87,7 @@ describe('sozinho', () => {
       const projectiles = new Projectiles();
       projectiles.launch({ id, ammo: 'bomb', ...flown }, item, { from: 'world', crew, by: 0, thrown: true });
       const { flights } = projectiles;
-      const landings = projectiles.advance(asked.t + 3, () => ({ waterAt: () => 0, hullAt: () => null, groundAt: () => null }));
+      const landings = projectiles.advance(asked.t + 3, () => ({ waterAt: () => 0, strikeAt: () => null, groundAt: () => null }));
       return shotHarms({ flights, landings, from: asked.t, to: asked.t + 3 }, { crew: 'ship-0', feet, place: { ship: null, room: null } }, () => null, () => null).map(damageFrom);
     };
     const [before] = harm(asked, 'other');

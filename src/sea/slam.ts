@@ -28,6 +28,8 @@ export interface SlamShip {
   readonly key: string;
   readonly hull: FloatingHull;
   readonly course: ShipCourse;
+  /** Quanto a água a bordo o afunda, em metros. */
+  readonly draughtAt?: (t: number) => number;
   /** Pontos de impacto no espaço do navio. */
   readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
 }
@@ -46,12 +48,13 @@ export interface Slam {
 export const slamScale = (length: number): number => Math.sqrt(length / REFERENCE_LENGTH);
 
 /** Quanto cada ponto está abaixo da água (negativo = acima) no instante `t`. */
-function immersions({ hull, course, points }: SlamShip, sea: SeaState, t: number): number[] {
+function immersions({ hull, course, points, draughtAt }: SlamShip, sea: SeaState, t: number): number[] {
   const pose = shipPose(hull, courseAt(course, t), sea, t);
+  const sunk = draughtAt?.(t) ?? 0;
   const water = seaMoment(sea, t, { originX: pose.x, originZ: pose.z });
   return points.map((p) => {
     const { x, y, z } = shipPoint(pose, p.x, p.y, p.z);
-    return surfaceAt(water, x - pose.x, z - pose.z).height - y;
+    return surfaceAt(water, x - pose.x, z - pose.z).height - y + sunk;
   });
 }
 

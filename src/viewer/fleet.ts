@@ -1,9 +1,11 @@
 import type { Airborne } from '../combat/projectiles';
 import { toShip, type World } from '../combat/flight';
+import { sailAngle } from '../controls/sailing';
 import type { ShipSlot } from '../net/position';
 import type { ShipState } from '../net/session';
 import type { SeaState } from '../sea/sea-state';
 import { waterHeight } from '../sea/waves';
+import { strikeRig } from '../ships/rig-targets';
 import { groundHit } from '../world/ground-hit';
 import type { Strangers } from './strangers';
 import { floatVessel, placeOf, poseVessel, type Vessel } from './vessel';
@@ -64,16 +66,22 @@ export class Fleet {
   }
 
   /** O que um projétil encontra: a água de verdade, os cascos e a terra. */
-  worldOf = ({ from, thrown }: Pick<Airborne, 'from' | 'thrown'>): World => ({
+  worldOf = ({ from: origin, thrown }: Pick<Airborne, 'from' | 'thrown'>): World => ({
     waterAt: (x, z, t) => waterHeight(this.sea(), x, z, t),
-    hullAt: (point, t) => {
+    strikeAt: (from, to, t, since) => {
       for (const ship of this.ships) {
-        const own = ship.frame.id === from;
+        const { data, frame, controls } = ship;
+        const own = frame.id === origin;
         if (own && !thrown) continue;
         const { x, z } = placeOf(ship, t);
-        if (Math.hypot(point.x - x, point.z - z) > ship.data.length) continue;
-        const p = toShip(ship.frame.poseAt(t), point);
-        if (own ? ship.data.touch(p) : ship.data.hit(p)) return ship.frame.id;
+        if (Math.hypot(to.x - x, to.z - z) > data.length) continue;
+        const point = toShip(frame.poseAt(t), to);
+        // Cada ponta com a pose do seu instante: os trechos se emendam no espaço do navio, e nada passa entre eles.
+        const start = toShip(frame.poseAt(since), from);
+        const struck = { ship: frame.id, point, toward: point.x < start.x ? (-1 as const) : (1 as const) };
+        if (own ? data.touch(point) : data.hit(point)) return { ...struck, part: 'hull', index: 0 };
+        const rig = own ? null : strikeRig(data.rig, { angle: (mast) => sailAngle(controls, data.masts, mast, t), isDown: (mast) => Boolean(ship.damage?.masts[mast].fell) }, start, point);
+        if (rig) return { ...struck, part: rig.part, index: rig.index };
       }
       return null;
     },

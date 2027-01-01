@@ -12,11 +12,12 @@ import type { Ladder } from '../player/ladder';
 import type { Vec3 } from '../player/nav';
 import type { ShipUserData } from '../ships/build-ship';
 import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
-import { zoneOf } from '../ships/lamp-zones';
+import { lampAt } from '../ships/lamp-at';
+import type { zoneOf } from '../ships/lamp-zones';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
 import { createCrowdMaterial } from '../textures/crowd-material';
 import { FOLK } from '../textures/folk-art';
-import { createPosedDepthMaterial, type LampUniforms } from '../textures/surface-material';
+import { createPosedDepthMaterial } from '../textures/surface-material';
 import { repaint } from '../textures/surface-textures';
 import { BODY_PARTS, BONES, buildBody, type Detail } from './body';
 import { facing, postOf, type WorkedShip } from './grips';
@@ -124,22 +125,6 @@ export function* prepareCrew(people: readonly Pick<MateState, 'ship' | 'seat'>[]
     bodyOf(ship, seat, 'far');
     yield;
   }
-}
-
-/** Luz das luminárias de um cômodo num ponto do navio, com a conta do shader: para onde ela está, com a força por comprimento. */
-export function lampAt({ surfaceLamps, surfaceLampZones }: LampUniforms, room: Parameters<typeof zoneOf>[0], point: Readonly<Vec3>): Vector3 {
-  const { x: first, y: count } = surfaceLampZones.value[zoneOf(room)];
-  const sum = new Vector3();
-  let strength = 0;
-  for (const lamp of surfaceLamps.value.slice(first, first + count)) {
-    const to = new Vector3(lamp.x - point.x, lamp.y - point.y, lamp.z - point.z);
-    const d2 = to.lengthSq();
-    const fade = Math.max(1 - d2 / lamp.w ** 2, 0);
-    const force = (fade * fade) / (1 + 0.3 * d2);
-    strength += force;
-    sum.addScaledVector(to.normalize(), force);
-  }
-  return strength > 0 ? sum.normalize().multiplyScalar(strength) : sum.set(0, 0, 0);
 }
 
 /**

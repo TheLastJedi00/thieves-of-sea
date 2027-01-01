@@ -1,13 +1,13 @@
 import { lightFuse, load } from '../combat/cannon';
 import { cook, takeOut } from './galley';
-import { isMeat, store, takeCooked, takeFresh, type Ammo, type ChestKind, type Item, type ItemKind } from './items';
+import { isAmmo, isMeat, store, takeCooked, takeFresh, type ChestKind, type Item, type StockKind } from './items';
 import type { Gear, Grip } from './crew';
 
 /** O que as mãos pedem aos baús, ao fogão, aos canhões e às luminárias do navio: só isto muda o que é de todos. */
 export type GearOrder =
-  | { readonly kind: 'take'; readonly item: ItemKind }
+  | { readonly kind: 'take'; readonly item: StockKind }
   | { readonly kind: 'takeCooked'; readonly index: number }
-  | { readonly kind: 'store'; readonly item: Item; readonly chest: ChestKind }
+  | { readonly kind: 'store'; readonly item: Item; readonly chest: ChestKind | 'planks' }
   | { readonly kind: 'cook'; readonly item: Item }
   | { readonly kind: 'takeRoast' }
   | { readonly kind: 'load'; readonly gun: number; readonly item: Item }
@@ -49,7 +49,7 @@ export function fulfil(gear: Gear, order: Exclude<GearOrder, { kind: 'lamp' }>, 
     case 'load':
     case 'light': {
       const { gun } = order;
-      const cannon = order.kind === 'light' ? lightFuse(gear.cannons[gun], t) : load(gear.cannons[gun], order.item as Ammo, t);
+      const cannon = order.kind === 'light' ? lightFuse(gear.cannons[gun], t) : isAmmo(order.item) ? load(gear.cannons[gun], order.item, t) : null;
       return cannon && { gear: { ...gear, cannons: gear.cannons.map((it, i) => (i === gun ? cannon : it)) }, item: null };
     }
   }

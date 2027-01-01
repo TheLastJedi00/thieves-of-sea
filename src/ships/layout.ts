@@ -1,6 +1,8 @@
 import { Vector3 } from 'three';
 import { lerp } from '../core/math';
+import type { Vec3 } from '../player/nav';
 import { CARRIAGE, carriageHalf, carriageSweep, PORT_CLEARANCE, portReach, type CannonPlace } from './cannon-geometry';
+import { holeCounts, placeHoles, type HoleSlot } from './hole-slots';
 import { LINING_INSET, type HullShape } from './hull-shape';
 import { placeLadders, type ShipLadder } from './ladder';
 import { bulkheadOpening, DOOR, DOOR_LANDING, FRAME_WIDTH, sideOpening, transomOpening, type WallOpening } from './openings';
@@ -67,6 +69,11 @@ const CAPSTAN_CLEARANCE = 0.3;
 const CAPSTAN_PASSAGE = 0.6;
 /** Onde (s) fica o cepo do gurupés, no convés principal da proa. */
 export const BOWSPRIT_HEEL_S = 0.92;
+
+/** Ganchos dos baldes: do pé da escada ao primeiro, de um a outro, e da borda da zanca à boca do balde. */
+const HOOK_START = 0.4;
+const HOOK_SPACING = 0.3;
+const HOOK_DROP = 0.1;
 
 /** Largura do alcatrate. */
 export const RAIL_WIDTH = 0.16;
@@ -332,6 +339,12 @@ export class ShipLayout {
   readonly footprints: Footprint[] = [];
   /** Escadas no costado: a de estibordo e a de bombordo. */
   readonly ladders: readonly ShipLadder[];
+  /** Onde um furo pode abrir: o índice aqui é a vaga, igual em todo cliente. */
+  readonly holeSlots: readonly HoleSlot[];
+  /** Onde a carga se guarda: o centro da base. O índice é o lugar, igual em todo cliente. */
+  readonly cargoSpots: readonly { readonly position: Readonly<Vec3>; readonly room: RoomId | null }[];
+  /** Ganchos dos baldes, na zanca da escada do porão: o meio da boca de cada balde, encostado nela. */
+  readonly bucketHooks: readonly Readonly<Vec3>[];
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
   /** Objetos da sala do capitão. */
@@ -360,6 +373,7 @@ export class ShipLayout {
     this.placeCastleStairs();
     this.cabinStair = this.placeCabinStair();
     this.companionway = this.placeCompanionway();
+    this.bucketHooks = this.placeHooks();
     this.capstan = this.placeCapstan();
     this.placeHalyards();
     this.placeBraces();
@@ -369,6 +383,20 @@ export class ShipLayout {
     this.placeLamps();
     this.placeWindows();
     this.ladders = placeLadders(config, shape);
+    this.holeSlots = placeHoles(shape, this, holeCounts(config.hull.length));
+    this.cargoSpots = config.cargo.map(({ on, s, x }) => ({
+      position: { x, y: on === 'deck' ? this.deckAt(s) : this.room(on)!.floor(s), z: shape.z(s) },
+      room: on === 'deck' ? null : on,
+    }));
+  }
+
+  /** Os baldes acompanham a subida dos degraus, do lado da escada que dá para o meio do porão. */
+  private placeHooks(): Vec3[] {
+    const { foot, width, rise, tread } = this.companionway.flight;
+    return Array.from({ length: this.config.stores.bucket }, (_, i) => {
+      const along = HOOK_START + HOOK_SPACING * i;
+      return { x: foot.x - (STRINGER_OFFSET * width) / 2 - 0.01, y: foot.y + rise * (1 + along / tread) - HOOK_DROP, z: foot.z - along };
+    });
   }
 
   room(id: RoomId): Room | undefined {

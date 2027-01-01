@@ -11,6 +11,7 @@ import { deckOf, modelOf, OPEN } from '../src/net/test-fleet';
 import { createBody, type Body } from '../src/player/frames';
 import { createVitals, hurt } from '../src/player/vitals';
 import type { Item } from '../src/items/items';
+import { HARBORS } from '../src/world/harbors';
 import { RulesBench } from './bench';
 import { TestClient } from './client';
 
@@ -185,6 +186,47 @@ it('a queda apaga presença, mãos, posto e concessão, e a volta é aceita', as
   expect(m.lease(0).read(await bench.peek(m.lease(0).path))?.seat).toBe(1);
   expect(refusals()).toEqual([]);
 });
+
+it('furo, tábua, balde, carga e a volta do naufrágio: as regras aceitam tudo', async () => {
+  const [ana, bia] = sailors;
+  const own = () => bia.session.ships.find(({ slot }) => slot === 0)!;
+  const { hull } = modelOf('sloop');
+  await until('uma responsável', () => bia.session.responsible);
+  for (const { session, t } of [ana, bia]) session.damage.hurt(t, () => ({ id: `2-7:${Math.round(t).toString(36)}`, source: 'ball', t, holes: [1], masts: [0], yards: [], helm: false, side: 1 }));
+  await until('o furo visto pelas duas', () => [ana, bia].every(({ session }) => session.ships.find(({ slot }) => slot === 0)!.damage?.holes.length === 1));
+
+  // Com água no porão, um balde.
+  await wait(1500);
+  expect(ana.session.damage.dip(ana.t)).toBeGreaterThan(0);
+  await until('o balde contado', () => own().damage!.water.amount >= 0 && ana.client.written.some((it) => m.hands(0).path in it));
+
+  // A tábua, da pilha ao furo.
+  expect(await ana.session.order({ kind: 'take', item: 'plank' })).toMatchObject({ done: true });
+  ana.item = { kind: 'plank' };
+  ana.session.work({ post: 'hole', index: 1, dir: 1 });
+  await until('o furo pregado', () => {
+    if (ana.session.damage.nailed(ana.item?.kind === 'plank')) ana.item = null;
+    return own().damage!.holes.length === 0 && ana.item === null;
+  });
+  ana.session.work(null);
+
+  // Um volume, do navio às mãos e de volta.
+  await bench.put({ [m.cargo('arca').path]: m.cargo('arca').write({ id: 'arca', kind: 'chest', at: { in: 'ship', ship: 'ship-0', spot: 0 } }) });
+  await until('a arca vista', () => ana.session.cargo.all.length === 1);
+  const player = ana.session.cargo.me;
+  expect(await ana.session.cargo.ask({ kind: 'take', id: 'arca', player })).toBe(true);
+  await until('a arca nas mãos dela', () => bia.session.cargo.all.some(({ at }) => at.in === 'hands' && at.player === player));
+  expect(await ana.session.cargo.ask({ kind: 'put', player, at: { in: 'ship', ship: 'ship-0', spot: 0 } })).toBe(true);
+
+  // O porão encheu há 31 s: ele volta num porto.
+  const since = bia.t - 31;
+  await bench.put({ [m.damage(0).path]: m.damage(0).write({ damage: { ...own().damage!, water: { amount: hull.capacity, since } }, tally: {} }) });
+  await until('a vida nova', () => own().damage?.life === 1);
+  const { x, z } = own().voyage.course;
+  expect(Math.min(...HARBORS.map(({ place }) => Math.hypot(place.x - x, place.z - z)))).toBeLessThan(1);
+  await until('o mesmo no banco', async () => m.damage(0).read(await bench.peek(m.damage(0).path))?.damage.life === 1);
+  expect(refusals()).toEqual([]);
+}, 60_000);
 
 it('quem perde o lugar, ou o navio, fica sabendo, mesmo sem poder mais ler o mapa', async () => {
   const [, bia, caio] = sailors;

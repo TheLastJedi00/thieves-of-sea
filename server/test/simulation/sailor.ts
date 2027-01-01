@@ -5,7 +5,7 @@ import { MAX_FLIGHT, toShip, toWorld, type Impact, type World } from '../../../s
 import { Projectiles } from '../../../src/combat/projectiles';
 import { helmAt } from '../../../src/controls/ship-controls';
 import { EAT_TIME } from '../../../src/items/crew';
-import { isLit, isMeat, type Item, type ItemKind } from '../../../src/items/items';
+import { isAmmo, isLit, isMeat, type Item, type ItemKind } from '../../../src/items/items';
 import type { GearOrder, GearReply } from '../../../src/items/orders';
 import { FirebaseTransport } from '../../../src/net/firebase-transport';
 import { openSession } from '../../../src/net/live-session';
@@ -22,6 +22,8 @@ import { LIVE_SEA } from '../../../src/sea/sea-state';
 import { courseAt, shipPose, type ShipPose } from '../../../src/sea/ship-motion';
 import { waterHeight } from '../../../src/sea/waves';
 import type { FastNet } from './fast-net';
+import { isSunk, waterAt } from '../../../src/damage/damage';
+import { shotBlow } from '../../../src/damage/sources';
 import type { Hold } from './ledger';
 
 /** Ajuda da API e do banco a quem joga. */
@@ -213,7 +215,7 @@ export class Sailor {
     const { session } = this;
     if (this.shots.has(id)) this.count('tiro repetido');
     this.shots.set(id, shot);
-    if (isMeat(shot.item)) return;
+    if (!isAmmo(shot.item)) return;
     const crew = shot.from ?? session!.mates.find((mate) => mate.seat === seat)?.ship ?? session!.slot;
     this.projectiles.launch({ id, ammo: shot.item.kind, t: shot.t, position: shot.position, velocity: shot.velocity, explodesAt: shot.explodesAt }, shot.item, { from: shot.from === null ? WORLD.id : `ship-${shot.from}`, crew: `ship-${crew}`, by: shot.by ?? seat, thrown: shot.thrown });
   }
@@ -223,21 +225,24 @@ export class Sailor {
     const { ships, slot } = this.session!;
     const world = (from: string, thrown: boolean): World => ({
       waterAt: (x, z, at) => waterHeight(LIVE_SEA, x, z, at),
-      hullAt: (point, at) => {
+      strikeAt: (_, point, at) => {
         for (const ship of ships) {
           const id = `ship-${ship.slot}`;
           const { x, z } = courseAt(ship.voyage.course, at);
           const data = deckOf(ship.ship);
           if ((id === from && !thrown) || Math.hypot(point.x - x, point.z - z) > data.length) continue;
           const p = toShip(this.poseOf(ship, at), point);
-          if (id === from ? data.touch(p) : data.hit(p)) return id;
+          if (id === from ? data.touch(p) : data.hit(p)) return { ship: id, part: 'hull', index: 0, point: p, toward: 1 };
         }
         return null;
       },
       groundAt: () => null,
     });
     const landings = this.projectiles.advance(t, ({ from, thrown }) => world(from, thrown));
-    for (const { shot, impact } of landings) this.impacts.set(shot.id, impact);
+    for (const landing of landings) {
+      this.impacts.set(landing.shot.id, landing.impact);
+      if (landing.impact.ship === `ship-${slot}`) this.session!.damage.hurt(landing.impact.t, (hull, damage, rig) => shotBlow(hull, damage, rig, landing));
+    }
     const aboard = ships.find((ship) => ship.slot === this.ship);
     if (!this.vitals.death && (aboard || this.ship === null)) {
       const feet = aboard ? toWorld(this.poseOf(aboard, t), this.body) : this.body;
@@ -297,7 +302,7 @@ export class Sailor {
   async emptyHands(): Promise<void> {
     for (let i = 0; this.item && this.canAct && i < 3; i++) {
       const { item } = this;
-      if (!isLit(item) && (await this.order({ kind: 'store', item, chest: isMeat(item) ? 'food' : 'ammo' })).done) return;
+      if (!isLit(item) && (await this.order({ kind: 'store', item, chest: isMeat(item) ? 'food' : isAmmo(item) ? 'ammo' : 'planks' })).done) return;
       if (this.item && this.canAct) this.toss();
     }
   }
@@ -308,14 +313,43 @@ export class Sailor {
     const pose = this.poseOf(own, t);
     const at = toWorld(pose, { x: this.body.x, y: this.body.y + 1.6, z: this.body.z });
     const turn = this.game.random() * 2 * Math.PI;
-    const { id, shot } = this.session!.throwItem({ t, position: at, velocity: { x: 8 * Math.sin(turn), y: 4, z: 8 * Math.cos(turn) }, item, explodesAt: isMeat(item) || item.litAt === null ? null : item.litAt + 8, from: this.ship, thrown: true });
+    const { id, shot } = this.session!.throwItem({ t, position: at, velocity: { x: 8 * Math.sin(turn), y: 4, z: 8 * Math.cos(turn) }, item, explodesAt: !isAmmo(item) || item.litAt === null ? null : item.litAt + 8, from: this.ship, thrown: true });
     this.spend();
     this.fly(id, this.session!.seat, shot);
     this.count('arremessos');
   }
 
+  /** No navio que afunda, e até a conta dos itens recomeçar com ele, ninguém mexe em nada. */
   get canAct(): boolean {
-    return this.online && this.vitals.death === null && this.own !== undefined;
+    const { own } = this;
+    return this.online && this.vitals.death === null && own !== undefined && (own.damage?.life ?? 0) === this.hold!.life && !(own.damage && isSunk(own.damage, modelOf(own.ship).hull, this.t));
+  }
+
+  /** Prega um furo, com uma tábua da pilha. */
+  private async mend(): Promise<void> {
+    if (!(await this.order({ kind: 'take', item: 'plank' })).done || this.item?.kind !== 'plank') return;
+    await this.sleep(1);
+    const slots = this.own?.damage?.holes.map(({ slot }) => slot) ?? [];
+    if (slots.length === 0 || !this.canAct) return;
+    this.session!.work({ post: 'hole', index: pick(this.game.random, slots), dir: 1 });
+    const { session, page } = this;
+    for (let i = 0; i < 80 && this.canAct && page === this.page; i++) {
+      if (session!.damage.nailed(this.item?.kind === 'plank')) {
+        this.spend();
+        this.count('tábuas');
+        break;
+      }
+      await this.sleep(0.1);
+    }
+    if (page === this.page) session!.work(null);
+  }
+
+  /** Alguns baldes para fora. */
+  private async bail(): Promise<void> {
+    for (let i = 0; i < 4 && this.canAct && !this.drafted; i++) {
+      if (this.session!.damage.dip(this.t) > 0) this.count('baldes');
+      await this.sleep(3);
+    }
   }
 
   /** Joga até `over`. */
@@ -335,7 +369,10 @@ export class Sailor {
       }
       const { page } = this;
       const deed = random();
+      const { damage, ship } = this.own!;
       if (this.item) await this.emptyHands();
+      else if (damage && damage.holes.length > 0 && random() < 0.7) await this.mend();
+      else if (damage && waterAt(damage, modelOf(ship).hull, this.t) > 5 && random() < 0.5) await this.bail();
       else if (deed < 0.4) await this.shoot();
       else if (deed < 0.55) await this.steer();
       else if (deed < 0.75) await this.haul();

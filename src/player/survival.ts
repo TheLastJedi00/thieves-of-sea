@@ -23,6 +23,8 @@ export interface Moment {
   /** Se disparou ou arremessou neste quadro. */
   readonly fought: boolean;
   readonly land: NavSpace;
+  /** Se o navio dele naufragou e ainda não voltou: até lá, ninguém acorda nem chega nele. */
+  readonly adrift?: boolean;
 }
 
 /** De que se morre por um tiro. */
@@ -99,7 +101,7 @@ export class Survival {
   }
 
   /** Fecha o quadro, com os passos já dados. */
-  update({ body, input, away, fought, land }: Moment, t: number): Fate | null {
+  update({ body, input, away, fought, land, adrift = false }: Moment, t: number): Fate | null {
     this.vitals = settleVitals(this.vitals, t);
     if (this.dead) {
       this.trip = this.pull = this.lava = null;
@@ -107,7 +109,7 @@ export class Survival {
         this.mourned = true;
         return 'died';
       }
-      if (!wakesUp(this.vitals, t)) return null;
+      if (adrift || !wakesUp(this.vitals, t)) return null;
       this.vitals = createVitals();
       this.killedBy = null;
       this.mourned = false;
@@ -118,6 +120,8 @@ export class Survival {
       this.lava = lavaWithin(body, land);
     }
     const { trip, arrived } = stepReturn(this.trip, { vitals: this.vitals, away, moved: isBusy(input), fought }, t);
+    // A corrente, já no fim, espera por ele.
+    if (arrived && adrift) return null;
     this.trip = trip;
     return arrived ? 'returned' : null;
   }

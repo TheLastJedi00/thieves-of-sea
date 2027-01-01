@@ -37,6 +37,23 @@ export const ANCHOR_DROP_TIME = 3;
 /** Quanto abrir a vela é mais rápido que recolhê-la. */
 const OPEN_EASE = 2;
 
+/** O dano como a rota e os cabos o sentem. Quem o dá é `woundsOf()`, de `src/damage/`: aqui só se lê. */
+export interface Wounds {
+  /** Instante da última mudança do dano. */
+  readonly since: number;
+  /** Parte da velocidade e do giro que sobra em `t`. A do giro anda em degraus, para a rota não mudar a cada passo. */
+  speedAt(t: number): number;
+  turnAt(t: number): number;
+  /** Até onde a vela de cada mastro abre: 1 inteiro, 0,5 com a verga quebrada e 0 com o mastro caído. */
+  readonly sails: readonly number[];
+  /** Parte da velocidade da roda. */
+  readonly wheel: number;
+}
+
+const roomOf = (wounds: Wounds | undefined, mast: number): number => wounds?.sails[mast] ?? 1;
+/** Abertura que vale para o vento. */
+const drawnAt = (controls: ShipControls, mast: number, t: number, wounds?: Wounds): number => Math.min(sailAt(controls, mast, t), roomOf(wounds, mast));
+
 export const createControls = (config: { readonly masts: readonly unknown[] }, lamps: number): ShipControls => ({
   sails: config.masts.map(() => atRest(0)),
   yards: config.masts.map(() => ({ ...atRest(0), ideal: 0 })),
@@ -51,8 +68,10 @@ export const helmAt = ({ helm }: ShipControls, t: number): number => workAt(helm
 export const anchorAt = ({ anchor }: ShipControls, t: number): number => workAt(anchor, ANCHOR_SPEC, t);
 
 /** Puxa a adriça de um mastro: `dir` 1 abre, -1 recolhe e 0 solta. O ritmo cresce com as pessoas, até as vagas. */
-export function haulSail(controls: ShipControls, { sail }: HandlingConfig, mast: number, dir: 1 | 0 | -1, people: number, t: number): ShipControls {
+export function haulSail(controls: ShipControls, { sail }: HandlingConfig, mast: number, dir: 1 | 0 | -1, people: number, t: number, wounds?: Wounds): ShipControls {
   const pull = Math.min(people, sail.slots) / sail.time;
+  const room = roomOf(wounds, mast);
+  if (room === 0 || (dir > 0 && sailAt(controls, mast, t) >= room && room < 1)) dir = 0;
   const rate = dir > 0 ? pull * OPEN_EASE : dir < 0 ? -pull : 0;
   return { ...controls, sails: controls.sails.map((work, i) => (i === mast ? setRate(work, SAIL_SPEC, rate, t) : work)) };
 }
@@ -62,17 +81,24 @@ export function haulSail(controls: ShipControls, { sail }: HandlingConfig, mast:
  * bombordo: a vela vai para o bordo de quem é mais, e com 0 fica onde está. `ideal` é a posição de
  * agora que melhor aproveita o vento.
  */
-export function braceYards(controls: ShipControls, { brace }: HandlingConfig, mast: number, pull: number, ideal: number, t: number): ShipControls {
-  const rate = (Math.sign(pull) * Math.min(Math.abs(pull), brace.slots) * 2) / brace.time || 0;
+export function braceYards(controls: ShipControls, { brace }: HandlingConfig, mast: number, pull: number, ideal: number, t: number, wounds?: Wounds): ShipControls {
+  // Com a verga quebrada, leva o dobro do tempo.
+  const rate = (Math.sign(pull) * Math.min(Math.abs(pull), brace.slots) * 2 * roomOf(wounds, mast)) / brace.time || 0;
   const turn = (yard: Yard): Yard => (rate === yard.rate ? yard : { ...setRate(yard, yardSpec(yard), rate, t), ideal });
   return { ...controls, yards: controls.yards.map((yard, i) => (i === mast ? turn(yard) : yard)) };
 }
 
 /** Gira a roda para um bordo; com 0, ela fica onde está. */
-export const steer = (controls: ShipControls, dir: number, t: number): ShipControls => ({
+export const steer = (controls: ShipControls, dir: number, t: number, wounds?: Wounds): ShipControls => ({
   ...controls,
-  helm: setRate(controls.helm, HELM_SPEC, dir === 0 ? 0 : dir / HELM_TIME, t),
+  helm: setRate(controls.helm, HELM_SPEC, dir === 0 ? 0 : (dir * (wounds?.wheel ?? 1)) / HELM_TIME, t),
 });
+
+/** As velas que o dano não deixa mais tão abertas caem para onde ele deixa. Os mesmos controles, se não há nenhuma. */
+export function lowerSails(controls: ShipControls, wounds: Pick<Wounds, 'sails'>, t: number): ShipControls {
+  const sails = controls.sails.map((work, i) => (sailAt(controls, i, t) > wounds.sails[i] ? { value: wounds.sails[i], rate: 0, since: t } : work));
+  return sails.some((work, i) => work !== controls.sails[i]) ? { ...controls, sails } : controls;
+}
 
 /** Sobe a âncora no cabrestante. Sem ninguém, o linguete a segura; a que está descendo segue até o fundo. */
 export function raiseAnchor(controls: ShipControls, { anchor }: HandlingConfig, people: number, t: number): ShipControls {
@@ -112,7 +138,7 @@ export function anchorGrip(controls: ShipControls, depth: number, t: number): An
 export const moor = (controls: ShipControls, depth: number): ShipControls => (depth <= HOLDING_DEPTH ? { ...controls, anchor: atRest(1) } : controls);
 
 /** Abertura média das velas, de 0 a 1. */
-export const spreadAt = (controls: ShipControls, t: number): number => controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t), 0) / Math.max(controls.sails.length, 1);
+export const spreadAt = (controls: ShipControls, t: number, wounds?: Wounds): number => controls.sails.reduce((sum, _, i) => sum + drawnAt(controls, i, t, wounds), 0) / Math.max(controls.sails.length, 1);
 
 /** Se há alguém num cabo, no timão ou no cabrestante. A âncora desce sozinha. */
 export const isManned = ({ sails, yards, helm, anchor }: ShipControls): boolean => helm.rate !== 0 || anchor.rate < 0 || [...sails, ...yards].some(({ rate }) => rate !== 0);
@@ -130,13 +156,16 @@ const notched = (value: number, notches: number): number => Math.round(value * n
 
 /**
  * Velocidade e giro pedidos no instante `t`: a média, entre os mastros, da abertura pelo rendimento
- * das velas (`yields`). A âncora no fundo segura o navio ou, arrastando, o atrasa.
+ * das velas (`yields`). A âncora no fundo segura o navio ou, arrastando, o atrasa; o dano (`wounds`) também.
  */
-export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields: readonly number[], t: number, grip: AnchorGrip = 'home'): Drive {
+export function driveAt(controls: ShipControls, { turn }: HandlingConfig, yields: readonly number[], t: number, grip: AnchorGrip = 'home', wounds?: Wounds): Drive {
   if (grip === 'hold') return STOPPED;
   const { length } = controls.sails;
-  const open = controls.sails.reduce((sum, _, i) => sum + sailAt(controls, i, t) * yields[i], 0) / Math.max(length, 1);
-  return { speed: notched(open, SPEED_NOTCHES) * (grip === 'drag' ? DRAG : 1), turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn };
+  const open = controls.sails.reduce((sum, _, i) => sum + drawnAt(controls, i, t, wounds) * yields[i], 0) / Math.max(length, 1);
+  return {
+    speed: notched(open * (wounds?.speedAt(t) ?? 1), SPEED_NOTCHES) * (grip === 'drag' ? DRAG : 1),
+    turn: notched(helmAt(controls, t), HELM_NOTCHES) * turn * (wounds?.turnAt(t) ?? 1),
+  };
 }
 
 /** Se alguma coisa se mexe em `t` ou recebeu uma ordem depois dele: quem parou no meio do caminho andou até a ordem. */

@@ -1,8 +1,12 @@
-import { AMMO, MEATS, fullStock, type ItemKind } from '../src/items/items';
+import { AMMO, MEATS, fullStock, type StockKind } from '../src/items/items';
 import { ZOOMS } from '../src/controls/chart';
 import { MAX_MARKERS } from '../src/controls/chart-markers';
 import { FULL_BREATH, FULL_HEALTH } from '../src/player/vitals';
-import { CAUSES, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
+import { MEMORY } from '../src/damage/damage';
+import { FLOAT_TIME, GROUND_TIME, RISE_SPEED } from '../src/cargo/cargo';
+import { STAGES } from '../src/damage/sinking';
+import { HARBORS } from '../src/world/harbors';
+import { BLOW_SOURCES, CAUSES, HAND_POSTS, LEASE_TIME, LIMITS, MAX_COURSE_SPEED, MAX_DRIFT_SPEED, MAX_TRAVEL_SPEED, SHOT_RING, WORLD_LIMIT } from '../src/net/schema';
 import { SEA_EPOCH } from '../src/sea/clock';
 import { nextDawn } from '../src/atmosphere/day';
 import { SHIPS } from '../src/ships';
@@ -43,9 +47,9 @@ const work = (min: number, max: number): Rules => tuple([num(min, max), num(-100
 const meat = tuple([oneOf(MEATS), num(0, 1e6)]);
 const ammo = tuple([oneOf(AMMO)], [time]);
 const item: Rules = {
-  ...tuple([oneOf([...MEATS, ...AMMO])], [time]),
-  // O tempo de forno da carne sempre vai; o do pavio, só aceso.
-  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(AMMO, "newData.child('0').val()")} : ${equals(AMMO, "newData.child('0').val()")})`),
+  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket'])], [time]),
+  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua não tem nada.
+  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket'], "newData.child('0').val()")})`),
 };
 
 // Quem é quem.
@@ -71,8 +75,16 @@ const own = (rules: Rules): Rules => ({ $j: { '.write': OWN_SEAT, ...rules } });
 const held = (rules: Rules): Rules => ({ '.write': `${HOLDER} && newData.exists()`, ...rules });
 const crewed = (rules: Rules, test = ''): Rules => ({ '.write': CREW + (test && ` && ${test}`), ...rules });
 
+// A volta do naufrágio: a geração do dano sobe 1, e o navio aparece parado num porto, numa gravação só.
+const damaged = (from: string): string => `${from}.child('d/' + $n)`;
+const lifeIn = (damage: string): string => `(${damage}.child('v').exists() ? ${damage}.child('v').val() : 0)`;
+/** Se esta gravação dá ao navio uma vida nova. `after`: o mapa como ela o deixa. */
+const reborn = (after: string): string => `${lifeIn(damaged(after))} === ${lifeIn(damaged(map))} + 1`;
+const up = (levels: number): string => `newData${'.parent()'.repeat(levels)}`;
+const inHarbor = (course: string): string => `(${HARBORS.map(({ place: { x, z } }) => [[x, '0'], [z, '1']].map(([at, i]) => `${course}.child('${i}').val() > ${Math.floor(Number(at)) - 1} && ${course}.child('${i}').val() < ${Math.ceil(Number(at)) + 1}`).join(' && ')).map((it) => `(${it})`).join(' || ')})`;
+
 // A rota, lida pela posição de cada número, na ordem do esquema.
-const [X, Z, STARTED] = [0, 1, 3];
+const [X, Z, STARTED, SPEED] = [0, 1, 3, 5];
 const COURSE: readonly Rules[] = [plane, plane, angle, time, num(0, MAX_COURSE_SPEED), num(0, MAX_COURSE_SPEED), time, num(-10, 10), num(-10, 10), time, num(-MAX_DRIFT_SPEED, MAX_DRIFT_SPEED), num(-MAX_DRIFT_SPEED, MAX_DRIFT_SPEED)];
 const [DRIFT_X, DRIFT_Z] = [10, 11];
 /** Folga do salto, em metros. */
@@ -87,26 +99,80 @@ const FOLLOWS = [
   `newData.child('c').hasChildren(${names(COURSE.map((_, i) => String(i)))})`,
   `${elapsed} >= 0`,
   `${now(STARTED)} <= ${seaTime('now')} + ${AHEAD}`,
-  `${squared(`${now(X)} - ${before(X)}`)} + ${squared(`${now(Z)} - ${before(Z)}`)} <= ${squared(`${MAX_COURSE_SPEED + MAX_DRIFT_SPEED} * (${elapsed}) + ${SLACK}`)}`,
+  `(${squared(`${now(X)} - ${before(X)}`)} + ${squared(`${now(Z)} - ${before(Z)}`)} <= ${squared(`${MAX_TRAVEL_SPEED} * (${elapsed}) + ${SLACK}`)} || (${reborn(up(2))} && ${now(SPEED)} === 0 && ${inHarbor("newData.child('c')")}))`,
   // Um triz acima, pelo arredondamento.
   `${squared(now(DRIFT_X))} + ${squared(now(DRIFT_Z))} <= ${MAX_DRIFT_SPEED ** 2 + 0.001}`,
 ].join(' && ');
 const rest = tuple([num(0, 1), num(-1, 1)]);
 const voyage = object(
   { c: tuple(COURSE), p: int(0, 8e10) },
-  { a: object({ t: time, s: angle, e: work(0, 1e3) }, { m: int(0, 8e10) }), s: tuple([time, rest, rest]) },
+  {
+    a: object({ t: time, s: angle, e: work(0, 1e3) }, { m: int(0, 8e10) }), s: tuple([time, rest, rest]),
+    k: { ...check('newData.hasChildren()'), $o: { ...tuple([int(0, 8e10), oneOf([0, 1, 2])], [tuple([time, num(-200, 200), num(-200, 200), num(-200, 200), num(-1, 1), num(-1, 1), num(0, 50)])]), ...check("$o.matches(/^[0-9][0-9]?$/) && newData.hasChildren(['0', '1'])") } },
+  },
 );
 
+// O dano.
+/** Lista de até `max` valores; vazia, não se grava. */
+const upTo = (max: number, rule: Rules): Rules => ({ ...check('newData.hasChildren()'), $i: { ...rule, ...check(`${max < 10 ? `$i.matches(/^[0-${max - 1}]$/)` : `$i.matches(/^[0-9][0-9]?$/) && ($i.length === 1 || $i < '${max}')`} && ${rule['.validate']}`) } });
+const ofSeat = (rule: Rules): Rules => ({ ...check('newData.hasChildren()'), $j: { ...rule, ...check(`$j.matches(/^([0-9]|1[01])$/) && ${rule['.validate']}`) } });
+const mastRule: Rules = { ...object({}, { h: int(0, 9), f: tuple([time, oneOf([1, -1])]), p: int(0, 9), r: time, y: bool, w: work(0, 1) }), ...check('newData.val() === 0 || newData.hasChildren()') };
+const DAMAGE: Rules = {
+  '.write': `${HOLDER} && newData.exists() && (${lifeIn('newData')} === ${lifeIn('data')} || (data.exists() && ${lifeIn('newData')} === ${lifeIn('data')} + 1 && ${seaTime('now')} + ${AHEAD} >= data.child('w/1').val() + ${STAGES.back} && ${inHarbor(`${up(2)}.child('r/' + $n + '/c')`)}))`,
+  ...object(
+    { w: tuple([num(0, 200), time]), m: { ...upTo(3, mastRule), ...check("newData.hasChild('0')") } },
+    {
+      v: int(0, 1e6), h: upTo(LIMITS.maxHoles, tuple([int(0, LIMITS.maxHoles - 1), int(0, BLOW_SOURCES.length - 1)], [work(0, 1)])), p: upTo(LIMITS.maxHoles, int(0, LIMITS.maxHoles - 1)),
+      t: work(0, 1), u: time, e: upTo(MEMORY, check('newData.isString() && newData.val().matches(/^[A-Za-z0-9_:-]{1,40}$/)')), k: ofSeat(tuple([num(-1e6, 1e6), int(0, 1e6)])),
+    },
+  ),
+};
+
+// A carga: está nas mãos de alguém (`h`), guardada num navio (`s`), no chão (`g`) ou na água (`w`).
+const PLACES = ['h', 's', 'g', 'w'];
+const one = (at: string): string => `(${PLACES.map((key) => `(${at}.hasChild('${key}') ? 1 : 0)`).join(' + ')}) === 1`;
+const seaNow = seaTime('now');
+const holdsShip = (slot: string): string => `(${map}.child('q/' + ${slot} + '/j').val() === ${mySeat} && now < ${map}.child('q/' + ${slot} + '/t').val() + ${LEASE_TIME})`;
+/** O que se pode fazer com um volume que já existe. Pô-lo no mapa é só da API. */
+const CARGO_MOVES = [
+  // Venceu, na água ou no chão.
+  `(!newData.exists() && ((data.hasChild('w') && data.child('w/3').val() + data.child('w/2').val() / ${RISE_SPEED} + ${FLOAT_TIME} <= ${seaNow}) || (data.hasChild('g') && data.child('g/4').val() + ${GROUND_TIME} <= ${seaNow})))`,
+  // Largar o que se leva, ou o que levava quem caiu da rede.
+  `(data.hasChild('h') && newData.exists() && !newData.hasChild('h') && (data.child('h').val() === ${mySeat} || !root.child('on/' + $m + '/' + data.child('h').val()).exists()))`,
+  // Pegar o que não está com ninguém.
+  `(!data.hasChild('h') && newData.child('h').val() === ${mySeat})`,
+  // Soltar do fundo.
+  "(data.hasChild('g') && newData.hasChild('w'))",
+  // Dois no mesmo lugar: um deles passa para outro, no mesmo navio.
+  "(data.hasChild('s') && newData.child('s/0').val() === data.child('s/0').val())",
+  // O navio que afunda solta o que levava.
+  `(data.hasChild('s') && newData.hasChild('w') && ${holdsShip("data.child('s/0').val()")})`,
+  `(data.hasChild('g') && data.child('g/0').val() >= 0 && newData.hasChild('w') && ${holdsShip("data.child('g/0').val()")})`,
+].join(' || ');
+const slots = oneOf([0, 1, 2, 3]);
+const CARGO: Rules = {
+  '.write': `${SIGNED} && ${me}.exists() && data.exists() && (${CARGO_MOVES})`,
+  ...object(
+    { k: check('newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,24}$/) && newData.val() === data.val()') },
+    { h: int(0, 11), s: tuple([slots, int(0, 15)]), g: tuple([oneOf([-1, 0, 1, 2, 3]), plane, num(-200, 400), plane, time]), w: tuple([plane, plane, num(0, 200), time]) },
+  ),
+  ...check(`newData.hasChild('k') && ${one('newData')}`),
+};
+
 // O estoque.
+/** O responsável grava, com isto, a volta do navio do naufrágio. */
+const RENEWS = `(${HOLDER}) && ${reborn(up(4))}`;
 /** O básico do item em cada tipo de navio. */
-const basicOf = (kind: ItemKind): string => {
+const basicOf = (kind: StockKind): string => {
   const [last, ...others] = SHIPS.map(({ id, stores }) => ({ id, count: fullStock(stores).fresh[kind] })).reverse();
   return others.reduce((rest, { id, count }) => `(${ship}.child('k').val() === '${id}' ? ${count} : ${rest})`, String(last.count));
 };
-const stock = (kind: ItemKind): Rules => {
+const stock = (kind: StockKind): Rules => {
   const was = `(data.exists() ? data.val() : ${basicOf(kind)})`;
   // Sem o nó, o estoque é o cheio: apagá-lo seria enchê-lo.
-  return crewed(check(`${isInt(0, LIMITS.maxStock)} && newData.val() <= 2 * ${basicOf(kind)}`), `newData.isNumber() && (newData.val() - ${was} === 1 || ${was} - newData.val() === 1)`);
+  const step = `(newData.val() - ${was} === 1 || ${was} - newData.val() === 1)`;
+  // O navio que volta do naufrágio traz o básico.
+  return crewed(check(`${isInt(0, LIMITS.maxStock)} && newData.val() <= 2 * ${basicOf(kind)}`), `newData.isNumber() && (${step} || (${RENEWS} && newData.val() === ${basicOf(kind)}))`);
 };
 /** Duas listas cujo tamanho difere em até 1: cada índice de uma tem o anterior na outra. */
 const ONE_BY_ONE = Array.from({ length: LIMITS.maxCooked - 1 }, (_, i) => [`(!newData.hasChild('${i + 1}') || data.hasChild('${i}'))`, `(!data.hasChild('${i + 1}') || newData.hasChild('${i}'))`]).flat().join(' && ');
@@ -148,7 +214,7 @@ export const DATABASE_RULES: Rules = {
       off: { $j: { '.write': `${OWN_SEAT} && ${NOW}` } },
       p: own(check(`newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{${LIMITS.positionLength}}$/)`)),
       l: own(check(`(${isInt(0, 3)}) || (newData.isString() && newData.val().matches(/^[A-T]([1-9]|1[0-9]|20)$/))`)),
-      h: own(object({}, { w: tuple([oneOf(HAND_POSTS), int(0, LIMITS.maxIndex), oneOf([1, -1])]), a: bool, n: int(0, 1e9) })),
+      h: own(object({}, { w: tuple([oneOf(HAND_POSTS), int(0, LIMITS.maxIndex), oneOf([1, -1])]), a: bool, n: num(-1e6, 1e6) })),
       i: own(item),
       v: own(object({ h: work(0, FULL_HEALTH), b: work(0, FULL_BREATH) }, { u: bool, l: bool, d: tuple([time, oneOf(CAUSES)], [int(0, 11)]) })),
       s: {
@@ -167,6 +233,8 @@ export const DATABASE_RULES: Rules = {
           ...object({ j: int(0, 11), t: num(0, 1e14) }),
         },
       },
+      d: { $n: DAMAGE },
+      g: { $id: { ...CARGO, '.write': `$id.matches(/^[A-Za-z0-9_:-]{1,80}$/) && ${CARGO['.write']}` } },
       r: { $n: { '.write': `${HOLDER} && ${FOLLOWS}`, ...voyage } },
       c: {
         $n: {
@@ -179,7 +247,7 @@ export const DATABASE_RULES: Rules = {
       e: {
         $n: {
           s: Object.fromEntries(LIMITS.itemKinds.map((kind) => [kind, stock(kind)])),
-          k: crewed(listOf(`/^[1-${LIMITS.maxCooked / 10 - 1}]?[0-9]$/`, meat), ONE_BY_ONE),
+          k: crewed(listOf(`/^[1-${LIMITS.maxCooked / 10 - 1}]?[0-9]$/`, meat), `(${ONE_BY_ONE} || (!newData.exists() && (${HOLDER}) && ${reborn(up(3))}))`),
           f: crewed(object({ m: meat, t: time })),
           c: { $gun: crewed({ ...object({}, { l: tuple([ammo, time]), f: time, t: time }), ...check(`newData.hasChildren() && ${gunKey}`) }, FIRED) },
           a: { $gun: { '.write': `${CREW} && ${holdsPost("'c' + $gun")} && newData.exists()`, ...tuple([axis, axis]) } },
@@ -201,4 +269,4 @@ export const DATABASE_RULES: Rules = {
   },
 };
 
-export const rulesFile = (): string => `${JSON.stringify({ rules: DATABASE_RULES }, null, 2)}\n`;
+export const rulesFile = (): string => `${JSON.stringify({ rules: DATABASE_RULES }, null, 1)}\n`;

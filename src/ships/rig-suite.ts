@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HullShape } from './hull-shape';
 import { buildShip } from './index';
 import { PART_ATTRIBUTE } from './part-poses';
-import { FURLED_ATTRIBUTE, JIB_PART, yardsPart } from './parts/context';
+import { FURLED_ATTRIBUTE, JIB_PART, splintPart, yardsPart } from './parts/context';
 import type { ShipUserData } from './build-ship';
 import { MAX_FILL, SAIL_BULGE_ATTRIBUTE, SAIL_FLAT_ATTRIBUTE, sailPoint, yardTurn } from './sail-shape';
 import type { ShipConfig } from './types';
@@ -118,7 +118,7 @@ export function rigOf(config: ShipConfig) {
   /** [mastro][abertura][ângulo]. */
   const masts = config.masts.map((mast, m) =>
     OPENINGS.map((open) => {
-      const rest = [...cloth(yardsPart(m), open), ...spars(yardsPart(m))];
+      const rest = [...cloth(yardsPart(m), open), ...spars(yardsPart(m)), ...spars(splintPart(m))];
       return angles[m].map((angle) => soup(rest.map((p) => p.clone().applyMatrix4(yardTurn(mast, shape.z(mast.s), angle)))));
     }),
   );
@@ -132,7 +132,8 @@ export function rigOf(config: ShipConfig) {
     for (const name of ['hull', 'moving']) {
       const { position } = attributesOf(name);
       for (let i = 0; i < position.count; i += 3) {
-        if (name === 'moving' && partOf(name, i).startsWith('yards_')) continue;
+        // Giram com as velas, e entram com elas.
+        if (name === 'moving' && /^(yards|splint)_/.test(partOf(name, i))) continue;
         const triangle = [at(position, i), at(position, i + 1), at(position, i + 2)];
         if (triangle.every((p) => p.y < lowest) || triangle.every((p) => Math.hypot(p.x, p.z - z) < radius)) continue;
         list.push(...triangle);

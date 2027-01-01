@@ -17,7 +17,7 @@ export const MAX_HULLS = 4;
  * Folga para dentro do costado ao recortar a água: menor que a do forro interno (6 cm), para a
  * borda da água ficar escondida entre os dois.
  */
-const HULL_INSET = 0.03;
+export const HULL_INSET = 0.03;
 
 /** Navio na água. */
 export interface OceanShip {
@@ -25,6 +25,8 @@ export interface OceanShip {
   length: number;
   beam: number;
   cutout: HullCutout;
+  /** Se o mar já entra nele, porque afunda: a água não se recorta mais ali. */
+  awash?(): boolean;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface OceanShip {
 export const HULL_CUTOUTS_GLSL = /* glsl */ `
 uniform int hullCount;
 uniform mat4 hullInverses[${MAX_HULLS}];
-uniform vec4 hullBounds[${MAX_HULLS}]; // meia-boca, meio comprimento, yMin, yMax
+uniform vec4 hullBounds[${MAX_HULLS}]; // meia-boca, meio comprimento, yMin, yMax; o mar entra em quem tem as duas alturas iguais
 uniform float hullLevels[${MAX_HULLS}]; // altura do navio no mundo
 uniform highp sampler2DArray hullProfiles;
 
@@ -43,7 +45,7 @@ bool insideHull(vec3 point) {
     if (i >= hullCount) break;
     vec3 p = (hullInverses[i] * vec4(point, 1.0)).xyz;
     vec4 bounds = hullBounds[i];
-    if (abs(p.x) > bounds.x * 1.2 || abs(p.z) > bounds.y * 1.5) continue;
+    if (bounds.w <= bounds.z || abs(p.x) > bounds.x * 1.2 || abs(p.z) > bounds.y * 1.5) continue;
     float v = (clamp((p.y - bounds.z) / (bounds.w - bounds.z), 0.0, 1.0) * ${CUTOUT_ROWS - 1}.0 + 0.5) / ${CUTOUT_ROWS}.0;
     vec2 ends = textureLod(hullProfiles, vec3(0.5, v, float(i)), 0.0).yz;
     float u = (p.z - ends.x) / (ends.y - ends.x);
@@ -95,7 +97,8 @@ export class HullCutouts {
   /** Acompanha a posição e o balanço dos navios, com a malha do mar em `center`. */
   update(center: Vector3): void {
     const toWorld = new Matrix4().makeTranslation(center);
-    this.ships.forEach(({ object }, i) => {
+    this.ships.forEach(({ object, cutout, awash }, i) => {
+      this.uniforms.hullBounds.value[i].w = awash?.() ? cutout.yMin : cutout.yMax;
       object.updateMatrixWorld();
       this.uniforms.hullInverses.value[i].copy(object.matrixWorld).invert().multiply(toWorld);
       this.uniforms.hullLevels.value[i] = object.matrixWorld.elements[13];
@@ -104,7 +107,8 @@ export class HullCutouts {
 
   /** O ponto do mundo está dentro de um dos cascos, onde não há água. */
   contains(point: Readonly<Vector3>): boolean {
-    return this.ships.some(({ object, cutout }) => {
+    return this.ships.some(({ object, cutout, awash }) => {
+      if (awash?.()) return false;
       const { x, y, z } = object.worldToLocal(this.local.copy(point));
       return y > cutout.yMin && y < cutout.yMax && Math.abs(x) < cutoutHalfWidth(cutout, z, y);
     });

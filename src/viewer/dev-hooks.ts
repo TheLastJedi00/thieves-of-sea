@@ -1,4 +1,5 @@
 import { changeHour } from '../atmosphere/day';
+import { companyOf } from '../controls/alongside';
 import { SEABED } from '../controls/grounding';
 import { postpone, startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
@@ -19,8 +20,11 @@ import { deathNotice } from '../crew/notices';
 import type { Battle } from './battle';
 import type { Company } from './company';
 import type { Deckhand } from './deckhand';
+import { neighbourOf, orderRival, rivalAt, sailRival, type Approach } from './dev-rival';
 import type { DevHooks } from './dev-panel';
 import type { Fleet } from './fleet';
+import type { Freight } from './freight';
+import { layCargo } from './dev-cargo';
 import { HullProbes } from './hull-probes';
 import type { Hud } from './hud';
 import type { InteractionHud } from './interaction-hud';
@@ -28,8 +32,9 @@ import { Rehearsal, strangerAt } from './rehearsal';
 import type { Seafarer } from './seafarer';
 import type { Skies } from './skies';
 import type { SoloBench } from './solo-bench';
+import type { SoloDamage } from './solo-damage';
 import type { Stage } from './stage';
-import { placeOf, primed, toHelm, type Vessel } from './vessel';
+import { placeOf, primed, sinksAt, toHelm, type Vessel } from './vessel';
 
 /** O que o painel de desenvolvimento alcança do jogo. */
 export interface Workings {
@@ -47,6 +52,10 @@ export interface Workings {
   readonly session: () => Session | null;
   /** O que muda por fora a viagem de quem está sozinho, ou `null` em rede. */
   readonly solo: () => SoloBench | null;
+  /** A carga, ou `null` até ela chegar. */
+  readonly freight: () => Freight | null;
+  /** O dano do navio de quem está sozinho. */
+  readonly wounds: () => SoloDamage | null;
   /** Adianta a hora do aparelho, em milissegundos. */
   readonly skip: (ms: number) => void;
   readonly stage: Stage;
@@ -56,7 +65,7 @@ export interface Workings {
 }
 
 /** O que os botões do painel fazem ao jogo. */
-export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, skip, stage, passes, watching }: Workings): DevHooks {
+export function devHooks({ hud, interaction, clock, skies, fleet, player, deckhand, battle, islands, gather, session, solo, freight, wounds, skip, stage, passes, watching }: Workings): DevHooks {
   let known: SoloBench | null = null;
   /** Só a viagem de quem está sozinho se muda por fora: a em rede é de todos, e as regras a protegem. */
   const onBench = (work: (bench: SoloBench) => void): void => {
@@ -75,9 +84,13 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
   };
   /** Navio parado, visto como o de outra tripulação. */
   let stranger: ShipState | null = null;
+  /** Navio que se conduz contra o do jogador, e de onde ele vem. */
+  let rival: ShipState | null = null;
+  let approach: Approach = 'side';
   let lit = true;
   const rehearsal = new Rehearsal();
   const matesAt = (t: number): MateState[] => (fleet.own ? rehearsal.matesAt(t, fleet.own.config, fleet.own.slot) : []);
+  let side: 1 | -1 = -1;
   const probes = new HullProbes();
   let probing = false;
   /** Baixa e monta os outros, de uma vez. Até lá, os de mentira não aparecem. */
@@ -87,7 +100,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     return company;
   };
   const showStranger = (): void => {
-    if (stranger || rehearsal.cast !== 'none') void ready();
+    if (stranger || rival || rehearsal.cast !== 'none') void ready();
     if (stranger) stranger = { ...stranger, controls: { ...stranger.controls, lamps: stranger.controls.lamps.map(() => lit) } };
   };
   /** Leva o navio do jogador a `place`, com ele a bordo. */
@@ -98,16 +111,66 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
     const voyage = startVoyage(place, t);
     bench.sail({ ...voyage, course: { ...voyage.course, fromSpeed: speed, speed } });
   });
+  /** O dano de quem está sozinho também só existe neste cliente. */
+  const onDamage = (work: (damage: SoloDamage, t: number) => void): void => {
+    const [damage, t] = [wounds(), clock.now()];
+    if (damage) work(damage, t);
+    else if (session()) interaction.announce('Só no modo sozinho', t);
+  };
+  const launch = (ship: ShipState['ship'] | null): void => {
+    const { own } = fleet;
+    if (!own) return;
+    const now = clock.now();
+    rival = ship && rivalAt(ship, approach, placeOf(own, now), own.data.profile, now);
+    showStranger();
+  };
+  /** Se o navio deste lugar já afunda: aí não toca em ninguém. */
+  const isLost = (slot: ShipState['slot']): boolean => {
+    const ship = fleet.at(slot);
+    return ship !== null && clock.now() >= sinksAt(ship);
+  };
+  /** O navio do jogador e o de teste, como o rival os encontra. */
+  const facing = () => {
+    const { own } = fleet;
+    return rival && isLost(rival.slot) ? [] : [...(own && !isLost(own.slot) ? [{ id: String(own.slot), voyage: own.voyage, controls: own.controls, profile: own.data.profile }] : []), ...(stranger && !isLost(stranger.slot) ? [neighbourOf(stranger)] : [])];
+  };
+  hud.stats.setLine('ram', () => {
+    const shock = fleet.own?.voyage.touches?.find((touch) => touch.shock)?.shock;
+    return shock ? `Choque a ${shock.speed.toFixed(1)} m/s` : '';
+  });
   return {
+    rival: launch,
+    approach: (from) => {
+      approach = from;
+      if (rival) launch(rival.ship);
+    },
+    order: (order) => {
+      if (rival) rival = orderRival(rival, order, clock.now());
+    },
+    sail: (t) => {
+      if (!rival) return;
+      const [ship, damage] = [fleet.at(rival.slot), wounds()];
+      rival = sailRival(rival, facing(), t, {
+        wounds: ship && damage ? damage.woundsOf(ship) : undefined,
+        shock: (it) => ship && damage?.bump(ship, it, it.other === undefined ? null : fleet.at(Number(it.other) as ShipState['slot']), t),
+      });
+    },
+    get company() {
+      const slot = fleet.own?.slot ?? 0;
+      return (rival || stranger) && !isLost(slot) ? companyOf(String(slot), [rival, stranger].flatMap((ship) => (ship && !isLost(ship.slot) ? [neighbourOf(ship)] : []))) : undefined;
+    },
     get traffic() {
       const current = session();
       return current && current.status !== 'alone' ? current.traffic : null;
     },
     get ships() {
-      return stranger ? [stranger] : rehearsal.ships;
+      const others = stranger ? [stranger] : rehearsal.ships;
+      return rival ? [...others.filter(({ slot }) => slot !== rival!.slot), rival] : others;
     },
     help: (count) => {
       if (solo()) onBench((bench) => bench.help(count, deckhand.hand));
+      const damage = wounds();
+      if (damage) damage.helpers = count;
     },
     goTo: (view) => {
       const { own } = fleet;
@@ -133,6 +196,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       battle.reset();
       skip(minutes * 60_000);
       for (const ship of fleet.others) ship.voyage = postpone(ship.voyage, minutes * 60);
+      rival &&= { ...rival, voyage: postpone(rival.voyage, minutes * 60) };
       bench.sail(postpone(own.voyage, minutes * 60));
     }),
     testShip: (distance) => {
@@ -210,6 +274,14 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       const { own } = fleet;
       if (own) onBench((bench) => bench.restock(own.data.stores));
     },
+    flood: (what) => {
+      const { own } = fleet;
+      if (own) onDamage((damage, t) => {
+        if (what === 'patch') damage.mendAll(own, 'holes', t);
+        else if (typeof what === 'number') damage.fill(own, what, t);
+        else damage.hurt(own, what, t);
+      });
+    },
     shoot: (what) => {
       const { own } = fleet;
       const [other] = fleet.others;
@@ -223,6 +295,28 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
         other.gear = primed(other.gear, (i) => i === gun, { kind: 'ball', litAt: null }, now);
       }
     },
+    stow: (where) => {
+      const loaded = freight();
+      if (!loaded) return interaction.announce('Só no modo sozinho', clock.now());
+      // Nas mãos, o caixote toma o lugar do que houver nelas.
+      if (where === 'hands') {
+        deckhand.letGo();
+        deckhand.grip = fillHands(deckhand.grip, null);
+      }
+      layCargo(loaded, where, player, fleet.own, clock.now());
+    },
+    wreck: (what, mast) => onDamage((damage, t) => {
+      for (const ship of fleet.ships) {
+        const each = ship.config.masts.map((_, i) => i);
+        if (what === 'mend') damage.mendAll(ship, 'all', t);
+        else if (what === 'raise') damage.mendAll(ship, 'rig', t);
+        else if (what === 'crack') damage.hurt(ship, { masts: each.filter((i) => !ship.damage?.masts[i].hits) }, t);
+        else if (what === 'yards') damage.hurt(ship, { yards: each }, t);
+        else if (what === 'helm') damage.hurt(ship, { helm: true }, t);
+        // Cada queda vai para o outro bordo. Duas bombas derrubam qualquer mastro.
+        else if (mast < each.length) damage.hurt(ship, { source: 'bomb', masts: [mast, mast], side: (side = side === 1 ? -1 : 1) }, t);
+      }
+    }),
     give: (kind) => {
       deckhand.grip = fillHands(deckhand.grip, kind);
     },

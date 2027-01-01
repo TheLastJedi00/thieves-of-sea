@@ -1,9 +1,9 @@
 import { Euler, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Vector3, type BufferAttribute, type Object3D } from 'three';
 import { MeshBuilder, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { browning } from '../items/galley';
-import { isLit, isMeat, ITEM_KINDS, MEATS, type Item, type MeatKind } from '../items/items';
+import { isLit, isMeat, ITEM_KINDS, MEATS, type Item } from '../items/items';
 import type { Vec3 } from '../player/nav';
-import { BOMB_FUSE_TIP, browningSlide, buildItem } from '../ships/item-models';
+import { BOMB_FUSE_TIP, browningSlide, bucketFill, buildBucketWater, buildItem } from '../ships/item-models';
 import { LAMP_ZONES, zoneOf } from '../ships/lamp-zones';
 import type { RoomId } from '../ships/layout';
 import { FIXED_PART, PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
@@ -15,7 +15,12 @@ export const MAX_SHOTS = 16;
 
 const handPart = (kind: Item['kind']): string => `hand_${kind}`;
 const shotPart = (index: number): string => `shot_${index}`;
-const tossPart = (kind: MeatKind): string => `toss_${kind}`;
+const tossPart = (kind: TossedKind): string => `toss_${kind}`;
+/** A água do balde na mão. */
+const WATER_PART = 'hand_water';
+/** O que voa com a própria forma. O resto é munição. */
+const TOSSED = [...MEATS, 'plank'] as const;
+type TossedKind = (typeof TOSSED)[number];
 
 /** Lugar do item na mão, a partir dos olhos: embaixo e à direita, perto do corpo. */
 const HAND = new Vector3(0.25, -0.2, -0.46);
@@ -27,14 +32,15 @@ export function itemGeometry(): { geometry: ReturnType<MeshBuilder['toGeometry']
   const b = new MeshBuilder();
   const names = [FIXED_PART];
   const rows: number[] = [];
-  const add = (name: string, kind: Item['kind']) => {
-    buildItem(b, kind);
+  const add = (name: string, build: () => void) => {
+    build();
     names.push(name);
     while (rows.length < b.vertexCount) rows.push(names.length - 1);
   };
-  for (const kind of ITEM_KINDS) add(handPart(kind), kind);
-  for (const kind of MEATS) add(tossPart(kind), kind);
-  for (let i = 0; i < MAX_SHOTS; i++) add(shotPart(i), 'ball');
+  for (const kind of ITEM_KINDS) add(handPart(kind), () => buildItem(b, kind));
+  add(WATER_PART, () => buildBucketWater(b));
+  for (const kind of TOSSED) add(tossPart(kind), () => buildItem(b, kind));
+  for (let i = 0; i < MAX_SHOTS; i++) add(shotPart(i), () => buildItem(b, 'ball'));
   return { geometry: b.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(rows, 1)), names };
 }
 
@@ -60,7 +66,7 @@ export class ItemView extends Mesh {
     this.frustumCulled = false;
     const rows = geometry.getAttribute(PART_ATTRIBUTE);
     let last = 0;
-    while (last < rows.count && rows.getX(last) <= ITEM_KINDS.length) last++;
+    while (last < rows.count && rows.getX(last) <= ITEM_KINDS.length + 1) last++;
     this.handVertices = last;
     for (const name of names.slice(1)) poses.move(name, NOWHERE);
     this.visible = false;
@@ -71,6 +77,7 @@ export class ItemView extends Mesh {
     const here = item !== null && eyes !== null;
     this.fuseTip = null;
     for (const kind of ITEM_KINDS) if (!here || item.kind !== kind) this.poses.move(handPart(kind), NOWHERE);
+    if (item?.kind !== 'bucket' || item.water === 0) this.poses.move(WATER_PART, NOWHERE);
     this.held = here;
     this.visible = this.held || this.flying > 0;
     if (!here) return;
@@ -78,6 +85,10 @@ export class ItemView extends Mesh {
     const at = HAND.clone().applyQuaternion(look).add(ship.worldToLocal(eyes.position.clone()));
     const pose = new Matrix4().compose(at, look.multiply(HAND_TURN), new Vector3().setScalar(HAND_SCALE[item.kind] ?? 0.62));
     this.poses.move(handPart(item.kind), pose);
+    if (item.kind === 'bucket' && item.water > 0) {
+      const { y, scale } = bucketFill(item.water);
+      this.poses.move(WATER_PART, pose.clone().multiply(new Matrix4().makeTranslation(0, y, 0)).scale(new Vector3(scale, 1, scale)));
+    }
     if (isLit(item)) this.fuseTip = BOMB_FUSE_TIP.clone().applyMatrix4(pose);
     if (isMeat(item)) this.poses.set(handPart(item.kind), 'slide', browningSlide(browning(item)));
     if (room === this.room) return;
@@ -93,16 +104,16 @@ export class ItemView extends Mesh {
     const inverse = ship.matrixWorld.clone().invert();
     const at = new Matrix4();
     let next = 0;
-    const tossed = new Set<MeatKind>();
+    const tossed = new Set<TossedKind>();
     for (const { position, spin, item } of shots) {
       at.makeRotationFromEuler(new Euler(spin, spin * 0.7, 0)).setPosition(position.x, position.y, position.z).premultiply(inverse);
-      if (isMeat(item)) {
+      if (isMeat(item) || item.kind === 'plank') {
         tossed.add(item.kind);
         this.poses.move(tossPart(item.kind), at);
-        this.poses.set(tossPart(item.kind), 'slide', browningSlide(browning(item)));
+        if (isMeat(item)) this.poses.set(tossPart(item.kind), 'slide', browningSlide(browning(item)));
       } else if (next < MAX_SHOTS) this.poses.move(shotPart(next++), at);
     }
-    for (const kind of MEATS) if (!tossed.has(kind)) this.poses.move(tossPart(kind), NOWHERE);
+    for (const kind of TOSSED) if (!tossed.has(kind)) this.poses.move(tossPart(kind), NOWHERE);
     for (let i = next; i < MAX_SHOTS; i++) this.poses.move(shotPart(i), NOWHERE);
     this.flying = shots.length;
     this.visible = this.held || this.flying > 0;

@@ -10,7 +10,7 @@ const Q = press('interactAlt');
 
 /** Tripulante com o navio, para escrever as cenas em sequência. */
 function crew() {
-  let gear = createGear({ meat: 1, ball: 2, bomb: 1 }, 2);
+  let gear = createGear({ meat: 1, ball: 2, bomb: 1, plank: 1 }, 2);
   let grip = EMPTY_GRIP;
   return {
     get gear() { return gear; },
@@ -97,7 +97,7 @@ describe('mãos do tripulante', () => {
 
   it('de mãos ocupadas, os postos do navio não respondem, menos as luminárias', () => {
     const grip = { ...EMPTY_GRIP, item: { kind: 'ball', litAt: null } as const };
-    const gear = createGear({ meat: 1, ball: 1, bomb: 1 }, 1);
+    const gear = createGear({ meat: 1, ball: 1, bomb: 1, plank: 1 }, 1);
     expect(workTarget(grip, { kind: 'sail', index: 0 })).toBeNull();
     expect(workTarget(grip, { kind: 'lamp', index: 0 })).toEqual({ kind: 'lamp', index: 0 });
     expect(workTarget(EMPTY_GRIP, { kind: 'helm', index: 0 })).not.toBeNull();

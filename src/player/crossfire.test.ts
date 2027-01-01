@@ -6,7 +6,7 @@ import { createVitals, FULL_HEALTH, healthAt, hurtByShot } from './vitals';
 import { damageFrom, type Victim } from './damage';
 
 const NOW = 31_400_000;
-const SEA: World = { waterAt: () => 0, hullAt: () => null, groundAt: () => null };
+const SEA: World = { waterAt: () => 0, strikeAt: () => null, groundAt: () => null };
 const victim: Victim = { crew: 'sloop', feet: { x: 0, y: 1, z: 0 }, place: { ship: null, room: null } };
 /** Bala rasante que passa por x = 0 na altura do peito, a `aside` metros. */
 const shot = (id: string, aside: number, ammo: Shot['ammo'] = 'ball'): Shot => ({ id, ammo, position: { x: -20, y: 2.2, z: aside }, velocity: { x: 70, y: 0.8, z: 0 }, t: NOW, explodesAt: ammo === 'bomb' ? NOW + 0.29 : null });
@@ -46,7 +46,7 @@ describe('no meio do fogo', () => {
     projectiles.launch(shot('other-3', 0), { kind: 'ball', litAt: null }, { from: 'other', crew: 'other', by: null, thrown: false });
     const flights = projectiles.flights;
     // Um casco a 5 m do disparo a para antes de chegar.
-    const wall: World = { ...SEA, hullAt: ({ x }) => (x > -15 ? 'third' : null) };
+    const wall: World = { ...SEA, strikeAt: (_, p) => (p.x > -15 ? { ship: 'third', part: 'hull', index: 0, point: p, toward: 1 } : null) };
     const landings = projectiles.advance(NOW + 1, () => wall);
     expect(landings).toHaveLength(1);
     expect(shotHarms({ flights, landings, from: NOW, to: NOW + 1 }, victim, () => null, () => null).map(damageFrom).filter((d) => d > 0)).toEqual([]);

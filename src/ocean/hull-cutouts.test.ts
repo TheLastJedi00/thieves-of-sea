@@ -33,4 +33,14 @@ it('sabe o que está dentro do casco, com o navio em qualquer pose', () => {
   expect(at(beam, 0.2, 0)).toBe(false);
   expect(at(0, 0.2, length)).toBe(false);
   expect(at(0, cutout.yMin - 0.5, 0)).toBe(false);
+  // Afundando, o mar entra: nada mais é seco ali, nem na conta nem no desenho.
+  let sinking = false;
+  cutouts.set([{ object, length, beam, cutout, awash: () => sinking }]);
+  const { value: [bounds] } = cutouts.uniforms.hullBounds;
+  for (const open of [false, true, false]) {
+    sinking = open;
+    cutouts.update(new Vector3());
+    expect(at(0, 0.2, 0)).toBe(!open);
+    expect(bounds.w > bounds.z).toBe(!open);
+  }
 });

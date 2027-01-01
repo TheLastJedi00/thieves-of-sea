@@ -25,7 +25,7 @@ export const deckOf = (ship: ShipId): ShipUserData => {
   return decks.get(ship)!;
 };
 export const modelOf = (ship: ShipId): ShipModel => {
-  if (!models.has(ship)) models.set(ship, sessionModel(deckOf(ship)));
+  if (!models.has(ship)) models.set(ship, sessionModel(deckOf(ship), SHIPS.find(({ id }) => id === ship)!));
   return models.get(ship)!;
 };
 /** Mar aberto, sem ilha por perto. */

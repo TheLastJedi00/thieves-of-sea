@@ -7,12 +7,17 @@ import {
   drawBricks,
   drawChest,
   drawCrate,
+  drawBucket,
   drawBunkTop,
   drawDeskTop,
   drawDoorLeaf,
   drawGlass,
+  drawCrack,
+  drawHole,
   drawLampPane,
+  drawPatch,
   drawMapTop,
+  drawTornWood,
   drawRope,
   drawRopeCoil,
   drawShelf,
@@ -108,6 +113,19 @@ export const DECALS = {
   lampPane: { surface: 'tackle', x: 40, y: 0, w: 12, h: 16 },
   /** Vidraça dos lampiões de fora: 0,25 m × ~0,31 m. */
   lampPaneLarge: { surface: 'tackle', x: 56, y: 0, w: 16, h: 20 },
+  /**
+   * Madeira partida do mastreamento e do timão, na área de 56 × 42 pixels que a spec 018 reservou a eles nesta camada:
+   * lascas com as fibras em pé (~0,63 m × ~0,66 m) e o fundo de uma rachadura (0,25 m × ~0,66 m).
+   */
+  tornWood: { surface: 'tackle', x: 72, y: 86, w: 40, h: 42 },
+  crack: { surface: 'tackle', x: 112, y: 86, w: 16, h: 42 },
+  /** Furo no costado, com tábuas partidas em volta do escuro, e o remendo que o fecha: 0,5 m. Um em cima do outro: a peça corre a textura. */
+  hole: { surface: 'tackle', x: 72, y: 0, w: 32, h: 32 },
+  patch: { surface: 'tackle', x: 72, y: 32, w: 32, h: 32 },
+  /** Balde de mão: aduelas e aros, à volta (~0,31 m × 0,28 m), a boca com o fundo escuro e a água que ele leva. */
+  bucketSide: { surface: 'tackle', x: 72, y: 64, w: 20, h: 18 },
+  bucketTop: { surface: 'tackle', x: 92, y: 64, w: 18, h: 18 },
+  bucketWater: { surface: 'tackle', x: 110, y: 64, w: 18, h: 18 },
   /** Mantimentos vistos de cima, sob a tampa do baú: 0,5 m × 0,75 m. */
   foodTop: { surface: 'quarters', x: 56, y: 72, w: 32, h: 48 },
   /** Peles das carnes, em oito passos de cozimento empilhados de baixo para cima. */
@@ -212,12 +230,17 @@ export const SURFACES = [
     drawCarving(art, DECALS.shortCarving);
   }),
   /** Atlas do aparelho do navio: cordas e lampiões. */
-  surface('tackle', 151, 1.2, (art) => {
+  surface('tackle', 151, 1.2, (art, rng) => {
     art.fill({ color: PALETTE.rope.shadow, height: 0.3 });
     drawRope(art, DECALS.rope);
     drawRopeCoil(art, DECALS.ropeCoil);
     drawLampPane(art, DECALS.lampPane);
     drawLampPane(art, DECALS.lampPaneLarge);
+    drawTornWood(art, rng, DECALS.tornWood);
+    drawCrack(art, rng, DECALS.crack);
+    drawHole(art, rng, DECALS.hole);
+    drawPatch(art, rng, DECALS.patch);
+    drawBucket(art, rng, DECALS.bucketSide, DECALS.bucketTop, DECALS.bucketWater);
   }),
   /** Atlas dos itens que se carregam e do fogão aceso. */
   surface('items', 157, 1.0, (art, rng) => {

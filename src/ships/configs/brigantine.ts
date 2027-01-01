@@ -49,6 +49,18 @@ export const brigantine: ShipConfig = {
   cannons: { perSide: 4, from: 0.35, to: 0.64, style: 'deck', traverse: (20 * Math.PI) / 180 },
   helm: { s: 0.1 },
   ladder: { s: 0.3, width: 0.45 },
+  cargo: [
+    { on: 'hold', s: 0.6386, x: -2.45 },
+    { on: 'hold', s: 0.6386, x: 2.45 },
+    { on: 'hold', s: 0.6886, x: -2.35 },
+    { on: 'hold', s: 0.6886, x: 2.35 },
+    { on: 'cabin', s: 0.1864, x: -1.95 },
+    { on: 'cabin', s: 0.1864, x: 1.95 },
+    { on: 'deck', s: 0.7, x: -2.2 },
+    { on: 'deck', s: 0.7, x: 2.2 },
+    { on: 'deck', s: 0.7568, x: -2.1 },
+    { on: 'deck', s: 0.7568, x: 2.1 },
+  ],
   anchors: 2,
   interior: {
     cabin: { castle: 0, floor: -0.8, windows: { stern: { count: 3, width: 0.75, height: 1 }, sides: [0.12] } },
@@ -56,6 +68,6 @@ export const brigantine: ShipConfig = {
   },
   motion: { lag: 0.4, speed: 6 },
   handling: { turn: (9 * Math.PI) / 180, sail: { time: 9, slots: 2 }, brace: { time: 8, slots: 2 }, anchor: { time: 15, slots: 3 } },
-  stores: { meat: 3, ball: 24, bomb: 8 },
+  stores: { meat: 3, ball: 24, bomb: 8, plank: 16, bucket: 3 },
   colors: { paint: '#7d2828', trim: '#d4ae62' },
 };

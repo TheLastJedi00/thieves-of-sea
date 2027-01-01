@@ -744,6 +744,37 @@ export function drawRopeCoil(art: PixelArt, d: Rect): void {
   }
 }
 
+/** Madeira partida: feixes de fibras em pé, claras por dentro e escuras no vão entre um e outro. */
+export function drawTornWood(art: PixelArt, rng: Rng, d: Rect): void {
+  const { mast } = PALETTE;
+  for (let x = 0; x < d.w; ) {
+    const width = 3 + rng.int(3);
+    const tone = rng.range(0.25, 0.75);
+    for (let k = 0; k < width && x < d.w; k++, x++) {
+      const edge = k === 0 ? 0.35 : k === width - 1 ? -1.35 : 0;
+      for (let y = 0; y < d.h; y++) {
+        // A fibra escurece no pé, onde sai da madeira velha.
+        const level = tone + edge - 0.6 * Math.max(1 - y / 12, 0) - ((y + x * 5) % 13 === 0 ? 0.3 : 0);
+        art.pixel(d.x + x, d.y + y, { color: shiftRGB(mast.base, level, mast), height: 0.5 + edge * 0.3 });
+      }
+    }
+  }
+}
+
+/** Fundo de uma rachadura: preto no meio, com a borda de lascas claras que se abriu. */
+export function drawCrack(art: PixelArt, rng: Rng, d: Rect): void {
+  const { mast } = PALETTE;
+  for (let y = 0; y < d.h; y++) {
+    const shift = rng.chance(0.3) ? 1 : 0;
+    for (let x = 0; x < d.w; x++) {
+      const across = Math.abs(x + 0.5 + shift - d.w / 2);
+      // As fibras claras da borda variam ao longo dela.
+      const level = across > 2 ? 0.7 - 0.12 * ((x * 3 + y) % 5) : across > 1 ? -0.5 - 0.1 * (y % 3) : -1.1;
+      art.pixel(d.x + x, d.y + y, { color: shiftRGB(mast.base, level, mast), height: across > 2 ? 0.8 : across > 1 ? 0.35 : 0 });
+    }
+  }
+}
+
 /** Vidraça de lampião: caixilho de ferro e, atrás do vidro, a chama sobre o pavio. */
 export function drawLampPane(art: PixelArt, d: Rect): void {
   const { amber, ember, iron } = PALETTE;
@@ -760,4 +791,73 @@ export function drawLampPane(art: PixelArt, d: Rect): void {
   }
   art.frame(d.x, d.y, d.w, d.h, 1, { color: iron.base, height: 0.9 });
   art.shift(d.x, d.y + d.h - 1, d.w, 1, 0.4, iron);
+}
+
+/** Tábuas do furo, de baixo para cima, em pixels: altura, e onde o escuro começa e acaba. */
+const BROKEN = [
+  { h: 7, from: 11, to: 22 },
+  { h: 9, from: 5, to: 27 },
+  { h: 9, from: 7, to: 25 },
+  { h: 7, from: 12, to: 20 },
+] as const;
+
+/** Furo de bala no costado: tábuas partidas em farpas, de madeira viva, em volta de um miolo escuro. */
+export function drawHole(art: PixelArt, rng: Rng, d: Rect): void {
+  const { darkWood, oak } = PALETTE;
+  planks(art, rng, woodField(rng, art.size), d, BROKEN.map(({ h }) => h), false, darkWood, 0.6);
+  let y = d.y;
+  for (const { h, from, to } of BROKEN) {
+    // Cada ponta é uma lasca: comprida num fio do veio e curta no seguinte.
+    const splinter = Array.from({ length: h }, (_, k) => [(k % 3 === 0 ? 3 : 0) - rng.int(4), rng.int(4) - (k % 3 === 1 ? 4 : 0)] as const);
+    splinter.forEach(([a, b], k) => {
+      const [x0, x1] = [d.x + from + a, d.x + to + b];
+      for (let x = x0; x < x1; x++) art.pixel(x, y + k, { color: VOID, height: 0 });
+      // A madeira aberta é clara, e escurece para dentro do furo.
+      [0.55, 0.25, -0.05].forEach((delta, i) => {
+        art.pixel(x0 - 1 - i, y + k, { color: shiftRGB(oak.base, delta, oak), height: 0.95 - 0.12 * i });
+        art.pixel(x1 + i, y + k, { color: shiftRGB(oak.base, delta - 0.15, oak), height: 0.95 - 0.12 * i });
+      });
+    });
+    y += h;
+  }
+  // Rachas que correm pelo veio até a beira.
+  for (const [x, row, length] of [[1, 7, 7], [24, 16, 7], [2, 24, 9], [21, 6, 9]]) art.rect(d.x + x, d.y + row, length, 1, { color: VOID, height: 0.1 });
+}
+
+/** Remendo: três tábuas novas e claras, desencontradas, com cravos nas pontas, sobre o escuro do furo. */
+export function drawPatch(art: PixelArt, rng: Rng, d: Rect): void {
+  const { darkWood, deck } = PALETTE;
+  const field = woodField(rng, art.size);
+  planks(art, rng, field, d, [16, 16], false, darkWood, 0.3);
+  art.rect(d.x + 8, d.y + 7, 16, 18, { color: VOID, height: 0 });
+  for (const [x, y, w, h] of [[2, 1, 29, 10], [0, 12, 30, 9], [1, 22, 31, 9]]) {
+    const board = { x: d.x + x, y: d.y + y, w, h };
+    art.ao(board.x, board.y, w, h, [-0.6], darkWood);
+    beam(art, rng, field, board, deck, 0.95);
+    for (const nail of [3, w - 5]) for (const up of [2, h - 4]) drawNail(art, rng, board.x + nail, board.y + up, deck);
+  }
+}
+
+/** Balde: aduelas com dois aros de ferro, a boca com a borda clara e o fundo na sombra, e a água dentro dele. */
+export function drawBucket(art: PixelArt, rng: Rng, side: Rect, top: Rect, water: Rect): void {
+  const { oak, iron, seaCoast } = PALETTE;
+  planks(art, rng, woodField(rng, art.size), side, [7, 6, 7], true, oak, 0.6);
+  art.shift(side.x, side.y + side.h - 1, side.w, 1, 0.5, oak);
+  for (const y of [2, 12]) {
+    art.shift(side.x, side.y + y - 1, side.w, 1, -0.5, oak);
+    art.rect(side.x, side.y + y, side.w, 2, { color: iron.base, height: 0.85 });
+    art.shift(side.x, side.y + y + 1, side.w, 1, 0.45, iron);
+  }
+  const middle = (top.w - 1) / 2;
+  for (let y = 0; y < top.h; y++) {
+    for (let x = 0; x < top.w; x++) {
+      const r = Math.hypot(x - middle, y - middle);
+      // Borda clara, parede em sombra e o fundo de três tábuas.
+      const level = r > 7.2 ? 0.45 - 0.25 * ((x * 3 + y) % 3) : r > 5.6 ? -0.45 - 0.1 * (x % 3) : -0.95 - (x % 5 === 4 ? 0.2 : 0) + 0.04 * (y % 6);
+      art.pixel(top.x + x, top.y + y, { color: shiftRGB(oak.base, level, oak), height: r > 7.2 ? 0.9 : r > 5.6 ? 0.5 : 0.2 });
+      const wave = Math.sin(r * 1.7 + x * 0.35);
+      const shine = (r > 7 ? -0.55 : wave > 0.75 ? 0.75 : wave > 0.2 ? 0.2 : -0.15) - 0.08 * ((x * 3 + y * 5) % 4);
+      art.pixel(water.x + x, water.y + y, { color: shiftRGB(seaCoast.base, shine, seaCoast), height: 0.5 + 0.1 * wave });
+    }
+  }
 }

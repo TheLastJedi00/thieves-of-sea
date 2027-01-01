@@ -21,10 +21,15 @@ export class HullSpray {
     this.last = Math.floor(start / SLAM_TICK);
   }
 
-  update(ships: readonly SplashingShip[], sea: SeaState, t: number): void {
+  /** `hear`: ouve as batidas de cada navio num passo do relógio. */
+  update(ships: readonly SplashingShip[], sea: SeaState, t: number, hear?: (ship: SplashingShip, slams: readonly Slam[]) => void): void {
     for (const tick of ticksSince(this.last, t)) {
       this.last = tick;
-      for (const ship of ships) for (const slam of slamsAt(ship, sea, tick)) this.launch(ship, sea, slam);
+      for (const ship of ships) {
+        const slams = slamsAt(ship, sea, tick);
+        for (const slam of slams) this.launch(ship, sea, slam);
+        if (slams.length) hear?.(ship, slams);
+      }
     }
     this.spray.update(t);
   }
@@ -32,7 +37,8 @@ export class HullSpray {
   private launch(ship: SplashingShip, sea: SeaState, { point, tick, strength, seed }: Slam): void {
     const time = tick * SLAM_TICK;
     const place = courseAt(ship.course, time);
-    const pose = shipPose(ship.hull, place, sea, time);
+    const afloat = shipPose(ship.hull, place, sea, time);
+    const pose = { ...afloat, y: afloat.y - (ship.draughtAt?.(time) ?? 0) };
     const p = ship.points[point];
     const n = ship.outward[point];
     const from = shipPoint(pose, p.x, p.y, p.z);

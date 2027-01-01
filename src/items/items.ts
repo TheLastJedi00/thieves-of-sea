@@ -4,8 +4,13 @@ export const MEATS = ['pork', 'chicken', 'fish', 'snake'] as const;
 export const AMMO = ['ball', 'bomb'] as const;
 export type MeatKind = (typeof MEATS)[number];
 export type AmmoKind = (typeof AMMO)[number];
-export type ItemKind = MeatKind | AmmoKind;
-export const ITEM_KINDS: readonly ItemKind[] = [...MEATS, ...AMMO];
+/** O que conserta o navio: só um item por vez, como os outros. */
+export type ToolKind = 'plank' | 'bucket';
+export type ItemKind = MeatKind | AmmoKind | ToolKind;
+export const ITEM_KINDS: readonly ItemKind[] = [...MEATS, ...AMMO, 'plank', 'bucket'];
+/** O que o navio guarda e conta. O balde não: os dos ganchos são os do navio menos os que estão nas mãos. */
+export const STOCK_KINDS = [...MEATS, ...AMMO, 'plank'] as const;
+export type StockKind = (typeof STOCK_KINDS)[number];
 
 export interface Meat {
   readonly kind: MeatKind;
@@ -17,37 +22,52 @@ export interface Ammo {
   /** Quando o pavio da bomba foi aceso, ou `null`. */
   readonly litAt: number | null;
 }
-export type Item = Meat | Ammo;
+export interface Plank {
+  readonly kind: 'plank';
+}
+export interface Bucket {
+  readonly kind: 'bucket';
+  /** Água que leva, de 0 (vazio) a 1. */
+  readonly water: number;
+}
+export type Item = Meat | Ammo | Plank | Bucket;
 
 /** O que há nos baús do navio. */
 export interface Stock {
-  /** Itens como saíram da carga: carne crua, balas e bombas apagadas. */
-  readonly fresh: Readonly<Record<ItemKind, number>>;
+  /** Itens como saíram da carga: carne crua, balas, bombas apagadas e tábuas. */
+  readonly fresh: Readonly<Record<StockKind, number>>;
   /** Carnes que já foram ao forno, cada uma com o seu ponto. */
   readonly cooked: readonly Meat[];
 }
 
-/** Quantidades de um navio com o estoque cheio: cada carne, balas e bombas. */
+/** Quantidades de um navio com o estoque cheio: cada carne, balas, bombas e tábuas. */
 export interface StockConfig {
   readonly meat: number;
   readonly ball: number;
   readonly bomb: number;
+  readonly plank: number;
 }
 
 export type ChestKind = 'food' | 'ammo';
 
 export const isMeat = (item: Item): item is Meat => (MEATS as readonly string[]).includes(item.kind);
-export const isLit = (item: Item): boolean => !isMeat(item) && item.litAt !== null;
-export const chestOf = (item: Item): ChestKind => (isMeat(item) ? 'food' : 'ammo');
+export const isAmmo = (item: Item): item is Ammo => (AMMO as readonly string[]).includes(item.kind);
+export const isLit = (item: Item): boolean => isAmmo(item) && item.litAt !== null;
+/** O baú do item. Tábua e balde não vão a nenhum. */
+export const chestOf = (item: Item): ChestKind | null => (isMeat(item) ? 'food' : isAmmo(item) ? 'ammo' : null);
 
-export function fullStock({ meat, ball, bomb }: StockConfig): Stock {
-  return { fresh: { pork: meat, chicken: meat, fish: meat, snake: meat, ball, bomb }, cooked: [] };
+export function fullStock({ meat, ball, bomb, plank }: StockConfig): Stock {
+  return { fresh: { pork: meat, chicken: meat, fish: meat, snake: meat, ball, bomb, plank }, cooked: [] };
 }
 
-export const freshItem = (kind: ItemKind): Item => ((MEATS as readonly string[]).includes(kind) ? { kind: kind as MeatKind, cooked: 0 } : { kind: kind as AmmoKind, litAt: null });
+export function freshItem(kind: ItemKind): Item {
+  if (kind === 'plank') return { kind };
+  if (kind === 'bucket') return { kind, water: 0 };
+  return kind === 'ball' || kind === 'bomb' ? { kind, litAt: null } : { kind, cooked: 0 };
+}
 
 /** Tira um item novo; `null` se acabou. */
-export function takeFresh(stock: Stock, kind: ItemKind): { stock: Stock; item: Item } | null {
+export function takeFresh(stock: Stock, kind: StockKind): { stock: Stock; item: Item } | null {
   const left = stock.fresh[kind];
   if (left <= 0) return null;
   return { stock: { ...stock, fresh: { ...stock.fresh, [kind]: left - 1 } }, item: freshItem(kind) };
@@ -60,9 +80,9 @@ export function takeCooked(stock: Stock, index: number): { stock: Stock; item: M
   return { stock: { ...stock, cooked: stock.cooked.filter((_, i) => i !== index) }, item };
 }
 
-/** Guarda um item. Bomba acesa não se guarda: devolve `null`. */
+/** Guarda um item. Bomba acesa e balde não se guardam aqui: devolve `null`. */
 export function store(stock: Stock, item: Item): Stock | null {
-  if (isLit(item)) return null;
+  if (isLit(item) || item.kind === 'bucket') return null;
   if (isMeat(item) && item.cooked > 0) return { ...stock, cooked: [...stock.cooked, item] };
   return { ...stock, fresh: { ...stock.fresh, [item.kind]: stock.fresh[item.kind] + 1 } };
 }

@@ -59,9 +59,18 @@ export class Crews {
 
   /** Entra, ou volta para o lugar guardado. */
   async join(uid: string, code: unknown, version: number): Promise<CrewReply> {
-    const { id, crew: found, survey } = await this.find(uid, code);
-    const map = survey.shipOf(id)?.map;
-    if (map && survey.slots[map].version !== version) throw new Refusal('outdated');
+    const call = await this.find(uid, code);
+    const { id, survey } = call;
+    let found = call.crew;
+    const ship = survey.shipOf(id);
+    const older = ship ? survey.slots[ship.map].version : version;
+    if (ship && older !== version) {
+      // Um mapa não muda de versão. Quem já tem a nova leva o navio vazio ao cais, e dali se zarpa num mapa novo; com
+      // alguém ainda a jogar nele, espera.
+      if (older > version || survey.emptySince(ship) === null) throw new Refusal('outdated');
+      await this.sea.recall(ship);
+      found = (await this.bank.read(ROOT.crew(id))) ?? { ...found, sailing: null };
+    }
     const now = this.now();
     let gone: readonly CrewMember[] = [];
     let left: readonly string[] = [];

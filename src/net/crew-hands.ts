@@ -1,4 +1,4 @@
-import { ANCHOR_SPEC, anchorAt, braceYards, dropAnchor, haulSail, HELM_SPEC, raiseAnchor, SAIL_SPEC, steer, yardSpec, type ShipControls, type Yard } from '../controls/ship-controls';
+import { ANCHOR_SPEC, anchorAt, braceYards, dropAnchor, haulSail, HELM_SPEC, raiseAnchor, SAIL_SPEC, steer, yardSpec, type ShipControls, type Wounds, type Yard } from '../controls/ship-controls';
 import { workAt, type Work, type WorkSpec } from '../controls/work';
 import type { HandlingConfig } from '../ships/types';
 import type { Hand, Hands } from './schema';
@@ -26,16 +26,16 @@ const UNSEEN = 1e-3;
 
 /**
  * Os controles com o que as mãos de `t` pedem; os mesmos, se nada muda. Lados opostos se anulam. `ideals`: a posição
- * de cada mastro em que o vento pega melhor as velas. A ordem de soltar a âncora espera quem está no cabrestante.
+ * de cada mastro em que o vento pega melhor as velas. `wounds`: o dano, que pesa nas cordas e na roda. A ordem de soltar a âncora espera quem está no cabrestante.
  */
-export function workTogether(controls: ShipControls, handling: HandlingConfig, hands: readonly Hands[], ideals: readonly number[], t: number): ShipControls {
+export function workTogether(controls: ShipControls, handling: HandlingConfig, hands: readonly Hands[], ideals: readonly number[], t: number, wounds?: Wounds): ShipControls {
   let next = controls;
   controls.sails.forEach((_, mast) => {
     const pull = pullOn(hands, (hand) => hand.post === 'sail' && mastOf(hand) === mast);
-    next = haulSail(next, handling, mast, Math.sign(pull) as -1 | 0 | 1, Math.abs(pull), t);
-    next = braceYards(next, handling, mast, pullOn(hands, (hand) => hand.post === 'brace' && mastOf(hand) === mast), ideals[mast] ?? 0, t);
+    next = haulSail(next, handling, mast, Math.sign(pull) as -1 | 0 | 1, Math.abs(pull), t, wounds);
+    next = braceYards(next, handling, mast, pullOn(hands, (hand) => hand.post === 'brace' && mastOf(hand) === mast), ideals[mast] ?? 0, t, wounds);
   });
-  next = steer(next, Math.sign(pullOn(hands, ({ post }) => post === 'helm')), t);
+  next = steer(next, Math.sign(pullOn(hands, ({ post }) => post === 'helm')), t, wounds);
   const heaving = pullOn(hands, ({ post }) => post === 'capstan');
   const dropping = heaving <= 0 && hands.some((it) => it.dropAnchor) && !isDropped(next, t);
   next = dropping ? dropAnchor(next, t) : raiseAnchor(next, handling, Math.max(heaving, 0), t);
@@ -71,9 +71,9 @@ export class Rigging {
   private shown: readonly Shown[] = [];
 
   /** As próprias mãos mudaram: o que elas movem segue a conta daqui até o oficial a confirmar. */
-  pull(official: ShipControls, handling: HandlingConfig, hands: readonly Hands[], ideals: readonly number[], t: number): void {
+  pull(official: ShipControls, handling: HandlingConfig, hands: readonly Hands[], ideals: readonly number[], t: number, wounds?: Wounds): void {
     const now = this.controls(official, t);
-    const next = worksOf(workTogether(now, handling, hands, ideals, t));
+    const next = worksOf(workTogether(now, handling, hands, ideals, t, wounds));
     worksOf(now).forEach((work, i) => {
       if (next[i] !== work) this.until[i] = t + PATIENCE;
     });

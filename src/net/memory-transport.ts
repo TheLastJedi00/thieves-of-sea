@@ -22,8 +22,8 @@ export interface Network {
 }
 const PERFECT: Network = { delay: 0, jitter: 0, holdRate: 0, holdTime: 1000, clockError: 0, noticeTime: 0 };
 
-/** Se um cliente pode gravar. `before` e `after` são o valor do caminho. */
-export type Guard = (write: { readonly client: string; readonly path: string; readonly before: Json; readonly after: Json; readonly now: number }) => boolean;
+/** Se um cliente pode gravar. `before` e `after` são o valor do caminho; `changes`, a gravação inteira. */
+export type Guard = (write: { readonly client: string; readonly path: string; readonly before: Json; readonly after: Json; readonly now: number; readonly changes: Changes }) => boolean;
 
 interface Job {
   readonly at: number;
@@ -126,7 +126,7 @@ export class MemoryServer {
     const next = apply(this.tree, changes, this.now);
     for (const path of Object.keys(changes)) {
       const keys = splitPath(path);
-      if (!this.guard({ client, path, before: toJson(treeAt(this.tree, keys)), after: toJson(treeAt(next, keys)), now: this.now })) return false;
+      if (!this.guard({ client, path, before: toJson(treeAt(this.tree, keys)), after: toJson(treeAt(next, keys)), now: this.now, changes })) return false;
     }
     this.commit(next, Object.keys(changes));
     return true;

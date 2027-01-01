@@ -1,4 +1,4 @@
-import type { ItemKind } from '../../../src/items/items';
+import type { ItemKind, StockKind } from '../../../src/items/items';
 import { ITEM_KINDS } from '../../../src/items/items';
 
 /** O que se sabe dos itens de um navio: o que entrou, o que se gastou e o que uma queda deixou em dúvida. */
@@ -9,8 +9,11 @@ export class Hold {
   /** De que item não se sabe: pode ser qualquer um. */
   unknown = 0;
 
-  constructor(full: Readonly<Record<ItemKind, number>>) {
-    this.entered = { ...full };
+  /** `life`: a vida do navio que esta conta acompanha. O naufrágio começa outra, com o que ficou nas mãos (`kept`). */
+  constructor(full: Readonly<Record<StockKind, number>>, readonly life = 0, kept: readonly ItemKind[] = []) {
+    // O balde não se guarda: os do navio são sempre os mesmos.
+    this.entered = { ...full, bucket: 0 };
+    for (const kind of kept) this.entered[kind]++;
   }
 
   spent(kind: ItemKind): void {

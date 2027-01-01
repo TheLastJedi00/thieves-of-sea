@@ -80,7 +80,7 @@ describe('posto da mesa', () => {
     r.act(TABLE, { actions: E });
     expect(r.operator).toBe(IDLE_OPERATOR);
     expect(r.chart).toBe(EMPTY_CHART);
-    const gear = createGear({ meat: 1, ball: 1, bomb: 1 }, 1);
+    const gear = createGear({ meat: 1, ball: 1, bomb: 1, plank: 1 }, 1);
     expect(gearPrompt(gear, grip, TABLE, 0)).toMatchObject({ title: 'Mãos ocupadas · Bala de canhão' });
     expect(handleGear(gear, EMPTY_GRIP, { target: TABLE, actions: E, move: NO_MOVE, pick: null, scroll: 0 }, 0, 0)).toMatchObject({ gear, grip: EMPTY_GRIP, events: [] });
   });

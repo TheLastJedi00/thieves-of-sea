@@ -3,12 +3,13 @@ import type { Atmosphere } from '../atmosphere/atmosphere';
 import { FUSE_TIME, fuseEnd, LOAD_TIME, type Outcome } from '../combat/cannon';
 import { launchFrom, MUZZLE_SPEED, toShip, turnToShip, type World } from '../combat/flight';
 import { Projectiles, type Airborne, type Landing, type Source } from '../combat/projectiles';
+import type { Grounding } from '../controls/grounding';
 import { Effects } from '../effects/effects';
 import { cookingSmoke, detailAt, explosion, fuseSpark, groundBurst, muzzleBlast, splinters, trail, word, WORD_REACH, type Burst } from '../effects/recipes';
 import { settleShocks, shakeAt, shockFrom, type Shock } from '../effects/shake';
 import type { Gear } from '../items/crew';
 import { donenessOf, roasting } from '../items/galley';
-import { isLit, isMeat, type Item } from '../items/items';
+import { isAmmo, isLit, type Item } from '../items/items';
 import type { ShotReport } from '../net/schema';
 import type { Spray } from '../ocean/spray';
 import { LATE_HARM, shotHarms, type Blow } from '../player/crossfire';
@@ -19,6 +20,7 @@ import type { ShipPose } from '../sea/ship-motion';
 import type { ShipUserData } from '../ships/build-ship';
 import { barrelAxis, BREECH, MUZZLE, muzzleOf } from '../ships/cannon-geometry';
 import type { RoomId } from '../ships/layout';
+import { FALL_TIME, TOPPLE_END, type RigLook } from '../ships/mast-fall';
 import { groundHit } from '../world/ground-hit';
 import { MAX_SHOTS } from './item-view';
 import { shipKey } from './vessel';
@@ -29,6 +31,9 @@ export interface FightingShip {
   readonly object: Object3D;
   readonly data: ShipUserData;
   readonly gear: Gear;
+  readonly damage?: RigLook | null;
+  /** Quando a água apagou o fogão. */
+  readonly fireOutAt?: number;
   poseAt(t: number): ShipPose;
 }
 
@@ -40,9 +45,24 @@ const FLASH_TIME = 0.15;
 /** Emissões por segundo. */
 const RATES = { fuse: 40, trail: 30, steam: 7, burnt: 14, scorch: 16 } as const;
 const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+/** Tremor de um toque de leve, e a pancada, em m/s, a partir da qual saltam lascas: a do primeiro furo. */
+const LEAST_JOLT = 0.08;
+const SPLINTERS = 1;
+const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Depois de uma pausa, só as emissões mais recentes importam. */
 const MAX_TICKS = 6;
 const seedOf = (t: number, salt = 0): number => (Math.floor(t * 1000) + salt * 7919) % 2 ** 31;
+
+/** Uma bomba que explodiu na mão ou no canhão. */
+export interface Blast {
+  /** A identidade da explosão, a mesma em todo cliente. */
+  readonly id: string;
+  readonly t: number;
+  /** No mundo. */
+  readonly position: Vec3;
+  /** O `frame.id` do navio em que foi, ou `null` fora de qualquer um. */
+  readonly ship: string | null;
+}
 
 /** Projéteis no ar e tudo o que se vê de um combate: pavios, disparos, explosões, clarões e tremor. */
 export class Battle {
@@ -50,6 +70,9 @@ export class Battle {
   readonly effects: Effects;
   /** Quem pode se ferir, posto a cada quadro, e o que o feriu desde a última leitura. */
   victim: Victim | null = null;
+  /** Os voos que acabaram neste quadro: deles saem os golpes nos navios. */
+  landings: readonly Landing[] = [];
+  private blasts: Blast[] = [];
   private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
   private flashes = new Map<string, { spot: { room: RoomId | null; position: Vector3 }; until: number }>();
@@ -112,7 +135,7 @@ export class Battle {
     const { position, direction } = muzzleOf(data.guns[gun], data.parts.gunPose(ship.gear.cannons[gun], t));
     const place = launchFrom((at) => ship.poseAt(at), position, direction, 0, t);
     this.explode(place.position, place.velocity, t, 'cabum', ship, room);
-    this.blast(`${ship.key}-burst-${gun}-${t}`, place.position, ship, data.roomAt(data.guns[gun].post), t, null);
+    this.blast(`${ship.key}-burst-${gun}`, place.position, ship, data.roomAt(data.guns[gun].post), t, null);
   }
 
   /**
@@ -127,7 +150,13 @@ export class Battle {
   }
 
   private blast(shot: string, position: Vec3, ship: FightingShip | null, room: RoomId | null, t: number, by: number | null): void {
+    this.blasts.push({ id: shot, t, position, ship: ship?.key ?? null });
     if (this.victim && t >= this.last - LATE_HARM) this.harms.push({ ...blastHarm(shot, t, position, { ship: ship?.key ?? null, room }, this.victim, groundHit), by });
+  }
+
+  /** As bombas que explodiram na mão ou no canhão desde a última chamada: ferem o navio. */
+  takeBlasts(): readonly Blast[] {
+    return this.blasts.splice(0);
   }
 
   /** O que feriu `victim` desde a última chamada. */
@@ -143,7 +172,7 @@ export class Battle {
     this.effects.follow(this.eye);
     this.spray.follow(this.eye);
     const { flights } = this.projectiles;
-    const landings = this.projectiles.advance(t, worldOf);
+    const landings = (this.landings = this.projectiles.advance(t, worldOf));
     for (const landing of landings) this.land(landing, ships);
     if (this.victim && flights.length > 0) {
       const roomAt = (key: string, point: Vec3): string | null => {
@@ -152,10 +181,13 @@ export class Battle {
       };
       this.harms.push(...shotHarms({ flights, landings, from: this.last, to: t }, this.victim, roomAt, groundHit));
     }
-    for (const ship of ships) this.smolder(ship, t);
+    for (const ship of ships) {
+      this.smolder(ship, t);
+      this.topple(ship, t);
+    }
     if (handFuse) this.sparks(own, handFuse, t, 99);
     for (const { position, item, shot } of this.projectiles.at(t)) {
-      if (isMeat(item)) continue;
+      if (!isAmmo(item)) continue;
       this.ticks(RATES.trail, t, (at) => this.effects.emit(trail(position, at, shot.explodesAt !== null, seedOf(at, 3))));
     }
     for (const { key, data } of ships) {
@@ -181,6 +213,15 @@ export class Battle {
   /** Uma batida do casco em que se está. `strength` de 0 a 1. */
   jolt(strength: number, t: number): void {
     this.shocks = [...this.shocks, { t, strength }];
+  }
+
+  /** O casco de `ship` bate noutro: a câmera de quem está nele treme conforme a pancada, e as lascas saltam do ponto do toque. */
+  ram(ship: FightingShip, { t, point, jolt = 0, strength }: Grounding, aboard: boolean): void {
+    if (aboard) this.jolt(Math.max(strength, LEAST_JOLT), t);
+    if (jolt < SPLINTERS) return;
+    // Da borda e para cima: entre os dois cascos, é o único lado livre.
+    const { position } = this.moving(ship, { ...point, y: ship.data.profile.top }, t);
+    this.effects.emit(splinters({ position, t, seed: seedOf(t), detail: detailAt(this.distance(position)) }, UP));
   }
 
   /** Some com tudo o que voa, brilha ou treme: o navio foi para outro lugar do mapa. */
@@ -215,12 +256,37 @@ export class Battle {
       }
       if (cannon.load && isLit(cannon.load.ammo)) this.sparks(ship, muzzleOf(gun, data.parts.gunPose(cannon, t)).position, t, i + 50);
     });
+    // Fogo apagado não solta fumaça.
+    if (t >= (ship.fireOutAt ?? Infinity)) return;
     const meat = roasting(gear.stove, t);
     const point = donenessOf(meat ?? { kind: 'pork', cooked: 0 });
     if (point !== 'done' && point !== 'burnt') return;
     const spot = data.stations.find(({ kind }) => kind === 'stove')!.position;
     const { position, velocity } = this.moving(ship, { x: spot.x - Math.sign(spot.x) * 0.16, y: spot.y + 0.02, z: spot.z }, t);
     this.ticks(point === 'burnt' ? RATES.burnt : RATES.steam, t, (at) => this.effects.emit(cookingSmoke(position, velocity, at, seedOf(at), point === 'burnt')));
+  }
+
+  /** O que se vê em volta de um mastro que cai: as lascas do estalo e a coluna de água do tope, com outra logo atrás. */
+  private topple(ship: FightingShip, t: number): void {
+    ship.damage?.masts.forEach(({ fell }, mast) => {
+      if (!fell || this.last > fell.at + FALL_TIME) return;
+      const { at, side } = fell;
+      const now = (fall: number): boolean => at + fall > this.last && at + fall <= t;
+      const point = (fall: number, along: number): Vec3 => this.moving(ship, ship.data.parts.mastPoint(mast, side, fall, along), at + fall).position;
+      const [foot, down] = [point(0, 0), point(TOPPLE_END, 1)];
+      const flat = Math.hypot(down.x - foot.x, down.z - foot.z) || 1;
+      const outward = { x: (down.x - foot.x) / flat, y: 0, z: (down.z - foot.z) / flat };
+      if (now(0)) {
+        const distance = this.distance(foot);
+        this.effects.emit(splinters({ position: foot, t: at, seed: seedOf(at), detail: detailAt(distance) }, outward));
+        this.shake(distance, at);
+      }
+      for (const [fall, along] of [[TOPPLE_END, 1], [TOPPLE_END + 0.35, 0.6]]) {
+        if (!now(fall)) continue;
+        const { x, z } = point(fall, along);
+        this.spray.burst({ origin: new Vector3(x, ship.poseAt(at + fall).y, z), outward: new Vector3(outward.x, 0, outward.z), carry: new Vector3(), strength: 1, size: 1.4 * along, seed: seedOf(at, 1 + along), time: at + fall });
+      }
+    });
   }
 
   private sparks(ship: FightingShip, point: Vec3, t: number, salt: number): void {
@@ -237,7 +303,7 @@ export class Battle {
   }
 
   private fly(id: string, { item, t, position, velocity }: Flown, from: Omit<Airborne, 'flight' | 'item'>): void {
-    this.projectiles.launch({ id, ammo: isMeat(item) ? 'ball' : item.kind, t, position, velocity, explodesAt: fuseEnd(item) }, item, from);
+    this.projectiles.launch({ id, ammo: isAmmo(item) ? item.kind : 'ball', t, position, velocity, explodesAt: fuseEnd(item) }, item, from);
   }
 
   /** O fim de um voo. */

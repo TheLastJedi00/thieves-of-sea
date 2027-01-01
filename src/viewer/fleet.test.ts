@@ -6,6 +6,7 @@ import { toWorld } from '../combat/flight';
 import type { ShipSlot } from '../net/position';
 import type { ShipId } from '../net/schema';
 import type { ShipState } from '../net/session';
+import type { Vec3 } from '../player/nav';
 import { LIVE_SEA } from '../sea/sea-state';
 import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
@@ -21,7 +22,7 @@ const at = (x: number, z = 0) => ({ x, z, heading: 0 });
 /** O estado de um navio parado em `x`, como a sessão o daria. */
 function stateOf(slot: ShipSlot, ship: ShipId, x: number): ShipState {
   const config = SHIPS.find(({ id }) => id === ship)!;
-  return { slot, ship, own: false, ...freshState(config, new ShipLayout(config, new HullShape(config)), at(x), T), posts: {}, lease: null };
+  return { slot, ship, own: false, ...freshState(config, new ShipLayout(config, new HullShape(config)), at(x), T), posts: {}, damage: null, lease: null };
 }
 
 describe('frota', () => {
@@ -69,7 +70,8 @@ describe('frota', () => {
   });
 
   it('acha o casco certo no caminho de uma bala, e nunca o de quem atirou', () => {
-    const { hullAt } = fleet.worldOf({ from: fleet.own!.frame.id, thrown: false });
+    const { strikeAt } = fleet.worldOf({ from: fleet.own!.frame.id, thrown: false });
+    const hullAt = (p: Vec3, t: number) => strikeAt(p, p, t, t)?.ship ?? null;
     const inside = (slot: ShipSlot) => toWorld(fleet.at(slot)!.frame.poseAt(T), { x: 0, y: 0.3, z: 0 });
     expect(hullAt(inside(1), T)).toBe(fleet.at(1)!.frame.id);
     expect(hullAt(inside(2), T)).toBe(fleet.at(2)!.frame.id);

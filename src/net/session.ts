@@ -2,12 +2,16 @@ import type { Chart } from '../controls/chart-table';
 import type { Grounding } from '../controls/grounding';
 import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
+import type { ShipDamage } from '../damage/damage';
 import type { Gear } from '../items/crew';
 import type { Ammo, Item } from '../items/items';
 import type { GearOrder, GearReply } from '../items/orders';
 import type { Body } from '../player/frames';
 import type { Vitals } from '../player/vitals';
 import type { LitAt } from '../world/lighthouse';
+import type { CargoDesk } from '../cargo/desk';
+import type { CargoKeeper } from './cargo-keeper';
+import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
 import type { Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
 import type { TrafficReport } from './traffic';
@@ -37,6 +41,8 @@ export interface ShipState {
   readonly chart: Chart;
   /** Quem assumiu cada posto. */
   readonly posts: Readonly<Partial<Record<Post, number>>>;
+  /** Furos, água, mastros e timão, ou `null` num navio que nunca sofreu nada. O mesmo objeto enquanto nada muda. */
+  readonly damage: ShipDamage | null;
   /** Só do próprio navio. */
   readonly lease: Lease | null;
 }
@@ -88,6 +94,18 @@ export interface Resumed {
   readonly vitals: Vitals | null;
 }
 
+/** O que a tripulação faz ao dano do navio dela. Só o responsável o grava, mas todos dizem o que viram e o que fizeram. */
+export interface DamageOffice {
+  /** Algo atingiu o navio em `t`: todos os que o viram o dizem, e ele conta uma vez só. */
+  hurt(t: number, blowOf: BlowOf): void;
+  /** Se a tábua deste jogador acaba de ser pregada. `holding`: se ele ainda a tem; se não, sai a próxima que pegar. */
+  nailed(holding: boolean): boolean;
+  /** Enche um balde no porão: quanto veio, de 0 a 1. */
+  dip(t: number): number;
+  /** A água de um balde, despejada a bordo, volta ao porão. */
+  pourBack(water: number): void;
+}
+
 export interface Session {
   readonly status: SessionStatus;
   readonly seat: number;
@@ -125,6 +143,10 @@ export interface Session {
   /** Muda a vista da mesa assumida. */
   moveChart(view: Chart['view']): void;
   toggleMarker(view: NonNullable<Chart['view']>): Promise<'placed' | 'removed' | 'full' | 'lost'>;
+  /** O dano do próprio navio. Sozinho, ele fica fora da sessão, e isto não faz nada. */
+  readonly damage: DamageOffice;
+  /** A carga do mapa. */
+  readonly cargo: CargoDesk & Pick<CargoKeeper, 'tend'>;
   /** Publica um arremesso e devolve o que todos vão ver, com a identidade: é esse que voa aqui. */
   throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport };
   /** Falso se já estava aceso. */

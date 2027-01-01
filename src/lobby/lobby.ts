@@ -72,7 +72,7 @@ const ENDS: Readonly<Partial<Record<DockEnd | EndReason, Trouble>>> = {
   elsewhere: { title: 'Jogo aberto em outro lugar', text: 'Esta conta entrou por outra aba ou outro aparelho, e só um vale por vez.', ways: ['return', 'solo'] },
   idle: { title: 'Você ficou muito tempo parado', text: 'Saímos depois de 15 minutos sem comandos, para dar lugar a outros. O seu fica guardado por 10 minutos.', ways: ['return', 'entry'] },
   hidden: { title: 'A aba ficou escondida', text: 'Saímos depois de 5 minutos, para dar lugar a outros. O seu fica guardado por 10 minutos.', ways: ['return', 'entry'] },
-  outdated: { title: 'Há uma versão nova do jogo', text: 'Recarregue a página para continuar. O seu lugar na tripulação fica guardado.', ways: ['reload', 'solo'] },
+  outdated: { title: 'Há uma versão nova do jogo', text: 'Recarregue a página para continuar. O seu lugar na tripulação fica guardado. Se já recarregou, espere a tripulação fazer o mesmo.', ways: ['reload', 'solo'] },
 };
 
 type Left = Extract<SessionEvent, { nickname: string }>;
