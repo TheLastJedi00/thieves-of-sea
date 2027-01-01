@@ -21,6 +21,14 @@ export interface ChartView {
   readonly zoom: Zoom;
 }
 
+/** Destino marcado pela tripulação, em metros inteiros no mundo. */
+export interface Marker {
+  readonly x: number;
+  readonly z: number;
+}
+
+export const MAX_MARKERS = 8;
+
 interface Spot {
   readonly x: number;
   readonly z: number;
