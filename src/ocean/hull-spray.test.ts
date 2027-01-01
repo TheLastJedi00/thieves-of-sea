@@ -1,3 +1,4 @@
+import { HARBORS } from '../world/harbors';
 import { describe, expect, it, vi } from 'vitest';
 import { SHIPS, buildShip } from '../ships';
 import { SLAM_ANCHORS } from '../ships/parts/slam-points';
@@ -62,7 +63,10 @@ describe('jatos no mar do lugar', () => {
     outward: anchors.map((a) => a.userData.direction as Vector3),
   });
   const storm = stormsAt(NOW).find(({ strength }) => strength === 1)!;
-  const ships = [sailing('na tempestade', storm.x, storm.z), sailing('nas Palmeiras', -3464, 2000)];
+  // Atracado num porto, ele está no abrigo da ilha, onde o casco não bate.
+  const { place } = HARBORS[0];
+  const moored = { ...sailing('no porto', place.x, place.z), course: { x: place.x, z: place.z, heading: 0, fromSpeed: 0, speed: 0, startedAt: NOW } };
+  const ships = [sailing('na tempestade', storm.x, storm.z), moored];
   const burstsAt = (fps: number): SprayBurst[] => {
     const bursts: SprayBurst[] = [];
     const spray = new Spray(NOW);
@@ -72,7 +76,7 @@ describe('jatos no mar do lugar', () => {
     return bursts;
   };
 
-  it('são os mesmos em qualquer taxa de quadros, e só de quem está no mar bravo', () => {
+  it('são os mesmos em qualquer taxa de quadros, e só de quem está fora do abrigo', () => {
     const smooth = burstsAt(144);
     expect(smooth.length).toBeGreaterThan(2);
     expect(burstsAt(13)).toEqual(smooth);

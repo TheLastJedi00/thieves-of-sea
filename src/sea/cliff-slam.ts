@@ -54,6 +54,7 @@ export function cliffSlamsAt(shore: SurfShore, sea: SeaState, tick: number, { po
     if (against <= 0) return [];
     const exposure = Math.min(1, against / EXPOSED);
 
+    // A onda que estoura vem do mar aberto: o abrigo da ilha acalma a água, e não o que chega à rocha.
     swellFor(heading, mix, swell);
     shoal(swell, water.depthAt(point.probeX, point.probeZ));
     for (let i = 0; i < speeds.length; i++) {
