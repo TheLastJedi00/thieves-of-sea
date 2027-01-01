@@ -402,6 +402,16 @@ body {
   border: 3px solid var(--ink);
 }
 
+/* Em tela baixa, 30% do alto já é o rosto de quem fala: o aviso sobe, ao lado dos botões. */
+@media (max-height: 500px) {
+  .toast {
+    top: calc(var(--safe-top) + 12px);
+    max-width: calc(100% - 232px);
+    padding: 6px 14px;
+    font-size: 16px;
+  }
+}
+
 /* Lista do baú aberto. */
 .chest-list {
   position: absolute;
