@@ -43,6 +43,16 @@ body {
   touch-action: none;
 }
 
+/* Desenhos feitos de pixels: letreiros, ícones e analógico. */
+.pixels {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.pixels[hidden] {
+  display: none;
+}
+
 .hud {
   position: absolute;
   inset: 0;
@@ -152,15 +162,88 @@ body {
   }
 }
 
-.hud .hud-menu {
+/* Botões de ícone: pergaminho translúcido em repouso, com a borda e o desenho firmes, e cheio ao apertar. */
+.pad {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  background: rgba(239, 226, 196, 0.4);
+  border: 3px solid rgba(42, 29, 20, 0.88);
+  border-radius: 0;
+  box-shadow: 3px 3px 0 rgba(42, 29, 20, 0.5);
+  cursor: pointer;
+}
+
+.pad.small {
+  width: 46px;
+  height: 46px;
+}
+
+.pad[hidden] {
   display: none;
-  align-self: flex-start;
-  opacity: 0.85;
+}
+
+.pad.down {
+  transform: translate(2px, 2px);
+  background: var(--accent);
+  border-color: var(--ink);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* O miolo vira pergaminho, e o contorno continua em tinta. */
+.pad.down .pixels:not(.ring) {
+  filter: grayscale(1) brightness(1.5) sepia(0.3);
+}
+
+.pad:focus-visible {
+  outline: 3px solid var(--parchment);
+  outline-offset: 3px;
+}
+
+.pad .ring {
+  position: absolute;
+  inset: -3px;
+  width: 60px;
+  height: 60px;
+}
+
+/* Os do canto do alto, um embaixo do outro, também nas telas de entrada. */
+.hud-corner {
+  position: absolute;
+  z-index: 1;
+  top: max(12px, var(--safe-top));
+  left: max(12px, var(--safe-left));
+  display: grid;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hud-menu {
+  display: none;
+}
+
+/* Na entrada, só a tela cheia. */
+#app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .hud-corner > :not(.fullscreen) {
+  display: none;
 }
 
 @media (max-width: 600px), (max-height: 480px) {
-  .hud .hud-menu {
-    display: block;
+  .hud-menu {
+    display: grid;
+  }
+
+  .hud-open {
+    padding-top: calc(max(12px, var(--safe-top)) + 60px);
+  }
+
+  .hud-open ~ .hud-corner > :not(.hud-menu) {
+    display: none;
   }
 
   .hud:not(.hud-open) > .hud-row {
@@ -172,49 +255,9 @@ body {
   }
 }
 
-/* Tela cheia: abaixo de Opções, onde ele existe, e acima das telas de entrada. */
-.fullscreen {
-  position: absolute;
-  top: max(12px, var(--safe-top));
-  left: max(12px, var(--safe-left));
-  z-index: 1;
-  width: 44px;
-  height: 44px;
-  padding: 7px;
-  color: var(--ink);
-  background: var(--parchment);
-  border: 3px solid var(--ink);
-  border-radius: 0;
-  box-shadow: 3px 3px 0 var(--ink);
-  opacity: 0.85;
-  cursor: pointer;
-}
-
-.fullscreen path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-
-@media (max-width: 600px), (max-height: 480px) {
-  .fullscreen {
-    top: calc(max(12px, var(--safe-top)) + 56px);
-  }
-
-  .hud-open ~ .fullscreen {
-    display: none;
-  }
-
-  /* Sem Opções à vista, o lugar é dele. */
-  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .fullscreen {
-    display: block;
-    top: max(12px, var(--safe-top));
-  }
-}
-
 /* Deitado, a folha das telas de entrada ocupa a esquerda. */
 @media (max-height: 480px) and (orientation: landscape) {
-  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .fullscreen {
+  #app:has(.lobby:not(.lobby-sea, .lobby-solo), .lobby-open) .hud-corner {
     inset: auto max(8px, var(--safe-right)) max(12px, var(--safe-bottom)) auto;
   }
 }
@@ -263,6 +306,27 @@ body {
   background: rgba(42, 29, 20, 0.78);
 }
 
+.prompt-labels {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  padding: 0 10px 5px;
+}
+
+.prompt-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Em miniatura, sobre o mesmo pergaminho do botão. */
+.prompt-label .pixels {
+  box-sizing: content-box;
+  padding: 1px;
+  background: rgba(239, 226, 196, 0.6);
+}
+
 .prompt-title {
   padding: 4px 10px;
   font-weight: 700;
@@ -288,26 +352,32 @@ body {
   gap: 8px;
 }
 
-.prompt-actions button,
-.motion-actions button {
-  pointer-events: auto;
-  touch-action: none;
-  min-height: 32px;
-  padding: 0 10px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--ink);
-  background: var(--parchment);
-  border: 2px solid var(--ink);
-  border-radius: 0;
-}
+/* Com mouse, a ação é a tecla e o nome. */
+@media not (pointer: coarse) {
+  .prompt-actions .pad {
+    width: auto;
+    height: auto;
+    min-height: 32px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--ink);
+    background: var(--parchment);
+    border: 2px solid var(--ink);
+    box-shadow: none;
+  }
 
-.prompt-actions button:active,
-.motion-actions button:active {
-  color: var(--parchment);
-  background: var(--accent);
+  .prompt-actions .pad.down {
+    transform: none;
+    color: var(--parchment);
+    background: var(--accent);
+  }
+
+  .prompt-actions .pixels {
+    display: none;
+  }
 }
 
 /* Saltar e mergulhar: só no toque. */
@@ -492,6 +562,13 @@ body {
   }
 }
 
+/* Deitado, o texto do mapa fica sob a pausa, no lugar dos outros botões do canto. */
+@media (min-aspect-ratio: 8 / 5) and (max-height: 480px) {
+  .hud-corner:has(~ .reading) > :not(.hud-menu) {
+    display: none;
+  }
+}
+
 /* Em retrato sobra tela: o texto fica logo abaixo do mapa, que tem a largura dela. */
 @media (max-aspect-ratio: 1 / 1) {
   .reading .prompt-text {
@@ -517,7 +594,7 @@ body {
   bottom: calc(var(--safe-bottom) + 16px);
   display: grid;
   justify-items: center;
-  gap: 4px;
+  gap: 7px;
   font-size: 13px;
   font-weight: 700;
   color: var(--parchment);
@@ -528,65 +605,49 @@ body {
   background: rgba(42, 29, 20, 0.78);
 }
 
-.chart-zoom button {
-  pointer-events: auto;
-  touch-action: none;
-  width: 36px;
-  height: 36px;
-  font: inherit;
-  font-size: 20px;
-  color: var(--ink);
-  background: var(--parchment);
-  border: 2px solid var(--ink);
-  border-radius: 0;
-}
-
-.chart-zoom button:active {
-  color: var(--parchment);
-  background: var(--accent);
-}
-
-/* No toque, as ações ficam ao alcance do polegar direito. */
+/* No toque, dois por dois ao alcance do polegar direito: saltar e mergulhar na beira, as mãos ao lado. */
 @media (pointer: coarse) {
-  .prompt-actions {
-    left: auto;
-    right: calc(var(--safe-right) + 16px);
-    top: 56%;
-    transform: none;
-    flex-direction: column-reverse;
-    align-items: flex-end;
-    gap: 12px;
-  }
-
-  /* Acima dos botões de ação, junto ao polegar. */
+  .prompt-actions,
+  .reading .prompt-actions,
   .motion-actions {
     position: absolute;
-    right: calc(var(--safe-right) + 16px);
-    bottom: calc(44% + 12px);
+    left: auto;
+    right: calc(var(--safe-right) + 18px);
+    top: auto;
+    bottom: calc(var(--safe-bottom) + 24px);
+    transform: none;
+    display: grid;
+    grid-template-rows: 60px 60px;
+    gap: 14px;
+  }
+
+  .prompt-actions {
+    right: calc(var(--safe-right) + 92px);
+  }
+
+  /* Cada botão tem o seu lugar, com ou sem o outro. */
+  .interact,
+  .jump {
+    grid-row: 2;
+  }
+
+  .interactAlt,
+  .dive {
+    grid-row: 1;
+  }
+
+  .reading .motion-actions,
+  .prompt-actions .words {
+    display: none;
+  }
+
+  .prompt-labels {
     display: flex;
-    gap: 12px;
   }
 
-  .reading .motion-actions {
-    display: none;
-  }
-
-  .prompt-actions button,
-  .motion-actions button {
-    min-width: 88px;
-    min-height: 56px;
-    padding: 0 14px;
-    font-size: 13px;
-  }
-
-  .prompt-actions kbd {
-    display: none;
-  }
-
-  .chart-zoom button {
-    width: 56px;
-    height: 56px;
-    font-size: 26px;
+  .helm-gauge,
+  .gun-gauge {
+    bottom: calc(var(--safe-bottom) + 176px);
   }
 
   /* À esquerda, longe dos botões de ação: até nove linhas, em duas colunas. */
@@ -596,7 +657,7 @@ body {
     bottom: calc(var(--safe-bottom) + 12px);
     transform: none;
     grid-template-columns: 1fr 1fr;
-    width: min(420px, calc(100vw - 140px));
+    width: min(420px, calc(100vw - 184px));
   }
 
   .chest-list button {
@@ -608,19 +669,13 @@ body {
   }
 }
 
-/* Em tela estreita, lado a lado cobririam o nome do que está na mira. */
-@media (pointer: coarse) and (max-width: 480px) {
-  .motion-actions {
-    flex-direction: column;
-  }
-}
-
 /* Celular deitado. Opções: os botões à esquerda, uma linha por seletor, e o painel à direita, abaixo do botão da entrada. */
 @media (max-height: 420px) {
   .hud-open {
     display: grid;
-    grid-template-columns: auto max-content minmax(0, 1fr);
+    grid-template-columns: 46px max-content minmax(0, 1fr);
     align-content: start;
+    padding-top: max(12px, var(--safe-top));
   }
 
   .hud-open .hud-bottom {

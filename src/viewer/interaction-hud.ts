@@ -2,8 +2,12 @@ import type { Prompt } from '../controls/operator';
 import type { MenuEntry } from '../items/crew';
 import type { Action, MotionKey } from '../input/actions';
 import { headingLabel } from '../sea/heading';
+import { drawIcon, type IconName } from '../ui/icons';
+import { addHoldRing, createPixelButton } from '../ui/pixel-button';
 
 const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
+const ICON: Record<Action, IconName> = { interact: 'hand', interactAlt: 'drop' };
+const HANDS = ['interact', 'interactAlt'] as const;
 
 export function helmLabel(helm: number): string {
   const notches = Math.round(helm * 8);
@@ -21,8 +25,8 @@ const div = (className: string, parent: HTMLElement): HTMLDivElement => {
 };
 
 /**
- * Mira no centro, aviso com as ações e indicador do timão. As ações são botões: no toque ficam
- * grandes, perto do polegar direito; com mouse, mostram a tecla sob a mira.
+ * Mira no centro, aviso com as ações e indicador do timão. As ações são botões: no toque são
+ * ícones, perto do polegar direito, com os nomes no aviso; com mouse, mostram a tecla sob a mira.
  */
 export class InteractionHud {
   readonly root = document.createElement('div');
@@ -33,6 +37,13 @@ export class InteractionHud {
   private readonly route: HTMLElement;
   /** Quanto já se segurou da ação. */
   private readonly progress: HTMLElement;
+  /** O mesmo, na borda do botão de cada mão. */
+  private readonly rings: Readonly<Record<Action, (share: number) => void>>;
+  private readonly names: HTMLElement;
+  /** O nome de cada ação, ao lado do ícone dela: só no toque. */
+  private readonly labels: Readonly<Record<Action, HTMLElement>>;
+  /** Tecla e nome, no botão: só com mouse. */
+  private readonly words: Readonly<Record<Action, HTMLElement>>;
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
@@ -55,24 +66,36 @@ export class InteractionHud {
     const text = div('prompt-text', this.root);
     this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
+    const names = (this.names = div('prompt-labels', text));
+    const named = (action: Action): HTMLElement => {
+      const line = div('prompt-label', names);
+      line.append(drawIcon(ICON[action], 1), document.createElement('span'));
+      return line;
+    };
+    this.labels = { interact: named('interact'), interactAlt: named('interactAlt') };
     this.route = div('prompt-route', text);
     this.progress = div('prompt-progress', text);
     this.progress.hidden = true;
     const row = div('prompt-actions', this.root);
     const pad = div('motion-actions', this.root);
-    const button = (action: string, parent = row, label = '') => {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className = action;
-      element.textContent = label;
+    const button = (action: string, icon: IconName, parent = row, label = '') => {
+      const element = createPixelButton(icon, label);
+      element.classList.add(action);
       element.hidden = true;
-      // O foco num botão roubaria as teclas do jogo, e o menu de contexto, o toque longo.
+      // O foco num botão roubaria as teclas do jogo.
       element.tabIndex = -1;
-      element.addEventListener('contextmenu', (event) => event.preventDefault());
       parent.append(element);
       return element;
     };
-    this.buttons = { interactAlt: button('interactAlt'), interact: button('interact'), dive: button('dive', pad, 'Mergulhar'), jump: button('jump', pad, 'Saltar') };
+    this.buttons = { interactAlt: button('interactAlt', ICON.interactAlt), interact: button('interact', ICON.interact), dive: button('dive', 'dive', pad, 'Mergulhar'), jump: button('jump', 'jump', pad, 'Saltar') };
+    const worded = (action: Action): HTMLElement => {
+      const words = document.createElement('span');
+      words.className = 'words';
+      this.buttons[action].append(words);
+      return words;
+    };
+    this.words = { interact: worded('interact'), interactAlt: worded('interactAlt') };
+    this.rings = { interact: addHoldRing(this.buttons.interact), interactAlt: addHoldRing(this.buttons.interactAlt) };
     this.helm = div('helm-gauge', this.root);
     const scale = div('helm-scale', this.helm);
     this.needle = div('helm-needle', scale);
@@ -81,19 +104,15 @@ export class InteractionHud {
     this.list = div('chest-list', this.root);
     this.list.setAttribute('role', 'listbox');
     this.zoom = div('chart-zoom', this.root);
-    const step = (text: string, label: string, scroll: number) => {
-      const element = document.createElement('button');
-      element.type = 'button';
+    const step = (icon: IconName, label: string, scroll: number) => {
+      const element = createPixelButton(icon, label);
       element.tabIndex = -1;
-      element.textContent = text;
-      element.setAttribute('aria-label', label);
       // Como a roda do mouse: para a frente, aproxima.
       element.dataset.scroll = String(scroll);
-      element.addEventListener('contextmenu', (event) => event.preventDefault());
       return element;
     };
     this.level = document.createElement('span');
-    this.zoom.append(step('+', 'Aproximar', -1), this.level, step('−', 'Afastar', 1));
+    this.zoom.append(step('near', 'Aproximar', -1), this.level, step('far', 'Afastar', 1));
     this.toast = div('toast', this.root);
     this.toast.setAttribute('role', 'status');
     this.showHelm(null);
@@ -111,15 +130,19 @@ export class InteractionHud {
     this.shown = key;
     this.title.textContent = prompt?.title ?? '';
     this.title.hidden = !prompt;
+    this.names.hidden = !prompt?.interact && !prompt?.interactAlt;
     this.crosshair.classList.toggle('on-target', prompt !== null);
-    for (const action of ['interact', 'interactAlt'] as const) {
+    for (const action of HANDS) {
       const offer = prompt?.[action];
       const button = this.buttons[action];
-      button.hidden = !offer;
+      button.hidden = this.labels[action].hidden = !offer;
       if (!offer) continue;
       const keycap = document.createElement('kbd');
       keycap.textContent = KEY[action];
-      button.replaceChildren(keycap, offer.hold ? `${offer.label} · segure` : offer.label);
+      const label = offer.hold ? `${offer.label} · segure` : offer.label;
+      button.setAttribute('aria-label', label);
+      this.words[action].replaceChildren(keycap, label);
+      this.labels[action].lastElementChild!.textContent = label;
     }
   }
 
@@ -127,6 +150,7 @@ export class InteractionHud {
   showProgress(share: number | null): void {
     this.progress.hidden = share === null;
     if (share !== null) this.progress.style.transform = `scaleX(${share.toFixed(3)})`;
+    for (const action of HANDS) this.rings[action](share !== null && this.buttons[action].classList.contains('down') ? share : 0);
   }
 
   /** Botões de saltar e mergulhar, que só existem no toque. `laden`: quem leva carga não mergulha. */
@@ -134,8 +158,7 @@ export class InteractionHud {
     const { jump, dive } = this.buttons;
     jump.hidden = pad === null;
     dive.hidden = pad !== 'water' || laden;
-    const label = pad === 'water' ? 'Subir' : 'Saltar';
-    if (jump.textContent !== label) jump.textContent = label;
+    jump.ariaLabel = pad === 'water' ? 'Subir' : 'Saltar';
   }
 
   /** Ângulo da roda (-1 a 1) e rumo do navio, ou `null` fora do timão. */

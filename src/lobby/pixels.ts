@@ -1,27 +1,17 @@
 import type { ShipId } from '../net/schema';
+import { paintPixels } from '../ui/pixels';
 
 /** Desenhos em pixel art da entrada, feitos por código como as texturas do jogo: letreiros e navios. As bandeiras ficam em `flags.ts`. */
 
 const COLORS = { w: '#efe2c4', b: '#234a86', r: '#a62a22', y: '#dba63a', k: '#2a1d14', o: '#6d4a2b', s: '#d6c29a' } as const;
 export type Ink = keyof typeof COLORS;
 
-/** Pinta um desenho num canvas, um pixel por célula. O tamanho na tela vem do estilo. */
-export function draw(width: number, height: number, inkAt: (x: number, y: number) => Ink | null): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [width, height];
-  canvas.className = 'pixels';
-  canvas.setAttribute('aria-hidden', 'true');
-  const g = canvas.getContext('2d')!;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const ink = inkAt(x, y);
-      if (!ink) continue;
-      g.fillStyle = COLORS[ink];
-      g.fillRect(x, y, 1, 1);
-    }
-  }
-  return canvas;
-}
+/** Um desenho com as tintas da entrada. */
+export const draw = (width: number, height: number, inkAt: (x: number, y: number) => Ink | null): HTMLCanvasElement =>
+  paintPixels(width, height, (x, y) => {
+    const ink = inkAt(x, y);
+    return ink && COLORS[ink];
+  });
 
 /** Mastros de cada navio: onde, do alto da vela à verga de baixo, e a meia largura do pano. */
 const RIGS: Readonly<Record<ShipId, { readonly hull: readonly [number, number]; readonly masts: readonly (readonly [number, number, number])[] }>> = {

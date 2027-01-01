@@ -54,11 +54,6 @@
   font-size: 13px;
 }
 
-.lobby .pixels {
-  display: block;
-  image-rendering: pixelated;
-}
-
 /* Cada pixel do letreiro tem 2 px na tela, ou 3 no nome do jogo. */
 .lobby h1 .pixels {
   width: calc(var(--w) * 2px);

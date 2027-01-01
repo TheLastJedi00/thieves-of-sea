@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Prévia da spec 020, no próprio jogo</title>
+  <link rel="stylesheet" href="./preview.css" />
+</head>
+<body>
+  <main id="stage">
+    <div id="device">
+      <iframe id="game" src="/?dev" title="O jogo"></iframe>
+      <div id="controls" hidden></div>
+      <div id="menu" hidden></div>
+    </div>
+  </main>
+  <p id="wait">Carregando o jogo…</p>
+  <button id="toggle" type="button" aria-expanded="true">Painel</button>
+  <aside id="panel"></aside>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
