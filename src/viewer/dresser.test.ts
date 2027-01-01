@@ -1,7 +1,7 @@
 import { Color, Scene, type Mesh } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { paintRunsOf } from '../core/mesh-builder';
-import { PLAIN_LIVERY, wear, writeLivery } from '../economy/livery';
+import { PLAIN, wear, writeLivery } from '../economy/livery';
 import type { ShipState } from '../net/session';
 import { LIVE_SEA } from '../sea/sea-state';
 import { shipModel } from '../ships/ship-model';
@@ -23,8 +23,8 @@ const hullColors = (ships: Strangers['ships']) =>
 const flush = () => vi.waitFor(() => Promise.resolve());
 
 describe('vestir o que a rede diz', () => {
-  const green = writeLivery(wear(PLAIN_LIVERY, 'hull', 2));
-  const red = writeLivery(wear(PLAIN_LIVERY, 'hull', 1));
+  const green = writeLivery(wear(PLAIN, 'hull', 2));
+  const red = writeLivery(wear(PLAIN, 'hull', 1));
   const plain = SHIPS.find(({ id }) => id === 'sloop')!.colors.paint.slice(1);
   const colorOf = (option: number) => SWATCHES.hull[option - 1].color.slice(1);
 

@@ -1,7 +1,7 @@
 import { Color, Mesh, type BufferAttribute, type BufferGeometry, type Group, type Material } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { paintRunsOf } from '../core/mesh-builder';
-import { PLAIN_LIVERY, wear, type Livery } from '../economy/livery';
+import { PLAIN, wear, type Livery } from '../economy/livery';
 import { emblemSpot } from '../textures/emblem-art';
 import type { EmblemUniforms } from '../textures/surface-material';
 import { disposeModel } from '../viewer/showcase';
@@ -50,7 +50,7 @@ describe.each(SHIPS)('pintura: $name', (config) => {
   it('a cor de graça é a da configuração, e não cria malha alguma', () => {
     const { paint, trim } = config.colors;
     const made = { hull: new Color(paint), trim: new Color(trim), rungs: rungTint(trim), sails: new Color('#ffffff') };
-    applyLivery(ship, PLAIN_LIVERY);
+    applyLivery(ship, PLAIN);
     for (const name of LEVELS) {
       const geometry = plainOf(config, name);
       expect(meshOf(ship, name).geometry).toBe(geometry);
@@ -64,7 +64,7 @@ describe.each(SHIPS)('pintura: $name', (config) => {
   });
 
   it.each(['hull', 'trim', 'sails', 'flag'] as const)('trocar %s só muda as faces dela', (look) => {
-    applyLivery(ship, wear(PLAIN_LIVERY, look, 1));
+    applyLivery(ship, wear(PLAIN, look, 1));
     const tint = new Color(SWATCHES[look][0].color);
     const wanted: Partial<Record<string, Color>> = look === 'trim' ? { trim: tint, rungs: rungTint(tint) } : { [look]: tint };
     for (const name of LEVELS) {
@@ -76,15 +76,15 @@ describe.each(SHIPS)('pintura: $name', (config) => {
         if (now.some((value, k) => Math.abs(value - expected[k]) > 1e-5)) throw new Error(`${name}: ${part} no vértice ${i}`);
       });
     }
-    applyLivery(ship, PLAIN_LIVERY);
+    applyLivery(ship, PLAIN);
     for (const name of LEVELS) expect(colorsOf(meshOf(ship, name).geometry)).toEqual(colorsOf(plainOf(config, name)));
   });
 
   it('a malha não se refaz: só a cor é deste navio, e sai da memória com ele', () => {
     const own = buildForeignShip(config);
-    applyLivery(own, wear(PLAIN_LIVERY, 'set', 1));
+    applyLivery(own, wear(PLAIN, 'set', 1));
     const first = LEVELS.map((name) => meshOf(own, name).geometry);
-    applyLivery(own, wear(PLAIN_LIVERY, 'set', 2));
+    applyLivery(own, wear(PLAIN, 'set', 2));
     LEVELS.forEach((name, i) => {
       const plain = plainOf(config, name);
       expect(meshOf(own, name).geometry).toBe(first[i]);
@@ -101,8 +101,8 @@ describe.each(SHIPS)('pintura: $name', (config) => {
 
   it('dois navios iguais têm cores e emblemas diferentes', () => {
     const other = buildForeignShip(config);
-    applyLivery(ship, wear(wear(PLAIN_LIVERY, 'hull', 2), 'emblem', 3));
-    applyLivery(other, wear(wear(PLAIN_LIVERY, 'hull', 5), 'emblem', 7));
+    applyLivery(ship, wear(wear(PLAIN, 'hull', 2), 'emblem', 3));
+    applyLivery(other, wear(wear(PLAIN, 'hull', 5), 'emblem', 7));
     expect(colorsOf(meshOf(ship, 'hull').geometry)).not.toEqual(colorsOf(meshOf(other, 'hull').geometry));
     for (const name of ['sails', 'mid']) {
       expect(emblemOf(ship, name).sailEmblem.value.toArray()).toEqual([...emblemSpot('ray'), 1]);
@@ -111,7 +111,7 @@ describe.each(SHIPS)('pintura: $name', (config) => {
     }
     // No vulto, não há emblema.
     expect(emblemOf(other, 'far').sailEmblem.value.z).toBe(0);
-    applyLivery(ship, PLAIN_LIVERY);
+    applyLivery(ship, PLAIN);
     expect(emblemOf(ship, 'sails').sailEmblem.value.z).toBe(0);
     disposeModel(other);
   });
@@ -144,7 +144,7 @@ describe.each(SHIPS)('pintura: $name', (config) => {
 it('vestir o Galeão inteiro leva até 5 ms', () => {
   const config = SHIPS.find(({ id }) => id === 'galleon')!;
   const ship = buildForeignShip(config);
-  const sets: Livery[] = [1, 2, 3, 4].map((n) => wear(PLAIN_LIVERY, 'set', n));
+  const sets: Livery[] = [1, 2, 3, 4].map((n) => wear(PLAIN, 'set', n));
   const times = Array.from({ length: 24 }, (_, i) => {
     const from = performance.now();
     applyLivery(ship, sets[i % 4]);

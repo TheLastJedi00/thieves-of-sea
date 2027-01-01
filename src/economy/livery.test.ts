@@ -1,50 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import { LIVERY_PARTS, mostOf, PLAIN_LIVERY, readLivery, readOutfit, wear, writeLivery, type Livery } from './livery';
-import { LOOKS } from './prices';
+import { LOOKS, lookOf } from './prices';
+import { LIVERY_PARTS, lookFor, mostOf, PLAIN, readLivery, wear, writeLivery } from './livery';
 
-describe('a aparência em texto', () => {
-  const full: Livery = { flag: 12, trim: 10, sails: 12, hull: 12, emblem: 12 };
-
-  it('a de graça e a mais cara cabem em 10 caracteres, e voltam iguais', () => {
-    expect(writeLivery(PLAIN_LIVERY)).toBe('0.0.0.0.0');
-    for (const livery of [PLAIN_LIVERY, full, { flag: 3, trim: 6, sails: 8, hull: 11, emblem: 1 }]) {
-      const text = writeLivery(livery);
-      expect(text.length).toBeLessThanOrEqual(10);
-      expect(readLivery(text)).toEqual(livery);
-    }
-    expect(writeLivery(full)).toBe('c.a.c.c.c');
+describe('aparência do navio', () => {
+  it('são cinco índices numa linha, e 0 é a de graça', () => {
+    expect(LIVERY_PARTS).toEqual(['flag', 'trim', 'sails', 'hull', 'emblem']);
+    expect(writeLivery(PLAIN)).toBe('0.0.0.0.0');
+    const livery = { flag: 12, trim: 10, sails: 1, hull: 0, emblem: 8 };
+    expect(writeLivery(livery)).toBe('12.10.1.0.8');
+    expect(readLivery('12.10.1.0.8')).toEqual(livery);
   });
 
-  it('entende também o índice de dois algarismos', () => {
-    expect(readLivery('12.10.0.9.1')).toEqual({ flag: 12, trim: 10, sails: 0, hull: 9, emblem: 1 });
+  it('cada categoria vai até as opções dela mais os quatro conjuntos', () => {
+    LIVERY_PARTS.forEach((part, i) => {
+      const last = LOOKS[part].options + LOOKS.set.options;
+      const at = (index: number) => readLivery(LIVERY_PARTS.map((_, k) => (k === i ? index : 0)).join('.'));
+      expect(at(last)?.[part]).toBe(last);
+      expect(at(last + 1)).toBeNull();
+    });
+    for (const bad of ['', '1.2.3.4', '1.2.3.4.5.6', '-1.0.0.0.0', '1.5.0.0.x', '01.0.0.0.0', ' 1.0.0.0.0', 7, null, undefined, [0, 0, 0, 0, 0]]) expect(readLivery(bad), String(bad)).toBeNull();
   });
 
-  it('o que falta ou não se entende é a cor de graça', () => {
-    for (const text of [undefined, null, '', 'azul', '1.2.3', '1.2.3.4.5.6', '-1.0.0.0.0']) expect(readLivery(text), String(text)).toEqual(PLAIN_LIVERY);
-    // Só a parte que não existe se perde.
-    expect(readLivery('d.b.1.2.z')).toEqual({ flag: 0, trim: 0, sails: 1, hull: 2, emblem: 0 });
-  });
-});
-
-describe('vestir', () => {
-  it('uma opção troca só a parte dela', () => {
-    const one = wear(PLAIN_LIVERY, 'hull', 3);
-    expect(one).toEqual({ ...PLAIN_LIVERY, hull: 3 });
-    expect(wear(one, 'flag', 8)).toEqual({ ...PLAIN_LIVERY, hull: 3, flag: 8 });
-    expect(wear(one, 'hull', 0)).toEqual(PLAIN_LIVERY);
+  it('diz que compra dá direito a cada índice', () => {
+    expect(lookFor('hull', 0)).toBeNull();
+    expect(lookFor('hull', 8)).toBe('hull.8');
+    expect(lookFor('hull', 9)).toBe('set.1');
+    expect(lookFor('trim', 7)).toBe('set.1');
+    expect(lookFor('emblem', 12)).toBe('set.4');
+    expect(lookFor('outfit', 6)).toBe('outfit.6');
+    for (const part of LIVERY_PARTS) for (let i = 1; i <= LOOKS[part].options + 4; i++) expect(lookOf(lookFor(part, i)!)).not.toBeNull();
   });
 
-  it('um conjunto troca as cinco, com os índices além das opções de cada uma', () => {
-    for (let set = 1; set <= LOOKS.set.options; set++) {
-      const livery = wear(PLAIN_LIVERY, 'set', set);
-      for (const part of LIVERY_PARTS) expect(livery[part]).toBe(LOOKS[part].options + set);
-    }
-    expect(wear(wear(PLAIN_LIVERY, 'set', 2), 'set', 0)).toEqual(PLAIN_LIVERY);
-    for (const part of LIVERY_PARTS) expect(wear(PLAIN_LIVERY, 'set', 4)[part]).toBe(mostOf(part));
+  it('uma opção troca só a parte dela, e um conjunto, as cinco', () => {
+    const one = wear(PLAIN, 'hull', 3);
+    expect(one).toEqual({ ...PLAIN, hull: 3 });
+    expect(wear(one, 'hull', 0)).toEqual(PLAIN);
+    expect(writeLivery(wear(one, 'set', 1))).toBe('9.7.9.9.9');
+    for (const part of LIVERY_PARTS) expect(wear(one, 'set', 4)[part]).toBe(mostOf(part));
+    expect(wear(one, 'set', 0)).toEqual(PLAIN);
   });
-});
-
-it('a roupa vai de 0 a 6, e o resto é a de graça', () => {
-  expect([0, 1, 6].map(readOutfit)).toEqual([0, 1, 6]);
-  for (const odd of [undefined, null, 7, -1, 2.5, Number.NaN]) expect(readOutfit(odd)).toBe(0);
 });

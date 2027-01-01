@@ -1,5 +1,5 @@
 import { outfitName } from '../crew/outfits';
-import { LIVERY_PARTS, mostOf, PLAIN_LIVERY, wear, writeLivery, type Livery, type LiveryPart } from '../economy/livery';
+import { LIVERY_PARTS, mostOf, PLAIN, wear, writeLivery, type Livery, type LiveryPart } from '../economy/livery';
 import { LOOKS, type Look } from '../economy/prices';
 import type { MateState } from '../net/session';
 import { lookName } from '../ships/livery-looks';
@@ -22,7 +22,7 @@ export class DevWardrobe {
     };
     const names = (most: number, name: (option: number) => string) => Array.from({ length: most + 1 }, (_, option) => name(option));
     const dress = (look: LiveryPart | 'set', option: number) => {
-      this.livery = wear(this.livery ?? PLAIN_LIVERY, look, option);
+      this.livery = wear(this.livery ?? PLAIN, look, option);
       for (const part of LIVERY_PARTS) lists.get(part)!.value = String(this.livery[part]);
     };
     list('set', names(LOOKS.set.options, (option) => lookName('set', option)), (option) => dress('set', option));
