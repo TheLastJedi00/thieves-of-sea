@@ -2,21 +2,21 @@ import type { ProfileReply } from '../../src/net/api';
 import { CREW_SIZE, ROOT, type ShipId } from '../../src/net/schema';
 import { Refusal } from './errors';
 import { cleanNickname } from './nicknames';
+import { ledgerPath, replyOf as walletReply, walletFrom, walletPath } from './purse';
 import type { Services } from './services';
-import type { Doc, Edit } from './vault';
+import { MAX_WRITES, type Doc, type Edit } from './vault';
 
 const pathOf = (uid: string): string => `profiles/${uid}`;
-/** Ouro e compras (019): somem com a conta. */
-const walletOf = (uid: string): string => `wallets/${uid}`;
 /** A escolha entre duas contas, com a que fica, enquanto a outra não some: não se desfaz no meio. */
 const choiceOf = (a: string, b: string): string => `choices/${[a, b].sort().join('_')}`;
 
 const isShip = (value: unknown): value is ShipId => typeof value === 'string' && Object.hasOwn(CREW_SIZE, value);
-const replyOf = (doc: Doc | null): ProfileReply => ({
+const replyOf = (doc: Doc | null, wallet: Doc | null): ProfileReply => ({
   nickname: (doc?.nickname as string | undefined) ?? null,
   lastShip: isShip(doc?.lastShip) ? doc.lastShip : null,
   createdAt: (doc?.createdAt as number | undefined) ?? null,
   updatedAt: (doc?.updatedAt as number | undefined) ?? null,
+  wallet: walletReply(walletFrom(wallet)),
 });
 
 /** Perfis no Firestore, um documento por conta. */
@@ -28,24 +28,25 @@ export class Profiles {
   ) {}
 
   async read(uid: string): Promise<ProfileReply> {
-    return replyOf(await this.services.vault.read(pathOf(uid)));
+    const [profile, wallet] = await this.services.vault.readAll([pathOf(uid), walletPath(uid)]);
+    return replyOf(profile, wallet);
   }
 
   /** O apelido, que é preciso ter para entrar numa tripulação. */
   async nicknameOf(uid: string): Promise<string> {
-    const { nickname } = await this.read(uid);
-    if (nickname === null) throw new Refusal('no-nickname');
-    return nickname;
+    const profile = await this.services.vault.read(pathOf(uid));
+    if (typeof profile?.nickname !== 'string') throw new Refusal('no-nickname');
+    return profile.nickname;
   }
 
   async rename(uid: string, raw: unknown): Promise<ProfileReply> {
     const nickname = cleanNickname(raw);
     if (nickname === null) throw new Refusal('bad-nickname');
     const { vault, now } = this.services;
-    const before = await vault.read(pathOf(uid));
+    const [before, wallet] = await vault.readAll([pathOf(uid), walletPath(uid)]);
     const fields: Doc = { nickname, createdAt: before?.createdAt ?? now(), updatedAt: now() };
     await vault.write([{ path: pathOf(uid), fields }]);
-    return replyOf({ ...before, ...fields });
+    return replyOf({ ...before, ...fields }, wallet);
   }
 
   async sailed(uid: string, lastShip: ShipId): Promise<void> {
@@ -56,7 +57,9 @@ export class Profiles {
   async remove(uid: string): Promise<void> {
     const { vault, bank, accounts } = this.services;
     await this.quit(uid);
-    await vault.write([pathOf(uid), walletOf(uid)].map((path): Edit => ({ path, fields: null })));
+    // As vendas ficam: elas impedem que um objeto se venda de novo, e não têm apelido.
+    const gone = [pathOf(uid), walletPath(uid), ...(await vault.list(ledgerPath(uid)))];
+    for (let i = 0; i < gone.length; i += MAX_WRITES) await vault.write(gone.slice(i, i + MAX_WRITES).map((path): Edit => ({ path, fields: null })));
     await bank.patch({ [ROOT.quota(uid).path]: null });
     await accounts.remove(uid);
   }

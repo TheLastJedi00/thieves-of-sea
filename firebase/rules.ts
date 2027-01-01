@@ -197,7 +197,7 @@ const isSeatOf = (place: string): string => `(${['m', 't'].map((root) => {
 export const DATABASE_RULES: Rules = {
   '.read': false,
   '.write': false,
-  // `slots`, `codes` e `limits` são só da API, que não passa por aqui.
+  // `slots`, `codes` e `limits` são só da API, que não passa por aqui; no mapa, também `a`, `b` (com `livery`), `u` (com `outfit`) e `k`.
   limits: { '.indexOn': ['at'] },
   t: { $t: { '.read': `${SIGNED} && data.child('u/' + auth.uid).exists()` } },
   on: {

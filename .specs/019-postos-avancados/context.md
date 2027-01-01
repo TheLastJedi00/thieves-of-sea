@@ -240,18 +240,18 @@ Ouro por hora, na média dos dez postos, com 1 pessoa na Chalupa, 2 no Bergantim
 
 | Ganho | Hipótese | Ouro | Tempo na Chalupa | Chalupa | Bergantim | Galeão | Risco |
 |---|---|---|---|---|---|---|---|
-| Entrega curta | 2,8 km | 277 | 14 min | 1.195 | 1.040 | 880 | Baixo |
-| Entrega média | 4,4 km | 380 | 18 min | 1.240 | 1.000 | 810 | Baixo |
-| Entrega longa | 5,3 km | 441 | 22 min | 1.240 | 1.040 | 865 | Médio: mais tempo exposto |
-| Tesouro | Ilha a até 2,5 km, ida e volta | 428 em média | 21 min | 1.205 | 975 | 815 | Médio: de 300 a 800 |
-| Salvados | 3 ilhas, 6 objetos | 780 | 49 min | 965 | 1.070 | 1.060 | Médio: carga acumulada |
+| Entrega curta | 2,9 km | 284 | 13 min | 1.340 | 1.230 | 970 | Baixo |
+| Entrega média | 4,3 km | 374 | 17 min | 1.325 | 1.115 | 860 | Baixo |
+| Entrega longa | 5,2 km | 432 | 20 min | 1.310 | 1.140 | 905 | Médio: mais tempo exposto |
+| Tesouro | Ilha a até 2,5 km, ida e volta, e 5 min de procura | 428 em média | 20 min | 1.280 | 1.050 | 870 | Médio: de 300 a 800 |
+| Salvados | 3 ilhas, 6 objetos | 780 | 49 min | 965 | 1.110 | 1.020 | Médio: carga acumulada |
 | Saque | Metade dos ataques vence; carga alheia de 650 | 0 ou 650 | 25 ou 34 min | ≈ 660 | ≈ 660 | ≈ 660 | Alto: vencendo, 1.150 |
 
-- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 31%.
-- O posto e o vento pesam mais que a escolha: no Galeão, a entrega média vai de 610 a 1.050 por hora, conforme o porto de saída.
+- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 39%.
+- O posto e o vento pesam mais que a escolha: no Galeão, a entrega média vai de 640 a 1.105 por hora, conforme o porto de saída.
 - O saque rende menos em média e põe a própria carga em jogo, mas uma Chalupa cheia vale até 1.900.
 - **Combinar** contrato, mapa e salvados na mesma viagem é o caminho mais rápido, e também o que mais tem a perder.
-- São contas de uma sonda, com o vento simplificado: ela dá tempos cerca de 10% menores que a tabela da 012. Todos os valores ficam num só arquivo, e um teste refaz esta tabela com o `windAt` de verdade.
+- A tabela sai do `windAt` de verdade, com a ida direta entre os lugares, sem contar ilhas no caminho. Os 5 min de procura do tesouro são uma hipótese. Todos os preços ficam em `src/economy/prices.ts`, e `balance.test.ts` refaz a tabela, com 5% de tolerância.
 
 ### Divisão
 
@@ -307,11 +307,11 @@ Estoque maior dura mais, mas não bate mais forte. A API põe as compras direto 
 
 **Como se pinta**: cada `Paint` ganha um campo opcional que diz a qual parte ela pertence (costado, friso, vela, bandeira). O `MeshBuilder` anota os trechos de vértices de cada parte, e `applyLivery` reescreve só a cor deles. Sem shader nem malha novos no casco. Como a 017 divide a malha entre navios iguais, cada navio passa a ter **só o atributo de cor próprio**, e os demais continuam divididos. A cor vale nos três níveis de distância da 017. A troca leva até 5 ms no Galeão.
 
-**Emblema**: desenho de 40 × 40 pixels com 2,5 m de lado, só na maior vela, misturado no shader das velas por um atributo próprio delas. Ele acompanha bojo e giro, e aparece nos níveis completo e médio da 017. Fica fora da densidade de 64 px/m de propósito: é visto de longe.
+**Emblema**: desenho de 40 × 40 pixels com 2,5 m de lado, na maior vela ou, no Galeão, nas gáveas dos dois mastros redondos (as de baixo ficam tapadas), misturado no shader das velas por um atributo próprio delas. Ele acompanha bojo e giro, e aparece nos níveis completo e médio da 017. Fica fora da densidade de 64 px/m de propósito: é visto de longe.
 
 **Roupa**: trocar a célula do tronco e das pernas na camada `folk` (y de 64 a 127), como a 017 prevê.
 
-**Rede**: cinco índices em `m/{m}/b/{n}/livery`, em até 10 caracteres, e a roupa em `m/{m}/u/{uid}/outfit`. Só mudam em trocas, e só a API escreve ali.
+**Rede**: cinco índices separados por ponto em `m/{m}/b/{n}/livery`, em até 14 caracteres (um conjunto vale como índice além das opções da categoria), e a roupa em `m/{m}/u/{uid}/outfit`. Só mudam em trocas, e só a API escreve ali.
 
 ## Dinheiro
 
@@ -359,7 +359,7 @@ A API importa os mesmos módulos puros do jogo (`src/world/`, `src/climate/`, `s
 
 1. Token válido, e jogador presente no mapa e na tripulação (`u`).
 2. Posto existente, jogador a até 15 m da Feitoria e com o objeto nas mãos (`p` e `g`).
-3. O objeto existe: a missão foi criada pela API, ou `lootAt` dá aquele objeto naquele ponto e ciclo, já começado.
+3. O objeto existe, e esta Feitoria o compra: a missão foi criada pela API neste mapa, e a tripulação não desistiu dela, ou `lootAt` dá aquele objeto naquele ponto e ciclo, já começado.
 4. Ele foi pego pela hora do servidor, e houve tempo de chegar: distância ÷ 8 m/s, a maior marcha que as regras da 017 aceitam.
 5. `sales/{objeto}` ainda não existe. Ele é criado na mesma transação que paga.
 6. Limite por conta: **4.000 de ouro por hora e 15.000 por dia**. Acima disso, a venda é recusada com aviso, e o objeto continua com o jogador.
@@ -403,14 +403,16 @@ Por hora de uma tripulação de 3 pessoas: 10 vendas, 4 missões, 6 compras e 1 
 
 | Recurso | Por tripulação-hora | Limite gratuito | Cabe |
 |---|---|---|---|
-| Escritas no Firestore | 87 (uma venda: objeto + 3 carteiras + 3 lançamentos) | 20.000 por dia | **≈ 230 tripulações-hora por dia**, ou 690 jogadores-hora |
-| Leituras no Firestore | 70 | 50.000 por dia | ≈ 710 por dia |
+| Escritas no Firestore | 88 (uma venda: objeto + 3 carteiras + 3 lançamentos; missão, 1; compra ou troca, 2) | 20.000 por dia | **≈ 230 tripulações-hora por dia**, ou 690 jogadores-hora |
+| Leituras no Firestore | 68 (uma venda, 5; missão, 1; compra ou troca, 2) | 50.000 por dia | ≈ 735 por dia |
 | Chamadas à API | 21 | 1 milhão por mês | ≈ 47.000 por mês |
-| CPU da Vercel | 1 s, a 50 ms por chamada | 4 h por mês | ≈ 13.700 por mês |
-| RTDB | ≈ 0,2 MB, com as leituras da API | 10 GB por mês | Menos de 2% dos ≈ 13 MB da viagem de três (017) |
+| CPU da Vercel, função quente | 0,11 s, a 2 a 7 ms por chamada | 4 h por mês | ≈ 130.000 por mês |
+| CPU da Vercel, toda chamada fria | 6,3 s, a ≈ 0,3 s por chamada | 4 h por mês | ≈ 2.300 por mês (76 por dia) |
+| RTDB | ≈ 0,02 MB de dados lidos pela API, sem cabeçalhos, num mapa com um navio; até ≈ 0,2 com ele cheio | 10 GB por mês | Menos de 2% dos ≈ 13 MB da viagem de três (017) |
 
 - As escritas acabam primeiro: equivalem a 28 jogadores conectados o dia inteiro.
-- **Risco**: as 4 h de CPU são divididas com as entradas no jogo (5 a 10 chamadas cada, 017). Com pouco movimento, quase toda chamada acorda a função. A 1 s de CPU cada, cabem só ≈ 685 tripulações-hora por mês (23 por dia). Para um grupo pequeno, sobra. A fase da API mede isso, com a meta da 017 de 0,3 s ao acordar.
+- Medido na fase 6 (`npm --prefix server run measure`), nos emuladores e num PC dividido com outro trabalho. Na Vercel, a CPU ainda não foi medida.
+- **Risco**: as 4 h de CPU são divididas com as entradas no jogo (5 a 10 chamadas cada, 017). Com pouco movimento, quase toda chamada acorda a função, a 0,2 a 0,4 s cada. Para um grupo pequeno, sobra. Missão, venda e suprimentos carregam o mapa do mundo, como `zarpar`, e ficam em volta da meta da 017 de 0,3 s ao acordar (0,30 a 0,40 s, conforme a medida).
 - A API lê e escreve o RTDB por **REST**, como na 017, sem ocupar uma das 100 conexões.
 - A carteira é lida uma vez ao entrar. Depois, vale a resposta da API.
 - O projeto é pessoal, sem fins comerciais, e aberto a quem quiser jogar: o plano Hobby serve, e os limites por conta protegem a cota de todos.

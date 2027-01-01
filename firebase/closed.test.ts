@@ -17,7 +17,7 @@ it('fora do que está previsto, tudo é negado, com ou sem conta', async () => {
 
 it('o Firestore nega tudo ao cliente', async () => {
   const host = process.env.FIRESTORE_EMULATOR_HOST;
-  for (const path of ['profiles/u0', 'wallets/u0', 'outra/x']) {
+  for (const path of ['profiles/u0', 'wallets/u0', 'wallets/u0/ledger/x', 'sales/abcdefghijkl:1', 'missions/abcdefghijkl', 'outra/x']) {
     const url = `http://${host}/v1/projects/demo-thieves/databases/(default)/documents/${path}`;
     expect((await fetch(url)).status, path).toBe(403);
     expect((await fetch(url, { method: 'PATCH', body: '{"fields":{}}' })).status, path).toBe(403);

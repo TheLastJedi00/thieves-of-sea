@@ -91,6 +91,91 @@ Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3
 - Em rede, nos emuladores, com dois navegadores: a mesma fala para os dois, e a bomba de um assusta a vendedora na tela do outro.
 - Começo do jogo: 477,56 kB com gzip, 5,2 a mais que antes da spec.
 
+### Fase 5: regras da economia (concluída)
+
+`src/economy/`, puro, para o jogo e a API:
+
+- **`prices.ts`**: todo preço e valor, sem nada do mundo. `GOODS` são os códigos de `Cargo.kind` que a Feitoria compra, mais `contract`; `lookOf('hull.3')` lê uma aparência, e a opção 0 é a de graça.
+- **`contracts.ts`**: `offersAt(posto, t)` dá as três ofertas, `contractAt` fixa prazo e valor, e `cratePay` diz quanto um caixote rende. **`trip.ts`** é o tempo de viagem com o vento de cada trecho, e `mixOf` (`roll.ts`), o sorteio pelas chaves.
+- Os nomes e modelos dos novos volumes entram em `cargo/kinds.ts` com o desenho de cada um: o caixote de contrato na fase 8, e os outros na entrega C.
+
+Decisões:
+
+- A tripulação do contrato só vende os caixotes no destino: noutro posto, a Feitoria não os compra. A spec não dizia.
+- O tesouro ganhou 5 min de procura na conta. Sem eles, ele renderia 1.717 por hora na Chalupa e dominaria.
+
+### Fase 6: API e regras (concluída)
+
+O que a fase 8 usa:
+
+- **`ApiClient`**: `accept`, `abandon`, `sell`, `buy` e `wear`, com os tipos em `net/api.ts`. A chave vem de `newKey()`, e **quem insiste depois de uma falha usa a mesma**. `busy` já se repete sozinho.
+- **Recusas** novas, com texto pronto: `no-gold`, `not-aboard`, `too-far`, `offer-gone`, `mission-active`, `not-holding`, `sold`, `worthless`, `no-share`, `too-soon` e `sale-limit` (com `retryAfter`), `ship-far`, `stock-full`, `owned` e `not-owned`. Com `sold`, o volume some do mapa.
+- **`m.contract(n)`** traz o contrato do navio, com os caixotes que faltam vender (`crates`). O volume `{missão}:{n}` (`crateId`) já aparece no mapa com o tipo `contract`, **que ainda não está em `cargo/kinds.ts`**.
+- **Saldo**: `ProfileReply.wallet`. O que os colegas ganham não se anuncia: releia o perfil ao abrir uma loja, ou quando `crates` mudar.
+- **Aparência**: `economy/livery.ts` lê e escreve os índices. Ao zarpar, o navio veste a do capitão.
+
+Decisões:
+
+- `livery` chega a 14 caracteres, e não 10: com um conjunto, o índice tem dois dígitos. O conjunto não inclui a roupa. `SCHEMA_VERSION` continua 2, porque os campos novos são opcionais.
+- Oito lugares para caixotes na beira do cais, longe do navio (`buyerOf`, em `outposts.ts`).
+- Desistir tira os caixotes, menos os que já estão no navio ou nas mãos de outra tripulação, que ela ainda vende.
+- Quem recebe, no caixote próprio: quem já estava a bordo ao aceitar. No alheio, a hora em que foi pego não se grava: vale a última em que dava para pegá-lo e chegar a 8 m/s. Se ninguém recebe, a venda é recusada.
+- O limite de ganho recusa só quem vende. O colega que já o atingiu não recebe aquela venda. As janelas começam na primeira venda, e não a cada hora cheia.
+- Aparência se compra em qualquer lugar; só suprimentos pedem o navio a até 150 m. Cobra-se primeiro e entrega-se depois, com a marca do pedido em `m/{m}/e/{n}/s/z`. Se o navio deixa o mapa entre uma coisa e outra, a compra se perde.
+- Qualquer tripulante muda a aparência do navio, com o que é da própria conta.
+
+Medidas (`npm --prefix server run measure`, tripulação de três; CPU de um PC dividido com outro trabalho):
+
+| Rota | Fria | Quente | Leituras | Gravações |
+|---|---|---|---|---|
+| `POST /missions` | 359 ms | 5 ms | 1 | 1 |
+| `DELETE /missions/:id` | 296 ms | 4 ms | 0 | 1 |
+| `POST /sales` | 296 ms | 5 ms | 5 | 7 |
+| `POST /purchases`, suprimentos | 311 ms | 7 ms | 2 | 2 |
+| `POST /purchases`, aparência | 202 ms | 2 ms | 2 | 2 |
+| `PUT /livery` | 202 ms | 3 ms | 2 | 2 |
+| `GET /profile` | 171 ms | 3 ms | 2 | 0 |
+
+- A API carregava o mapa do mundo e o Three.js em todo acordar, por um `import` de `schema.ts`. Sem isso, as rotas leves acordam com menos CPU, e `bundle.test.ts` o impede de voltar. As que usam o mapa ficam em volta da meta de 300 ms, como `zarpar` (359): entre medidas, variam até 80 ms.
+- Começo do jogo: 477,61 kB com gzip, 0,05 a mais. A parte de rede cresceu 0,2 kB.
+
+### Fase 7: aparência (concluída)
+
+Para a fase 8:
+
+- **Nomes e cores**: `lookName(parte, opção)`, `SWATCHES`, `EMBLEMS` e `SETS`, em `ships/livery-looks.ts`; `outfitName(opção)` e `OUTFITS`, em `crew/outfits.ts`. Importe-os só em pedaço baixado à parte.
+- **Prova no próprio navio**: `vessel.trying = writeLivery(wear(aparência, parte, opção))`, com `wear` e `writeLivery` de `economy/livery.ts`; `null` volta à do navio. Só muda nesta tela.
+- **Rede**: `ShipState.livery` (texto) e `MateState.outfit` (0 a 6), opcionais. `Dresser` (`viewer/dresser.ts`) veste o que mudou a cada quadro. Falta a sessão preenchê-los com os nós `b/{n}/livery` e `u/{uid}/outfit`.
+- **No `?dev`**: uma lista por categoria, nos navios e na gente simulada.
+
+Decisões:
+
+- A malha com cor própria só nasce na primeira troca. De graça, o navio segue com a de todos, idêntica à de antes, byte a byte.
+- O friso leva junto a lanterna, a roda, o fogão e as travessas da escada, que já usavam a cor dele. A bandeira leva as fitas. A flâmula de trégua não muda.
+- O emblema tem cores próprias e contorno escuro e claro, para se ler sobre qualquer vela. Na vela meio recolhida, a parte de baixo dele some com o pano. No vulto, não aparece.
+- Com roupa comprada, a cor da tripulação fica na cintura e na gola.
+- **O texto da aparência passa dos 10 caracteres da spec**: um conjunto pede índices de dois algarismos (`12.10.12.12.12`, 14). Vale o formato da fase 6, que as regras já aceitam.
+
+Medidas: vestir o Galeão, 1,2 ms na primeira vez e 0,1 nas seguintes, no Node; começo do jogo, de 477,56 para 478,60 kB com gzip; paletas e emblemas, 4,0 kB à parte; pedaço das pessoas, mais 0,4 kB; nenhum triângulo nem draw call novo; texturas em 4.194.240 bytes, **sem folga**: camada nova não cabe.
+
+### Fase 8: lojas (concluída)
+
+O que a Entrega C usa:
+
+- **Balcões**: `economy/counter.ts` monta as linhas, `viewer/shops.ts` as leva às mãos e `net/teller.ts` faz os pedidos. Objeto novo que se vende entra em `saleOffer`; balcão novo, em `viewer/shop-floor.ts`.
+- **Volume novo**: uma linha em `cargo/kinds.ts` e um modelo em `ships/cargo-models.ts`.
+- **Destino no mapa**: o quarto argumento de `ChartView.update`.
+
+Decisões:
+
+- Suprimentos vêm em lotes: 4 balas, 1 bomba, 2 carnes e 2 tábuas. O Armazém sozinho só completa o básico, de graça.
+- Comprar uma aparência já a veste, e quem tem um conjunto usa cada parte dele.
+- O painel só abre com as mãos livres. Com ele aberto, anda-se para a frente e para trás; de lado, troca-se de categoria.
+- O mesmo pedido, com a mesma chave, se repete se a resposta se perde. O objeto só sai das mãos com a venda confirmada.
+- O aviso da conta anônima aparece uma vez, a partir de 500 de ouro, e não a cada compra.
+
+Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atrasado (60%) nos três navios; os sete suprimentos comprados e usados; aparência e roupa vistas por outra tripulação; venda com a rede cortada antes do pedido e com a resposta perdida, paga uma vez só; venda sob uma bomba; painel por toque em retrato (60% da altura) e paisagem (45% da largura); conta anônima ligada ao Google. O naufrágio com estoque comprado está em `shipwreck.test.ts`.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.

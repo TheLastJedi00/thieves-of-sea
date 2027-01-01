@@ -34,8 +34,8 @@ interface GridVertex {
  * altura. Como as linhas caem nas frestas, a troca de superfície coincide com uma emenda.
  */
 function rowPainter(shape: HullShape, colors: ShipColors): (row: number, topY: number) => Paint {
-  const paint = surfacePaint('hullPaint', colors.paint);
-  const trim = surfacePaint('trim', colors.trim);
+  const paint = surfacePaint('hullPaint', colors.paint, 'hull');
+  const trim = surfacePaint('trim', colors.trim, 'trim');
   return (row, topY) => {
     // `row` é o índice em `shape.levels`; além do último, a faixa do coroamento.
     const level = row < shape.levels.length ? shape.levels[row] : Infinity;
@@ -63,7 +63,7 @@ function gridQuad(b: MeshBuilder, q: GridVertex[], n: Vector3[], paint: Paint, s
  */
 export function buildHull(b: MeshBuilder, shape: HullShape, colors: ShipColors, detail = wholeHull(shape)): void {
   const painter = rowPainter(shape, colors);
-  const trim = surfacePaint('trim', colors.trim);
+  const trim = surfacePaint('trim', colors.trim, 'trim');
   const { stations } = detail;
   const pick = (section: SectionPoint[]) => detail.rows.map((row) => section[row]);
   const sections = stations.map((s) => pick(shape.section(s)));

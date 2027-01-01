@@ -13,8 +13,13 @@ interface CargoModel {
   far(b: MeshBuilder): void;
 }
 
+const SEA_GREEN = paint('deck', '#5f9088');
 /** Os modelos, com o centro da base na origem. A spec 019 acrescenta os dos tipos dela. */
-const MODELS: Readonly<Record<string, CargoModel>> = { crate: { near: crate, far: plainCrate } };
+const MODELS: Readonly<Record<string, CargoModel>> = {
+  crate: { near: (b) => crate(b), far: plainCrate },
+  // O das entregas: tábuas escuras com ripas claras e o lacre de cera, que se reconhecem de longe.
+  contract: { near: sealedCrate, far: (b) => propBox(b, v3(0, 0, 0), CRATE, { top: SEA_GREEN, front: SEA_GREEN, sides: SEA_GREEN }, v3(0, 0, 1)) },
+};
 
 const CRATE = { x: 0.64, y: 0.56, z: 0.64 } as const;
 /** Largura das ripas da moldura, e quanto as tábuas ficam para dentro delas. */
@@ -44,10 +49,8 @@ function grounded(geometry: BufferGeometry): BufferGeometry {
 }
 
 /** Caixote de tábuas com moldura de ripas, uma travessa em cada lado e duas alças de corda. */
-function crate(b: MeshBuilder): void {
+function crate(b: MeshBuilder, planks = paint('deck', '#d9b98c'), wood = paint('trim', '#a87a48')): void {
   const [hx, hz, top] = [CRATE.x / 2, CRATE.z / 2, CRATE.y];
-  const planks = paint('deck', '#d9b98c');
-  const wood = paint('trim', '#a87a48');
   /** Face de um lado do caixote: `u` ao longo dela, para a direita de quem a olha de fora, e `out` para fora. */
   const sides = [[v3(1, 0, 0), v3(0, 0, 1), hx, hz], [v3(-1, 0, 0), v3(0, 0, -1), hx, hz], [v3(0, 0, -1), v3(1, 0, 0), hz, hx], [v3(0, 0, 1), v3(-1, 0, 0), hz, hx]] as const;
   for (const [u, out, half, away] of sides) {
@@ -88,6 +91,14 @@ function crate(b: MeshBuilder): void {
     rope(b, a, c, side);
     rope(b, c, d, side);
   }
+}
+
+/** O caixote da Feitoria: o mesmo, em verde-mar, com o lacre de cera na tampa. */
+function sealedCrate(b: MeshBuilder): void {
+  crate(b, SEA_GREEN, paint('trim', '#e2c890'));
+  const [y, r, sides] = [CRATE.y + 0.032, 0.07, 6];
+  const rim = Array.from({ length: sides }, (_, k) => v3(Math.cos((k * Math.PI * 2) / sides) * r, y, -Math.sin((k * Math.PI * 2) / sides) * r));
+  b.polygon(rim, paint('trim', '#b02a24'));
 }
 
 /** Trecho de corda de três lados, com uma quina virada para fora: `out` é o lado do caixote. */

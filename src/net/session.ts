@@ -13,7 +13,7 @@ import type { CargoDesk } from '../cargo/desk';
 import type { CargoKeeper } from './cargo-keeper';
 import type { BlowOf } from './damage-keeper';
 import type { Sample, ShipSlot } from './position';
-import type { Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
+import type { ActiveContract, Hand, Lease, Post, ShipId, ShotReport, VitalsReport } from './schema';
 import type { TrafficReport } from './traffic';
 import type { Unsubscribe } from './transport';
 
@@ -45,6 +45,8 @@ export interface ShipState {
   readonly damage: ShipDamage | null;
   /** Só do próprio navio. */
   readonly lease: Lease | null;
+  /** A aparência, no texto de `economy/livery.ts`. Sem ela, o navio tem as cores de graça. */
+  readonly livery?: string | null;
 }
 
 /** Outra pessoa do mapa. */
@@ -59,6 +61,8 @@ export interface MateState {
   readonly hands: Hand | null;
   readonly item: Item | null;
   readonly vitals: VitalsReport | null;
+  /** A roupa, de 1 a 6. Sem ela, ou com 0, a camisa da tripulação. */
+  readonly outfit?: number;
 }
 
 /** O que aconteceu e se mostra uma vez. */
@@ -110,6 +114,8 @@ export interface Session {
   readonly status: SessionStatus;
   readonly seat: number;
   readonly slot: ShipSlot;
+  /** Identidade do mapa, para a API. */
+  readonly map: string;
   /** Correção do relógio do mar, em milissegundos: vai para `SeaClock.offsetMs`. */
   readonly clockOffset: number;
   readonly resumed: Resumed;
@@ -125,6 +131,8 @@ export interface Session {
   readonly ships: readonly ShipState[];
   readonly mates: readonly MateState[];
   readonly lighthouse: LitAt;
+  /** O contrato da tripulação. Só a API o muda. */
+  readonly contract: ActiveContract | null;
   onEvent(listener: (event: SessionEvent) => void): Unsubscribe;
 
   /**

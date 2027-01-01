@@ -15,7 +15,18 @@ export const SURFACE_ZONES_ATTRIBUTE = 'surfaceZones';
 export interface Paint {
   readonly layer: number;
   readonly tint: Color;
+  /** A parte da pintura que pode mudar de cor depois, sem refazer a malha: o `MeshBuilder` anota onde ela ficou. */
+  readonly part?: string;
 }
+
+/** Vértices seguidos de uma mesma parte da pintura. */
+export interface PaintRun {
+  readonly part: string;
+  readonly start: number;
+  count: number;
+}
+/** Os trechos pintados de uma geometria. */
+export const paintRunsOf = (geometry: BufferGeometry): readonly PaintRun[] => geometry.userData.paintRuns ?? [];
 
 /** Pintura que brilha à noite: a tinta passa de 1, e o material a reconhece por isso, sem outro atributo. */
 export const glowing = ({ layer, tint }: Paint): Paint => ({ layer, tint: new Color(tint.r + 1, tint.g + 1, tint.b + 1) });
@@ -85,6 +96,7 @@ export class MeshBuilder {
   private readonly colors: number[] = [];
   private readonly uvs: number[] = [];
   private readonly layers: number[] = [];
+  private readonly runs: PaintRun[] = [];
   private cuts: readonly CutVolume[] = [];
 
   /** `maxSides`: teto dos lados das peças redondas, para o que se vê de longe. */
@@ -157,6 +169,12 @@ export class MeshBuilder {
   }
 
   private push(vertices: readonly CutVertex[], paint: Paint): void {
+    const { part } = paint;
+    if (part) {
+      const last = this.runs.at(-1);
+      if (last?.part === part && last.start + last.count === this.vertexCount) last.count += vertices.length;
+      else this.runs.push({ part, start: this.vertexCount, count: vertices.length });
+    }
     for (const { p, n, uv } of vertices) {
       this.positions.push(p.x, p.y, p.z);
       this.normals.push(n.x, n.y, n.z);
@@ -348,6 +366,7 @@ export class MeshBuilder {
       geometry.setAttribute(name, new Float32BufferAttribute(new Float32Array(this.layers.length).fill(1), 1));
     }
     geometry.setAttribute(SURFACE_ZONES_ATTRIBUTE, new Float32BufferAttribute(new Float32Array(this.layers.length), 1));
+    geometry.userData.paintRuns = this.runs.map((run) => ({ ...run }));
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
     return geometry;

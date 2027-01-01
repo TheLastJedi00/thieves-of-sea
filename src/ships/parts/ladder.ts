@@ -1,19 +1,16 @@
-import { Color, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { lerp } from '../../core/math';
 import type { Paint } from '../../core/mesh-builder';
 import type { HullShape } from '../hull-shape';
 import { LADDER_DEPTH, ladderHull, PLUMB_BELOW, RUNG_REACH, type ShipLadder } from '../ladder';
 import { RAIL_WIDTH } from '../layout';
-import { paint } from '../paints';
+import { paint, rungTint } from '../paints';
 import type { PartContext } from './context';
 
 /** Altura da travessa junto ao costado: em cunha, com o piso em cima. */
 const RUNG_HEIGHT = 0.15;
 /** Quanto a travessa entra no costado, para não sobrar fresta. Na amurada, que não tem espessura, ela fica rente, ou apareceria por dentro. */
 const BITE = 0.004;
-/** Quanto a madeira é mais clara que o friso, que ela cruza: a escada se distingue de longe e à noite. */
-const PALER = 0.6;
-const PALE_WOOD = new Color('#ffe2b0');
 /** O mesmo, dos montantes, que são retos. */
 const STILE_BITE = 0.03;
 /** Lado dos balaústres e dos montantes, e a altura dos balaústres acima da borda. */
@@ -37,7 +34,7 @@ function drawnHull(shape: HullShape, z: number): (y: number) => number {
  * `PLUMB_BELOW` o bojo recua, e as travessas passam a dois montantes a prumo.
  */
 export function buildLadders(ctx: PartContext): void {
-  const wood = paint('trim', new Color(ctx.config.colors.trim).lerp(PALE_WOOD, PALER));
+  const wood = paint('trim', rungTint(ctx.config.colors.trim), 'rungs');
   for (const ladder of ctx.layout.ladders) buildLadder(ctx, ladder, wood);
 }
 

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { MeshBuilder, SURFACE_LAYER_ATTRIBUTE, SURFACE_UV_ATTRIBUTE } from '../core/mesh-builder';
 import { OUTPOSTS } from '../outposts/data';
 import { SHOPS, type Shop } from '../outposts/outposts';
-import { FOLK, FOLK_RESERVED } from '../textures/folk-art';
+import { FOLK } from '../textures/folk-art';
+import { OUTFIT_CELLS } from '../textures/outfit-art';
 import { DECALS, drawSurface, surfaceLayer, TEXELS_PER_METER, type DecalDef } from '../textures/surfaces';
 import { VENDOR_CELLS } from '../textures/vendor-art';
 import { buildVendor, VENDOR_PARTS } from './vendor-body';
@@ -28,12 +29,12 @@ describe('vendedores na camada folk', () => {
     const others = Object.values(DECALS).filter(({ surface }) => surface === 'folk');
     cells.forEach((cell, i) => {
       expect([cell.y, cell.h], cell.name).toEqual([16, 16]);
-      for (const other of [...others, ...FOLK_RESERVED, ...cells.slice(i + 1)]) expect(apart(cell, other), cell.name).toBe(true);
+      for (const other of [...others, ...Object.values(OUTFIT_CELLS), ...cells.slice(i + 1)]) expect(apart(cell, other), cell.name).toBe(true);
     });
   });
 
   it('nada vaza dela: fora das células conhecidas, a camada segue lisa', () => {
-    const known = [...cells, ...Object.values(DECALS).filter(({ surface }) => surface === 'folk')];
+    const known = [...cells, ...Object.values(OUTFIT_CELLS), ...Object.values(DECALS).filter(({ surface }) => surface === 'folk')];
     const spilt: string[] = [];
     for (let y = 0; y < 128; y++) {
       for (let x = 0; x < 128; x++) {

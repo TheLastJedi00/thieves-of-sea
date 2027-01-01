@@ -4,6 +4,7 @@ import { isDegenerate, MeshBuilder, v3, type Paint, type UV } from '../core/mesh
 import { PART_ATTRIBUTE } from '../ships/part-poses';
 import { DECALS, surfaceLayer, TEXELS_PER_METER, type DecalDef, type DecalName } from '../textures/surfaces';
 import type { Look } from './looks';
+import type { Outfit } from './outfits';
 
 /**
  * Corpo de um jogador: dez peças rígidas, cada uma com a origem na junta e no repouso de quem está de pé, de braços caídos,
@@ -123,8 +124,8 @@ export class Sculptor {
   }
 }
 
-/** Constrói o corpo. Devolve a geometria, com a peça de cada vértice em `PART_ATTRIBUTE`, na ordem de `BODY_PARTS`. */
-export function buildBody(look: Look, detail: Detail): BufferGeometry {
+/** Constrói o corpo, de camisa ou com uma roupa do Ateliê: nela, a cor da tripulação fica na faixa da cintura e na gola. Devolve a geometria, com a peça de cada vértice em `PART_ATTRIBUTE`, na ordem de `BODY_PARTS`. */
+export function buildBody(look: Look, detail: Detail, outfit: Outfit | null = null): BufferGeometry {
   const b = new MeshBuilder();
   const rows: number[] = [];
   const skins = {
@@ -137,17 +138,32 @@ export function buildBody(look: Look, detail: Detail): BufferGeometry {
     hair: { cell: 'hair', tint: new Color(look.hair) },
     beard: { cell: 'beard', tint: new Color(look.hair) },
     hat: { cell: look.headwear === 'kerchief' ? 'kerchief' : 'hat', tint: new Color(look.hat) },
-  } satisfies Record<string, Skin>;
+  } satisfies Skins;
+  const dressed: Skins = outfit
+    ? {
+        ...skins,
+        shirt: { cell: outfit.torso, tint: new Color('#ffffff') },
+        sleeves: outfit.sleeves ? { cell: 'shirt', tint: new Color(outfit.sleeves) } : undefined,
+        trousers: { cell: outfit.legs, tint: new Color(outfit.trousers) },
+        boots: { cell: 'boots', tint: new Color(outfit.boots) },
+        crewBand: skins.shirt,
+      }
+    : skins;
   const build = detail === 'near' ? NEAR : FAR;
   for (const part of BODY_PARTS) {
-    build[part.replace(/[RL]$/, '') as Limb](b, skins, look, part.endsWith('L') ? -1 : 1);
+    build[part.replace(/[RL]$/, '') as Limb](b, dressed, look, part.endsWith('L') ? -1 : 1);
     while (rows.length < b.vertexCount) rows.push(BODY_PARTS.indexOf(part));
   }
   return b.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(rows, 1));
 }
 
 export type Limb = 'torso' | 'head' | 'arm' | 'fore' | 'thigh' | 'shin';
-export type Skins = Record<'shirt' | 'trousers' | 'belt' | 'boots' | 'skin' | 'face' | 'hair' | 'beard' | 'hat', Skin>;
+export type Skins = Record<'shirt' | 'trousers' | 'belt' | 'boots' | 'skin' | 'face' | 'hair' | 'beard' | 'hat', Skin> & {
+  /** As mangas, quando não são do pano do tronco. */
+  sleeves?: Skin;
+  /** O pano na cor da tripulação, na cintura e na gola, de quem não está com a camisa dela. */
+  crewBand?: Skin;
+};
 export type Builder = (b: MeshBuilder, skins: Skins, look: Look, side: number) => void;
 
 const { arm: ARM, fore: FORE, thigh: THIGH, shin: SHIN, sole: SOLE, toe: TOE, heel: HEEL } = BONES;
@@ -157,15 +173,15 @@ const SLEEVE = -0.15;
 
 /** As peças de perto. Os vendedores usam quase todas. */
 export const NEAR: Record<Limb, Builder> = {
-  torso: (b, { shirt, trousers, belt }) => {
+  torso: (b, { shirt, trousers, belt, crewBand }) => {
     const s = new Sculptor(b, around(8));
     const [seat, low, waist, chest, top, neck] = [ring(-0.09, 0.12, 0.1), ring(0.04, 0.172, 0.12), ring(0.12, 0.165, 0.115), ring(0.36, 0.205, 0.138, -0.01), ring(0.5, 0.19, 0.105), ring(0.57, 0.065, 0.065)];
     s.cap(seat, trousers, false);
     s.band(seat, low, trousers, { rise: 0.3, front: true });
-    s.band(low, waist, belt, { front: true });
+    s.band(low, waist, crewBand ?? belt, { front: true });
     s.band(waist, chest, shirt, { front: true });
     s.band(chest, top, shirt, { rise: 0.24, front: true });
-    s.band(top, neck, shirt, { rise: 0.37, front: true });
+    s.band(top, neck, crewBand ?? shirt, { rise: 0.37, front: true });
   },
   head: (b, skins, look) => {
     const { skin, face, hair, beard, hat } = skins;
@@ -218,19 +234,19 @@ export const NEAR: Record<Limb, Builder> = {
       b.quad(outer[k], inner[k], inner[n], outer[n], { layer: surfaceLayer('folk'), tint: hat.tint }, { uvs: [[u - half1, v + deep], [u - half0, v], [u + half0, v], [u + half1, v + inner[n].distanceTo(outer[n])]] });
     });
   },
-  arm: (b, { shirt }) => {
+  arm: (b, { shirt, sleeves = shirt }) => {
     const s = new Sculptor(b, around(5));
     // O ombro se fecha acima da junta, na altura do alto do tronco.
     const [round, top] = [ring(0.015, 0.054, 0.062), ring(0.06, 0.026, 0.034)];
-    s.band(ring(-ARM - 0.02, 0.05, 0.053), round, shirt, { shift: SLEEVE });
-    s.band(round, top, shirt, { rise: 0.32, shift: SLEEVE });
-    s.cap(top, shirt, true);
+    s.band(ring(-ARM - 0.02, 0.05, 0.053), round, sleeves, { shift: SLEEVE });
+    s.band(round, top, sleeves, { rise: 0.32, shift: SLEEVE });
+    s.cap(top, sleeves, true);
   },
-  fore: (b, { shirt, skin }) => {
+  fore: (b, { shirt, sleeves = shirt, skin }) => {
     const s = new Sculptor(b, around(5));
     const [cuff, elbow] = [ring(-0.1, 0.056, 0.058), ring(0.03, 0.05, 0.052)];
     // Manga arregaçada, antebraço e a mão fechada.
-    s.band(cuff, elbow, shirt, { rise: 0.05, shift: SLEEVE });
+    s.band(cuff, elbow, sleeves, { rise: 0.05, shift: SLEEVE });
     s.band(ring(-FORE + 0.05, 0.03, 0.034), ring(-0.1, 0.042, 0.044), skin);
     const [tip, wrist] = [ring(-FORE - 0.055, 0.028, 0.034), ring(-FORE + 0.055, 0.036, 0.046)];
     const square = [45, 135, 225, 315];
@@ -252,12 +268,12 @@ export const NEAR: Record<Limb, Builder> = {
 };
 
 const FAR: Record<Limb, Builder> = {
-  torso: (b, { shirt, trousers }) => {
+  torso: (b, { shirt, trousers, crewBand }) => {
     const s = new Sculptor(b, around(4));
     const [seat, waist, top, neck] = [ring(-0.09, 0.15, 0.13), ring(0.06, 0.18, 0.15), ring(0.46, 0.225, 0.16), ring(0.56, 0.06, 0.06)];
-    s.band(seat, waist, trousers, { front: true });
+    s.band(seat, waist, crewBand ?? trousers, { front: true });
     s.band(waist, top, shirt, { front: true });
-    s.band(top, neck, shirt, { rise: 0.38 });
+    s.band(top, neck, crewBand ?? shirt, { rise: 0.38 });
   },
   head: (b, { face, hair, hat }, look) => {
     const s = new Sculptor(b, [-50, 50, 130, 230]);
@@ -272,7 +288,7 @@ const FAR: Record<Limb, Builder> = {
     const rim = [0, 60, 120, 180, 240, 300].map((a) => brim(a, straw));
     for (let k = 1; k < rim.length - 1; k++) b.tri(rim[0], rim[k + 1], rim[k], { layer: surfaceLayer('folk'), tint: crown.tint }, { uvs: [0, k + 1, k].map((i): UV => [meters(DECALS.hat.x + 8) + rim[i].x / 3, meters(DECALS.hat.y + 10) + rim[i].z / 3]) });
   },
-  arm: (b, { shirt }) => new Sculptor(b, around(3)).band(ring(-ARM, 0.06, 0.06), ring(0.05, 0.06, 0.06), shirt, { shift: SLEEVE }),
+  arm: (b, { shirt, sleeves = shirt }) => new Sculptor(b, around(3)).band(ring(-ARM, 0.06, 0.06), ring(0.05, 0.06, 0.06), sleeves, { shift: SLEEVE }),
   fore: (b, { skin }) => new Sculptor(b, around(3)).band(ring(-FORE - 0.05, 0.046, 0.05), ring(0.02, 0.058, 0.058), skin),
   thigh: (b, { trousers }) => new Sculptor(b, around(3)).band(ring(-THIGH, 0.082, 0.088), ring(0.03, 0.1, 0.105), trousers, { shift: -0.12 }),
   shin: (b, { boots }) => new Sculptor(b, around(3)).band(ring(-SHIN - SOLE, 0.075, 0.085), ring(0.02, 0.09, 0.095), boots),

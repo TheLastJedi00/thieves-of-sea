@@ -50,7 +50,7 @@ export function buildFrame(ctx: PartContext, opening: WallOpening, face: Paint, 
 
 /** Molduras de todos os vãos do navio. */
 export function buildFrames(ctx: PartContext): void {
-  const trim = paint('trim', ctx.config.colors.trim);
+  const trim = paint('trim', ctx.config.colors.trim, 'trim');
   for (const opening of ctx.layout.wallOpenings) {
     if (opening.kind === 'gunport') buildFrame(ctx, opening, PAINTS.darkWood, paint('trim', PORT_RED));
     else if (opening.kind === 'window') buildFrame(ctx, opening, trim, PAINTS.darkWood);
@@ -61,7 +61,7 @@ export function buildFrames(ctx: PartContext): void {
 /** Corrimão de madeira ao longo de `points` (nos cantos de uma abertura do piso), com balaústres. */
 export function buildRailing(ctx: PartContext, points: readonly Vector3[], height: number): void {
   const { solid } = ctx;
-  const rail = paint('trim', ctx.config.colors.trim);
+  const rail = paint('trim', ctx.config.colors.trim, 'trim');
   points.forEach((p, i) => {
     solid.cylinder(p, p.clone().add(v3(0, height, 0)), 0.03, 0.03, 4, PAINTS.darkWood);
     if (i > 0) solid.cylinder(points[i - 1].clone().add(v3(0, height, 0)), p.clone().add(v3(0, height, 0)), 0.035, 0.035, 4, rail, true);

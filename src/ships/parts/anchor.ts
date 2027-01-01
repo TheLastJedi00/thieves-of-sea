@@ -137,7 +137,7 @@ function buildCapstan(ctx: PartContext): void {
     b.cylinder(at(0.1), at(0.45), radius, radius * 0.75, 8, PAINTS.mastWood);
     b.cylinder(at(0.45), at(0.78), radius * 0.75, radius, 8, PAINTS.mastWood);
     b.cylinder(at(0.78), at(0.98), radius * 1.2, radius * 1.2, 8, wood, true);
-    b.cylinder(at(0.98), at(1.02), radius * 0.6, radius * 0.5, 8, paint('trim', trim), 'to');
+    b.cylinder(at(0.98), at(1.02), radius * 0.6, radius * 0.5, 8, paint('trim', trim, 'trim'), 'to');
     for (let k = 0; bars && k < CAPSTAN_BARS; k++) {
       const angle = (k / CAPSTAN_BARS) * Math.PI * 2;
       const point = (r: number) => at(0.88).add(v3(Math.cos(angle) * r, 0, Math.sin(angle) * r));
