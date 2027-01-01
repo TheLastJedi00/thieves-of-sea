@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { PALETTE } from '../textures/palette';
+import { ICON_COLORS, ICON_SIZE, INK, ICONS, iconRows, type IconName } from './icons';
+import { cssColor } from './pixels';
+
+const names = Object.keys(ICONS) as IconName[];
+
+describe('ícones', () => {
+  it.each(names)('%s cabe na grade de 16 × 16, sem linha torta nem letra sem cor', (name) => {
+    const rows = iconRows(name);
+    expect(rows).toHaveLength(ICON_SIZE);
+    for (const row of rows) {
+      expect(row).toHaveLength(ICON_SIZE);
+      for (const letter of row) expect(letter === '.' || letter in ICON_COLORS, `"${letter}"`).toBe(true);
+    }
+  });
+
+  it.each(names)('%s tem contorno e miolo', (name) => {
+    const drawn = iconRows(name).join('').replaceAll('.', '');
+    expect(drawn.length).toBeGreaterThan(40);
+    expect(new Set(drawn).size).toBeGreaterThan(1);
+    expect(drawn).toContain('k');
+  });
+
+  it('as cores são as da paleta, e o contorno, a tinta do HUD', () => {
+    const palette = new Set(Object.values(PALETTE).flatMap(({ shadow, base, light }) => [shadow, base, light].map(cssColor)));
+    for (const [letter, color] of Object.entries(ICON_COLORS)) if (letter !== 'k') expect(palette, letter).toContain(cssColor(color));
+    expect(readFileSync('src/style.css', 'utf8')).toContain(`--ink: #${INK.map((part) => part.toString(16).padStart(2, '0')).join('')};`);
+  });
+});
