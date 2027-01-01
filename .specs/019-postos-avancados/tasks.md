@@ -91,6 +91,19 @@ Medidas: de 378 a 426 triângulos por vendedor e de 1.203 a 1.243 por posto; 2,3
 - Em rede, nos emuladores, com dois navegadores: a mesma fala para os dois, e a bomba de um assusta a vendedora na tela do outro.
 - Começo do jogo: 477,56 kB com gzip, 5,2 a mais que antes da spec.
 
+### Fase 5: regras da economia (concluída)
+
+`src/economy/`, puro, para o jogo e a API:
+
+- **`prices.ts`**: todo preço e valor, sem nada do mundo. `GOODS` são os códigos de `Cargo.kind` que a Feitoria compra, mais `contract`; `lookOf('hull.3')` lê uma aparência, e a opção 0 é a de graça.
+- **`contracts.ts`**: `offersAt(posto, t)` dá as três ofertas, `contractAt` fixa prazo e valor, e `cratePay` diz quanto um caixote rende. **`trip.ts`** é o tempo de viagem com o vento de cada trecho, e `mixOf` (`roll.ts`), o sorteio pelas chaves.
+- Os nomes e modelos dos novos volumes entram em `cargo/kinds.ts` com o desenho de cada um: o caixote de contrato na fase 8, e os outros na entrega C.
+
+Decisões:
+
+- A tripulação do contrato só vende os caixotes no destino: noutro posto, a Feitoria não os compra. A spec não dizia.
+- O tesouro ganhou 5 min de procura na conta. Sem eles, ele renderia 1.717 por hora na Chalupa e dominaria.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
