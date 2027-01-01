@@ -202,6 +202,12 @@ Conferido no Chrome, em rede, com os emuladores: contrato no prazo (100%) e atra
 - **Sozinho** há pás e buracos vazios, mas não há mapas.
 - O desenho e as telas são o pedaço `hunt-floor` (6,6 kB), baixado depois do começo.
 
+### Fase 12: release C (concluída)
+
+- Em rede, no Chrome, com duas tripulações: os três tipos de baú do mapa à venda (300, 450 e 800), disputa com um só dono, roubo que paga a quem vendeu, e carga de naufrágio recolhida por outros. Mapa e escavação também por toque, em retrato e paisagem.
+- Corrigido no caminho: o aviso do topo sumia atrás do mapa aberto, e quem cavava um baú que outro tirou lia "Nada aqui".
+- **Não feito**: a hora corrida de jogo. O ouro por hora sai da conta de `balance.test.ts`, e não de uma partida.
+
 # Entrega A: Postos
 
 Ordem: `feat/019-outpost-core` parte da base. `feat/019-outpost-kit` e `feat/019-vendors` partem dela, **em paralelo**.
