@@ -39,6 +39,7 @@ export class InteractionHud {
   private readonly progress: HTMLElement;
   /** O mesmo, na borda do botão de cada mão. */
   private readonly rings: Readonly<Record<Action, (share: number) => void>>;
+  private readonly names: HTMLElement;
   /** O nome de cada ação, ao lado do ícone dela: só no toque. */
   private readonly labels: Readonly<Record<Action, HTMLElement>>;
   /** Tecla e nome, no botão: só com mouse. */
@@ -65,7 +66,7 @@ export class InteractionHud {
     const text = div('prompt-text', this.root);
     this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
-    const names = div('prompt-labels', text);
+    const names = (this.names = div('prompt-labels', text));
     const named = (action: Action): HTMLElement => {
       const line = div('prompt-label', names);
       line.append(drawIcon(ICON[action], 1), document.createElement('span'));
@@ -129,6 +130,7 @@ export class InteractionHud {
     this.shown = key;
     this.title.textContent = prompt?.title ?? '';
     this.title.hidden = !prompt;
+    this.names.hidden = !prompt?.interact && !prompt?.interactAlt;
     this.crosshair.classList.toggle('on-target', prompt !== null);
     for (const action of HANDS) {
       const offer = prompt?.[action];

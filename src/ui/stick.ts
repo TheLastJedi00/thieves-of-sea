@@ -1,4 +1,4 @@
-import { INK, drawIcon } from './icons';
+import { ACCENT, INK, drawIcon } from './icons';
 import { PALETTE } from '../textures/palette';
 import type { RGB } from '../textures/pixel-art';
 import { scaledPixels } from './pixels';
@@ -34,12 +34,12 @@ function disc(radius: number, fill: string | null, rim: string, dashes = 0): HTM
 export function drawStick(radius: number, run: number, knob: number): Record<'ring' | 'base' | 'arrow' | 'knob' | 'running', HTMLCanvasElement> {
   const { paper } = PALETTE;
   const arrow = drawIcon('jump', 2);
-  arrow.style.cssText += `;position:absolute;left:-16px;top:${-radius - 34}px`;
+  arrow.style.cssText += `;position:absolute;left:-16px;top:${-run - 34}px`;
   return {
     ring: disc(run, null, clear(INK, 0.4), 12),
     base: disc(radius, clear(paper.light, 0.2), clear(INK, 0.7)),
     arrow,
     knob: disc(knob, clear(paper.light, 0.5), clear(INK, 0.95)),
-    running: disc(knob, 'var(--accent)', clear(INK, 1)),
+    running: disc(knob, clear(ACCENT, 1), clear(INK, 1)),
   };
 }

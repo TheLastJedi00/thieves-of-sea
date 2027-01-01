@@ -5,6 +5,8 @@ import { cssColor, scaledPixels } from './pixels';
 export const ICON_SIZE = 16;
 /** A tinta do HUD (`--ink`). */
 export const INK = hex('#2a1d14');
+/** O vermelho do que está apertado (`--accent`). */
+export const ACCENT = hex('#7a1c1c');
 /** Um caractere por cor: contorno em tinta, miolo nas rampas da paleta. */
 export const ICON_COLORS: Readonly<Record<string, RGB>> = {
   k: INK,

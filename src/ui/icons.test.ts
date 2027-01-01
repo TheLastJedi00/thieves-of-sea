@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../textures/palette';
-import { ICON_COLORS, ICON_SIZE, INK, ICONS, iconRows, type IconName } from './icons';
+import { ACCENT, ICON_COLORS, ICON_SIZE, INK, ICONS, iconRows, type IconName } from './icons';
 import { cssColor } from './pixels';
 
 const names = Object.keys(ICONS) as IconName[];
@@ -26,6 +26,7 @@ describe('ícones', () => {
   it('as cores são as da paleta, e o contorno, a tinta do HUD', () => {
     const palette = new Set(Object.values(PALETTE).flatMap(({ shadow, base, light }) => [shadow, base, light].map(cssColor)));
     for (const [letter, color] of Object.entries(ICON_COLORS)) if (letter !== 'k') expect(palette, letter).toContain(cssColor(color));
-    expect(readFileSync('src/style.css', 'utf8')).toContain(`--ink: #${INK.map((part) => part.toString(16).padStart(2, '0')).join('')};`);
+    const css = readFileSync('src/style.css', 'utf8');
+    for (const [name, color] of Object.entries({ ink: INK, accent: ACCENT })) expect(css).toContain(`--${name}: #${color.map((part) => part.toString(16).padStart(2, '0')).join('')};`);
   });
 });

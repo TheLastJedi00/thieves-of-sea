@@ -320,6 +320,13 @@ body {
   gap: 6px;
 }
 
+/* Em miniatura, sobre o mesmo pergaminho do botão. */
+.prompt-label .pixels {
+  box-sizing: content-box;
+  padding: 1px;
+  background: rgba(239, 226, 196, 0.6);
+}
+
 .prompt-title {
   padding: 4px 10px;
   font-weight: 700;
@@ -552,6 +559,13 @@ body {
     bottom: auto;
     transform: translateY(-50%);
     max-width: calc(50vw - 66vh - 16px);
+  }
+}
+
+/* Deitado, o texto do mapa fica sob a pausa, no lugar dos outros botões do canto. */
+@media (min-aspect-ratio: 8 / 5) and (max-height: 480px) {
+  .hud-corner:has(~ .reading) > :not(.hud-menu) {
+    display: none;
   }
 }
 
