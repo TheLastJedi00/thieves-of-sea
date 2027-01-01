@@ -28,17 +28,21 @@ const uniformsOf = (t: number, camera: PerspectiveCamera) => {
 };
 
 describe('chuva', () => {
-  it('cabe em um draw call, com até 512 gotas e 64 tufos', () => {
+  it('cabe em um draw call, com até 512 gotas e 64 tufos, e o dobro de gotas no Ultra', () => {
     const rain = new Rain();
-    rain.dropLimit = 10_000;
+    rain.dropLimit = QUALITY.high.rainDrops;
     rain.update(SEA, STORM, 0, 1);
-    expect(MAX_DROPS).toBe(512);
+    expect(QUALITY.high.rainDrops).toBe(512);
+    expect(QUALITY.ultra.rainDrops).toBe(MAX_DROPS);
     expect(MAX_TUFTS).toBe(64);
     expect(Array.isArray(rain.material)).toBe(false);
     expect(rain.geometry.groups).toHaveLength(0);
     const triangles = (rain.geometry.instanceCount * rain.geometry.index!.count) / 3;
     expect(triangles).toBeLessThanOrEqual(2 * (512 + 64 + 24));
-    expect(rain.geometry.getAttribute('seed').count).toBe(512 + 64 + 24);
+    rain.dropLimit = 10_000;
+    rain.update(SEA, STORM, 0, 2);
+    expect(rain.geometry.instanceCount).toBeLessThanOrEqual(1024 + 64 + 24);
+    expect(rain.geometry.getAttribute('seed').count).toBe(1024 + 64 + 24);
     console.info(`Chuva: ${triangles} triângulos, ${RAIN_TEXTURE_BYTES / 1024} KiB de textura`);
   });
 

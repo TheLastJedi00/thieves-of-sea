@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, type Vector3 } from 'three';
+import { BufferGeometry, CustomBlending, DoubleSide, Float32BufferAttribute, Mesh, OneFactor, ShaderMaterial, ZeroFactor, type Vector3 } from 'three';
 import { ATMOSPHERE_GLSL, ATMOSPHERE_UNIFORMS } from '../../lighting/atmosphere-glsl';
 import type { Vec3 } from '../../player/nav';
 import { openingAxes, type WallOpening } from '../openings';
@@ -71,7 +71,11 @@ const material = new ShaderMaterial({
   fragmentShader: FRAGMENT,
   uniforms: ATMOSPHERE_UNIFORMS,
   transparent: true,
-  blending: AdditiveBlending,
+  // Soma a cor sem mexer no alfa, que no Ultra diz o que emite luz.
+  blending: CustomBlending,
+  blendSrc: OneFactor,
+  blendDst: OneFactor,
+  blendSrcAlpha: ZeroFactor,
   depthWrite: false,
   side: DoubleSide,
   forceSinglePass: true,

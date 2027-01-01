@@ -15,10 +15,11 @@ import {
   type Scene,
   type WebGLRenderer,
 } from 'three';
+import { ATMOSPHERE_UNIFORMS } from '../lighting/atmosphere-glsl';
 
 /** Camadas de visibilidade do que aparece por baixo da água e no reflexo. As luzes da cena precisam estar nelas. */
 export const SUBMERGED_LAYER = 1;
-const MIRROR_LAYER = 2;
+export const MIRROR_LAYER = 2;
 /**
  * Quanto do navio abaixo do plano do espelho ainda é refletido, em metros: nos vales, a água
  * encosta no casco abaixo da altura média, e o reflexo precisa começar ali.
@@ -48,10 +49,12 @@ export class WaterPasses {
   enabled = true;
   /** Altura do plano do espelho: a média da água sob o navio em foco. */
   mirrorHeight = 0;
+  /** Reflexo planar inteiro, só no Ultra: o espelho em 1/2 da tela, com a névoa, para ilhas e navios de longe. */
+  deep = false;
   /** Centro da malha do mar: as matrizes da água partem dele, para a GPU só ver coordenadas pequenas. */
   readonly center = new Vector3();
   readonly submerged = createTarget(true);
-  private readonly mirror = createTarget(false);
+  readonly mirror = createTarget(false);
   private readonly mirrorCamera = new PerspectiveCamera();
   private readonly size = new Vector2();
   private readonly clearColor = new Color();
@@ -106,7 +109,9 @@ export class WaterPasses {
 
     this.placeMirrorCamera(camera);
     renderer.setRenderTarget(this.mirror);
+    if (this.deep) ATMOSPHERE_UNIFORMS.atmosphereAmount.value = 1;
     renderer.render(scene, this.mirrorCamera);
+    if (this.deep) ATMOSPHERE_UNIFORMS.atmosphereAmount.value = 0;
 
     camera.layers.mask = mask;
     renderer.setRenderTarget(null);
@@ -117,10 +122,11 @@ export class WaterPasses {
   private toWorld = (): Matrix4 => new Matrix4().makeTranslation(this.center);
 
   private resize(renderer: WebGLRenderer, camera: PerspectiveCamera): void {
-    const height = Math.min(targetHeight(), renderer.getDrawingBufferSize(this.size).y);
-    const width = Math.max(1, Math.round(height * camera.aspect));
-    this.submerged.setSize(width, height);
-    this.mirror.setSize(width, height);
+    const full = renderer.getDrawingBufferSize(this.size).y;
+    const height = Math.min(targetHeight(), full);
+    const resize = (target: WebGLRenderTarget, h: number): void => target.setSize(Math.max(1, Math.round(h * camera.aspect)), h);
+    resize(this.submerged, height);
+    resize(this.mirror, this.deep ? Math.ceil(full / 2) : height);
   }
 
   /** Põe a câmera do espelho abaixo do plano da água, vendo o navio como a água o vê. */

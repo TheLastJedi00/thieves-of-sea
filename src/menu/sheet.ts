@@ -18,7 +18,7 @@ export interface CrewPage {
 /** O que o menu mostra do jogo, e o que pede a ele. */
 export interface SheetPort {
   /** Seletores, com a opção de agora. */
-  readonly settings: readonly { readonly label: string; readonly options: readonly SelectorOption[]; readonly now: string; pick(id: string): void }[];
+  readonly settings: readonly { readonly label: string; readonly options: readonly SelectorOption[]; readonly now: string; pick(id: string): void; /** Sem ela, sempre à vista. */ shown?(): boolean }[];
   /** A viagem em rede, ou `null` sozinho. */
   crew(): CrewPage | null;
   /** O navio de quem está sozinho. */
@@ -52,14 +52,20 @@ export class PauseSheet {
       port.hud.showsStats = !port.hud.showsStats;
       stats.setAttribute('aria-pressed', String(port.hud.showsStats));
     }, '', { 'aria-pressed': String(port.hud.showsStats) });
-    const settings = port.settings.map(({ label, options, now, pick }) => {
+    const refresh = (): void => settings.forEach((section, i) => (section.hidden = !(port.settings[i].shown?.() ?? true)));
+    const settings: HTMLElement[] = port.settings.map(({ label, options, now, pick }) => {
       const section = h('section', {}, h('h2', {}, label));
       // Ao nascer, o seletor só mostra o que já vale.
       let ready = false;
-      createSelector(label, options, (id) => ready && pick(id), section, now);
+      createSelector(label, options, (id) => {
+        if (!ready) return;
+        pick(id);
+        refresh();
+      }, section, now);
       ready = true;
       return section;
     });
+    refresh();
     const keep = button('continue', 'Continuar', () => port.close(), 'lobby-main');
     const title = heading('Pausa');
     this.root = h('div', { className: 'lobby lobby-pause' },
@@ -100,7 +106,7 @@ export class PauseSheet {
     ];
   }
 
-  private readonly say = (text: string): void => {
+  readonly say = (text: string): void => {
     this.toast.textContent = text;
     clearTimeout(this.fading);
     this.fading = window.setTimeout(() => (this.toast.textContent = ''), 4000);

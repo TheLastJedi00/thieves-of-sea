@@ -42,6 +42,9 @@ vec3 ultraFresnel(vec3 f0, float rough, float nv) {
   vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
   return f0 * ab.x + ab.y;
 }
+float ultraTone(vec3 c) {
+  return clamp(dot(c, vec3(0.3, 0.6, 0.1)) * 1.6, 0.0, 1.0);
+}
 vec3 ultraSkyAt(vec3 viewDir, float rough) {
   return textureLod(ultraSky, viewDir * mat3(viewMatrix), rough * ${SKY_LODS.toFixed(1)}).rgb;
 }
@@ -56,18 +59,19 @@ interface Kind {
   readonly rough: string;
   /** Tom por tábua, para as superfícies de madeira. */
   readonly planked?: string;
-  readonly when?: string;
+  /** Quanto a superfície emite luz própria, para o halo. */
+  readonly glow: string;
 }
 
 const PLANKS = SURFACES.map((_, i) => i).filter(isPlanked);
 const plankedIn = (layer: string): string => PLANKS.map((i) => `${layer} == ${i}`).join(' || ');
 
 const KINDS: readonly [prefix: string, kind: Kind][] = [
-  ['surface-material', { texel: `vSurfaceUv * ${LAYER_SIZE}.0`, sky: '(gl_FrontFacing ? vSurfaceAo.x : vSurfaceAo.y)', rough: 'vec2 look = ultraRough[int(vSurfaceLayer + 0.5)]; rough = look.x; metal = look.y;', planked: plankedIn('int(vSurfaceLayer + 0.5)') }],
-  ['island-pieces', { texel: `vPieceUv * ${TEXELS_PER_METER}.0`, sky: '(gl_FrontFacing ? vPieceSky.x : vPieceSky.y)', rough: `if (pieceCode < ${ISLAND_CODE}) { vec2 look = ultraRough[min(pieceCode, ${SURFACES.length - 1})]; rough = look.x; metal = look.y; } else rough = 0.8;` }],
-  ['outpost', { texel: `vPieceUv * ${TEXELS_PER_METER}.0`, sky: '(gl_FrontFacing ? vPieceSky.x : vPieceSky.y)', rough: 'rough = 0.72;' }],
+  ['surface-material', { texel: `vSurfaceUv * ${LAYER_SIZE}.0`, sky: '(gl_FrontFacing ? vSurfaceAo.x : vSurfaceAo.y)', rough: 'vec2 look = ultraRough[int(vSurfaceLayer + 0.5)]; rough = look.x; metal = look.y;', planked: plankedIn('int(vSurfaceLayer + 0.5)'), glow: 'vPartLit * ultraTone(diffuseColor.rgb)' }],
+  ['island-pieces', { texel: `vPieceUv * ${TEXELS_PER_METER}.0`, sky: '(gl_FrontFacing ? vPieceSky.x : vPieceSky.y)', rough: `if (pieceCode < ${ISLAND_CODE}) { vec2 look = ultraRough[min(pieceCode, ${SURFACES.length - 1})]; rough = look.x; metal = look.y; } else rough = 0.8;`, glow: 'ultraTone(totalEmissiveRadiance)' }],
+  ['outpost', { texel: `vPieceUv * ${TEXELS_PER_METER}.0`, sky: '(gl_FrontFacing ? vPieceSky.x : vPieceSky.y)', rough: 'rough = 0.72;', glow: 'ultraTone(totalEmissiveRadiance)' }],
   // A areia que a onda acabou de molhar espelha o céu.
-  ['terrain', { texel: 'uv * 64.0', sky: 'vTerrainFar.z', rough: 'rough = 0.9; if (vTerrainPoint.y < terrainWash && vTerrainPoint.y > -0.25 && groundNormal.y > 0.8) rough = mix(0.28, rough, blur);' }],
+  ['terrain', { texel: 'uv * 64.0', sky: 'vTerrainFar.z', rough: 'rough = 0.9; if (vTerrainPoint.y < terrainWash && vTerrainPoint.y > -0.25 && groundNormal.y > 0.8) rough = mix(0.28, rough, blur);', glow: 'ultraTone(totalEmissiveRadiance)' }],
 ];
 
 /** Tom por tábua ou por mancha de texels, em degraus: os blocos de 2 m da textura não se repetem à vista. */
@@ -154,6 +158,34 @@ const light = ({ texel, sky, rough }: Kind, lamps: boolean, wet: boolean): strin
 }
 `;
 
+/** Caminho do astro na água: o lóbulo de hoje, que ao longe perde as marolas para não chiar, e um largo e fraco. */
+const GLINT = 'float glint = pow(max(dot(reflect(-toEye, waterNormal), atmosphereSun), 0.0), waterGloss);\nglint = mix(floor(glint * 4.0 + 0.5) / 4.0, glint, waterSoft);';
+const PATH = /* glsl */ `
+float ultraFar = smoothstep(60.0, 150.0, distance(waterEye, waterPoint));
+float core = pow(max(dot(reflect(-toEye, normalize(mix(waterNormal, waveNormal, ultraFar))), atmosphereSun), 0.0), waterGloss);
+float path = pow(max(dot(reflect(-toEye, normalize(mix(waveNormal, waterNormal, 0.3 * (1.0 - ultraFar)))), atmosphereSun), 0.0), 16.0);
+core = mix(floor(core * 4.0 + 0.5) / 4.0, core, waterSoft);
+path = mix(floor(path * 4.0 + 0.5) / 4.0, path, waterSoft);
+float glint = core + 0.3 * path;
+`;
+
+const swap = (source: string, from: string, to: string): string => {
+  if (!source.includes(from)) throw new Error(`O shader mudou: ${from.slice(0, 40)}`);
+  return source.replace(from, () => to);
+};
+
+const sea = (source: string): string => {
+  const path = swap(source, GLINT, PATH);
+  // No espelho, o alfa do que emite luz passa de 1.
+  const mirror = swap(path, 'vec4 ship = texture(mirrorMap, mirrorUv);', 'vec4 ship = min(texture(mirrorMap, mirrorUv), vec4(vec3(64.0), 1.0));');
+  // Só o centro do caminho ganha halo.
+  return swap(mirror, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a += 0.35 * atmosphereSunClear * atmosphereSunShare * step(0.7, core) * (1.0 - foamCover);');
+};
+
+/** Beira da sombra das nuvens: dois degraus intermediários, em vez de um. */
+const SHADE = '0.5 * (step(0.42, here) + step(0.58, here))';
+const SHADE_STEPS = '(step(0.36, here) + step(0.5, here) + step(0.64, here)) / 3.0';
+
 /** Penumbra lisa: 16 leituras num disco parado, sem o sorteio por pixel das 5 do Three.js. */
 const FEW = /vec2 texelSize = vec2\( 1\.0 \) \/ shadowMapSize;[\s\S]*?\) \* 0\.2;/;
 const SOFT = /* glsl */ `
@@ -177,6 +209,8 @@ export function createEnrichment(sky: Texture): Enrichment {
       let { fragmentShader: source } = shader;
       if (!source.includes('#include <shadowmap_pars_fragment>')) return;
       source = source.replace('#include <shadowmap_pars_fragment>', () => softShadows());
+      source = swap(source, SHADE, SHADE_STEPS);
+      if (source.includes('vec3 waterNormal')) source = sea(source);
       const kind = KINDS.find(([prefix]) => base.startsWith(prefix))?.[1];
       // A silhueta dos postos e a vela vista de longe não têm texel nem brilho.
       if (kind && !base.startsWith('outpost-far')) {
@@ -184,6 +218,8 @@ export function createEnrichment(sky: Texture): Enrichment {
         source = before(source, 'clipping_planes_pars_fragment', PARS);
         source = source.replace('#include <emissivemap_fragment>', (include) => `${include}\n${variation(kind)}`);
         source = before(source, 'opaque_fragment', light(kind, source.includes('surfaceLampZones'), source.includes('float wetShown')));
+        // Só as peças móveis do navio têm luminária.
+        if (!kind.glow.includes('vPartLit') || source.includes('vPartLit')) source = swap(source, '#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a += ${kind.glow};`);
       }
       shader.fragmentShader = source;
     },

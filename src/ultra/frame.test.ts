@@ -1,12 +1,15 @@
-import { CustomToneMapping, MeshLambertMaterial, NoBlending, PerspectiveCamera, RedFormat, Scene, ShaderChunk, type Material, type Object3D, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { Color, CustomToneMapping, MeshLambertMaterial, NoBlending, PerspectiveCamera, RedFormat, Scene, ShaderChunk, type Material, type Object3D, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { QUALITY } from '../atmosphere/quality';
 import { applyAtmosphere, enrichMaterials } from '../lighting/atmosphere-material';
 import { Lighting } from '../lighting/lighting';
+import { createWaterMaterial } from '../ocean/water-material';
+import { WaterPasses } from '../ocean/water-passes';
 import { createSurfaceMaterial } from '../textures/surface-material';
 import { SURFACES } from '../textures/surfaces';
 import { QualityControl } from '../viewer/quality-control';
 import { createEnrichment, softShadows } from './enrich';
+import { tintOf } from './finish';
 import { UltraFrame } from './frame';
 import { surfaceRoughness } from './looks';
 import { UltraSwitch } from './switch';
@@ -43,8 +46,9 @@ function fakeStage(width = 1920, height = 1080) {
 
 describe('quadro do Ultra', () => {
   it('desenha a cena no alvo com a curva do jogo, e a fecha na tela sem aplicá-la de novo', () => {
+    const water = new WaterPasses();
     const { stage, scene, calls } = fakeStage();
-    const frame = new UltraFrame(stage);
+    const frame = new UltraFrame(stage, water);
     frame.render();
     const drawn = calls.find(({ object }) => object === scene)!;
     expect(drawn).toMatchObject({ toneMapping: CustomToneMapping, exposure: 1.6 });
@@ -57,8 +61,9 @@ describe('quadro do Ultra', () => {
   });
 
   it('devolve a tela ao renderer, mesmo que a cena falhe', () => {
+    const water = new WaterPasses();
     const { stage, target } = fakeStage();
-    const frame = new UltraFrame(stage);
+    const frame = new UltraFrame(stage, water);
     stage.renderer.render = (object) => {
       if (object === stage.scene) throw new Error('sem contexto');
     };
@@ -67,11 +72,14 @@ describe('quadro do Ultra', () => {
     frame.dispose();
   });
 
-  it('segue a resolução e cabe na memória: até 170 MiB em 1080p, com as sombras', () => {
+  it('segue a resolução e cabe na memória: até 180 MiB em 1080p, com as sombras e o espelho da água', () => {
+    const water = new WaterPasses();
     const { stage, scene, calls, size } = fakeStage();
-    const frame = new UltraFrame(stage);
+    const frame = new UltraFrame(stage, water);
     frame.render();
-    expect((frame.bytes + stage.lighting.shadowBytes) / 2 ** 20).toBeLessThanOrEqual(170);
+    water.mirror.setSize(960, 540);
+    water.submerged.setSize(640, 360);
+    expect((frame.bytes + 640 * 360 * 12 + stage.lighting.shadowBytes) / 2 ** 20).toBeLessThanOrEqual(180);
     size(960, 540);
     frame.render();
     expect(calls.filter(({ object }) => object === scene).at(-1)!.target).toMatchObject({ width: 960, height: 540 });
@@ -79,7 +87,7 @@ describe('quadro do Ultra', () => {
   });
 
   it('só toma a tela depois de se aprontar', async () => {
-    const frame = new UltraFrame(fakeStage().stage);
+    const frame = new UltraFrame(fakeStage().stage, new WaterPasses());
     expect(frame.waiting).toBe(true);
     await frame.prepare();
     expect(frame.waiting).toBe(false);
@@ -87,23 +95,24 @@ describe('quadro do Ultra', () => {
   });
 
   it('solta os alvos e devolve sombras e materiais ao ser desfeito', () => {
+    const water = new WaterPasses();
     const { stage, calls } = fakeStage();
     const { shadow } = stage.lighting.sun;
     const radius = shadow.radius;
     const material = createSurfaceMaterial();
     const plain = material.customProgramCacheKey();
-    const frame = new UltraFrame(stage);
+    const frame = new UltraFrame(stage, water);
     expect(material.customProgramCacheKey()).not.toBe(plain);
     expect(shadow.radius).toBeGreaterThan(radius);
     expect(shadow.map!.texture.format).toBe(RedFormat);
     frame.render();
     const targets = new Set(calls.flatMap(({ target }) => (target ? [target] : [])));
-    expect(targets.size).toBe(4);
+    expect(targets.size).toBe(8);
     const gone = vi.fn();
     for (const target of targets) target.addEventListener('dispose', gone);
     const { version } = material;
     frame.dispose();
-    expect(gone).toHaveBeenCalledTimes(4);
+    expect(gone).toHaveBeenCalledTimes(8);
     expect(shadow.radius).toBe(radius);
     expect(material.customProgramCacheKey()).toBe(plain);
     expect(material.version).toBe(version + 1);
@@ -136,6 +145,8 @@ describe('materiais do Ultra', () => {
     const lamps = { surfaceLamps: { value: [] }, surfaceLampZones: { value: [] } };
     expect(compiled(createSurfaceMaterial()).fragmentShader).toContain('ultraSkyAt(away');
     expect(compiled(createSurfaceMaterial()).fragmentShader).not.toContain('ultraZone');
+    // O casco não tem peça que acenda: usar a variável delas não compila.
+    expect(compiled(createSurfaceMaterial()).fragmentShader).not.toContain('vPartLit');
     expect(compiled(createSurfaceMaterial({ lamps } as never)).fragmentShader).toContain('ultraZone');
   });
 
@@ -144,6 +155,18 @@ describe('materiais do Ultra', () => {
     expect(fragmentShader).toContain('vogelDiskSample( i, 16, 0.0 )');
     expect(fragmentShader).not.toContain('ultraSky');
     expect(uniforms).not.toHaveProperty('ultraSky');
+  });
+
+  it('no mar, alarga o caminho do astro, e só o centro dele ganha halo', () => {
+    const { fragmentShader } = compiled(createWaterMaterial({}));
+    expect(fragmentShader).toContain('float glint = core + 0.3 * path;');
+    expect(fragmentShader).toContain('step(0.7, core)');
+  });
+
+  it('o tom da correção de cor não muda a claridade', () => {
+    const out = tintOf(new Color(3, 1, 0.2), 0.05, new Color());
+    expect(0.299 * out.r + 0.587 * out.g + 0.114 * out.b).toBeCloseTo(1, 6);
+    expect(out.r).toBeGreaterThan(out.b);
   });
 
   it('acusa se o Three.js mudar o filtro das sombras', () => {
@@ -162,7 +185,7 @@ describe('troca de perfil', () => {
       return made.at(-1)!;
     };
     const ultra = new UltraSwitch(host as never, (() => load().then(() => create)) as never, failed);
-    return { host, failed, control: new QualityControl('high', (settings) => (ultra.on = settings.ultra)) };
+    return { host, failed, ultra, control: new QualityControl('high', (settings) => (ultra.on = settings.ultra)) };
   };
   const settle = () => new Promise((done) => setTimeout(done));
 
@@ -176,6 +199,19 @@ describe('troca de perfil', () => {
     expect(host.output).toBe(made[0]);
     for (let i = 0; i < 20 * 20; i++) control.frame(1 / 20);
     expect(control.label).toBe(QUALITY.ultra.label);
+  });
+
+  it('leva a escolha do desfoque a cada quadro que nasce, e ele começa desligado', async () => {
+    const { host, control, ultra } = setup();
+    control.select('ultra');
+    await settle();
+    expect(host.output).toMatchObject({ blur: false });
+    ultra.blur = true;
+    expect(host.output).toMatchObject({ blur: true });
+    control.select('high');
+    control.select('ultra');
+    await settle();
+    expect(host.output).toMatchObject({ blur: true });
   });
 
   it('dez trocas não deixam nenhum quadro para trás', async () => {

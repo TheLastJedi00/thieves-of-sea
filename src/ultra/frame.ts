@@ -1,30 +1,21 @@
-import { DepthTexture, HalfFloatType, NoBlending, RedFormat, ShaderMaterial, SRGBColorSpace, UnsignedIntType, LessEqualCompare, LinearFilter, Vector2, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { DepthTexture, HalfFloatType, RedFormat, SRGBColorSpace, UnsignedIntType, LessEqualCompare, LinearFilter, Vector2, WebGLRenderTarget, type Color, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import { enrichMaterials } from '../lighting/atmosphere-material';
 import type { Lighting } from '../lighting/lighting';
-import type { FrameOutput } from '../viewer/stage';
+import { MIRROR_LAYER, type WaterPasses } from '../ocean/water-passes';
+import type { FrameOutput, LitRoom } from '../viewer/stage';
+import { Bloom } from './bloom';
 import { createEnrichment } from './enrich';
-import { FULLSCREEN_VERTEX, fullscreen } from './fullscreen';
+import { Finish } from './finish';
 import { Occlusion } from './occlusion';
+import { DeepRays } from './rays';
 import { SkyCube } from './sky-cube';
 
 const SAMPLES = 4;
 /** Raio da penumbra das sombras, em texels do mapa. */
 const PENUMBRA = 3.5;
-/** Quanto a oclusão de tela escurece, no máximo: a dos vértices já faz a parte maior. */
-const OCCLUSION = 0.6;
-
-const FRAGMENT = /* glsl */ `
-varying vec2 vUv;
-uniform sampler2D scene;
-uniform sampler2D occlusion;
-void main() {
-  vec3 color = sRGBTransferEOTF(texture2D(scene, vUv)).rgb;
-  // O que emite luz não escurece: a oclusão vale menos quanto mais clara a cor.
-  float shade = mix(1.0, texture2D(occlusion, vUv).r, ${OCCLUSION});
-  gl_FragColor = vec4(color * mix(shade, 1.0, smoothstep(0.7, 1.4, max(color.r, max(color.g, color.b)))), 1.0);
-  #include <colorspace_fragment>
-}
-`;
+/** O que se espelha na água, além do navio do jogador, e de quantos em quantos quadros se procura o que chegou. */
+const REFLECTED = new Set(['terrain', 'pieces', 'outposts', 'flora', 'crew', 'hull', 'sails', 'moving', 'mid', 'far']);
+const REFLECT_EVERY = 30;
 
 /** O que o quadro do Ultra usa do palco. */
 export interface UltraStage {
@@ -37,22 +28,25 @@ export interface UltraStage {
 /**
  * Quadro do Ultra: a cena num alvo de meia precisão com MSAA e um passe final. O alvo guarda a cor já com a curva e a
  * codificação da tela, como nos outros níveis, para transparências, brilhos somados e bordas se misturarem igual. O que
- * se soma além de 1, como os raios de sol, continua lá, e só a tela o corta.
+ * se soma além de 1 continua lá, e só a tela o corta. No alfa vai o que emite luz e o que é céu limpo (`OPEN_SKY`).
  */
 export class UltraFrame implements FrameOutput {
   /** Enquanto os shaders se compilam, a imagem anterior fica na tela. */
   waiting = true;
+  room: LitRoom | null = null;
   private readonly depths = new DepthTexture(1, 1, UnsignedIntType);
   private readonly target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, colorSpace: SRGBColorSpace, samples: SAMPLES, depthTexture: this.depths });
   private readonly sky = new SkyCube();
   private readonly occlusion = new Occlusion(this.depths);
-  private readonly finish = fullscreen(
-    new ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader: FRAGMENT, uniforms: { scene: { value: this.target.texture }, occlusion: { value: this.occlusion.texture } }, depthTest: false, depthWrite: false, toneMapped: false, blending: NoBlending }),
-  );
+  private readonly bloom = new Bloom(this.target.texture);
+  private readonly rays: DeepRays;
+  private readonly finish: Finish;
   private readonly size = new Vector2();
   private readonly penumbra: number;
+  private frames = 0;
+  private readonly reflected = new Set<Object3D>();
 
-  constructor(private readonly stage: UltraStage) {
+  constructor(private readonly stage: UltraStage, private readonly water: Pick<WaterPasses, 'deep' | 'mirror'>) {
     // É como o Three.js sabe que um alvo recebe a imagem final, com exposição e codificação de tela, e não luz linear.
     (this.target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
     const { shadow } = stage.lighting.sun;
@@ -60,12 +54,20 @@ export class UltraFrame implements FrameOutput {
     shadow.radius = PENUMBRA;
     this.leanShadows();
     enrichMaterials(createEnrichment(this.sky.texture));
+    const { rays } = stage.lighting;
+    this.rays = new DeepRays(this.target.texture, rays);
+    this.finish = new Finish({ scene: this.target.texture, occlusion: this.occlusion.texture, bloom: this.bloom.textures, rays: this.rays.texture, depths: this.depths }, rays.material.uniforms.color as { value: Color });
+    water.deep = true;
+  }
+
+  set blur(on: boolean) {
+    this.finish.blur = on;
   }
 
   /** Memória dos alvos: cor de 8 bytes e profundidade de 4 em cada amostra, mais a imagem já resolvida, com a profundidade. */
   get bytes(): number {
     const { width, height } = this.target;
-    return width * height * (SAMPLES * 12 + 12) + this.sky.bytes + this.occlusion.bytes;
+    return width * height * (SAMPLES * 12 + 12) + this.water.mirror.width * this.water.mirror.height * 12 + this.sky.bytes + this.occlusion.bytes + this.bloom.bytes + this.rays.bytes;
   }
 
   /** Compila tudo para o alvo e para os renders auxiliares da água, e só então toma a tela. */
@@ -91,10 +93,14 @@ export class UltraFrame implements FrameOutput {
     renderer.getDrawingBufferSize(this.size);
     const { x: width, y: height } = this.size;
     this.target.setSize(width, height);
+    if (this.frames++ % REFLECT_EVERY === 0) this.reflect();
     this.sky.draw(renderer, this.skies());
     this.inTarget(() => renderer.render(scene, camera));
     this.occlusion.render(renderer, camera, width, height);
-    renderer.render(this.finish, camera);
+    this.bloom.render(renderer, camera, width, height);
+    const shining = this.rays.render(renderer, camera, width, height);
+    this.finish.prepare(camera, this.room, shining, renderer.toneMappingExposure);
+    renderer.render(this.finish.mesh, camera);
   }
 
   dispose(): void {
@@ -104,8 +110,25 @@ export class UltraFrame implements FrameOutput {
     this.depths.dispose();
     this.sky.dispose();
     this.occlusion.dispose();
-    this.finish.geometry.dispose();
-    this.finish.material.dispose();
+    this.bloom.dispose();
+    this.rays.dispose();
+    this.finish.dispose();
+    this.water.deep = false;
+    for (const part of this.reflected) part.layers.disable(MIRROR_LAYER);
+  }
+
+  /** Põe no espelho da água a costa, as construções e os navios dos outros, que vão e vêm com a distância. */
+  private reflect(): void {
+    for (const part of this.reflected) if (!part.parent) this.reflected.delete(part);
+    for (const root of this.stage.scene.children) {
+      root.traverse((object) => {
+        if (REFLECTED.has(object.name)) object.traverse((part) => {
+          if (part.layers.isEnabled(MIRROR_LAYER)) return;
+          part.layers.enable(MIRROR_LAYER);
+          this.reflected.add(part);
+        });
+      });
+    }
   }
 
   private skies() {

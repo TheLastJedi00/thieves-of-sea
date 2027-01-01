@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, type ShaderMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, NoBlending, ShaderMaterial, type IUniform } from 'three';
 
 export const FULLSCREEN_VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -14,3 +14,7 @@ export function fullscreen<M extends ShaderMaterial>(material: M): Mesh<BufferGe
   mesh.frustumCulled = false;
   return mesh;
 }
+
+/** Um passe de tela inteira: escreve a cor como ela sai do shader. */
+export const pass = (fragmentShader: string, uniforms: Record<string, IUniform>): Mesh<BufferGeometry, ShaderMaterial> =>
+  fullscreen(new ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: NoBlending }));
