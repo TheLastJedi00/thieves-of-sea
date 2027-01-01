@@ -5,6 +5,9 @@ import { startVoyage } from '../controls/voyage';
 import { atRest } from '../controls/work';
 import { EMPTY_STOVE } from '../items/galley';
 import { STOCK_KINDS } from '../items/items';
+import type { Cargo } from '../cargo/cargo';
+import { intact } from '../damage/damage';
+import { shipModel } from '../ships/ship-model';
 import { createVitals, healthAt, hurt } from '../player/vitals';
 import { changeDrift, changeSpeed, changeTurn, courseAt } from '../sea/ship-motion';
 import { SHIPS } from '../ships';
@@ -13,7 +16,7 @@ import { harborOf } from '../world/places';
 import type { Json } from './codec';
 import {
   CODE_ALPHABET, CREW_SIZE, IDLE_HANDS, isHeld, isTimely, keyOf, LEASE_TIME, mapNodes, MAX_PLAYERS, messageBytes, reportVitals, restoreVitals, ROOT, seaTime, serverMs, settled, SHOT_RING, shotId,
-  type NodeRef, type ShotReport,
+  type DamageReport, type NodeRef, type ShotReport,
 } from './schema';
 import { toJson, toTree, splitPath } from './tree';
 
@@ -32,6 +35,17 @@ const shot: ShotReport = { seq: 21, t: NOW, position: { x: 1000.12, y: 4.51, z: 
 const berth = { crew: 'abcdefghijkl', ship: 'galleon', seats: [0, 1, 2, 3], harbor: 'porto-do-meio', reservedAt: SERVER } as const;
 const member = { nickname: 'Zé da Proa', place: 0, joinedAt: SERVER };
 
+const sound = intact({ masts: 3 }, NOW);
+const wounded: DamageReport = {
+  damage: {
+    life: 2, holes: [{ slot: 3, source: 'ball', mend: atRest(0) }, { slot: 11, source: 'black', mend: { value: 0.25, rate: 0.166667, since: NOW } }], patched: [0, 7], water: { amount: 12.345, since: NOW },
+    masts: [sound.masts[0], { ...sound.masts[0], hits: 1, yard: true }, { hits: 3, fell: { at: NOW - 9, side: -1 }, planks: 1, raisedAt: null, yard: false, mend: { value: 0.5, rate: 0, since: NOW } }],
+    helm: { broken: true, mend: atRest(0) }, truceUntil: NOW + 60, recent: ['3-18:iqo9xs', 'ram:0-2:9gq1c'],
+  },
+  tally: { 0: { buckets: 12.5, planks: 3 }, 11: { buckets: -1, planks: 0 } },
+};
+const volume = (at: Cargo['at']): Cargo => ({ id: 'x', kind: 'chest', at });
+
 const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: readonly unknown[]])[] = [
   ['vagas', ROOT.slots, [{}, { aB3dE9: { version: 1, createdAt: SERVER, ships: { 0: berth, 1: berth } }, zzzzzz: { version: 2, createdAt: SERVER, ships: { 3: berth } } }]],
   ['código', ROOT.code('ABC234'), ['abcdefghijkl']],
@@ -45,12 +59,18 @@ const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: read
   ['navio', m.ship(0), [{ ship: 'brigantine', crew: 'abcdefghijkl', harbor: 'porto-do-meio' }]],
   ['saída', m.leftAt(0), [SERVER]],
   ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
-  ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }]],
+  ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }, { work: null, dropAnchor: false, buckets: -0.125 }]],
   ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }]],
   ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
   ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],
   ['concessão', m.lease(0), [{ seat: 0, at: SERVER }]],
   ['rota', m.voyage(0), [voyage, { ...voyage, aground, seat: seating }, { ...voyage, aground: { ...aground, tide: 630_720_002 } }]],
+  ['rota com contatos', m.voyage(2), [{ ...voyage, touches: [
+    { other: '0', tick: 5, near: true, off: false, push: null, over: null, guess: null, shock: { t: NOW, point: { x: 2, y: 0.5, z: -7.25 }, normal: { x: 1, y: 0, z: 0 }, speed: 3.5 } },
+    { other: '3', tick: 6, near: false, off: true, push: null, over: null, guess: null, shock: null },
+  ] }]],
+  ['dano', m.damage(0), [{ damage: sound, tally: {} }, { damage: intact({ masts: 1 }, NOW, 1, NOW + 60), tally: {} }, wounded]],
+  ['volume', m.cargo('x'), [volume({ in: 'hands', player: '0' }), volume({ in: 'ship', ship: 'ship-0', spot: 0 }), volume({ in: 'ground', frame: 'world', x: 1, y: -2.5, z: 3, since: NOW }), volume({ in: 'ground', frame: 'ship-3', x: 1, y: 2.5, z: 3, since: NOW }), volume({ in: 'water', x: 1, z: 2, depth: 0, since: NOW })]],
   ['vela', m.sail(0, 0), [atRest(0), { value: 0.25, rate: -0.111111, since: NOW }]],
   ['verga', m.yard(0, 2), [{ ...atRest(0), ideal: 0 }, { value: -0.5, rate: 0.2, since: NOW, ideal: 0.333333 }]],
   ['timão', m.helm(0), [{ value: -1, rate: 0.416667, since: NOW }]],
@@ -128,12 +148,34 @@ describe('esquema', () => {
   });
 
   it('a geração, a aparência e a roupa das próximas specs não atrapalham a leitura', () => {
-    expect(m.voyage(0).read({ ...(m.voyage(0).write(voyage) as object), g: 2, k: { t: 1 } })).not.toBeNull();
+    expect(m.voyage(0).read({ ...(m.voyage(0).write(voyage) as object), g: 2 })).not.toBeNull();
     expect(m.ship(0).read({ k: 'sloop', t: 'abcdefghijkl', p: 'x', livery: [1, 2] })).not.toBeNull();
-    expect([m.damage(0), m.cargo('a'), m.quests(1), m.livery(2), m.outfit('u')]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1', 'm/aB3dE9/b/2/livery', 'm/aB3dE9/u/u/outfit']);
+    expect([m.damage(0).path, m.cargo('a').path, m.quests(1), m.livery(2), m.outfit('u')]).toEqual(['m/aB3dE9/d/0', 'm/aB3dE9/g/a', 'm/aB3dE9/k/1', 'm/aB3dE9/b/2/livery', 'm/aB3dE9/u/u/outfit']);
     expect(m.find('papagaio-rei.gruta.1')).toBe('m/aB3dE9/x/papagaio-rei_gruta_1');
     const finds = ISLANDS.flatMap((island) => (island.finds ?? []).map((find) => `${island.id}.${find.id}`));
     expect(new Set(finds.map(keyOf)).size).toBe(finds.length);
+  });
+
+  it('o dano guarda todos os furos e mastros de qualquer navio, e a carga, todos os lugares', () => {
+    for (const config of SHIPS) {
+      const { layout } = shipModel(config);
+      const damage = { ...intact({ masts: config.masts.length }, NOW), holes: layout.holeSlots.map((_, slot) => ({ slot, source: 'bomb' as const, mend: atRest(0) })) };
+      expect(trip(m.damage(0), { damage, tally: {} })!.damage, config.id).toEqual(damage);
+      const spot = layout.cargoSpots.length - 1;
+      expect(trip(m.cargo('x'), volume({ in: 'ship', ship: 'ship-1', spot }))!.at).toMatchObject({ spot });
+    }
+  });
+
+  it('um volume estranho não esconde os outros, e cada um leva a própria chave', () => {
+    const { read } = m.cargoes;
+    const good = m.cargo('a').write(volume({ in: 'hands', player: '3' }));
+    expect(read(null)).toEqual([]);
+    expect(read({ a: good, b: 7, c: { k: 'chest' }, d: { k: 'chest', h: 1, s: [0, 1] }, 'aB3dE9:p1:2': good }).map(({ id }) => id)).toEqual(['a', 'aB3dE9:p1:2']);
+  });
+
+  it('o estado de um navio de antes desta versão, sem os nós novos, é o de um navio inteiro', () => {
+    expect([m.damage(0).read(null), m.cargoes.read(null), m.hands(0).read({ n: 3 })?.buckets]).toEqual([null, [], 3]);
+    expect(m.voyage(0).read(m.voyage(0).write(voyage))).not.toHaveProperty('touches');
   });
 
   it('cada nó tem o próprio caminho', () => {

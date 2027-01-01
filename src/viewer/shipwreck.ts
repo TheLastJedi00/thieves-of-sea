@@ -6,7 +6,7 @@ import { inTruce } from '../damage/truce';
 import type { Item } from '../items/items';
 import { abandon, type Sea } from '../player/abandon';
 import type { ShipPlace } from '../sea/ship-motion';
-import { hullOf } from './flooding';
+import { hullOf } from '../ships/damage-model';
 import type { Freight } from './freight';
 import type { Seafarer } from './seafarer';
 import type { SoloBench } from './solo-bench';

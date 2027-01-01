@@ -33,7 +33,7 @@ const configOf = (id: ShipId): ShipConfig => SHIPS.find((config) => config.id ==
 export function strangerAt(slot: ShipSlot, ship: ShipId, place: ShipPlace, t: number): ShipState {
   const config = configOf(ship);
   const { manned, ...state } = freshState(config, shipModel(config).layout, place, t);
-  return { slot, ship, own: false, ...state, posts: manned, lease: null };
+  return { slot, ship, own: false, ...state, posts: manned, damage: null, lease: null };
 }
 
 /** O que alguém faz: um posto, mãos numa corda ou uma volta pelo convés. */

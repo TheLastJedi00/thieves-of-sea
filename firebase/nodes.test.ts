@@ -7,6 +7,10 @@ import { IDLE_CANNON } from '../src/combat/cannon';
 import { nextDawn } from '../src/atmosphere/day';
 import { SHIPS } from '../src/ships';
 import { fullStock } from '../src/items/items';
+import { intact, type ShipDamage } from '../src/damage/damage';
+import { atRest } from '../src/controls/work';
+import { HARBORS } from '../src/world/harbors';
+import type { Cargo } from '../src/cargo/cargo';
 import { SERVER_TIME, type Changes } from '../src/net/transport';
 import { RulesBench } from './bench';
 
@@ -83,8 +87,8 @@ describe('só a API escreve', () => {
     for (const it of changes) await denied('ana', it);
   });
 
-  it('o que é da 018 e da 019 continua fechado', async () => {
-    for (const path of [m.damage(OWN), m.cargo('c1'), m.find('ilha.gruta.1'), m.quests(OWN)]) await denied('ana', { [path]: 1 });
+  it('o que é da 019 continua fechado', async () => {
+    for (const path of [m.find('ilha.gruta.1'), m.quests(OWN)]) await denied('ana', { [path]: 1 });
   });
 });
 
@@ -96,8 +100,8 @@ describe('o que cada um diz de si', () => {
   const cases: [string, (j: number) => NodeRef<any>, readonly unknown[], readonly Json[]][] = [
     ['posição', (j) => m.position(j, now), [{ t, ship: null, posture: 'swim', x: 5000, y: -3, z: -6000, yaw: 1, pitch: 0.2, vx: 1, vy: 0, vz: -2 }], ['A'.repeat(23), 'A'.repeat(25), `${'A'.repeat(23)}*`, 7, { a: 1 }]],
     ['lugar', (j) => m.whereabouts(j), [0, 3, 'A1', 'T20', 'J10'], [4, -1, 1.5, 'U1', 'A0', 'A21', 'a1', true]],
-    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }],
-      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { a: 'sim' }, { n: -1 }, { a: true, z: 1 }, 'w']],
+    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: null, dropAnchor: false, buckets: -2.375 }],
+      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
     ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }], [['plank', 1], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
     ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
       [{ h: [101, 0, t], b: [9, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [9, 0, t], x: 1 }]],
@@ -239,11 +243,166 @@ describe('responsável', () => {
     const raw = write(voyage) as Record<string, Json>;
     await allowed('ana', { [path]: raw });
     await allowed('ana', { [path]: write({ ...voyage, aground: { ...voyage.aground, tide: 12 } }) });
-    await denied('ana', { [path]: { ...raw, k: 1 } });
+    const hit = { t, point: { x: 1, y: 2, z: 3 }, normal: { x: 1, y: 0, z: 0 }, speed: 3 };
+    const touch = { other: '1', tick: 7, near: true, off: false, push: null, over: null, guess: null };
+    await allowed('ana', { [path]: write({ ...voyage, touches: [{ ...touch, shock: hit }] }) });
+    await allowed('ana', { [path]: write({ ...voyage, touches: [{ ...touch, shock: null }, { ...touch, other: '2', shock: hit }] }) });
+    const bad: readonly Json[] = [1, { 1: [7, 3] }, { 1: [7] }, { 1: [7, 1, [t, 1, 2, 3, 1, 0]] }, { x: [7, 1] }, { 1: [7, 1, [t, 1, 2, 3, 2, 0, 3]] }];
+    for (const k of bad) await denied('ana', { [path]: { ...raw, k } });
     await denied('ana', { [path]: { ...raw, a: { t } } });
     await denied('ana', { [path]: { ...raw, p: 0.5 } });
     await denied('ana', { [path]: { ...raw, s: [t, [0, 0], [2, 0]] } });
     await denied('ana', { [path]: { ...raw, c: [...(raw.c as Json[]), 1] } });
+  });
+});
+
+describe('dano', () => {
+  const { path, write } = m.damage(OWN);
+  const wounded = (t: number, over: Partial<ShipDamage> = {}): ShipDamage => ({
+    ...intact({ masts: 1 }, t), holes: [{ slot: 2, source: 'ball', mend: atRest(0) }, { slot: 5, source: 'black', mend: { value: 0.2, rate: 0.25, since: t } }], patched: [1],
+    water: { amount: 12.5, since: t }, masts: [{ hits: 2, fell: { at: t, side: -1 }, planks: 1, raisedAt: null, yard: true, mend: { value: 0.1, rate: 0, since: t } }],
+    helm: { broken: true, mend: atRest(0) }, recent: ['0-3:iqo9xs', 'ram:0-1:9gq1c'], ...over,
+  });
+  const report = (damage: ShipDamage): Json => write({ damage, tally: { 0: { buckets: 3.5, planks: 1 }, 11: { buckets: -1, planks: 0 } } });
+
+  it('só o responsável, no prazo, no próprio navio, e sem apagar', async () => {
+    const t = now();
+    const value = { [path]: report(wounded(t)) };
+    await allowed('ana', value);
+    await denied('bia', value);
+    await denied('caio', value);
+    await denied('eva', value);
+    await denied('ana', { [m.damage(FOE).path]: report(wounded(t)) });
+    await denied('ana', { [path]: null });
+    await put(set(m.lease(OWN), { seat: 0, at: Date.now() - LEASE_TIME - 10 }));
+    await denied('ana', value);
+  });
+
+  it('só no formato', async () => {
+    const t = now();
+    const raw = report(wounded(t)) as Record<string, Json>;
+    await allowed('ana', { [path]: raw });
+    await allowed('ana', { [path]: report(intact({ masts: 3 }, t)) });
+    const bad: Record<string, Json>[] = [
+      { z: 1 }, { w: [1] }, { w: [-1, t] }, { w: [201, t] }, { m: null }, { m: [0, 0, 0, 0] }, { m: [{ x: 1 }] }, { m: [1] }, { m: [{ f: [t, 0] }] }, { m: [{ h: 10 }] }, { h: [[20, 0]] }, { h: [[1, 6]] }, { h: [[1]] }, { h: [[1, 0, [1.1, 0, t]]] },
+      { h: { 20: [1, 0] } }, { p: [20] }, { p: [0.5] }, { t: 1 }, { u: 'x' }, { e: ['com espaço'] }, { e: [1] }, { e: { 32: 'a' } }, { k: { 12: [0, 0] } }, { k: { 0: [0] } }, { k: { 0: [0, -1] } }, { k: { 0: [0, 0.5] } }, { v: -1 }, { v: 0.5 }, { h: 1 }, { p: 'x' }, { e: 1 }, { k: 1 }, { m: 1 },
+    ];
+    for (const change of bad) await denied('ana', { [path]: { ...raw, ...change } }, JSON.stringify(change));
+  });
+
+  it('a vida nova e o salto da rota: só juntos, num porto, parado e 30 s depois do último golpe', async () => {
+    const t = now();
+    const [harbor, other] = HARBORS;
+    const route = m.voyage(OWN).path;
+    const at = (place: object, course: object = {}) => ({ [route]: voyageAt(place, t, course) });
+    const fresh = (life: number) => ({ [path]: report(intact({ masts: 1 }, t, life, t + 60)) });
+    const sunk = (since: number, life = 0) => put({ [path]: report(wounded(since, { life })) });
+    await denied('ana', at(harbor.place), 'salto sem vida nova');
+    await denied('ana', { ...at(harbor.place), ...fresh(1) }, 'sem dano antes');
+    await sunk(t - 20);
+    await denied('ana', { ...at(harbor.place), ...fresh(1) }, 'cedo demais');
+    await sunk(t - 31);
+    await denied('ana', fresh(1), 'vida nova sem a rota');
+    await denied('ana', at(harbor.place), 'rota sem vida nova');
+    await denied('ana', { ...at({ x: harbor.place.x + 10, z: harbor.place.z }), ...fresh(1) }, 'fora do porto');
+    await denied('ana', { ...at({ x: harbor.place.x, z: other.place.z }), ...fresh(1) }, 'entre dois portos');
+    await denied('ana', { ...at(harbor.place, { speed: 1 }), ...fresh(1) }, 'andando');
+    await denied('ana', { ...at(harbor.place), ...fresh(2) }, 'duas vidas');
+    await denied('bia', { ...at(harbor.place), ...fresh(1) }, 'não é a responsável');
+    await allowed('ana', { ...at(other.place), ...fresh(1) });
+    await denied('ana', fresh(0), 'vida antiga');
+    for (const { place } of HARBORS) {
+      await sunk(t - 31, 1);
+      await put({ [route]: voyageAt({}, t - 10) });
+      await allowed('ana', { ...at(place), ...fresh(2) });
+    }
+  });
+
+  it('o estoque inteiro e as carnes só se trocam com a vida nova, pelo responsável', async () => {
+    const t = now();
+    const full = fullStock(SHIPS.find(({ id }) => id === 'sloop')!.stores).fresh;
+    const stock = Object.fromEntries(LIMITS.itemKinds.map((kind) => [m.stock(OWN, kind).path, full[kind]]));
+    const meats = { [m.cooked(OWN).path]: null, [m.stove(OWN).path]: null };
+    const back = { [m.voyage(OWN).path]: voyageAt(HARBORS[0].place, t), [path]: report(intact({ masts: 1 }, t, 1, t + 60)) };
+    await put(Object.fromEntries(LIMITS.itemKinds.map((kind) => [m.stock(OWN, kind).path, 0])), set(m.cooked(OWN), [{ kind: 'pork', cooked: 1 }, { kind: 'pork', cooked: 2 }, { kind: 'fish', cooked: 2 }]), { [path]: report(wounded(t - 31)) });
+    await denied('ana', stock);
+    await denied('ana', meats);
+    await denied('ana', { ...back, ...stock, [m.stock(OWN, 'ball').path]: full.ball + 2 });
+    await denied('bia', { ...back, ...stock });
+    await allowed('ana', { ...back, ...stock, ...meats });
+  });
+});
+
+describe('carga', () => {
+  const node = m.cargo('aB3dE9:gruta:1');
+  const t = now();
+  const at = (place: Cargo['at']): Changes => ({ [node.path]: node.write({ id: '', kind: 'chest', at: place }) });
+  const hands = (player: number) => at({ in: 'hands', player: String(player) });
+  const spot = (slot: number, index = 0) => at({ in: 'ship', ship: `ship-${slot}`, spot: index });
+  const ground = (since = t, frame = 'world') => at({ in: 'ground', frame, x: 1, y: 2, z: 3, since });
+  const water = (since = t, depth = 0) => at({ in: 'water', x: 1, z: 3, depth, since });
+  const online = { [m.presence(0, 'x').path]: 1, [m.presence(1, 'x').path]: 1, [m.presence(2, 'x').path]: 1 };
+
+  it('pôr no mapa é só da API', async () => {
+    await denied('ana', hands(0));
+    await denied('ana', spot(0));
+  });
+
+  it('qualquer um pega o que está solto ou guardado, também no navio inimigo, só para as próprias mãos', async () => {
+    for (const from of [spot(0), spot(1), ground(), water()]) {
+      await put(online, from);
+      await denied('eva', hands(0));
+      await denied('caio', hands(0));
+      await allowed('caio', hands(2));
+    }
+  });
+
+  it('o que se leva, só quem leva larga, onde for; o de quem caiu da rede, qualquer um', async () => {
+    for (const to of [spot(0), spot(1, 15), ground(), water()]) {
+      await put(online, hands(0));
+      await denied('caio', to);
+      await denied('caio', hands(2));
+      await denied('ana', { [node.path]: null });
+      await allowed('ana', to);
+    }
+    await put(hands(0), { [m.presence(0, 'x').path]: null });
+    await denied('caio', hands(2));
+    await allowed('caio', ground());
+  });
+
+  it('o navio que afunda solta a carga, pelo responsável; a do chão sobe por qualquer um', async () => {
+    for (const from of [spot(0), ground(t, 'ship-0')]) {
+      await put(from);
+      if (from[node.path] === spot(0)[node.path]) await denied('bia', water());
+      await allowed('ana', water());
+    }
+    await put(spot(0));
+    await denied('bia', water());
+    await denied('caio', water());
+    await denied('ana', spot(1));
+    await allowed('bia', spot(0, 3));
+    await put(ground());
+    await allowed('caio', water(t, 5));
+  });
+
+  it('some só depois do prazo', async () => {
+    const old = now();
+    for (const [alive, gone] of [[water(old - 590), water(old - 601)], [water(old - 605, 20), water(old - 625, 20)], [ground(old - 1790), ground(old - 1801)]]) {
+      await put(alive);
+      await denied('caio', { [node.path]: null });
+      await put(gone);
+      await allowed('caio', { [node.path]: null });
+    }
+    await put(spot(0));
+    await denied('ana', { [node.path]: null });
+  });
+
+  it('só no formato, e sempre o mesmo tipo', async () => {
+    await put(online, hands(0));
+    const bad: Json[] = [{ k: 'chest' }, { k: 'ouro', s: [0, 1] }, { s: [0, 1] }, { k: 'chest', s: [4, 1] }, { k: 'chest', s: [0, 16] }, { k: 'chest', s: [0, 1], w: [1, 2, 0, t] }, { k: 'chest', w: [1, 2, 0] }, { k: 'chest', g: [5, 1, 2, 3, t] }, { k: 'chest', s: [0, 1], z: 1 }, 7];
+    await rejects('ana', node.path, bad);
+    await put({ [`m/${MAP}/g/com espaço`]: spot(0)[node.path] });
+    await denied('ana', { [`m/${MAP}/g/com espaço`]: hands(0)[node.path] });
   });
 });
 

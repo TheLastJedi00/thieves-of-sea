@@ -9,7 +9,7 @@ import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
 import type { ShipSlot } from '../net/position';
 import { MAP_HALF } from '../world/map';
-import { hullOf } from './flooding';
+import { hullOf } from '../ships/damage-model';
 import { SoloDamage } from './solo-damage';
 import { createVessel, freshState, type Vessel } from './vessel';
 

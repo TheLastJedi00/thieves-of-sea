@@ -17,7 +17,8 @@ import type { Slam, SlamShip } from '../sea/slam';
 import type { ShipPlace } from '../sea/ship-motion';
 import { borderAt } from '../world/border';
 import type { Blast } from './battle';
-import { hullOf, type DamageSource } from './flooding';
+import { hullOf } from '../ships/damage-model';
+import type { DamageSource } from './flooding';
 import type { Vessel } from './vessel';
 
 /** A quem os consertos deste jogador pedem. Sozinho, é `SoloDamage`; em rede, a sessão (spec 018, fase 8). */

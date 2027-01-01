@@ -16,7 +16,7 @@ import type { Seafarer } from './seafarer';
 import type { Station } from '../player/targeting';
 import type { BilgeGauge } from './bilge-gauge';
 import type { Deckhand } from './deckhand';
-import { floorOf, hullOf } from './flooding';
+import { floorOf, hullOf } from '../ships/damage-model';
 import type { DamageDesk } from './solo-damage';
 import type { Vessel } from './vessel';
 

@@ -4,6 +4,7 @@ import type { Seabed } from '../controls/grounding';
 import { createControls, moor, type ShipControls } from '../controls/ship-controls';
 import { startVoyage, type Voyage } from '../controls/voyage';
 import type { Work } from '../controls/work';
+import { floodOf, type Flood } from '../damage/flood';
 import type { Gear } from '../items/crew';
 import { EMPTY_STOVE } from '../items/galley';
 import { fullStock, STOCK_KINDS, type Ammo, type StockKind } from '../items/items';
@@ -18,7 +19,7 @@ import { Rigging } from './crew-hands';
 import { hears, type Range } from './interest';
 import type { ShipSlot } from './position';
 import { CourseView } from './route';
-import { type MapNodes, type NodeRef, type Post, type ShipInfo } from './schema';
+import { shipFrameId, type DamageReport, type MapNodes, type NodeRef, type Post, type ShipInfo } from './schema';
 import type { ShipState } from './session';
 import type { ShipModel } from './ship-model';
 import { isLaidUp, layUp } from './vacancy';
@@ -52,6 +53,8 @@ export class ShipLink {
   private readonly yards: readonly Topic<ShipControls['yards'][number]>[];
   private readonly helm: Topic<Work>;
   private readonly anchor: Topic<Work>;
+  /** O dano e as contas da tripulação com ele. */
+  readonly damage: Topic<DamageReport>;
   private readonly lamps: readonly Topic<boolean>[];
   private readonly charges: readonly Topic<Pick<Cannon, 'load' | 'fuseAt' | 'firedAt'>>[];
   private readonly aims: readonly Topic<Pick<Cannon, 'yaw' | 'pitch'>>[];
@@ -67,6 +70,7 @@ export class ShipLink {
   private readonly heard: Partial<Record<Range, boolean>> = {};
   private known: { readonly version: number; readonly controls: ShipControls; readonly gear: Gear; readonly chart: Chart; readonly posts: ShipState['posts'] } | null = null;
   private route = new CourseView();
+  private flood: Flood | null = null;
   readonly rigging = new Rigging();
   /** Desde quando está sem ninguém, a ponto de sumir, ou `null`; e se já sumiu. */
   vanishedAt: number | null = null;
@@ -92,7 +96,7 @@ export class ShipLink {
       voyage: startVoyage(place, 0),
       controls: moor(createControls(model, model.lamps), moorDepth(place)),
       gear: { stock: fullStock(model.stores), stove: EMPTY_STOVE, cannons: Array.from({ length: model.guns }, () => IDLE_CANNON) },
-      chart: EMPTY_CHART, posts: {}, lease: null,
+      chart: EMPTY_CHART, posts: {}, damage: null, lease: null,
     };
     this.shown = this.start;
     const topic = <T>(ref: NodeRef<T>, options?: TopicOptions<T>): Topic<T> => new Topic(wire, ref, options);
@@ -103,6 +107,7 @@ export class ShipLink {
     this.yards = each(model.masts.length, (i) => topic<ShipControls['yards'][number]>(nodes.yard(slot, i), since));
     this.helm = topic(nodes.helm(slot), since);
     this.anchor = topic(nodes.anchor(slot), since);
+    this.damage = topic(nodes.damage(slot), { instantOf: ({ damage }) => damage.water.since });
     this.lamps = each(model.lamps, (i) => topic(nodes.lamp(slot, i)));
     this.charges = each(model.guns, (gun) =>
       topic(nodes.charge(slot, gun), {
@@ -122,14 +127,14 @@ export class ShipLink {
     this.posts = new Map(posts.map((post) => [post, topic(nodes.post(slot, post))]));
     this.ranged = [
       ['sails', [...this.sails, ...this.yards]],
-      ['fire', [this.helm, this.anchor, ...this.lamps]],
+      ['fire', [this.damage, this.helm, this.anchor, ...this.lamps]],
       ['people', [...this.charges, ...this.aims]],
       ['smoke', [this.stove]],
     ];
     this.crewOnly = [...this.fresh.values(), this.cooked, this.markers, this.view, ...this.posts.values()];
     this.voyage.listen(true);
     if (own) for (const it of this.everything) it.listen(true);
-    this.frame = shipFrame(`ship-${slot}`, { length: model.length, beam: model.beam, lag: model.motion.lag }, () => ({ course: this.shown.voyage.course, sea: sea(), seat: this.shown.voyage.seat }));
+    this.frame = shipFrame(shipFrameId(slot), { length: model.length, beam: model.beam, lag: model.motion.lag }, () => ({ course: this.shown.voyage.course, sea: sea(), seat: this.shown.voyage.seat, flood: this.flooded }));
   }
 
   private get everything(): readonly Topic<any>[] {
@@ -163,6 +168,15 @@ export class ShipLink {
 
   placeAt(t: number): ShipPlace {
     return courseAt(this.shown.voyage.course, t);
+  }
+
+  /** A água a bordo, com o dano de agora: o navio afunda nela como na tela de cada um. */
+  get flooded(): Flood | null {
+    const damage = this.damage.value?.damage ?? null;
+    if (damage === (this.flood?.damage ?? null)) return this.flood;
+    // Quem voltou do naufrágio é outro navio: nada passa de um ao outro.
+    const before = this.flood?.damage.life === damage?.life ? this.flood : null;
+    return (this.flood = damage && floodOf(damage, this.model.hull, this.model.floor, before));
   }
 
   /** O que está no banco, com o de um navio novo no que falta. */
@@ -214,6 +228,6 @@ export class ShipLink {
   /** O navio como se mostra. */
   get state(): ShipState {
     const { controls, gear, chart, posts } = this.parts;
-    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts };
+    return { ...this.start, voyage: this.shown.voyage, controls: { ...this.shown.controls, lamps: controls.lamps }, gear, chart, posts, damage: this.damage.value?.damage ?? null };
   }
 }

@@ -3,11 +3,10 @@ import { FULL_DEPTH, HIGH_FLOW } from '../damage/balance';
 import type { ShipDamage } from '../damage/damage';
 import { floodOf } from '../damage/flood';
 import { stationsOf } from '../damage/repair';
-import { damagedHull, type DamagedHull } from '../damage/hull';
 import type { ShipSlot } from '../net/position';
 import { bilgePlane, BilgeWater, SLOSH_LAG, type RippleUniforms } from '../ocean/bilge-water';
+import { floorOf, hullOf } from '../ships/damage-model';
 import { shipModel } from '../ships/ship-model';
-import type { ShipConfig } from '../ships/types';
 import type { Vessel } from './vessel';
 
 /** De onde vem o dano de cada navio: sozinho, de `SoloDamage`; em rede, da sessão (spec 018, fase 8). */
@@ -20,26 +19,6 @@ export interface DamageSource {
 export const BILGE_SIGHT = 30;
 /** Água que ainda não se vê, em metros. */
 const FILM = 0.004;
-
-const hulls = new WeakMap<ShipConfig, DamagedHull>();
-/** Um tipo de navio, como o dano o vê. */
-export function hullOf(config: ShipConfig): DamagedHull {
-  let hull = hulls.get(config);
-  if (!hull) hulls.set(config, (hull = damagedHull(config, shipModel(config).shape, shipModel(config).layout)));
-  return hull;
-}
-
-const floors = new WeakMap<ShipConfig, number>();
-/** O ponto mais baixo do piso do porão, que sobe um pouco para as pontas: dali se mede a água, e em nenhum lugar há mais que ela. */
-export function floorOf(config: ShipConfig): number {
-  let floor = floors.get(config);
-  if (floor === undefined) {
-    const { from, to, floor: at } = shipModel(config).layout.room('hold')!;
-    floor = Math.min(...Array.from({ length: 21 }, (_, i) => at(from + ((to - from) * i) / 20)));
-    floors.set(config, floor);
-  }
-  return floor;
-}
 
 /** Leva o dano aos navios: o calado, o vau e o fogão, os furos, os postos, o mastreamento e a água no porão. Baixa-se quando há dano a mostrar. */
 export class Flooding {

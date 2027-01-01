@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SHIPS } from '../ships';
 import type { Station } from '../player/targeting';
-import { hullOf } from '../viewer/flooding';
+import { hullOf } from '../ships/damage-model';
 import { shipModel } from '../ships/ship-model';
 import { BALANCE, FALL_TIME } from './balance';
 import { bail, intact, levelAt, sinksAt, strike, waterAt, type Blow, type ShipDamage } from './damage';

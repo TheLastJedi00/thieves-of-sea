@@ -80,7 +80,7 @@ async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
   for (let i = 0; i < (seconds * 1000) / step; i++) await frame();
   const fired = shots - base;
   // 018: cada tiro muda o dano de um navio, e cada navio pega ou larga uma carga a cada 10 s.
-  const damage = fired * messageBytes(nodes.damage(0), 'x'.repeat(260 - messageBytes(nodes.damage(0), '')));
+  const damage = fired * messageBytes(nodes.damage(0).path, 'x'.repeat(260 - messageBytes(nodes.damage(0).path, '')));
   const cargo = gunners === 0 ? 0 : plans.length * (seconds / 10) * 178;
   return {
     rates: sailors.map(({ session }, i) => ((session.traffic.bytes - before[i] + damage + cargo) / 1e6) * (3600 / seconds)),

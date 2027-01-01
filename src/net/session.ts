@@ -2,6 +2,7 @@ import type { Chart } from '../controls/chart-table';
 import type { Grounding } from '../controls/grounding';
 import type { ShipControls } from '../controls/ship-controls';
 import type { Voyage } from '../controls/voyage';
+import type { ShipDamage } from '../damage/damage';
 import type { Gear } from '../items/crew';
 import type { Ammo, Item } from '../items/items';
 import type { GearOrder, GearReply } from '../items/orders';
@@ -37,6 +38,8 @@ export interface ShipState {
   readonly chart: Chart;
   /** Quem assumiu cada posto. */
   readonly posts: Readonly<Partial<Record<Post, number>>>;
+  /** Furos, água, mastros e timão, ou `null` num navio que nunca sofreu nada. O mesmo objeto enquanto nada muda. */
+  readonly damage: ShipDamage | null;
   /** Só do próprio navio. */
   readonly lease: Lease | null;
 }

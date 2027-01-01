@@ -6,7 +6,7 @@ import { shipPose } from '../sea/ship-motion';
 import { waterHeight } from '../sea/waves';
 import { SHIPS } from '../ships';
 import { shipModel } from '../ships/ship-model';
-import { hullOf } from '../viewer/flooding';
+import { hullOf } from '../ships/damage-model';
 import { dip, pourBack, reaches, whereFalls } from './bucket';
 import { bail, intact, strike, waterAt } from './damage';
 

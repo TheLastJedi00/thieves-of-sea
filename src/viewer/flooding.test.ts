@@ -7,7 +7,8 @@ import { courseAt } from '../sea/ship-motion';
 import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
 import { shipModel } from '../ships/ship-model';
-import { BILGE_SIGHT, floorOf, Flooding, hullOf } from './flooding';
+import { floorOf, hullOf } from '../ships/damage-model';
+import { BILGE_SIGHT, Flooding } from './flooding';
 import { SoloDamage } from './solo-damage';
 import { createVessel, floatVessel, freshState } from './vessel';
 

@@ -22,7 +22,7 @@ const at = (x: number, z = 0) => ({ x, z, heading: 0 });
 /** O estado de um navio parado em `x`, como a sessão o daria. */
 function stateOf(slot: ShipSlot, ship: ShipId, x: number): ShipState {
   const config = SHIPS.find(({ id }) => id === ship)!;
-  return { slot, ship, own: false, ...freshState(config, new ShipLayout(config, new HullShape(config)), at(x), T), posts: {}, lease: null };
+  return { slot, ship, own: false, ...freshState(config, new ShipLayout(config, new HullShape(config)), at(x), T), posts: {}, damage: null, lease: null };
 }
 
 describe('frota', () => {

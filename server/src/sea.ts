@@ -25,7 +25,7 @@ export function seatNodes(map: string, seat: number): string[] {
 /** Tudo o que um navio deixa num mapa, fora quem estava nele. */
 export function shipNodes(map: string, slot: ShipSlot): string[] {
   const m = mapNodes(map);
-  return [m.lease(slot).path, m.voyage(slot).path, `${m.root}/c/${slot}`, `${m.root}/e/${slot}`, m.damage(slot), m.quests(slot)];
+  return [m.lease(slot).path, m.voyage(slot).path, `${m.root}/c/${slot}`, `${m.root}/e/${slot}`, m.damage(slot).path, m.quests(slot)];
 }
 export const wiped = (paths: readonly string[]): Changes => Object.fromEntries(paths.map((path) => [path, null]));
 
