@@ -42,7 +42,7 @@ export const shipStations = (config: ShipConfig, shape: HullShape, layout: ShipL
   ...layout.lamps.map(({ position, room }, index): Station => ({ kind: 'lamp', index, position, room })),
 ];
 
-/** Peça móvel que se destaca quando o posto está na mira. A mesa de mapas e a escada não têm nenhuma, e o farol não é de navio. */
+/** Peça móvel que se destaca quando o posto está na mira. A mesa de mapas e a escada não têm nenhuma, e o farol e os balcões não são de navio. */
 export function stationPart({ kind, index }: Station): string | null {
   switch (kind) {
     case 'helm':
@@ -75,6 +75,9 @@ export function stationPart({ kind, index }: Station): string | null {
     case 'beacon':
     case 'cargo':
     case 'cargoSpot':
+    case 'buyer':
+    case 'grocer':
+    case 'dyer':
       return null;
   }
 }
