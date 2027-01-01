@@ -240,18 +240,18 @@ Ouro por hora, na média dos dez postos, com 1 pessoa na Chalupa, 2 no Bergantim
 
 | Ganho | Hipótese | Ouro | Tempo na Chalupa | Chalupa | Bergantim | Galeão | Risco |
 |---|---|---|---|---|---|---|---|
-| Entrega curta | 2,8 km | 277 | 14 min | 1.195 | 1.040 | 880 | Baixo |
-| Entrega média | 4,4 km | 380 | 18 min | 1.240 | 1.000 | 810 | Baixo |
-| Entrega longa | 5,3 km | 441 | 22 min | 1.240 | 1.040 | 865 | Médio: mais tempo exposto |
-| Tesouro | Ilha a até 2,5 km, ida e volta | 428 em média | 21 min | 1.205 | 975 | 815 | Médio: de 300 a 800 |
-| Salvados | 3 ilhas, 6 objetos | 780 | 49 min | 965 | 1.070 | 1.060 | Médio: carga acumulada |
+| Entrega curta | 2,9 km | 284 | 13 min | 1.340 | 1.230 | 970 | Baixo |
+| Entrega média | 4,3 km | 374 | 17 min | 1.325 | 1.115 | 860 | Baixo |
+| Entrega longa | 5,2 km | 432 | 20 min | 1.310 | 1.140 | 905 | Médio: mais tempo exposto |
+| Tesouro | Ilha a até 2,5 km, ida e volta, e 5 min de procura | 428 em média | 20 min | 1.280 | 1.050 | 870 | Médio: de 300 a 800 |
+| Salvados | 3 ilhas, 6 objetos | 780 | 49 min | 965 | 1.110 | 1.020 | Médio: carga acumulada |
 | Saque | Metade dos ataques vence; carga alheia de 650 | 0 ou 650 | 25 ou 34 min | ≈ 660 | ≈ 660 | ≈ 660 | Alto: vencendo, 1.150 |
 
-- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 31%.
-- O posto e o vento pesam mais que a escolha: no Galeão, a entrega média vai de 610 a 1.050 por hora, conforme o porto de saída.
+- **Nenhum domina**: a Chalupa rende mais em viagens, e o Galeão, com mais braços, em salvados. No mesmo navio, o melhor ganho pacífico passa do pior em até 39%.
+- O posto e o vento pesam mais que a escolha: no Galeão, a entrega média vai de 640 a 1.105 por hora, conforme o porto de saída.
 - O saque rende menos em média e põe a própria carga em jogo, mas uma Chalupa cheia vale até 1.900.
 - **Combinar** contrato, mapa e salvados na mesma viagem é o caminho mais rápido, e também o que mais tem a perder.
-- São contas de uma sonda, com o vento simplificado: ela dá tempos cerca de 10% menores que a tabela da 012. Todos os valores ficam num só arquivo, e um teste refaz esta tabela com o `windAt` de verdade.
+- A tabela sai do `windAt` de verdade, com a ida direta entre os lugares, sem contar ilhas no caminho. Os 5 min de procura do tesouro são uma hipótese. Todos os preços ficam em `src/economy/prices.ts`, e `balance.test.ts` refaz a tabela, com 5% de tolerância.
 
 ### Divisão
 
