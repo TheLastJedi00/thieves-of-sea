@@ -85,8 +85,8 @@ export interface DevHooks {
   lightBeacon(on: boolean): void;
   /** Enche de novo os baús. */
   restock(): void;
-  /** Leva o jogador à água junto do navio, a 100 m dele, à praia mais próxima ou à câmara do fogo do farol. */
-  strand(where: 'beside' | 'far' | 'beach' | 'fire'): void;
+  /** Leva o jogador à água junto do navio, a 100 m dele, à praia mais próxima, à ponta do cais mais próximo ou à câmara do fogo do farol. */
+  strand(where: 'beside' | 'far' | 'beach' | 'pier' | 'fire'): void;
   /** Leva o navio a um raso, em marcha: ele encalha em segundos. */
   runAshore(): void;
   /** Fere em 30, cura ou acaba com o fôlego. */
@@ -297,8 +297,8 @@ export class DevPanel {
     );
     hud.createSelector(
       'Jogador',
-      [{ id: 'beside', label: 'Ao mar' }, { id: 'far', label: 'A 100 m' }, { id: 'beach', label: 'Praia' }, { id: 'fire', label: 'Câmara do fogo' }],
-      (id) => id && hooks.strand(id as 'beside' | 'far' | 'beach' | 'fire'),
+      [{ id: 'beside', label: 'Ao mar' }, { id: 'far', label: 'A 100 m' }, { id: 'beach', label: 'Praia' }, { id: 'pier', label: 'Cais do posto' }, { id: 'fire', label: 'Câmara do fogo' }],
+      (id) => id && hooks.strand(id as 'beside' | 'far' | 'beach' | 'pier' | 'fire'),
       hud.dev,
       '',
     );
