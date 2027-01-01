@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { offersAt } from '../../src/economy/contracts';
 import { crateId, crateValue, LATE_SHARE, SALE_LIMITS } from '../../src/economy/prices';
-import type { MissionReply } from '../../src/net/api';
+import type { ContractReply } from '../../src/net/api';
 import { MAX_COURSE_SPEED, seaTime } from '../../src/net/schema';
 import { HARBORS } from '../../src/world/harbors';
 import { EMPTY_WALLET, walletPath } from '../src/purse';
@@ -33,7 +33,7 @@ beforeEach(async () => {
 });
 afterAll(() => bench.close());
 
-type Mission = MissionReply['mission'];
+type Mission = ContractReply['mission'];
 const t = (): number => seaTime(Date.now() + bench.ahead);
 const placeOf = (id: string) => HARBORS.find((it) => it.id === id)!.place;
 const meters = (a: string, b: string): number => Math.hypot(placeOf(a).x - placeOf(b).x, placeOf(a).z - placeOf(b).z);

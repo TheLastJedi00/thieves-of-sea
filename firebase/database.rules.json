@@ -60,7 +60,7 @@
       ".validate": "newData.hasChildren()",
       "w": {
        "0": {
-        ".validate": "(newData.val() === 'sail' || newData.val() === 'brace' || newData.val() === 'capstan' || newData.val() === 'helm' || newData.val() === 'hole' || newData.val() === 'stump' || newData.val() === 'yard' || newData.val() === 'helmMend')"
+        ".validate": "(newData.val() === 'sail' || newData.val() === 'brace' || newData.val() === 'capstan' || newData.val() === 'helm' || newData.val() === 'hole' || newData.val() === 'stump' || newData.val() === 'yard' || newData.val() === 'helmMend' || newData.val() === 'dig')"
        },
        "1": {
         ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 63 && newData.val() % 1 === 0"
@@ -87,13 +87,13 @@
     "i": {
      "$j": {
       "0": {
-       ".validate": "(newData.val() === 'pork' || newData.val() === 'chicken' || newData.val() === 'fish' || newData.val() === 'snake' || newData.val() === 'ball' || newData.val() === 'bomb' || newData.val() === 'plank' || newData.val() === 'bucket')"
+       ".validate": "(newData.val() === 'pork' || newData.val() === 'chicken' || newData.val() === 'fish' || newData.val() === 'snake' || newData.val() === 'ball' || newData.val() === 'bomb' || newData.val() === 'plank' || newData.val() === 'bucket' || newData.val() === 'shovel' || newData.val() === 'map')"
       },
       "1": {
        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4000000000"
       },
       ".write": "auth != null && root.child('m/' + $m).child('u/' + auth.uid).exists() && root.child('m/' + $m).child('u/' + auth.uid).child('j').val() + '' === $j",
-      ".validate": "newData.hasChildren(['0']) && (newData.hasChild('1') ? (newData.child('0').val() === 'pork' || newData.child('0').val() === 'chicken' || newData.child('0').val() === 'fish' || newData.child('0').val() === 'snake') && newData.child('1').val() <= 1000000 || (newData.child('0').val() === 'bucket') && newData.child('1').val() <= 1 || (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb') : (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb' || newData.child('0').val() === 'plank' || newData.child('0').val() === 'bucket'))",
+      ".validate": "newData.hasChildren(['0']) && (newData.hasChild('1') ? (newData.child('0').val() === 'pork' || newData.child('0').val() === 'chicken' || newData.child('0').val() === 'fish' || newData.child('0').val() === 'snake') && newData.child('1').val() <= 1000000 || (newData.child('0').val() === 'bucket') && newData.child('1').val() <= 1 || (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb') : (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb' || newData.child('0').val() === 'plank' || newData.child('0').val() === 'bucket' || newData.child('0').val() === 'shovel' || newData.child('0').val() === 'map'))",
       "$other": {
        ".validate": false
       }
@@ -196,12 +196,12 @@
        },
        "i": {
         "0": {
-         ".validate": "(newData.val() === 'pork' || newData.val() === 'chicken' || newData.val() === 'fish' || newData.val() === 'snake' || newData.val() === 'ball' || newData.val() === 'bomb' || newData.val() === 'plank' || newData.val() === 'bucket')"
+         ".validate": "(newData.val() === 'pork' || newData.val() === 'chicken' || newData.val() === 'fish' || newData.val() === 'snake' || newData.val() === 'ball' || newData.val() === 'bomb' || newData.val() === 'plank' || newData.val() === 'bucket' || newData.val() === 'shovel' || newData.val() === 'map')"
         },
         "1": {
          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4000000000"
         },
-        ".validate": "newData.hasChildren(['0']) && (newData.hasChild('1') ? (newData.child('0').val() === 'pork' || newData.child('0').val() === 'chicken' || newData.child('0').val() === 'fish' || newData.child('0').val() === 'snake') && newData.child('1').val() <= 1000000 || (newData.child('0').val() === 'bucket') && newData.child('1').val() <= 1 || (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb') : (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb' || newData.child('0').val() === 'plank' || newData.child('0').val() === 'bucket'))",
+        ".validate": "newData.hasChildren(['0']) && (newData.hasChild('1') ? (newData.child('0').val() === 'pork' || newData.child('0').val() === 'chicken' || newData.child('0').val() === 'fish' || newData.child('0').val() === 'snake') && newData.child('1').val() <= 1000000 || (newData.child('0').val() === 'bucket') && newData.child('1').val() <= 1 || (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb') : (newData.child('0').val() === 'ball' || newData.child('0').val() === 'bomb' || newData.child('0').val() === 'plank' || newData.child('0').val() === 'bucket' || newData.child('0').val() === 'shovel' || newData.child('0').val() === 'map'))",
         "$other": {
          ".validate": false
         }

@@ -6,7 +6,7 @@ import type { SoloBench } from './solo-bench';
 import type { Vessel } from './vessel';
 
 /** O que as lojas precisam do resto do jogo. */
-export interface ShopFloor extends Pick<ShopsPort, 'vendors' | 'announce'> {
+export interface ShopFloor extends Pick<ShopsPort, 'vendors' | 'announce' | 'mapTaken'> {
   /** Onde entra o painel, e onde ficam a vida e a linha da entrega. */
   readonly container: HTMLElement;
   readonly bars: HTMLElement;
@@ -16,14 +16,14 @@ export interface ShopFloor extends Pick<ShopsPort, 'vendors' | 'announce'> {
 
 /** Abre os balcões desta viagem. `trade`: a conta de quem joga em rede, ou o banco de quem está sozinho. */
 export function openShops(floor: ShopFloor, session: ShopsPort['session'] & Partial<Pick<Session, 'map'>>, trade: Bank | SoloBench): Shops {
-  const { container, bars, vendors, announce, own } = floor;
+  const { container, bars, vendors, announce, mapTaken, own } = floor;
   const line = document.createElement('div');
   line.className = 'contract-note';
   line.hidden = true;
   bars.append(line);
   const online = 'profile' in trade;
   return new Shops({
-    vendors, session, announce,
+    vendors, session, announce, mapTaken,
     teller: online ? new Teller(trade, session.map!) : null,
     give: (item, count) => {
       const ship = own();

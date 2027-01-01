@@ -11,8 +11,8 @@ export class Hold {
 
   /** `life`: a vida do navio que esta conta acompanha. O naufrágio começa outra, com o que ficou nas mãos (`kept`). */
   constructor(full: Readonly<Record<StockKind, number>>, readonly life = 0, kept: readonly ItemKind[] = []) {
-    // O balde não se guarda: os do navio são sempre os mesmos.
-    this.entered = { ...full, bucket: 0 };
+    // Balde, pá e mapa não se guardam: os do navio são sempre os mesmos.
+    this.entered = { ...full, bucket: 0, shovel: 0, map: 0 };
     for (const kind of kept) this.entered[kind]++;
   }
 

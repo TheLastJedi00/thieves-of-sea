@@ -90,8 +90,11 @@ describe('só a API escreve', () => {
 
   /** Dados no formato certo: o que barra é quem grava. */
   const contract = { id: 'abcdefghijkl', from: 'porto-do-meio', to: 'porto-palmeira', value: 142, dueAt: now() + 900, crates: [1, 2] };
+  const treasure = { id: 'ABCdef123456', from: 'porto-do-meio', chest: 'chestCrown', island: 'papagaio-rei', dig: 1 } as const;
   const economy: [string, string, Json][] = [
-    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract })],
+    ['missões do navio', m.quests(OWN).path, m.quests(OWN).write({ contract, map: treasure })],
+    ['o mapa do tesouro', m.treasure(OWN).path, m.treasure(OWN).write(treasure)],
+    ['o baú do mapa', `${m.treasure(OWN).path}/b`, 'chestCrown'],
     ['o contrato', m.contract(OWN).path, m.contract(OWN).write(contract)],
     ['o prazo do contrato', `${m.contract(OWN).path}/d`, now() + 9000],
     ['o valor do contrato', `${m.contract(OWN).path}/v`, 9000],
@@ -121,9 +124,9 @@ describe('o que cada um diz de si', () => {
   const cases: [string, (j: number) => NodeRef<any>, readonly unknown[], readonly Json[]][] = [
     ['posição', (j) => m.position(j, now), [{ t, ship: null, posture: 'swim', x: 5000, y: -3, z: -6000, yaw: 1, pitch: 0.2, vx: 1, vy: 0, vz: -2 }], ['A'.repeat(23), 'A'.repeat(25), `${'A'.repeat(23)}*`, 7, { a: 1 }]],
     ['lugar', (j) => m.whereabouts(j), [0, 3, 'A1', 'T20', 'J10'], [4, -1, 1.5, 'U1', 'A0', 'A21', 'a1', true]],
-    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: null, dropAnchor: false, buckets: -2.375 }],
-      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
-    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }], [['plank', 1], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
+    ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: { post: 'dig', index: 63, dir: 1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: -2.375 }],
+      [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { w: ['dig', 64, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
+    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }], [['plank', 1], ['shovel', 1], ['map', 0], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
     ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
       [{ h: [101, 0, t], b: [9, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [9, 0, t], x: 1 }]],
     ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false, by: 11 })],

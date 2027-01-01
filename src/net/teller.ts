@@ -1,4 +1,4 @@
-import type { MissionReply, PurchaseReply, SaleReply, WalletReply } from './api';
+import type { ContractReply, PurchaseReply, SaleReply, TreasureReply, WalletReply } from './api';
 import type { ApiClient } from './api-client';
 import { CallError } from './call-error';
 import type { LookId } from '../economy/prices';
@@ -54,8 +54,13 @@ export class Teller {
     return this.settle(`wear ${JSON.stringify(look)}`, (key) => this.bank.wear({ key, map: this.map, ...look }));
   }
 
-  async accept(post: string, to: string): Promise<MissionReply> {
-    return this.once(`accept ${post} ${to}`, (key) => this.bank.accept({ key, map: this.map, post, kind: 'contract', to }));
+  accept(post: string, to: string): Promise<ContractReply> {
+    return this.once(`accept ${post} ${to}`, (key) => this.bank.accept({ key, map: this.map, post, kind: 'contract', to }) as Promise<ContractReply>);
+  }
+
+  /** Um mapa do tesouro. */
+  takeMap(post: string): Promise<TreasureReply> {
+    return this.once(`map ${post}`, (key) => this.bank.accept({ key, map: this.map, post, kind: 'map' }) as Promise<TreasureReply>);
   }
 
   abandon(mission: string): Promise<void> {

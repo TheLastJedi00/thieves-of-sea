@@ -118,3 +118,40 @@ describe('estoque de tábuas e ganchos', () => {
     expect(run(grip, createGear(STORES, 1), { mode: 'ladder' }).grip.item).toBe(FULL);
   });
 });
+
+describe('pá e mapa do tesouro', () => {
+  const [SHOVEL, MAP] = [freshItem('shovel'), freshItem('map')];
+  const gear = createGear(STORES, 1);
+  const rack = { kind: 'shovelRack', index: 0 } as const;
+  const run = (item: Item | null, input: Partial<CrewInput>) => handleGear(gear, { ...EMPTY_GRIP, item }, { target: null, actions: NO_ACTIONS, move: NO_MOVE, pick: null, scroll: 0, ...input }, 0.3, 0);
+
+  it('no suporte: E pega ou guarda a pá, e Q pega o mapa de quem o tem', () => {
+    expect(run(null, { target: rack, actions: E, shovels: 1 }).grip.item).toEqual(SHOVEL);
+    expect(run(null, { target: rack, actions: E, shovels: 0 }).grip.item).toBeNull();
+    expect(run(SHOVEL, { target: rack, actions: E }).grip.item).toBeNull();
+    expect(run(null, { target: rack, actions: Q, charted: true }).grip.item).toEqual(MAP);
+    expect(run(null, { target: rack, actions: Q }).grip.item).toBeNull();
+    expect(gearPrompt(gear, EMPTY_GRIP, rack, 0, { shovels: 2, charted: true })).toEqual({ title: 'Pás · 2', interact: { label: 'Pegar', hold: false }, interactAlt: { label: 'Pegar o mapa', hold: false } });
+  });
+
+  it('E abre o mapa e Q o guarda; com a pá em terra, Q o abre sem a largar', () => {
+    expect(run(MAP, { actions: E })).toMatchObject({ grip: { item: MAP }, events: [{ kind: 'read' }] });
+    expect(run(MAP, { actions: Q })).toMatchObject({ grip: { item: null }, events: [] });
+    expect(run(SHOVEL, { actions: Q, seeking: true })).toMatchObject({ grip: { item: SHOVEL }, events: [{ kind: 'read' }] });
+    expect(run(SHOVEL, { actions: Q })).toMatchObject({ grip: { item: null }, events: [] });
+  });
+
+  it('em todo alvo: nenhum dos dois se arremessa, se guarda num baú ou cai com quem morre', () => {
+    for (const hand of [SHOVEL, MAP]) {
+      for (const target of TARGETS) for (const seeking of [false, true]) {
+        expect([null, 'operate', 'man', 'read', 'store']).toContain(mainDeed(hand, target));
+        expect(['read', 'putAway', 'lightFuse']).toContain(sideDeed(hand, target, { seeking }));
+      }
+      for (const kind of ['foodChest', 'ammoChest', 'planks', 'bucketHook'] as const) expect(mainDeed(hand, { kind, filled: true })).not.toBe('store');
+      expect(dropAll(gear, { ...EMPTY_GRIP, item: hand }, 0.3, 0).events).toEqual([]);
+      // Nadando, seguem na mão até se largarem.
+      expect(run(hand, { mode: 'swim' }).grip.item).toEqual(hand);
+      expect(run(hand, { mode: 'swim', actions: Q }).grip.item).toBeNull();
+    }
+  });
+});

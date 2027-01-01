@@ -345,6 +345,8 @@ export class ShipLayout {
   readonly cargoSpots: readonly { readonly position: Readonly<Vec3>; readonly room: RoomId | null }[];
   /** Ganchos dos baldes, na zanca da escada do porão: o meio da boca de cada balde, encostado nela. */
   readonly bucketHooks: readonly Readonly<Vec3>[];
+  /** Suporte das pás: o piso ao pé da antepara do convés em que ele fica, e para que lado de Z ela olha. */
+  readonly shovelRack: { readonly position: Readonly<Vec3>; readonly facing: 1 | -1 };
   /** Objetos do porão (cozinha, comida, munição, suprimentos). */
   readonly holdProps: PropSpot[] = [];
   /** Objetos da sala do capitão. */
@@ -384,6 +386,7 @@ export class ShipLayout {
     this.placeWindows();
     this.ladders = placeLadders(config, shape);
     this.holeSlots = placeHoles(shape, this, holeCounts(config.hull.length));
+    this.shovelRack = this.placeRack();
     this.cargoSpots = config.cargo.map(({ on, s, x }) => ({
       position: { x, y: on === 'deck' ? this.deckAt(s) : this.room(on)!.floor(s), z: shape.z(s) },
       room: on === 'deck' ? null : on,
@@ -397,6 +400,15 @@ export class ShipLayout {
       const along = HOOK_START + HOOK_SPACING * i;
       return { x: foot.x - (STRINGER_OFFSET * width) / 2 - 0.01, y: foot.y + rise * (1 + along / tread) - HOOK_DROP, z: foot.z - along };
     });
+  }
+
+  /** Entre a porta e a escada do castelo que dá para o meio do convés: o de proa, se houver, ou o de popa. */
+  private placeRack(): ShipLayout['shovelRack'] {
+    const { castles } = this.config;
+    const fore = castles.find(({ from }) => from > 0);
+    const s = fore ? fore.from : castles[0].to;
+    const stair = Math.min(...this.footprints.filter(({ kind, x0, z0, z1 }) => kind === 'stairs' && x0 > 0 && z0 < this.shape.z(s) && this.shape.z(s) < z1 + 0.5).map(({ x0 }) => x0));
+    return { position: { x: (DOOR.width / 2 + FRAME_WIDTH + stair) / 2, y: this.shape.mainDeckY(s), z: this.shape.z(s) }, facing: fore ? 1 : -1 };
   }
 
   room(id: RoomId): Room | undefined {

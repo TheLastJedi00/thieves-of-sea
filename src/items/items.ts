@@ -6,8 +6,13 @@ export type MeatKind = (typeof MEATS)[number];
 export type AmmoKind = (typeof AMMO)[number];
 /** O que conserta o navio: só um item por vez, como os outros. */
 export type ToolKind = 'plank' | 'bucket';
-export type ItemKind = MeatKind | AmmoKind | ToolKind;
-export const ITEM_KINDS: readonly ItemKind[] = [...MEATS, ...AMMO, 'plank', 'bucket'];
+/** O que serve para achar um tesouro. Sem balcão nem conta: a pá volta ao suporte, e o mapa é da tripulação. */
+export const DIG_KINDS = ['shovel', 'map'] as const;
+export type DigKind = (typeof DIG_KINDS)[number];
+/** O que se usa no navio, desenhado desde o começo do jogo. */
+export type ShipItemKind = MeatKind | AmmoKind | ToolKind;
+export type ItemKind = ShipItemKind | DigKind;
+export const ITEM_KINDS: readonly ShipItemKind[] = [...MEATS, ...AMMO, 'plank', 'bucket'];
 /** O que o navio guarda e conta. O balde não: os dos ganchos são os do navio menos os que estão nas mãos. */
 export const STOCK_KINDS = [...MEATS, ...AMMO, 'plank'] as const;
 export type StockKind = (typeof STOCK_KINDS)[number];
@@ -30,7 +35,10 @@ export interface Bucket {
   /** Água que leva, de 0 (vazio) a 1. */
   readonly water: number;
 }
-export type Item = Meat | Ammo | Plank | Bucket;
+export interface DigTool {
+  readonly kind: DigKind;
+}
+export type Item = Meat | Ammo | Plank | Bucket | DigTool;
 
 /** O que há nos baús do navio. */
 export interface Stock {
@@ -52,8 +60,9 @@ export type ChestKind = 'food' | 'ammo';
 
 export const isMeat = (item: Item): item is Meat => (MEATS as readonly string[]).includes(item.kind);
 export const isAmmo = (item: Item): item is Ammo => (AMMO as readonly string[]).includes(item.kind);
+export const isDigTool = (item: Item): item is DigTool => (DIG_KINDS as readonly string[]).includes(item.kind);
 export const isLit = (item: Item): boolean => isAmmo(item) && item.litAt !== null;
-/** O baú do item. Tábua e balde não vão a nenhum. */
+/** O baú do item. Tábua, balde, pá e mapa não vão a nenhum. */
 export const chestOf = (item: Item): ChestKind | null => (isMeat(item) ? 'food' : isAmmo(item) ? 'ammo' : null);
 
 export function fullStock({ meat, ball, bomb, plank }: StockConfig): Stock {
@@ -61,7 +70,7 @@ export function fullStock({ meat, ball, bomb, plank }: StockConfig): Stock {
 }
 
 export function freshItem(kind: ItemKind): Item {
-  if (kind === 'plank') return { kind };
+  if (kind === 'plank' || kind === 'shovel' || kind === 'map') return { kind };
   if (kind === 'bucket') return { kind, water: 0 };
   return kind === 'ball' || kind === 'bomb' ? { kind, litAt: null } : { kind, cooked: 0 };
 }
@@ -80,9 +89,9 @@ export function takeCooked(stock: Stock, index: number): { stock: Stock; item: M
   return { stock: { ...stock, cooked: stock.cooked.filter((_, i) => i !== index) }, item };
 }
 
-/** Guarda um item. Bomba acesa e balde não se guardam aqui: devolve `null`. */
+/** Guarda um item. Bomba acesa, balde, pá e mapa não se guardam aqui: devolve `null`. */
 export function store(stock: Stock, item: Item): Stock | null {
-  if (isLit(item) || item.kind === 'bucket') return null;
+  if (isLit(item) || item.kind === 'bucket' || isDigTool(item)) return null;
   if (isMeat(item) && item.cooked > 0) return { ...stock, cooked: [...stock.cooked, item] };
   return { ...stock, fresh: { ...stock.fresh, [item.kind]: stock.fresh[item.kind] + 1 } };
 }
