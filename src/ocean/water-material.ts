@@ -281,7 +281,7 @@ if (wakeFrame.z > 0.0) {
   float wakeForce = wake.a * wakeShare;
   if (wakeForce > 0.004) {
     wakeSlope = (wake.xy - 128.0 / 255.0) * 2.0 * wakeShare;
-    wakeFoam = 1.5 * wake.z * wakeShare;
+    wakeFoam = wake.z * wakeShare;
     // Nas cristas, a água se quebra; na faixa da popa, onde nada se inclina, ela fica mais lisa que o mar em volta.
     float churn = clamp(3.0 * length(wakeSlope) + wakeFoam, 0.0, 1.0);
     float roughness = mix(0.1, 0.6, churn);

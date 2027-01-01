@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { changeDrift, changeSpeed, changeTurn, courseAt, type ShipCourse } from './ship-motion';
-import { armAt, crestHeading, crestLength, startWake, stepWake, wakeForce, wakeInSea, wakePath, WAKE_STEP, WAKE_TIME, type WakeShip, type WakeTrail } from './wake';
+import { armAt, crestHeading, crestLength, startWake, stepWake, wakeForce, wakeInSea, wakePath, WAKE_POINTS, WAKE_STEP, WAKE_TIME, type WakeShip, type WakeTrail } from './wake';
 
 const T = 30_000_000;
 const course = (speed: number, turn = 0): ShipCourse => ({ x: 100, z: -200, heading: 0, fromSpeed: speed, speed, fromTurn: turn, turn, startedAt: T });
@@ -78,6 +78,10 @@ describe('esteira do navio', () => {
 
   it('a lista não cresce, e um salto no mapa a recomeça', () => {
     const most = WAKE_TIME / WAKE_STEP + 2;
+    for (let t = T + 30; t < T + 33; t += 0.07) {
+      const one = ship(course(6));
+      expect(wakePath(startWake(one, t), one, t).length).toBeLessThanOrEqual(WAKE_POINTS);
+    }
     const trail = sail(ship(course(6)), 90);
     expect(trail.length).toBeLessThanOrEqual(most);
     const gone = ship({ ...course(6), x: 4000, startedAt: T + 90.5 });

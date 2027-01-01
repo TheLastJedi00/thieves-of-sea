@@ -36,9 +36,9 @@ describe('mapa da esteira', () => {
     const { map, setWake } = bench();
     const ships = Array.from({ length: MAX_WAKES + 3 }, (_, i) => maker(i, 6, 8 * i));
     map.update(ships, CALM, T + 20, { x: 0, z: -100 });
-    expect(map.triangles).toBeGreaterThan(MAX_WAKES * 180);
+    expect(map.triangles).toBeGreaterThan(MAX_WAKES * 130);
     expect(map.triangles).toBeLessThanOrEqual(WAKE_TRIANGLES);
-    expect(WAKE_TRIANGLES).toBeLessThanOrEqual(1_600);
+    expect(WAKE_TRIANGLES).toBeLessThanOrEqual(800);
     expect(setWake.mock.lastCall![0]).toMatchObject({ reach: 192, detail: true });
   });
 
