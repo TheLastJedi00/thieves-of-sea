@@ -1,8 +1,14 @@
-import { CustomToneMapping, LinearToneMapping, NoBlending, type Camera, type Object3D, type WebGLRenderer, type WebGLRenderTarget } from 'three';
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import { CustomToneMapping, MeshLambertMaterial, NoBlending, PerspectiveCamera, RedFormat, Scene, ShaderChunk, type Material, type Object3D, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { QUALITY } from '../atmosphere/quality';
+import { applyAtmosphere, enrichMaterials } from '../lighting/atmosphere-material';
+import { Lighting } from '../lighting/lighting';
+import { createSurfaceMaterial } from '../textures/surface-material';
+import { SURFACES } from '../textures/surfaces';
 import { QualityControl } from '../viewer/quality-control';
+import { createEnrichment, softShadows } from './enrich';
 import { UltraFrame } from './frame';
+import { surfaceRoughness } from './looks';
 import { UltraSwitch } from './switch';
 
 interface Call {
@@ -12,97 +18,168 @@ interface Call {
   readonly exposure: number;
 }
 
-/** Um renderer que só anota o que lhe pedem. */
-function fakeRenderer(width = 1920, height = 1080) {
+/** Um palco cujo renderer só anota o que lhe pedem. */
+function fakeStage(width = 1920, height = 1080) {
   const calls: Call[] = [];
   let target: WebGLRenderTarget | null = null;
   const renderer = {
+    autoClear: true,
     toneMapping: CustomToneMapping as number,
     toneMappingExposure: 1.6,
+    getClearAlpha: () => 1,
+    getClearColor: () => undefined,
+    setClearColor: () => undefined,
     getDrawingBufferSize: (out: { set(x: number, y: number): unknown }) => out.set(width, height),
     setRenderTarget: (next: WebGLRenderTarget | null) => (target = next),
+    compileAsync: async () => undefined,
     render: (object: Object3D) => calls.push({ object, target, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure }),
   };
-  return { renderer: renderer as unknown as WebGLRenderer, calls, size: (w: number, h: number) => ([width, height] = [w, h]) };
+  const scene = new Scene();
+  const lighting = new Lighting();
+  lighting.shadowMap = QUALITY.ultra.shadowMap;
+  const stage = { renderer: renderer as unknown as WebGLRenderer, scene, camera: new PerspectiveCamera(), lighting };
+  return { stage, scene, calls, target: () => target, size: (w: number, h: number) => ([width, height] = [w, h]) };
 }
 
-const scene = {} as Object3D;
-const camera = {} as Camera;
-
 describe('quadro do Ultra', () => {
-  it('desenha a cena no alvo, só com a exposição, e fecha na tela com a curva do jogo', () => {
-    const { renderer, calls } = fakeRenderer();
-    new UltraFrame().render(renderer, scene, camera);
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatchObject({ object: scene, toneMapping: LinearToneMapping, exposure: 1.6 });
-    expect(calls[0].target).toMatchObject({ width: 1920, height: 1080, samples: 4 });
-    expect(calls[1]).toMatchObject({ target: null, toneMapping: CustomToneMapping, exposure: 1 });
-    expect((calls[1].object as unknown as { material: { blending: number } }).material.blending).toBe(NoBlending);
-  });
-
-  it('deixa o renderer como estava, mesmo que a cena falhe', () => {
-    const { renderer } = fakeRenderer();
-    const frame = new UltraFrame();
-    frame.render(renderer, scene, camera);
-    expect([renderer.toneMapping, renderer.toneMappingExposure]).toEqual([CustomToneMapping, 1.6]);
-    renderer.render = () => {
-      throw new Error('sem contexto');
-    };
-    expect(() => frame.render(renderer, scene, camera)).toThrow();
-    expect([renderer.toneMapping, renderer.toneMappingExposure]).toEqual([CustomToneMapping, 1.6]);
-  });
-
-  it('segue a resolução e cabe na memória: até 120 MiB em 1080p', () => {
-    const { renderer, calls, size } = fakeRenderer();
-    const frame = new UltraFrame();
-    frame.render(renderer, scene, camera);
-    expect(frame.bytes / 2 ** 20).toBeLessThanOrEqual(120);
-    size(960, 540);
-    frame.render(renderer, scene, camera);
-    expect(calls[2].target).toMatchObject({ width: 960, height: 540 });
-  });
-
-  it('solta tudo ao ser desfeito', () => {
-    const { renderer, calls } = fakeRenderer();
-    const frame = new UltraFrame();
-    frame.render(renderer, scene, camera);
-    const gone = vi.fn();
-    const closing = calls[1].object as unknown as { geometry: { addEventListener(type: string, fn: () => void): void }; material: { addEventListener(type: string, fn: () => void): void } };
-    calls[0].target!.addEventListener('dispose', gone);
-    closing.geometry.addEventListener('dispose', gone);
-    closing.material.addEventListener('dispose', gone);
+  it('desenha a cena no alvo com a curva do jogo, e a fecha na tela sem aplicá-la de novo', () => {
+    const { stage, scene, calls } = fakeStage();
+    const frame = new UltraFrame(stage);
+    frame.render();
+    const drawn = calls.find(({ object }) => object === scene)!;
+    expect(drawn).toMatchObject({ toneMapping: CustomToneMapping, exposure: 1.6 });
+    expect(drawn.target).toMatchObject({ width: 1920, height: 1080, samples: 4 });
+    const last = calls.at(-1)!;
+    expect(last.target).toBeNull();
+    expect((last.object as unknown as { material: object }).material).toMatchObject({ blending: NoBlending, toneMapped: false });
+    expect(calls.filter(({ target }) => target === null)).toHaveLength(1);
     frame.dispose();
-    expect(gone).toHaveBeenCalledTimes(3);
+  });
+
+  it('devolve a tela ao renderer, mesmo que a cena falhe', () => {
+    const { stage, target } = fakeStage();
+    const frame = new UltraFrame(stage);
+    stage.renderer.render = (object) => {
+      if (object === stage.scene) throw new Error('sem contexto');
+    };
+    expect(() => frame.render()).toThrow();
+    expect(target()).toBeNull();
+    frame.dispose();
+  });
+
+  it('segue a resolução e cabe na memória: até 170 MiB em 1080p, com as sombras', () => {
+    const { stage, scene, calls, size } = fakeStage();
+    const frame = new UltraFrame(stage);
+    frame.render();
+    expect((frame.bytes + stage.lighting.shadowBytes) / 2 ** 20).toBeLessThanOrEqual(170);
+    size(960, 540);
+    frame.render();
+    expect(calls.filter(({ object }) => object === scene).at(-1)!.target).toMatchObject({ width: 960, height: 540 });
+    frame.dispose();
+  });
+
+  it('só toma a tela depois de se aprontar', async () => {
+    const frame = new UltraFrame(fakeStage().stage);
+    expect(frame.waiting).toBe(true);
+    await frame.prepare();
+    expect(frame.waiting).toBe(false);
+    frame.dispose();
+  });
+
+  it('solta os alvos e devolve sombras e materiais ao ser desfeito', () => {
+    const { stage, calls } = fakeStage();
+    const { shadow } = stage.lighting.sun;
+    const radius = shadow.radius;
+    const material = createSurfaceMaterial();
+    const plain = material.customProgramCacheKey();
+    const frame = new UltraFrame(stage);
+    expect(material.customProgramCacheKey()).not.toBe(plain);
+    expect(shadow.radius).toBeGreaterThan(radius);
+    expect(shadow.map!.texture.format).toBe(RedFormat);
+    frame.render();
+    const targets = new Set(calls.flatMap(({ target }) => (target ? [target] : [])));
+    expect(targets.size).toBe(4);
+    const gone = vi.fn();
+    for (const target of targets) target.addEventListener('dispose', gone);
+    const { version } = material;
+    frame.dispose();
+    expect(gone).toHaveBeenCalledTimes(4);
+    expect(shadow.radius).toBe(radius);
+    expect(material.customProgramCacheKey()).toBe(plain);
+    expect(material.version).toBe(version + 1);
+  });
+});
+
+describe('materiais do Ultra', () => {
+  const compiled = (material: Material): { fragmentShader: string; uniforms: Record<string, unknown> } => {
+    const shader = { uniforms: {}, vertexShader: LAMBERT.vertex, fragmentShader: LAMBERT.fragment };
+    enrichMaterials(createEnrichment(null as never));
+    try {
+      material.onBeforeCompile(shader as never, null as never);
+    } finally {
+      enrichMaterials(null);
+    }
+    return shader;
+  };
+  const LAMBERT = { vertex: ShaderChunk.meshlambert_vert, fragment: ShaderChunk.meshlambert_frag };
+
+  it('toda superfície do catálogo tem rugosidade: pano não brilha, e o ferro é metal', () => {
+    const looks = surfaceRoughness();
+    const of = (name: string) => looks[SURFACES.findIndex((surface) => surface.name === name)];
+    expect(looks).toHaveLength(SURFACES.length);
+    for (const { x, y } of looks) expect(x > 0 && x <= 1 && (y === 0 || y === 1)).toBe(true);
+    expect([of('canvas').x, of('cloth').x, of('iron').y]).toEqual([1, 1, 1]);
+    expect(of('iron').x).toBeLessThan(of('deck').x);
+  });
+
+  it('a madeira do navio ganha o reflexo, com os lampiões só onde há lampião', () => {
+    const lamps = { surfaceLamps: { value: [] }, surfaceLampZones: { value: [] } };
+    expect(compiled(createSurfaceMaterial()).fragmentShader).toContain('ultraSkyAt(away');
+    expect(compiled(createSurfaceMaterial()).fragmentShader).not.toContain('ultraZone');
+    expect(compiled(createSurfaceMaterial({ lamps } as never)).fragmentShader).toContain('ultraZone');
+  });
+
+  it('planta e gente ganham só a penumbra', () => {
+    const { fragmentShader, uniforms } = compiled(applyAtmosphere(new MeshLambertMaterial()));
+    expect(fragmentShader).toContain('vogelDiskSample( i, 16, 0.0 )');
+    expect(fragmentShader).not.toContain('ultraSky');
+    expect(uniforms).not.toHaveProperty('ultraSky');
+  });
+
+  it('acusa se o Three.js mudar o filtro das sombras', () => {
+    expect(() => softShadows('void main() {}')).toThrow();
   });
 });
 
 describe('troca de perfil', () => {
-  const setup = (load: () => Promise<{ dispose(): void }>) => {
-    const host = { output: null as { dispose(): void } | null };
+  const made: { waiting: boolean; prepare: () => Promise<void>; dispose: () => void }[] = [];
+  const setup = (load: () => Promise<unknown> = async () => null, prepare = async () => {}) => {
+    made.length = 0;
+    const host = { output: null as object | null };
     const failed = vi.fn();
-    const ultra = new UltraSwitch(host as never, load as never, failed);
+    const create = () => {
+      made.push({ waiting: false, prepare, dispose: vi.fn<() => void>() });
+      return made.at(-1)!;
+    };
+    const ultra = new UltraSwitch(host as never, (() => load().then(() => create)) as never, failed);
     return { host, failed, control: new QualityControl('high', (settings) => (ultra.on = settings.ultra)) };
   };
   const settle = () => new Promise((done) => setTimeout(done));
 
   it('só baixa o pedaço quando alguém o escolhe, e não desce sozinho', async () => {
-    const load = vi.fn(async () => ({ dispose: vi.fn() }));
+    const load = vi.fn(async () => null);
     const { host, control } = setup(load);
     for (const choice of ['low', 'medium', 'high', 'auto'] as const) control.select(choice);
     expect(load).not.toHaveBeenCalled();
     control.select('ultra');
     await settle();
-    expect(host.output).not.toBeNull();
+    expect(host.output).toBe(made[0]);
     for (let i = 0; i < 20 * 20; i++) control.frame(1 / 20);
     expect(control.label).toBe(QUALITY.ultra.label);
   });
 
   it('dez trocas não deixam nenhum quadro para trás', async () => {
-    const made: { dispose: Mock<() => void> }[] = [];
-    const { host, control } = setup(async () => {
-      made.push({ dispose: vi.fn<() => void>() });
-      return made.at(-1)!;
-    });
+    const { host, control } = setup();
     for (let i = 0; i < 10; i++) {
       control.select('ultra');
       if (i % 2) await settle(); // Nas outras, sai antes de o pedaço chegar.
@@ -110,19 +187,22 @@ describe('troca de perfil', () => {
     }
     await settle();
     expect(host.output).toBeNull();
-    expect(made).toHaveLength(10);
+    expect(made).toHaveLength(5);
     for (const { dispose } of made) expect(dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('avisa se o pedaço não baixa, a não ser que já se tenha desistido dele', async () => {
-    const { host, failed, control } = setup(() => Promise.reject(new Error('sem rede')));
-    control.select('ultra');
-    control.select('high');
-    await settle();
-    expect(failed).not.toHaveBeenCalled();
-    control.select('ultra');
-    await settle();
-    expect(failed).toHaveBeenCalledTimes(1);
-    expect(host.output).toBeNull();
+  it('se o pedaço não baixa ou não se apronta, desfaz e avisa, a não ser que já se tenha desistido dele', async () => {
+    const broken = () => Promise.reject(new Error('sem rede'));
+    for (const { host, failed, control } of [setup(broken), setup(undefined, broken)]) {
+      control.select('ultra');
+      control.select('high');
+      await settle();
+      expect(failed).not.toHaveBeenCalled();
+      control.select('ultra');
+      await settle();
+      expect(failed).toHaveBeenCalledTimes(1);
+      expect(host.output).toBeNull();
+    }
+    expect(made.at(-1)!.dispose).toHaveBeenCalledTimes(1);
   });
 });

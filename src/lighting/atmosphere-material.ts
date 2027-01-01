@@ -15,6 +15,22 @@ export interface AtmosphereOptions {
   landmark?: string;
 }
 
+/** O que um nível de qualidade baixado à parte acrescenta a todos os materiais da cena. */
+export interface Enrichment {
+  /** Separa os programas. */
+  readonly name: string;
+  /** `base`: a chave do material, antes da atmosfera. */
+  apply(shader: WebGLProgramParametersWithUniforms, base: string): void;
+}
+let enrichment: Enrichment | null = null;
+const alive = new Set<Material>();
+
+/** Troca o acréscimo de todos os materiais, também dos que estão fora da cena. Cada um se refaz quando for desenhado. */
+export function enrichMaterials(next: Enrichment | null): void {
+  enrichment = next;
+  for (const material of alive) material.needsUpdate = true;
+}
+
 /**
  * Liga um material à atmosfera. A névoa entra em espaço linear, antes do tone mapping (a do
  * Three.js entra depois da conversão para sRGB e não combinaria com o céu). O shader ganha a
@@ -39,8 +55,11 @@ export function applyAtmosphere<M extends Material>(material: M, { unlit = false
     const fogged = 'atmosphereFogged(gl_FragColor.rgb, vAtmosphereRay)';
     const seen = landmark ? `(${landmark}) ? landmarkFogged(gl_FragColor.rgb, vAtmosphereRay) : ${fogged}` : fogged;
     shader.fragmentShader = insert(shader.fragmentShader, 'tonemapping_fragment', `${lit}gl_FragColor.rgb = ${seen};`, 'before');
+    enrichment?.apply(shader, key);
   };
   // O Three.js só distingue os programas pelo texto da função, que aqui é sempre o mesmo.
-  material.customProgramCacheKey = () => `${key}|atmosphere${unlit ? '-unlit' : ''}${landmark ? '-landmark' : ''}`;
+  material.customProgramCacheKey = () => `${key}|atmosphere${unlit ? '-unlit' : ''}${landmark ? '-landmark' : ''}${enrichment ? `|${enrichment.name}` : ''}`;
+  alive.add(material);
+  material.addEventListener('dispose', () => alive.delete(material));
   return material;
 }

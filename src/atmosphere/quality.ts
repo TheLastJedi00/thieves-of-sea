@@ -72,8 +72,8 @@ const LEVELS: Record<Exclude<QualityLevel, 'ultra'>, QualitySettings> = {
   high: { label: 'Alto', shadowMap: 2048, shafts: true, sunRays: true, rainDrops: 512, particles: 256, fewPlumes: false, terrainDetail: 60, seabedReach: 150, plants: { large: 250, small: 1000, card: 5000 }, plantReach: { large: 90, small: 240 }, pieceTriangles: 16_500, clouds: { plain: false, shade: 0.55, stepped: true, mirror: 0.6 }, wet: { dark: 0.4, sun: 1, sky: 1 }, wake: { size: 512, reach: 192, seconds: 20, detail: true }, ultra: false },
 };
 
-/** O Ultra é o Alto mais o que o pedaço dele acrescenta. Só entra por escolha: o Auto nunca chega a ele. */
-export const QUALITY: Record<QualityLevel, QualitySettings> = { ...LEVELS, ultra: { ...LEVELS.high, label: 'Ultra', ultra: true } };
+/** O Ultra é o Alto mais o que o pedaço dele acrescenta; lá, o brilho do molhado sai da rugosidade. Só entra por escolha: o Auto nunca chega a ele. */
+export const QUALITY: Record<QualityLevel, QualitySettings> = { ...LEVELS, ultra: { ...LEVELS.high, label: 'Ultra', ultra: true, shadowMap: 3072, wet: { dark: 0.45, sun: 0, sky: 0 } } };
 
 const MIN_FPS = 30;
 /** Janela da média de FPS, em segundos. */

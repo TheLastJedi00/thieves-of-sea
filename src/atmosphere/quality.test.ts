@@ -26,7 +26,8 @@ describe('qualidade automática', () => {
 
   it('o Ultra é o Alto com o pedaço dele, e nenhum outro o baixa', () => {
     const { ultra, high } = QUALITY;
-    expect({ ...ultra, label: high.label, ultra: false }).toEqual(high);
+    expect({ ...ultra, label: high.label, ultra: false, shadowMap: high.shadowMap, wet: high.wet }).toEqual(high);
+    expect(ultra.shadowMap).toBeGreaterThan(high.shadowMap);
     expect(Object.values(QUALITY).filter((level) => level.ultra)).toEqual([ultra]);
   });
 

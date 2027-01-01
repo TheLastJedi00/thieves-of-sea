@@ -327,6 +327,13 @@ São 15 recursos; o 11 vem desligado. Todos obedecem à **Identidade visual**:
 | 14 | **Bloom** | Halo curto só no que emite ou está acima do limiar: disco solar, lampiões, farol, lava, disparos e relâmpagos. O mar só entra no centro do caminho do sol. Nunca clareia a cena inteira nem dissolve a beira do pixel |
 | 15 | **Lampiões dentro do navio** | A luz que os lampiões acesos já dão ganha reflexo na madeira e volume no ar. Ver **Lampiões do Ultra** |
 
+**Decisões da execução (fase 11):**
+
+- **Rugosidade sem textura nova.** Cada superfície tem uma rugosidade numa tabela, e o texel a desloca pela claridade da própria arte. Gasta 0 dos 6 MiB previstos.
+- **O alvo guarda a cor já com a curva e a codificação da tela.** Transparências e somas de luz saem iguais às do Alto; com a curva só no fim, o pôr do sol perdia o amarelo. O que passa de 1 continua no alvo.
+- **Céu num cubo de 64 px com mipmaps**, uma face por quadro, no lugar do gerador PMREM do Three.js: não trava e ocupa 0,25 MiB.
+- **Sombras de 3072², com penumbra de 16 leituras fixas.** As de 4096² não caberiam nos 180 MiB com o resto. Cobrem o navio, como nos outros níveis.
+
 ### Lampiões do Ultra
 
 Vale para todos os cômodos dos três navios, só com as luminárias que já existem (`ShipLamps`, `lamp-zones.ts`): nenhuma luz nova, e lampião apagado não dá brilho nem halo.
