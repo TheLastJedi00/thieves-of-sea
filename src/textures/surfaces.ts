@@ -171,6 +171,9 @@ export const decalSize = (decal: DecalDef): { width: number; height: number } =>
 const surface = <N extends string>(name: N, seed: number, normalStrength: number, draw: SurfaceDef['draw']) =>
   ({ name, seed, normalStrength, draw }) as const;
 
+/** Camada que se baixa à parte e se pinta depois (`repaint`). */
+const blank = (art: PixelArt): void => art.fill({ color: [0, 0, 0], height: 0.5 });
+
 /** Superfícies dos navios; cada uma vira uma camada da texture array, nesta ordem. */
 export const SURFACES = [
   surface('deck', 11, 1.2, drawDeck),
@@ -251,8 +254,10 @@ export const SURFACES = [
     drawPan(art, rng, DECALS.pan);
     drawBone(art, rng, DECALS.bone);
   }),
+  /** Placas e mercadorias dos postos. Como a das pessoas, fica lisa até alguém pintar `WARES` por cima. */
+  surface('wares', 167, 1.1, blank),
   /** Gente: rostos e roupas dos jogadores, dos vendedores e da loja. Fica lisa até alguém pintar `FOLK` por cima. */
-  surface('folk', 163, 0.8, (art) => art.fill({ color: [0, 0, 0], height: 0.5 })),
+  surface('folk', 163, 0.8, blank),
 ] as const satisfies readonly SurfaceDef[];
 
 export type SurfaceName = (typeof SURFACES)[number]['name'];
