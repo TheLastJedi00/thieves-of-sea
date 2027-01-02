@@ -3,9 +3,10 @@ import { dropped, inHand, tossed } from '../combat/toss';
 import { MAX_MARKERS } from '../controls/chart-markers';
 import { askChart, type ChartHands } from '../controls/chart-table';
 import { askPosts, assume, holdsBody, IDLE_OPERATOR, type Hands, type Operator } from '../controls/operator';
-import { NO_ACTIONS, type ActionStates, type InputActions } from '../input/actions';
-import { askGear, droppedBy, EMPTY_GRIP, workTarget, type Fitness, type Gear, type GearEvent, type Grip } from '../items/crew';
+import { NO_ACTIONS, NO_CHOICE, type ActionStates, type InputActions } from '../input/actions';
+import { askGear, droppedBy, KIT_GRIP, workTarget, type Fitness, type Gear, type GearEvent, type Grip } from '../items/crew';
 import { meatLabel } from '../items/galley';
+import { isHeavy, isReady } from '../items/inventory';
 import { isMeat, type Item } from '../items/items';
 import { receive, usesHand, type GearOrder, type GearReply } from '../items/orders';
 import type { Hand, Post as ShipPost } from '../net/schema';
@@ -38,10 +39,10 @@ export interface DeckInput {
   readonly input: InputActions;
   readonly look: InputActions['look'];
   readonly hungry: boolean;
-  /** Baldes nos ganchos do navio. */
-  readonly buckets: number;
-  /** Pás no suporte e o mapa do tesouro. */
-  readonly kit?: Pick<Fitness, 'shovels' | 'charted' | 'seeking'>;
+  /** Levando um volume: as mãos são dele, e a barra espera. */
+  readonly laden?: boolean;
+  /** O mapa do tesouro. */
+  readonly kit?: Pick<Fitness, 'charted' | 'seeking'>;
 }
 
 /**
@@ -49,7 +50,7 @@ export interface DeckInput {
  * que as mãos dão sai delas na hora, e o que pegam chega com a resposta.
  */
 export class Deckhand {
-  grip: Grip = EMPTY_GRIP;
+  grip: Grip = KIT_GRIP;
   operator: Operator = IDLE_OPERATOR;
   /** Disparou ou arremessou no quadro anterior. */
   fought = false;
@@ -69,6 +70,9 @@ export class Deckhand {
   private asking: ShipPost | null = null;
   /** Um pedido com a mão ainda sem resposta: até lá, ela não faz outro. */
   private waiting = false;
+  private laden = false;
+  /** O item que os outros veem. */
+  private told: Item | null = null;
   /** O instante do último quadro. */
   private now = 0;
   /** Muda a cada navio: a resposta de um pedido ao anterior não vale. */
@@ -81,11 +85,11 @@ export class Deckhand {
     private readonly lighthouse: Lighthouse,
   ) {}
 
-  /** Mãos vazias, num navio novo. */
+  /** Só com os itens iniciais, num navio novo. */
   reset(): void {
     this.stint++;
     this.operator = IDLE_OPERATOR;
-    this.grip = EMPTY_GRIP;
+    this.grip = KIT_GRIP;
     this.seated = this.asking = this.mending = null;
     this.waiting = false;
   }
@@ -96,10 +100,22 @@ export class Deckhand {
     return this.operator.task || this.holding || this.mending ? 'work' : null;
   }
 
-  /** Se nada ocupa as mãos: nem item, nem posto, nem trabalho, nem um pedido sem resposta. */
+  /** O que se vê na mão. Num posto ou puxando uma corda, o item da barra se guarda sozinho. */
+  get inHand(): Item | null {
+    const { item } = this.grip;
+    return isHeavy(item) || !(this.laden || this.post === 'held' || this.operator.task) ? item : null;
+  }
+
+  /** O que os outros veem na mão: a casa por que só se passa não vai à rede. */
+  get shown(): Item | null {
+    if (isHeavy(this.grip.item) || isReady(this.grip.bag, this.now)) this.told = this.inHand;
+    return this.told;
+  }
+
+  /** Se nada ocupa as duas mãos: nem bala ou bomba, nem posto, nem trabalho, nem um pedido sem resposta. */
   get free(): boolean {
     const { grip, asking, waiting } = this;
-    return this.post === null && grip.item === null && grip.menu === null && asking === null && !waiting;
+    return this.post === null && !isHeavy(grip.item) && grip.menu === null && asking === null && !waiting;
   }
 
   /** O que se segura para concluir. */
@@ -123,6 +139,7 @@ export class Deckhand {
     else if (event.kind === 'thrown') this.toss(ship, event.item, tossed(player.origin, player.view.sight!, event.t));
     else if (event.kind === 'dropped') this.toss(ship, event.item, dropped(player.origin, player.view.sight!, event.t));
     else if (event.kind === 'eaten') player.survival.vitals = heal(player.survival.vitals, event.amount, event.t);
+    else if (event.kind === 'noRoom') this.interaction.announce('Sem espaço', now);
     else if (event.kind === 'read') this.openMap();
     else if (event.kind === 'handBurst') this.toss(ship, { kind: 'bomb', litAt: null }, inHand(player.origin, player.view.sight!, event.t), event.t);
   }
@@ -153,28 +170,34 @@ export class Deckhand {
   fallDead(own: Vessel, t: number): void {
     this.letGo();
     const item = droppedBy(this.grip);
-    this.grip = EMPTY_GRIP;
+    this.lose();
     if (item) this.react(own, { kind: 'dropped', item, t }, t);
   }
 
+  /** Perde o que recolheu: ficam os itens iniciais. */
+  lose(): void {
+    this.grip = KIT_GRIP;
+  }
+
   /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */
-  update(own: Vessel, { target, hands, input, look, hungry, buckets, kit }: DeckInput, t: number, dt: number): void {
+  update(own: Vessel, { target, hands, input, look, hungry, laden = false, kit }: DeckInput, t: number, dt: number): void {
     const { session } = this;
     this.now = t;
+    this.laden = laden;
     if (!session) return;
     this.nailed &&= hands.interact.held;
     if (this.nailed) hands = NO_ACTIONS;
     this.confirm(own, t);
     // O posto que as mãos têm antes de agir: quem pega um item não puxa a corda no mesmo toque.
     const post = workTarget(this.grip, target?.frame === own.frame.id ? target : null);
-    this.handle(session, own, { target, hands, input, hungry, buckets, kit }, t);
+    this.handle(session, own, { target, hands, input, hungry, laden, kit }, t);
     this.operate(session, own, { ...input, actions: hands, look, target: this.waiting ? null : post, people: 1 }, t, dt);
   }
 
   /** O Farol do Norte, para quem está diante dele. */
   tend(target: Target | null, hands: ActionStates, t: number): void {
     const { litAt } = this.lighthouse;
-    const tended = tendBeacon(this.tending, litAt, this.grip.item ? 'item' : 'free', { target, ...hands.interact }, t);
+    const tended = tendBeacon(this.tending, litAt, isHeavy(this.grip.item) ? 'item' : 'free', { target, ...hands.interact }, t);
     this.tending = tended.task;
     // Dois ao mesmo tempo: vale o instante de quem chegou antes, e ele chega pela sessão.
     if (tended.litAt !== litAt) void this.session?.lightBeacon();
@@ -190,11 +213,14 @@ export class Deckhand {
   }
 
   /** Baús, fogão, canhões, luminárias e o que está na mão. */
-  private handle(session: Session, own: Vessel, { target, hands, input, hungry, buckets, kit }: Omit<DeckInput, 'look'>, t: number): void {
+  private handle(session: Session, own: Vessel, { target, hands, input, hungry, laden, kit }: Omit<DeckInput, 'look'>, t: number): void {
     const { player, waiting } = this;
     const { mode } = player.body;
     const before = this.grip;
-    const asked = askGear(own.gear, before, { target, actions: waiting || holdsBody(this.operator) ? NO_ACTIONS : hands, move: input.move, ...input.choice, mode, hungry, buckets, ...kit }, t);
+    const posted = holdsBody(this.operator);
+    // À espera de uma resposta, nenhum toque vale, mas quem segura a tecla segue segurando.
+    const actions = posted ? NO_ACTIONS : waiting ? { ...NO_ACTIONS, interact: { held: hands.interact.held, pressed: false } } : hands;
+    const asked = askGear(own.gear, before, { target, actions, move: input.move, ...(posted || laden ? NO_CHOICE : input.choice), mode, hungry, waiting, ...kit }, t);
     const { gun } = asked.grip;
     // O canhão só é de quem o navio disser.
     this.grip = { ...asked.grip, gun: before.gun === null ? null : gun };
@@ -214,14 +240,17 @@ export class Deckhand {
     const reply = await session.order(order);
     if (stint !== this.stint) return;
     if (hand) this.waiting = false;
-    this.grip = receive(this.grip, order, reply);
     const { player, now: t } = this;
+    const { grip, left } = receive(this.grip, order, reply, t);
+    this.grip = grip;
+    // O lugar dele se ocupou no caminho.
+    for (const item of left) this.react(own, { kind: 'dropped', item, t }, t);
     if (!reply.done) {
       const text = refusalOf(order, reply, session.ships.find((ship) => ship.own)?.gear ?? own.gear);
       if (text) this.interaction.announce(text, t);
     } else if (order.kind === 'takeRoast' && reply.item && isMeat(reply.item)) this.react(own, { kind: 'served', meat: reply.item }, t);
     // Quem morreu à espera da resposta não fica com o item.
-    if (player.survival.dead && this.grip.item) this.fallDead(own, t);
+    if (player.survival.dead) this.fallDead(own, t);
   }
 
   /** Assume um posto, se ele estiver vago quando o pedido chegar. */
@@ -235,7 +264,7 @@ export class Deckhand {
       this.asking = null;
       if (!taken) return this.interaction.announce(session.status === 'reconnecting' ? 'A conexão caiu: tente de novo' : `${holderOf(session, post)} já está aí`, this.now);
       // Entre o pedido e a resposta, ele pode ter saído dali.
-      if (player.survival.dead || player.deck !== own || player.busy || (this.grip.item && !post.startsWith('gun'))) return session.leavePost(post);
+      if (player.survival.dead || player.deck !== own || player.busy || (isHeavy(this.grip.item) && !post.startsWith('gun'))) return session.leavePost(post);
       this.seated = { post, since: this.now, sure: false };
       if (post === 'helm' || post === 'table') this.operator = assume(post);
       else this.grip = { ...this.grip, menu: null, gun: Number(post.slice(3)) };

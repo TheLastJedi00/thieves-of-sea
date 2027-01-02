@@ -5,7 +5,7 @@ import { BOMB_FUSE, IDLE_CANNON } from '../combat/cannon';
 import { IDLE_OPERATOR, letGoPosts, operate, type Hands } from '../controls/operator';
 import { createControls, helmAt, sailAt } from '../controls/ship-controls';
 import { NO_ACTIONS } from '../input/actions';
-import { createGear, dropAll, EMPTY_GRIP } from '../items/crew';
+import { createGear, dropAll, EMPTY_GRIP, KIT_GRIP } from '../items/crew';
 import { freshItem } from '../items/items';
 import { buildShip, SHIPS } from '../ships';
 import type { ShipUserData } from '../ships/build-ship';
@@ -98,10 +98,11 @@ describe('o que cai das mãos', () => {
     return flying.advance(T + 10, () => world)[0].impact;
   };
 
-  it('o item cai no lugar da morte, e o resto se fecha', () => {
+  it('a bala cai no lugar da morte, o recolhido se perde, e voltam os itens iniciais', () => {
     const eating = { station: { kind: 'eat', index: 0, frame: 'hands' }, startedAt: T, duration: 1.5 } as const;
-    expect(dropAll(gear, { ...EMPTY_GRIP, item: freshItem('pork'), eating }, 0.3, T)).toEqual({ gear, grip: EMPTY_GRIP, events: [{ kind: 'dropped', item: freshItem('pork'), t: T }] });
-    expect(dropAll(gear, { ...EMPTY_GRIP, menu: { chest: 'food', index: 0 } }, 0.3, T)).toEqual({ gear, grip: EMPTY_GRIP, events: [] });
+    expect(dropAll(gear, { ...EMPTY_GRIP, item: freshItem('ball') }, 0.3, T)).toEqual({ gear, grip: KIT_GRIP, events: [{ kind: 'dropped', item: freshItem('ball'), t: T }] });
+    expect(dropAll(gear, { ...EMPTY_GRIP, item: freshItem('pork'), eating }, 0.3, T)).toEqual({ gear, grip: KIT_GRIP, events: [] });
+    expect(dropAll(gear, { ...EMPTY_GRIP, menu: { chest: 'food', index: 0 } }, 0.3, T)).toEqual({ gear, grip: KIT_GRIP, events: [] });
   });
 
   it('a bomba acesa cai acesa e segue o próprio pavio', () => {
@@ -114,7 +115,7 @@ describe('o que cai das mãos', () => {
   it('o canhão fica apontado para onde estava', () => {
     const turning = { ...gear, cannons: [IDLE_CANNON, { ...IDLE_CANNON, yaw: { value: 0, dir: 1, since: T - 0.5 } as const }] };
     const { gear: left, grip } = dropAll(turning, { ...EMPTY_GRIP, gun: 1 }, 0.3, T);
-    expect(grip).toEqual(EMPTY_GRIP);
+    expect(grip).toEqual(KIT_GRIP);
     expect(left.cannons[1].yaw).toMatchObject({ dir: 0, since: T });
     expect(left.cannons[1].yaw.value).toBeGreaterThan(0.1);
   });

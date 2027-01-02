@@ -9,7 +9,6 @@ const SVG = 'http://www.w3.org/2000/svg';
 export interface MapEvents {
   close(): void;
   /** Largar a pá, com o mapa aberto. */
-  drop(): void;
 }
 /** O que o mapa mostra: a pista, o baú e, no enigma, para onde se olha (0 = norte, para leste). */
 export interface MapState {
@@ -17,7 +16,6 @@ export interface MapState {
   readonly title: string;
   readonly clue: Clue;
   readonly heading: number;
-  readonly shovel: boolean;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, parent: HTMLElement | null, text = ''): HTMLElementTagNameMap[K] {
@@ -63,7 +61,6 @@ export class TreasureMap {
   private readonly sheet: HTMLElement;
   private readonly title: HTMLElement;
   private readonly body: HTMLElement;
-  private readonly drop: HTMLButtonElement;
   private needle: ((degrees: number) => void) | null = null;
   private heading = NaN;
   private shown = '';
@@ -76,7 +73,6 @@ export class TreasureMap {
     this.title = element('h2', '', this.sheet);
     this.body = element('div', 'map-body', this.sheet);
     const foot = element('div', 'map-foot', this.sheet);
-    this.drop = this.button(foot, '1', 'Largar a pá', () => events.drop());
     this.button(foot, 'E', 'Fechar', () => events.close());
     container.append(root);
   }
@@ -85,8 +81,7 @@ export class TreasureMap {
   show(state: MapState | null): void {
     this.root.hidden = state === null;
     if (!state) return void (this.shown = '');
-    const { id, title, clue, heading, shovel } = state;
-    this.drop.hidden = !shovel;
+    const { id, title, clue, heading } = state;
     if (this.shown !== id) {
       this.shown = id;
       this.title.textContent = title;

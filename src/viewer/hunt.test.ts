@@ -42,12 +42,10 @@ class Hunter {
       announce: (text) => void hunter.said.push(text),
     }, sailor.session);
     const own = { slot: sailor.slot, data: deckOf(sailor.kind) } as unknown as Vessel;
-    this.own = own;
   }
-  private readonly own: Vessel;
 
-  get free(): boolean {
-    return this.grip.item === null;
+  get inHand() {
+    return this.grip.item;
   }
 
   hold(kind: ItemKind | null): void {
@@ -66,7 +64,7 @@ class Hunter {
   frame(): void {
     this.sailor.item = this.grip.item;
     this.sailor.session.work(this.mending?.hand ?? null);
-    this.hunt.update({ own: this.own, actions: this.actions, aimed: false, t: this.sailor.t });
+    this.hunt.update({ actions: this.actions, aimed: false, t: this.sailor.t });
     this.camera.position.set(this.sailor.body.x, this.sailor.body.y + 1.7, this.sailor.body.z);
     this.hunt.draw(this.camera, true);
   }
@@ -99,7 +97,7 @@ async function open(crew = 2, others = 0) {
 const chests = ({ session }: Sailor) => session.cargo.all.filter(({ id }) => id.endsWith(':bau'));
 
 describe('cavar um tesouro em rede', () => {
-  it('sozinho leva 12 s; o baú nasce nas mãos, a pá fica no buraco, e o mapa acaba', async () => {
+  it('sozinho leva 12 s; o baú nasce nas mãos, a pá segue com quem cavou, e o mapa acaba', async () => {
     const { hunters: [ana, bia], run, give, dig } = await open();
     const map = mapOf('abcDEF012345');
     await give(map);
@@ -108,20 +106,15 @@ describe('cavar um tesouro em rede', () => {
     ana.stand(spotOf(map));
     await run(500);
     expect(ana.hunt.prompt({ title: 'Pá' })?.interact).toEqual({ label: 'Cavar', hold: true });
-    expect(ana.hunt.kit).toEqual({ shovels: 1, charted: true, seeking: true });
+    expect(ana.hunt.kit).toEqual({ charted: true, seeking: true });
     const took = await dig([ana], 15_000, () => chests(bia.sailor).length > 0);
     expect(took).toBeGreaterThan(11_900);
     expect(took).toBeLessThan(13_000);
     await run(500);
     expect(chests(bia.sailor)).toEqual([expect.objectContaining({ id: chestId(map.id), kind: map.chest, at: { in: 'hands', player: '0' } })]);
-    expect([ana.grip.item, ana.mending, ana.hunt.treasure]).toEqual([null, null, null]);
+    expect([ana.grip.item, ana.mending, ana.hunt.treasure]).toEqual([{ kind: 'shovel' }, null, null]);
     expect(ana.said.at(-1)).toMatch(/desenterrado/);
     expect(bia.said.at(-1)).toMatch(/tirou da terra/);
-    // A pá volta ao suporte um minuto depois.
-    expect(bia.hunt.kit.shovels).toBe(1);
-    ana.actions = NO_ACTIONS;
-    await run(60_500);
-    expect([ana, bia].map(({ hunt }) => hunt.kit.shovels)).toEqual([2, 2]);
   });
 
   it('em dois leva 6 s, e terminando juntos há um baú só', async () => {
@@ -139,8 +132,6 @@ describe('cavar um tesouro em rede', () => {
     await run(2000);
     expect(chests(ana.sailor)).toHaveLength(1);
     expect(chests(bia.sailor)).toEqual(chests(ana.sailor));
-    // Quem perdeu a corrida segue com a pá.
-    expect([ana, bia].filter(({ grip }) => grip.item?.kind === 'shovel')).toHaveLength(1);
     expect([ana.mending?.hand ?? null, bia.mending?.hand ?? null].filter((it) => it?.index !== 63 && it !== null)).toEqual([]);
   });
 
@@ -202,7 +193,7 @@ describe('o mapa aberto', () => {
     expect(ana.grip.item).toEqual({ kind: 'map' });
     ana.openMap();
     await run(50);
-    expect(ana.shown).toMatchObject({ id: map.id, shovel: false });
+    expect(ana.shown).toMatchObject({ id: map.id });
     const input = { actions: PRESS, choice: { pick: null, scroll: 0 } } as never;
     expect(ana.hunt.take(input).actions).toEqual(NO_ACTIONS);
     await run(50);

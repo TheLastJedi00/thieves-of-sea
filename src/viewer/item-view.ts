@@ -1,7 +1,7 @@
 import { Euler, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Vector3, type BufferAttribute, type Object3D } from 'three';
 import { MeshBuilder, SURFACE_ZONES_ATTRIBUTE } from '../core/mesh-builder';
 import { browning } from '../items/galley';
-import { isLit, isMeat, isDigTool, ITEM_KINDS, MEATS, type Item, type ShipItemKind } from '../items/items';
+import { isArm, isLit, isMeat, isDigTool, ITEM_KINDS, MEATS, type Item, type ShipItemKind } from '../items/items';
 import type { Vec3 } from '../player/nav';
 import { BOMB_FUSE_TIP, browningSlide, bucketFill, buildBucketWater, buildItem } from '../ships/item-models';
 import { LAMP_ZONES, zoneOf } from '../ships/lamp-zones';
@@ -74,7 +74,7 @@ export class ItemView extends Mesh {
 
   /** Põe o item na mão (a pá e o mapa, `HuntView` os desenha) diante da câmera `eyes`, onde quer que ela esteja, no espaço do navio que o desenha. `room` é o cômodo dele, ou `null` a céu aberto e fora dele. */
   hold(ship: Object3D, item: Item | null, eyes: Object3D | null, room: RoomId | null): void {
-    const here = item !== null && eyes !== null && !isDigTool(item);
+    const here = item !== null && eyes !== null && !isDigTool(item) && !isArm(item);
     this.fuseTip = null;
     for (const kind of ITEM_KINDS) if (!here || item.kind !== kind) this.poses.move(handPart(kind), NOWHERE);
     if (item?.kind !== 'bucket' || item.water === 0) this.poses.move(WATER_PART, NOWHERE);

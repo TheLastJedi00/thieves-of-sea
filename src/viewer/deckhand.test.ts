@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { BOMB_FUSE, FUSE_TIME, LOAD_TIME } from '../combat/cannon';
 import { workAt } from '../controls/work';
 import { NO_ACTIONS, NO_INPUT, NO_LOOK, type InputActions } from '../input/actions';
-import { EMPTY_GRIP } from '../items/crew';
+import { KIT_GRIP } from '../items/crew';
+import { pileInHand } from '../items/inventory';
 import type { ItemKind } from '../items/items';
 import type { ShipId } from '../net/schema';
 import type { ShipState } from '../net/session';
@@ -52,7 +53,7 @@ class Mate {
     Object.assign(this.own, stateOf(this.sailor.shipOf()));
     this.tower.litAt = this.sailor.session.lighthouse;
     const target: Target | null = kind && { kind, index, position: { x: 0, y: 0, z: 0 }, room: null, frame: kind === 'beacon' ? 'world' : this.own.frame.id };
-    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false, buckets: 0 }, this.sailor.t, 0.05);
+    this.deckhand.update(this.own, { target, hands: actions, input: { ...NO_INPUT, ...input }, look: input.look ?? NO_LOOK, hungry: false }, this.sailor.t, 0.05);
     this.deckhand.tend(target, actions, this.sailor.t);
   }
 }
@@ -71,6 +72,33 @@ async function crew(size = 2, delay = 60) {
   return { net, mates, run };
 }
 const taking = (pick: number) => ({ choice: { pick, scroll: 0 } });
+
+describe('a barra na sessão', () => {
+  it('segurar completa a pilha num pedido só, e a corda guarda o item e o devolve', async () => {
+    const { mates: [mate], run } = await crew(1, 100);
+    const order = vi.spyOn(mate.sailor.session, 'order');
+    const { plank } = mate.own.gear.stock.fresh;
+    mate.frame('planks', 0, E);
+    await run(900, (it) => it.frame('planks', 0, HOLD));
+    await run(500);
+    expect(order.mock.calls.map(([it]) => 'count' in it && it.count)).toEqual([false, 4]);
+    expect([pileInHand(mate.deckhand.grip).length, mate.own.gear.stock.fresh.plank]).toEqual([5, plank - 5]);
+    mate.frame('sail', 0, E);
+    mate.frame('sail', 0, HOLD);
+    expect([mate.deckhand.inHand, mate.deckhand.operator.task !== null]).toEqual([null, true]);
+    mate.frame();
+    expect(mate.deckhand.inHand?.kind).toBe('plank');
+  });
+
+  it('a casa por que só se passa não vai à rede, e quem leva um volume não troca', async () => {
+    const { mates: [mate], run } = await crew(1);
+    await run(500);
+    mate.frame(null, 0, NO_ACTIONS, taking(1));
+    expect([mate.deckhand.inHand?.kind, mate.deckhand.shown]).toEqual(['sword', null]);
+    await run(300);
+    expect(mate.deckhand.shown?.kind).toBe('sword');
+  });
+});
 
 describe('mãos na sessão', () => {
   it('a mesma corda anda mais rápido a dois do que sozinho', async () => {
@@ -142,7 +170,7 @@ describe('mãos na sessão', () => {
   it('carrega e assume o canhão, aponta para todos verem, e o tiro sai com ele largado', async () => {
     const { net, mates, run } = await crew();
     const [gunner, other] = mates;
-    gunner.deckhand.grip = { ...EMPTY_GRIP, item: { kind: 'ball', litAt: null } };
+    gunner.deckhand.grip = { ...KIT_GRIP, item: { kind: 'ball', litAt: null } };
     gunner.frame('cannon', 1, E);
     expect(gunner.deckhand.grip.item).toBeNull();
     await run(LOAD_TIME * 1000 + 500);
@@ -202,13 +230,13 @@ describe('mãos na sessão', () => {
 
   it('quem morre à espera do item o deixa cair e solta o posto', async () => {
     const { mates: [mate], run } = await crew(1, 200);
-    mate.frame('foodChest', 0, E);
-    mate.frame('foodChest', 0, NO_ACTIONS, taking(0));
+    mate.frame('ammoChest', 0, E);
+    mate.frame('ammoChest', 0, NO_ACTIONS, taking(0));
     mate.player.survival.dead = true;
     mate.deckhand.fallDead(mate.own, mate.sailor.t);
     expect(mate.battle.toss).not.toHaveBeenCalled();
     await run(1000);
-    expect(mate.deckhand.grip).toEqual(EMPTY_GRIP);
+    expect(mate.deckhand.grip).toEqual(KIT_GRIP);
     expect(mate.battle.toss).toHaveBeenCalledTimes(1);
   });
   it('o arremesso voa aqui com o valor e a identidade que os outros recebem, e o item some da mão no mesmo envio', async () => {
@@ -230,7 +258,7 @@ describe('mãos na sessão', () => {
 
   it('a bomba que acaba na mão sai como um arremesso que explode ali', async () => {
     const { mates: [mate, other], run } = await crew();
-    mate.deckhand.grip = { ...EMPTY_GRIP, item: { kind: 'bomb', litAt: mate.sailor.t - BOMB_FUSE - 0.01 } };
+    mate.deckhand.grip = { ...KIT_GRIP, item: { kind: 'bomb', litAt: mate.sailor.t - BOMB_FUSE - 0.01 } };
     mate.frame();
     await run(500);
     const [{ shot }] = other.sailor.seen('shot');
