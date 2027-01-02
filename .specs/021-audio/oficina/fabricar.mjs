@@ -123,7 +123,7 @@ function voice(s, f0, formants, buzz = 0.1) {
 const bell = (f, s) => mix([ring(s, [[f * 0.5, 1.1, 0.5], [f, 0.9, 1], [f * 1.19, 0.6, 0.6], [f * 1.5, 0.5, 0.35], [f * 2, 0.45, 0.6], [f * 2.52, 0.25, 0.3], [f * 3.01, 0.18, 0.3], [f * 4.1, 0.1, 0.25]])], [env(hp(noise(0.05), 1800), 0.0005, 0.008), 0, 0.5]);
 
 /** Força dos 60 ms mais fortes, de quem bate mais que o comum (0,26). */
-const LOUD = { canhao: 0.56, explosao: 0.56, 'canhao-longe': 0.4, 'explosao-longe': 0.42, 'onda-pedra': 0.46, 'onda-casco': 0.42, 'casco-quebra': 0.36, choque: 0.42, 'mastro-baque': 0.42, 'trovao-perto': 0.42, 'impacto-agua': 0.34, 'impacto-madeira': 0.34, 'impacto-pedra': 0.32, mergulho: 0.32 };
+const LOUD = { canhao: 0.56, explosao: 0.56, 'tiro-rifle': 0.46, 'tiro-revolver': 0.4, 'canhao-longe': 0.4, 'explosao-longe': 0.42, 'onda-pedra': 0.46, 'onda-casco': 0.42, 'casco-quebra': 0.36, choque: 0.42, 'mastro-baque': 0.42, 'trovao-perto': 0.42, 'impacto-agua': 0.34, 'impacto-madeira': 0.34, 'impacto-pedra': 0.32, mergulho: 0.32 };
 
 /** id: [quantas variações, receita(i)]. */
 const SOUNDS = {
@@ -173,6 +173,12 @@ const SOUNDS = {
   'impacto-pedra': [2, (i) => mix([k('impactMining', i), 0, 1], [thump(0.3, 140, 60, 0.05), 0, 0.7], [scatter(0.6, 10, (n) => pitch(k('impactMining', n % 5), between(1.5, 2.2))), 0.1, 0.25])],
   'bala-passa': [2, (i) => mix([swell(bp(noise(0.5), 1500 + 300 * i, 2), 0.5, 3), 0, 1.2], [swell(sweep(0.5, 1250 + 150 * i, 620, 1), 0.5, 3), 0, 0.22])],
   recarga: [2, (i) => mix([map(lp(noise(0.5), 420), (v, t) => v * (0.5 + 0.5 * sin(2 * PI * (11 + i) * t))), 0, 1.1], [pitch(k('impactMetal_heavy', i), 0.7), 0.42, 0.35], [k('impactSoft_medium', i), 0.45, 0.8], [k('impactWood_medium', i), 0.72, 0.9])],
+  // Armas de mão: um estalo forte, com corpo grave, mas abaixo do canhão.
+  'tiro-rifle': [2, (i) => room(mix([drive(env(hp(noise(0.12), 1100), 0.0004, 0.006), 4), 0, 0.9], [drive(env(lp(noise(0.5), 1500), 0.001, 0.035), 3), 0, 1.3], [drive(thump(0.6, 210 - 15 * i, 46, 0.09), 3), 0, 1.3], [pitch(cut('wm/explosion1', 0.55, 1.2), 1.15 + 0.08 * i), 0.002, 1], [env(lp(noise(0.9), 620), 0.03, 0.16), 0.03, 1.5]), 0.25, 0.4)],
+  'tiro-revolver': [2, (i) => room(mix([drive(env(hp(noise(0.08), 1500), 0.0004, 0.004), 4), 0, 0.8], [drive(env(lp(noise(0.3), 2100), 0.001, 0.022), 3), 0, 1.2], [drive(thump(0.35, 260 - 20 * i, 70, 0.05), 3), 0, 1.1], [ring(0.3, [[640 + 30 * i, 0.03, 1], [1180, 0.02, 0.5]]), 0.002, 0.25], [env(lp(noise(0.5), 800), 0.01, 0.08), 0.01, 1]), 0.18, 0.35)],
+  'espada-ar': [3, (i) => lp(mix([swell(bp(noise(0.3), 900 + 130 * i, 1.1), 0.45, 2.2), 0, 1], [swell(bp(noise(0.24), 2300 + 250 * i, 1.6), 0.5, 2.6), 0.02, 0.45]), 1900)],
+  'espada-acerta': [2, (i) => mix([pitch(r(i ? 'knifeSlice2' : 'knifeSlice'), 0.85), 0, 0.9], [k('impactPunch_medium', i), 0.01, 0.9], [pitch(r('dropLeather'), 1.1), 0.02, 0.5]).slice(0, round(0.42 * SR))],
+  'arma-vazia': [1, () => mix([pitch(r('metalClick'), 0.9), 0, 1], [pitch(k('impactMetal_light', 2), 1.5), 0.01, 0.25]).slice(0, round(0.2 * SR))],
   // Jogador e itens
   'passo-madeira': [5, (i) => mix([k('footstep_wood', i), 0, 1], [thump(0.14, 125 - 5 * i, 75, 0.025), 0, 0.35])],
   'passo-areia': [5, (i) => mix([pitch(k('footstep_snow', i), 0.92), 0, 0.5], [swell(bp(noise(0.24), 1900 + 120 * i, 0.7), 0.3, 1.6), 0, 0.5])],

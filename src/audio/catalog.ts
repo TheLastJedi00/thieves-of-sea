@@ -72,6 +72,12 @@ export const SHOTS = {
   'impacto-pedra': shot(2, 200, 0.7, 2, 'effects', true),
   'bala-passa': shot(2, 8, 0.8, 2),
   recarga: shot(2, 20, 0.5, 1),
+  // Armas de mão
+  'tiro-rifle': shot(2, 700, 0.85, 2, 'effects', true),
+  'tiro-revolver': shot(2, 400, 0.75, 2, 'effects', true),
+  'espada-ar': shot(3, 15, 0.45, 2),
+  'espada-acerta': shot(2, 25, 0.7, 2),
+  'arma-vazia': shot(1, 10, 0.5, 3),
   // Jogador e itens
   'passo-madeira': shot(5, 15, 0.6, 3),
   'passo-areia': shot(5, 12, 0.28, 3),

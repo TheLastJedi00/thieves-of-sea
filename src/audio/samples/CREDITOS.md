@@ -66,6 +66,11 @@ Todo arquivo desta pasta é livre: as fontes são CC0 ou de domínio público, e
 | `impacto-pedra` | 2 | Impact Sounds |
 | `bala-passa` | 2 | Sintetizado |
 | `recarga` | 2 | Impact Sounds |
+| `tiro-rifle` | 2 | Explosion-LS100155 |
+| `tiro-revolver` | 2 | Sintetizado |
+| `espada-ar` | 3 | Sintetizado |
+| `espada-acerta` | 2 | Impact Sounds, RPG sounds |
+| `arma-vazia` | 1 | Impact Sounds, RPG sounds |
 | `passo-madeira` | 5 | Impact Sounds |
 | `passo-areia` | 5 | Impact Sounds |
 | `passo-areia-molhada` | 4 | Impact Sounds |
