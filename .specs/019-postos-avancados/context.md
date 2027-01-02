@@ -200,7 +200,7 @@ Manejo da carga, com as velocidades da 016 e da 018 (2,1 m/s a pé, 1,2 m/s a na
 - Exemplo de enigma: "Ilha da Sentinela. Conte a partir da torre: doze passos ao norte e vinte a leste". O marco é um `FindSpot` da ilha, com nome que só ele tem nela, a até 150 passos. Um passo é um metro. São duas direções, e não um rumo só, porque "a sudeste" erraria até 23 m, e só se desenterra a 1,5 m do lugar.
 - **Onde**: num dos `digSpotsOf` da ilha, de 4 a 8 por ilha média ou grande: areia, capim ou terra, a céu aberto, com até 15° e longe da lava. A 014 dá 61, e a 015, 60.
 - **Pá**: duas por navio, grátis, num suporte do convés. É um item de mão, some se for jogada no mar e volta em 60 s.
-- **Cavar**: segurar `E` a até 1,5 m do X, **12 s** sozinho, 6 s em dois, com a regra de trabalho da 008. Fora do lugar, 4 s abrem um buraco vazio, que some em 2 min.
+- **Cavar**: segurar `E` em qualquer terra firme. A até 5 m do X, o baú emerge aos poucos enquanto se cava: **12 s** sozinho, 6 s em dois, com a regra de trabalho da 008. Fora do lugar, 4 s abrem um buraco vazio, que some em 2 min.
 - O baú só existe com a missão ativa. Outra tripulação pode cavá-lo ou roubá-lo. Quem termina de cavar o registra como um achado, com a hora do servidor.
 
 ### 3. Salvados

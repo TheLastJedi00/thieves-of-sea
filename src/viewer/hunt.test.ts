@@ -1,8 +1,9 @@
 import { PerspectiveCamera, Scene } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { chestId, clueOf, treasureAt } from '../economy/treasure';
 import { NO_ACTIONS, type ActionStates } from '../input/actions';
-import { EMPTY_GRIP, type Grip } from '../items/crew';
+import { createGear, EMPTY_GRIP, gearPrompt, type Grip } from '../items/crew';
+import { choose } from '../items/inventory';
 import { freshItem, type ItemKind } from '../items/items';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import { deckOf, Fleet, nodes, OPEN, type Sailor } from '../net/test-fleet';
@@ -105,7 +106,10 @@ describe('cavar um tesouro em rede', () => {
     ana.hold('shovel');
     ana.stand(spotOf(map));
     await run(500);
-    expect(ana.hunt.prompt({ title: 'Pá' })?.interact).toEqual({ label: 'Cavar', hold: true });
+    // O aviso que as mãos dão de verdade: a pá, de todos, não gera nenhum por si só.
+    const gear = createGear({ meat: 1, ball: 1, bomb: 1, plank: 1 }, 1);
+    expect(ana.hunt.prompt(gearPrompt(gear, ana.grip, null, 0))).toEqual({ title: 'Pá', interact: { label: 'Cavar', hold: true } });
+    expect(ana.hunt.prompt(gearPrompt(gear, ana.grip, null, 0, ana.hunt.kit))).toEqual({ title: 'Pá', interact: { label: 'Cavar', hold: true }, interactAlt: { label: 'Abrir o mapa', hold: false } });
     expect(ana.hunt.kit).toEqual({ charted: true, seeking: true });
     const took = await dig([ana], 15_000, () => chests(bia.sailor).length > 0);
     expect(took).toBeGreaterThan(11_900);
@@ -147,6 +151,33 @@ describe('cavar um tesouro em rede', () => {
     expect(chests(caio.sailor)).toEqual([expect.objectContaining({ at: { in: 'hands', player: String(caio.sailor.seat) } })]);
   });
 
+  it('a até 5 m do lugar, o baú emerge aos poucos, também na tela de quem só olha', async () => {
+    const { hunters: [ana, bia], run, give, dig } = await open();
+    const map = mapOf('abcDEF012345');
+    await give(map);
+    ana.hold('shovel');
+    ana.stand(spotOf(map), 3);
+    bia.stand(spotOf(map), -3);
+    const show = [ana, bia].map(({ hunt }) => vi.spyOn(hunt.view, 'show'));
+    const rising = () => show.map((it) => it.mock.lastCall![4]);
+    await run(500);
+    expect(rising()).toEqual([null, null]);
+    await dig([ana], 4000);
+    const early = rising().map((it) => it!.done);
+    await run(4000);
+    const late = rising().map((it) => it!.done);
+    for (const i of [0, 1]) {
+      expect(early[i]).toBeGreaterThan(0.2);
+      expect(late[i]).toBeGreaterThan(early[i] + 0.25);
+      expect(late[i]).toBeLessThan(0.8);
+    }
+    expect(rising()[1]!.chest).toBe(map.chest);
+    await run(6000, () => chests(ana.sailor).length > 0);
+    await run(500);
+    expect(chests(ana.sailor)).toHaveLength(1);
+    expect(rising()).toEqual([null, null]);
+  });
+
   it('quem cavava um baú que outro tirou sabe por quê', async () => {
     const { hunters: [ana], give, dig } = await open(1);
     const map = mapOf('abcDEF012348');
@@ -170,7 +201,7 @@ describe('cavar um tesouro em rede', () => {
     await dig([ana], 6000);
     expect(ana.said).toEqual(['Nada aqui']);
     await give(map);
-    ana.stand(at, 2);
+    ana.stand(at, 7);
     await dig([ana], 6000);
     expect(ana.said.at(-1)).toBe('Nada aqui');
     await give(null);
@@ -191,6 +222,10 @@ describe('o mapa aberto', () => {
     const map = mapOf('abcDEF012345');
     await give(map);
     expect(ana.grip.item).toEqual({ kind: 'map' });
+    // Noutra casa, o mapa segue na barra, e o suporte não dá outro.
+    ana.grip = choose(ana.grip, 0, ana.sailor.t);
+    await run(50);
+    expect([ana.grip.item, ana.hunt.kit.charted]).toEqual([null, false]);
     ana.openMap();
     await run(50);
     expect(ana.shown).toMatchObject({ id: map.id });

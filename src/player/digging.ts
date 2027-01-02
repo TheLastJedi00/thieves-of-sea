@@ -6,7 +6,9 @@ import type { Vec3 } from './nav';
 /** Cavar em terra com a pá. Puro: quem tira o baú é a sessão. */
 
 /** A que distância do lugar certo se acha o baú, em metros. */
-export const DIG_REACH = 1.5;
+export const DIG_REACH = 5;
+/** A menos disto, em metros, dois buracos são o mesmo. */
+export const HOLE_GAP = 0.75;
 /** Segundos de uma pessoa para tirar um baú, e para abrir um buraco vazio. Duas levam a metade. */
 export const DIG_TIME = 12;
 export const EMPTY_TIME = 4;
@@ -14,8 +16,8 @@ export const EMPTY_TIME = 4;
 export const HOLE_TIME = 120;
 /** O lugar de quem cava fora de todos, no que as mãos dizem à rede. */
 export const NOWHERE = 63;
-/** A que distância dos pés a pá entra, em metros. */
-const AHEAD = 0.7;
+/** A que distância dos pés a pá entra, em metros: mais perto deles quando adiante não há terra. */
+const AHEAD = [0.7, 0.3] as const;
 /** O degrau que a pá alcança, e a altura mínima sobre o mar. */
 const STEP = 0.6;
 const DRY = 0.15;
@@ -34,9 +36,11 @@ export interface DigPlace extends Vec3 {
 /** Onde entra a pá de quem está em `feet` olhando para `yaw`, ou `null` se ali não se cava: água, cais, ruína, gruta ou barranco. */
 export function digPlace(feet: Readonly<Vec3>, yaw: number, island: Pick<Island, 'id' | 'x' | 'z' | 'digs'> | null, { terrainAt }: Pick<Land, 'terrainAt'>): DigPlace | null {
   if (!island || Math.abs(terrainAt(feet.x, feet.z) - feet.y) > DRY) return null;
-  const [x, z] = [feet.x - Math.sin(yaw) * AHEAD, feet.z - Math.cos(yaw) * AHEAD];
-  const y = terrainAt(x, z);
-  if (y < DRY || Math.abs(y - feet.y) > STEP) return null;
+  const at = AHEAD.map((ahead) => ({ x: feet.x - Math.sin(yaw) * ahead, z: feet.z - Math.cos(yaw) * ahead }))
+    .map(({ x, z }) => ({ x, y: terrainAt(x, z), z }))
+    .find(({ y }) => y >= DRY && Math.abs(y - feet.y) <= STEP);
+  if (!at) return null;
+  const { x, y, z } = at;
   const reach = ([dx, dz]: readonly [number, number]): number => Math.hypot(island.x + dx - x, island.z + dz - z);
   const near = (island.digs ?? []).reduce((best, dig, i, all) => (best < 0 || reach(dig) < reach(all[best]) ? i : best), -1);
   return { x, y, z, island: island.id, spot: near >= 0 && reach(island.digs![near]) <= DIG_REACH ? near : NOWHERE };
@@ -77,6 +81,6 @@ export interface Hole extends Vec3 {
 }
 /** Os buracos com mais um: no mesmo lugar, o velho dura mais. */
 export const withHole = (holes: readonly Hole[], { x, y, z }: Readonly<Vec3>, t: number): readonly Hole[] => [
-  ...holes.filter((hole) => t < hole.until && Math.hypot(hole.x - x, hole.z - z) > DIG_REACH / 2),
+  ...holes.filter((hole) => t < hole.until && Math.hypot(hole.x - x, hole.z - z) > HOLE_GAP),
   { x, y, z, until: t + HOLE_TIME },
 ];

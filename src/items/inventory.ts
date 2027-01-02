@@ -95,6 +95,9 @@ export function stow<H extends Hold>(hold: H, items: Pile, t: number): { readonl
   return { hold: { ...hold, bag, item: isHeavy(hold.item) ? hold.item : top(bag) }, left };
 }
 
+/** Se há um item deste tipo na barra ou na mão. */
+export const carries = ({ item, bag }: Hold, kind: ItemKind): boolean => item?.kind === kind || bag.piles.some((pile) => pile.some((it) => it.kind === kind));
+
 /** Tira da barra, onde quer que estejam, os itens de um tipo. */
 export function without<H extends Hold>(hold: H, kind: ItemKind): H {
   if (!hold.bag.piles.some((pile) => pile.some((item) => item.kind === kind))) return hold.item?.kind === kind ? { ...hold, item: null } : hold;
