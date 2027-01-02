@@ -57,21 +57,21 @@ export const MAX_WORDS = 3;
 export const WORD_TIME = 0.8;
 
 const WHITE = [1, 1, 1] as const;
-const GUNPOWDER = [0.86, 0.84, 0.8] as const;
+export const GUNPOWDER = [0.86, 0.84, 0.8] as const;
 const SOOT = [0.09, 0.08, 0.08] as const;
 const STEAM = [1.15, 1.15, 1.12] as const;
-const SMOKES: readonly EffectSprite[] = ['smoke', 'smokeWide', 'smokeTorn'];
+export const SMOKES: readonly EffectSprite[] = ['smoke', 'smokeWide', 'smokeTorn'];
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 
-const mix = (a: Vec3, k: number, b: Vec3, q = 1): Vec3 => ({ x: a.x * k + b.x * q, y: a.y * k + b.y * q, z: a.z * k + b.z * q });
+export const mix = (a: Vec3, k: number, b: Vec3, q = 1): Vec3 => ({ x: a.x * k + b.x * q, y: a.y * k + b.y * q, z: a.z * k + b.z * q });
 /** Direção sorteada, com comprimento até 1. */
-const anywhere = (rng: Rng): Vec3 => {
+export const anywhere = (rng: Rng): Vec3 => {
   const [a, y, r] = [rng.range(0, Math.PI * 2), rng.range(-1, 1), Math.sqrt(rng.next())];
   const flat = Math.sqrt(1 - y * y) * r;
   return { x: Math.cos(a) * flat, y: y * r, z: Math.sin(a) * flat };
 };
 
-const BASE = { frames: 1, drag: 0, gravity: 0, wind: 0, glow: 0, tint: WHITE, velocity: ZERO };
+export const BASE = { frames: 1, drag: 0, gravity: 0, wind: 0, glow: 0, tint: WHITE, velocity: ZERO };
 
 /** A explosão inteira num só quad, do clarão à fumaça. */
 const single = (position: Vec3, size: number, t: number): Particle[] => [

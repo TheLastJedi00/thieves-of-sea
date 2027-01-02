@@ -1,5 +1,6 @@
 import { Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import { toShip } from '../combat/flight';
+import { isArm } from '../items/items';
 import { Crew, prepareCrew, type CrewFrame } from '../crew/crew';
 import { clearLine, namesFor } from '../crew/names';
 import { deathNotice } from '../crew/notices';
@@ -72,6 +73,13 @@ export class Company {
     this.crew.visible = false;
     yield ready;
     yield* prepareCrew(SHIP_SLOTS.flatMap((ship) => Array.from({ length: MAX_PLAYERS }, (_, seat) => ({ ship, seat }))));
+  }
+
+  /** O golpe ou o tiro de uma arma de mão: a pose de quem o deu. Devolve o navio da tripulação dele. */
+  wielded({ seat, shot }: Extract<SessionEvent, { kind: 'shot' }>, mates: readonly MateState[]): string | null {
+    if (isArm(shot.item)) this.crew.wielded(seat, shot.item.kind, shot.t);
+    const home = mates.find((mate) => mate.seat === seat)?.ship ?? shot.from;
+    return home === null ? null : shipKey(home);
   }
 
   /** Um tiro ou arremesso de outra pessoa. */

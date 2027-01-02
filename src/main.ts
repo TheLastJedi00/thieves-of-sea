@@ -16,6 +16,7 @@ import { Input } from './input/input';
 import { KeyboardMouse } from './input/keyboard-mouse';
 import { TouchControls } from './input/touch-controls';
 import { isHeavy } from './items/inventory';
+import { isArm } from './items/items';
 import { gearPrompt, KIT_GRIP, menuOf, settleGear, workTarget, aimLabel } from './items/crew';
 import { LampGlow } from './lighting/lamp-glow';
 import { adaptExposure } from './lighting/exposure';
@@ -67,6 +68,7 @@ import type { ChartView } from './viewer/chart-view';
 import type { Aboard, AboardPort } from './viewer/aboard';
 import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
+import type { Armory } from './viewer/armory';
 import type { GunCamera } from './viewer/gun-camera';
 import type { Hotbar } from './viewer/hotbar';
 import type { Hunt } from './viewer/hunt';
@@ -243,6 +245,14 @@ const hire = once(async () => {
     return it;
   };
 });
+/** As armas de mão, com a luneta e os tiros de todos. Baixam-se depois do começo ou, em rede, antes do mapa. */
+let armory: Armory | null = null;
+const arm = once(async () => {
+  const [{ Armory }, { createGlass }] = await Promise.all([import('./viewer/armory'), import('./viewer/scope')]);
+  const it = new Armory({ scene: stage.scene, camera: stage.camera, glass: createGlass(interaction.root), battle, spray, player, deckhand, fleet, waterAt, people: () => company?.crew.people ?? [], lowerAim: () => buttons.lowerAim(), auto: coarse });
+  await it.prepare(stage.renderer).catch(() => undefined);
+  armory = it;
+});
 /** A pá e o mapa do tesouro. Baixam-se com os vendedores. */
 let hunt: Hunt | null = null;
 let seek: ((session: Session) => Hunt) | null = null;
@@ -300,7 +310,10 @@ function hear(event: SessionEvent): void {
     const { session } = boarding;
     if (shot.from === own.slot && !shot.thrown) deckhand.fired = true;
     // O que este jogador publica como responsável sai do navio dele; o arremesso já voa desde a mão.
-    if (seat === session?.seat) battle.shoot(fighting(own), id, shot, shot.by ?? seat);
+    if (isArm(shot.item)) {
+      const home = company?.wielded(event, session?.mates ?? []) ?? null;
+      if (seat !== session?.seat) armory?.hear(event, home);
+    } else if (seat === session?.seat) battle.shoot(fighting(own), id, shot, shot.by ?? seat);
     else company?.hear(event, session?.mates ?? []);
   } else if (event.kind === 'died') {
     if (boarding.session?.status !== 'alone') company?.mourn(event, boarding.session!, clock.now());
@@ -379,7 +392,7 @@ stage.onUpdate((dt) => {
   else {
     const { reading } = deckhand.operator;
     // Lendo o mapa, as mãos correm a vista, e a cabeça fica parada.
-    const look = reading ? NO_LOOK : actions.look;
+    const look = reading ? NO_LOOK : (armory?.steer(actions.look) ?? actions.look);
     const loads = aboard?.freight.look(fleet.ships.filter(({ flood }) => now < (flood?.spillsAt ?? Infinity)), (x, z, t) => waterAt(x, z, t), now);
     const turn = player.update({ t: now, dt, read: actions, look, post: deckhand.post, burden: aboard?.freight.carrying ? 'cargo' : isHeavy(deckhand.grip.item) ? 'item' : 'free', loads, own, decks, fought: deckhand.fought, waterAt, adrift });
     hands = turn.actions;
@@ -450,6 +463,7 @@ stage.onUpdate((dt) => {
   const drifting = feet !== null && !adrift && !aimed && offersCurrent(player.body, own.frame, now);
   survival.hold(drifting, hands.interact, now);
   if (feet && survival.vitals.burning) battle.scorch(feet, now);
+  armory?.update({ actions: work, choice: actions.choice, free: feet !== null && !laden && !leaning && !shops?.isOpen && !hunt?.front, t: now, dt });
   for (const harm of battle.takeHarms()) survival.struck(harm);
   deckhand.tend(post, work, now);
   const { grip, operator } = deckhand;
@@ -460,9 +474,10 @@ stage.onUpdate((dt) => {
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
   items!.hold(ship, deckhand.inHand, feet && !leaning ? stage.camera : null, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
-  company?.update({ mates, shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, t: now, dt });
+  company?.update({ mates, shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, lens: armory?.lens, t: now, dt });
   aboard?.freight.draw(stage.camera, now);
   hunt?.draw(stage.camera, feet !== null && !leaning);
+  armory?.draw(feet !== null && !leaning, now);
   company?.crew.fuses.forEach((tip, i) => battle.fizz(tip, now, i));
   for (const at of decks) at.data.parts.doors.update([...(feet && deck === at ? [{ ...feet, running: player.body.running }] : []), ...(company?.crew.aboard(at.slot) ?? [])], dt);
   if (deck && deck !== sheltering) {
@@ -495,7 +510,8 @@ stage.onUpdate((dt) => {
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
   const barred = !feet || survival.dead || deckhand.post === 'held' || grip.menu !== null || shops?.isOpen || hunt?.front;
-  hotbar?.show(barred ? null : { bag: grip.bag, locked: laden || isHeavy(grip.item), loaded: {} }, now);
+  hotbar?.show(barred ? null : { bag: grip.bag, locked: laden || isHeavy(grip.item), loaded: armory?.loaded ?? {} }, now);
+  hotbar?.arm((!barred && armory?.pad) || { attack: false, aim: null });
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   if (isBeyond(beyond, ship.position.x, ship.position.z) !== beyond) {
     beyond = !beyond;
@@ -508,7 +524,7 @@ stage.onUpdate((dt) => {
 
   company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room: sight, t: now });
 
-  fleet.strangers?.show(atmosphere, eye, deck, dt);
+  fleet.strangers?.show(atmosphere, eye, deck, dt, armory?.lens);
   aboard?.flooding.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
   setAfloat(fleet.afloat.filter(({ flood }) => now < (flood?.goneAt ?? Infinity)));
   cliffSpray.update(eye, sea, now);
@@ -540,7 +556,7 @@ stage.onUpdate((dt) => {
   stage.lighting.rays.covered = islands.sunCover;
   if (stage.output) stage.output.room = indoors && deck ? { id: sight, ship: deck.object, lamps: deck.data.parts.lamps.uniforms } : null;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, indoors && deck!.data.parts.lamps.litIn(sight), dt);
-  if (feet) sounds?.update({ t: now, eye: (leaning && player.view.eye) || eye, own, ships: fleet.ships, deck: decks.find((it) => it === deck) ?? null, room: room ?? null, body: player.body, feet, vitals: survival.vitals, depth, mix: weather.mix, atmosphere, storms, enclosure, mates, people: company?.crew.people ?? [], battle, grip: deckhand.grip, hand: deckhand.mending?.hand ?? null, carrying: laden, reading: operator.reading || Boolean(hunt?.front), gold: shops?.gold ?? null, beaconLit: lighthouse.litAt, asleep: islands.fauna.asleep }, stage.camera);
+  if (feet) sounds?.update({ t: now, eye: (leaning && player.view.eye) || eye, own, ships: fleet.ships, deck: decks.find((it) => it === deck) ?? null, room: room ?? null, body: player.body, feet, vitals: survival.vitals, depth, mix: weather.mix, atmosphere, storms, enclosure, mates, people: company?.crew.people ?? [], battle, grip: deckhand.grip, hand: deckhand.mending?.hand ?? null, carrying: laden, reading: operator.reading || Boolean(hunt?.front), gold: shops?.gold ?? null, arms: armory?.takeNoises() ?? [], beaconLit: lighthouse.litAt, asleep: islands.fauna.asleep }, stage.camera);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
@@ -597,6 +613,7 @@ function follow(session: Session): void {
 /** O jogador vai para longe de repente: nada do que voava o segue, e as ilhas de lá se montam já. */
 function relocate(): void {
   battle.reset();
+  armory?.reset();
   islands.arrive();
   outposts?.arrive();
   sounds?.engine.reset();
@@ -640,7 +657,7 @@ async function sailAlone(id: string): Promise<void> {
   if (boarding.session !== session) return parts.aboard.dispose();
   solo = parts;
   aboard = parts.aboard;
-  await hire().catch(() => undefined);
+  await Promise.all([hire(), arm()].map((it) => it.catch(() => undefined)));
   if (boarding.session !== session) return;
   shops = openCounters?.({ contract: null, cargo: parts.aboard.freight.desk }, parts.bench) ?? null;
   hunt = seek?.(session) ?? null;
@@ -675,7 +692,7 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
 }
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get sounds() { return sounds; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get sounds() { return sounds; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; }, get armory() { return armory; } } });
 
 stage.start();
 
@@ -741,7 +758,7 @@ const port: GamePort = {
   modelOf: (ship) => company!.modelOf(ship),
   seabed: SEABED,
   prepare: once(async () => {
-    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard'), hire().catch(() => undefined), dresser.ready().catch(() => undefined)]);
+    const [company, parts] = await Promise.all([gather(), import('./viewer/aboard'), hire().catch(() => undefined), dresser.ready().catch(() => undefined), arm().catch(() => undefined)]);
     crewed = parts;
     // As malhas que falharem se fazem quando alguém chegar.
     await inSlices(company.prepare(stage, ocean.passes, islands.terrain)).catch(() => undefined);
