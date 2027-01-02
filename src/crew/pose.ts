@@ -4,6 +4,7 @@ import { STANDOFF } from '../player/ladder';
 import { EYE_HEIGHT } from '../player/player';
 import type { Posture } from '../net/position';
 import { BODY_PARTS, BONES, type BodyPart } from './body';
+import { wieldOf, type Held, type Wield } from './wield';
 
 /**
  * Pose de um corpo, sem malha nem relógio próprio: diz-se onde ficam quadril, mãos e pés, no espaço de quem está de pé
@@ -51,6 +52,8 @@ export interface Stance {
   readonly pitch: number;
   readonly work: Grasp | null;
   readonly item: boolean;
+  /** A arma na mão. */
+  readonly arm?: Wield | null;
   /** Relógio do mar, com a fase de cada um, para não respirarem juntos. */
   readonly t: number;
   /** Altura dos pés na escada: as mãos trocam de travessa com ela. */
@@ -263,6 +266,10 @@ function throwing(figure: Figure, thrown: number): Figure {
 /** Que família de pose vale: ao mudar de uma a outra, o corpo passa por entre elas. */
 export const poseKey = ({ posture, work }: Pick<Stance, 'posture' | 'work'>): string => (posture === 'down' ? posture : work ? work.kind : posture === 'run' ? 'walk' : posture);
 
+/** Como a arma está na mão, ou `null` sem ela ou com as mãos noutra coisa: na água, na escada, num posto. */
+export const heldArm = ({ arm, posture, work, lookYaw, pitch }: Pick<Stance, 'arm' | 'posture' | 'work' | 'lookYaw' | 'pitch'>): Held | null =>
+  arm && !work && (posture === 'walk' || posture === 'run' || posture === 'air') ? wieldOf(arm, clamp(lookYaw, -1.2, 1.2), clamp(pitch, -1.2, 1.2)) : null;
+
 export function figureOf(stance: Stance): Figure {
   const { posture, work, pitch, lookYaw } = stance;
   if (posture === 'down') return FALLEN;
@@ -279,6 +286,8 @@ export function figureOf(stance: Stance): Figure {
   const yaw = clamp(lookYaw, -1.2, 1.2);
   const free = work === null && posture !== 'ladder';
   figure = { ...figure, headYaw: figure.headYaw + yaw, headPitch: work?.kind === 'table' ? Math.min(pitch, -0.6) : clamp(pitch, -1, 1), twist: figure.twist + (free ? 0 : 0.25 * yaw) };
+  const held = heldArm(stance);
+  if (held) figure = { ...figure, handR: held.handR, handL: held.handL ?? figure.handL, twist: figure.twist + held.twist };
   return throwing(figure, stance.thrown);
 }
 
