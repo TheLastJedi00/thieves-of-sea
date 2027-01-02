@@ -18,6 +18,14 @@
 /* Com a luneta aberta, nada marca a mira, e a barra sai da frente. */
 .scoped .crosshair,
 .scoped .hotbar,
-.scoped .prompt-text {
+.scoped .prompt-text,
+.hud:has(~ .scoped) > .stats {
   display: none;
+}
+
+/* Com mouse, os avisos de ação ficariam no meio do vidro. No toque, são os botões do canto. */
+@media not (pointer: coarse) {
+  .scoped .prompt-actions {
+    display: none;
+  }
 }

@@ -33,7 +33,8 @@ export function scopePixels(): Uint8ClampedArray {
   for (let y = 0; y < SCOPE_SIZE; y++) {
     for (let x = 0; x < SCOPE_SIZE; x++) {
       const [dx, dy] = [x - SCOPE_MIDDLE, y - SCOPE_MIDDLE];
-      const r = Math.hypot(dx, dy);
+      // A fração evita um pixel solto em cada ponta do círculo, que pareceria uma marca de mira.
+      const r = Math.hypot(dx, dy) + 0.3;
       if (r > RIM_RADIUS) put(x, y, DARK, 255);
       else if (r > GLASS_RADIUS) {
         const ring = Math.floor(((r - GLASS_RADIUS) / (RIM_RADIUS - GLASS_RADIUS)) * BRASS.length);

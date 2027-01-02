@@ -35,6 +35,23 @@ describe('vidro da luneta', () => {
     expect(clear / all).toBeGreaterThan(0.9);
   });
 
+  it('a borda não tem riscos soltos nas quatro pontas, que pareceriam uma mira', () => {
+    const colour = (x: number, y: number) => [...data.slice((y * SCOPE_SIZE + x) * 4, (y * SCOPE_SIZE + x) * 4 + 4)].join();
+    // Nenhum pixel do eixo difere dos dois vizinhos de lado, se eles são iguais entre si.
+    for (let d = GLASS_RADIUS - 18; d <= SCOPE_MIDDLE; d++) {
+      for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const at = (side: number) => colour(SCOPE_MIDDLE + x * d + y * side, SCOPE_MIDDLE + y * d + x * side);
+        if (at(-1) === at(1)) expect(at(0), `${d} ${x} ${y}`).toBe(at(1));
+      }
+    }
+  });
+
+  it('com ela aberta, somem a mira, a barra, os avisos e as estatísticas', () => {
+    const css = readFileSync('src/viewer/scope.css', 'utf8');
+    for (const part of ['.crosshair', '.hotbar', '.prompt-text', '.prompt-actions']) expect(css).toContain(`.scoped ${part}`);
+    expect(css).toContain('.hud:has(~ .scoped) > .stats');
+  });
+
   it('fica no centro da tela', () => {
     const css = readFileSync('src/viewer/scope.css', 'utf8');
     expect(css).toMatch(/left: 50%;\s+top: 50%;/);
