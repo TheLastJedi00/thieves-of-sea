@@ -17,8 +17,8 @@ const MUZZLE_DARK = '#1a1a1e';
 export const carriagePart = (index: number): string => `carriage_${index}`;
 export const barrelPart = (index: number): string => `barrel_${index}`;
 
-/** Quanto a tampa da portinhola fica erguida além da horizontal, para o tubo inclinado não a tocar. */
-export const LID_ANGLE = 0.28;
+/** Quanto a tampa da portinhola fica erguida além da horizontal: quase rente ao costado, fora do caminho do tubo e da câmera do canhão (`viewer/gun-camera.ts`). */
+export const LID_ANGLE = 1.5;
 
 /** Tampa da portinhola, presa acima do vão e aberta para fora. */
 function buildPortLid(ctx: PartContext, { center, normal, width, height, depth }: WallOpening): void {
@@ -29,7 +29,7 @@ function buildPortLid(ctx: PartContext, { center, normal, width, height, depth }
     const reach = side * height;
     const half = width / 2;
     const corner = (x: number, y: number, z: number) => v3(x, y, side * z);
-    solid.quad(corner(0, 0.04, half), corner(reach, 0.04, half), corner(reach, 0.04, -half), corner(0, 0.04, -half), PAINTS.hullPlanks);
+    solid.quad(corner(0, 0.04, half), corner(reach, 0.04, half), corner(reach, 0.04, -half), corner(0, 0.04, -half), PAINTS.darkWood);
     solid.quad(corner(0, 0, -half), corner(reach, 0, -half), corner(reach, 0, half), corner(0, 0, half), paint('trim', PORT_RED));
     solid.quad(corner(reach, 0, half), corner(reach, 0, -half), corner(reach, 0.04, -half), corner(reach, 0.04, half), PAINTS.hullPlanks);
     for (const z of [half, -half]) solid.quad(corner(0, 0, z), corner(reach, 0, z), corner(reach, 0.04, z), corner(0, 0.04, z), PAINTS.hullPlanks);

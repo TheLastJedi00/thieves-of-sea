@@ -42,15 +42,15 @@ describe.each(SHIPS.map((c) => [c.name, c] as const))('Vagas de furo: %s', (_nam
     });
   });
 
-  it('nenhum móvel, canhoneira, canhão ou escada do costado as cobre', () => {
+  it('nenhum móvel, canhoneira, tampa de portinhola, canhão ou escada do costado as cobre', () => {
     for (const { side, low, position: { y }, outside: { z } } of slots) {
       for (const { kind, position, side: wall } of layout.holdProps) {
         const top = kind === 'stove' ? Infinity : position.y + PROP_SIZE[kind].y;
         const covers = wall === side && top > y - HALF && crosses(z, position.z - PROP_SIZE[kind].z / 2, position.z + PROP_SIZE[kind].z / 2);
         expect(covers, `${kind} na vaga em z = ${z.toFixed(2)}`).toBe(false);
       }
-      for (const { name, center, width, height } of layout.wallOpenings.filter((o) => o.kind === 'gunport' && o.center.x * side > 0)) {
-        expect(crosses(z, center.z - width / 2, center.z + width / 2) && Math.abs(center.y - y) < HALF + height / 2, name).toBe(false);
+      for (const { name, center, width, height, openTop } of layout.wallOpenings.filter((o) => o.kind === 'gunport' && o.center.x * side > 0)) {
+        expect(crosses(z, center.z - width / 2, center.z + width / 2) && y > center.y - height / 2 - HALF && y < center.y + height * (openTop ? 0.5 : 1.5) + HALF, name).toBe(false);
       }
       if (low) for (const { name, x0, z0, z1 } of layout.footprints.filter((f) => f.kind === 'cannon' && f.level === HOLD)) expect(x0 * side > 0 && crosses(z, z0, z1), name).toBe(false);
       for (const { id, foot, width } of layout.ladders) expect(crosses(z, foot.z - width / 2, foot.z + width / 2), id).toBe(false);
