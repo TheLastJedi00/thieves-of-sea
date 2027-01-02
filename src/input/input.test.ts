@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DOUBLE_TAP, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED } from './actions';
+import { DOUBLE_TAP, DRAG_LOOK_SPEED, LOCKED_LOOK_SPEED, NO_ACTIONS } from './actions';
 import { ActionButtons } from './action-buttons';
 import { Input } from './input';
 import { KeyboardMouse } from './keyboard-mouse';
@@ -206,6 +206,68 @@ it('toques que começam fora da área segura não movem nem giram', () => {
   expect(controls.takeLook().yaw).toBeLessThan(0);
 });
 
+describe('armas', () => {
+  const held = { held: true, pressed: true };
+
+  it('com o mouse preso, o esquerdo ataca e o direito mira, juntos ou não; o clique que o prende, nunca', () => {
+    const { element, page, input } = setup();
+    fire(element, 'pointerdown', mouse(1, 400, 300));
+    fire(page.document, 'mousedown', { button: 0 });
+    fire(element, 'pointerup', mouse(1, 400, 300));
+    fire(element, 'click', mouse(1, 400, 300));
+    page.document.lock(element);
+    fire(page.document, 'mouseup', { button: 0 });
+    expect(input.read().actions).toEqual(NO_ACTIONS);
+    fire(page.document, 'mousedown', { button: 2 });
+    fire(page.document, 'mousedown', { button: 0 });
+    expect(input.read().actions).toMatchObject({ attack: held, aim: held });
+    fire(page.document, 'mouseup', { button: 0 });
+    expect(input.read().actions).toMatchObject({ attack: { held: false, pressed: false }, aim: { held: true, pressed: false } });
+    // `Esc` solta o mouse, e o botão com ele.
+    page.document.lock(null);
+    expect(input.read().actions.aim.held).toBe(false);
+    fire(page.document, 'mousedown', { button: 1 });
+    expect(input.read().actions).toEqual(NO_ACTIONS);
+  });
+
+  it('R recarrega, e o botão direito não abre o menu do navegador', () => {
+    const { element, page, input } = setup();
+    fire(page.window, 'keydown', { code: 'KeyR' });
+    expect(input.read().actions.reload).toEqual(held);
+    fire(page.window, 'keydown', { code: 'KeyR', ctrlKey: true });
+    expect(fire(element, 'contextmenu').defaultPrevented).toBe(true);
+    input.enabled = false;
+    expect(fire(element, 'contextmenu').defaultPrevented).toBe(false);
+  });
+
+  it('no toque, atacar se segura, mirar liga e desliga, e a casa tocada é a escolhida', () => {
+    const page = { window: new EventTarget(), document: new FakeDocument() };
+    const buttons = new ActionButtons({ interact: new FakeElement(), interactAlt: new FakeElement() });
+    const [attack, aim, bar] = [new FakeElement(), new FakeElement(), new FakeElement()];
+    buttons.addArms(attack, aim);
+    buttons.addPanel(bar);
+    const input = new Input([buttons], page);
+    input.enabled = true;
+    fire(attack, 'pointerdown', touch(1, 0, 0));
+    fire(aim, 'pointerdown', touch(2, 0, 0));
+    fire(aim, 'pointerup', touch(2, 0, 0));
+    expect(input.read().actions).toMatchObject({ attack: held, aim: held });
+    fire(attack, 'pointerup', touch(1, 0, 0));
+    expect(input.read().actions).toMatchObject({ attack: { held: false }, aim: { held: true } });
+    fire(aim, 'pointerdown', touch(2, 0, 0));
+    expect(input.read().actions.aim.held).toBe(false);
+    fire(aim, 'pointerdown', touch(2, 0, 0));
+    buttons.lowerAim();
+    expect(input.read().actions.aim.held).toBe(false);
+    const slot = { closest: () => ({ dataset: { pick: '3' } }) };
+    const event = new Event('pointerdown', { cancelable: true });
+    Object.defineProperty(event, 'target', { value: slot });
+    Object.assign(event, touch(4, 0, 0));
+    bar.dispatchEvent(event);
+    expect(input.read().choice.pick).toBe(3);
+  });
+});
+
 describe('ações', () => {
   const withButtons = () => {
     const base = setup();
@@ -219,7 +281,7 @@ describe('ações', () => {
     const { page, input } = withButtons();
     fire(page.window, 'keydown', { code: 'KeyE' });
     fire(page.window, 'keydown', { code: 'KeyE', repeat: true });
-    expect(input.read().actions).toEqual({ interact: { held: true, pressed: true }, interactAlt: { held: false, pressed: false } });
+    expect(input.read().actions).toEqual({ ...NO_ACTIONS, interact: { held: true, pressed: true } });
     fire(page.window, 'keydown', { code: 'KeyE', repeat: true });
     expect(input.read().actions.interact).toEqual({ held: true, pressed: false });
     fire(page.window, 'keyup', { code: 'KeyE' });

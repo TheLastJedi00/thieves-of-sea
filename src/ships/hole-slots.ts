@@ -74,10 +74,12 @@ export function placeHoles(shape: HullShape, layout: Hold, counts: HoleCounts): 
   const isClear = ({ side, low, position: { y }, outside: { z } }: HoleSlot): boolean => {
     const crosses = (z0: number, z1: number): boolean => z + half > z0 && z - half < z1;
     const near = (middle: number, width: number): boolean => Math.abs(middle - z) < half + width / 2 + FRAME_WIDTH;
+    const reach = ({ height }: { readonly height: number }): number => half + height / 2 + FRAME_WIDTH;
     return !(
       // O fogão tem coifa e chaminé: nada acima dele.
       holdProps.some((p) => p.side === side && (p.kind === 'stove' || p.position.y + PROP_SIZE[p.kind].y > y - half) && crosses(p.position.z - PROP_SIZE[p.kind].z / 2, p.position.z + PROP_SIZE[p.kind].z / 2)) ||
-      wallOpenings.some((o) => o.kind === 'gunport' && o.normal.x * side > 0 && near(o.center.z, o.width) && Math.abs(o.center.y - y) < half + o.height / 2 + FRAME_WIDTH) ||
+      // A tampa erguida da portinhola cobre o costado acima dela, na altura de outro vão. A canhoneira não tem tampa.
+      wallOpenings.some((o) => o.kind === 'gunport' && o.normal.x * side > 0 && near(o.center.z, o.width) && y > o.center.y - reach(o) && y < o.center.y + reach(o) + (o.openTop ? 0 : o.height)) ||
       (low && footprints.some((f) => f.kind === 'cannon' && f.level === HOLD && f.x0 * side > 0 && crosses(f.z0, f.z1))) ||
       ladders.some(({ foot, width }) => near(foot.z, width))
     );

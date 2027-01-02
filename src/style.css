@@ -140,7 +140,8 @@ body {
 .crosshair {
   position: absolute;
   left: 50%;
-  top: 50%;
+  /* Atrás de um canhão, marca o rumo do tiro, acima do centro (`GunCamera`). */
+  top: calc(50% + var(--bore, 0%));
   width: 6px;
   height: 6px;
   margin: -3px 0 0 -3px;
@@ -473,7 +474,8 @@ body {
     left: auto;
     right: calc(var(--safe-right) + 18px);
     top: auto;
-    bottom: calc(var(--safe-bottom) + 24px);
+    /* Acima da barra de inventário. */
+    bottom: calc(var(--safe-bottom) + 56px);
     transform: none;
     display: grid;
     grid-template-rows: 60px 60px;
