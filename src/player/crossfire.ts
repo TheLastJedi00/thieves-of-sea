@@ -1,6 +1,6 @@
 import type { Airborne, Landing } from '../combat/projectiles';
 import type { GroundHitFinder } from '../world/ground-hit';
-import { ballHarm, landingHarms, type ShotHarm, type Victim } from './damage';
+import { ballHarm, landingHarms, LATE_HARM, type Blow, type Victim } from './damage';
 import type { Vec3 } from './nav';
 
 /** O que voou entre dois quadros: os voos de antes, já com os de agora, e os que acabaram. */
@@ -10,12 +10,6 @@ export interface Volley {
   readonly from: number;
   readonly to: number;
 }
-
-/** O que atinge alguém, e quem o causou. */
-export type Blow = ShotHarm & { readonly by: number | null };
-
-/** Um tiro que a rede trouxe tarde ainda fere por onde já passou, mas não além disto, em segundos. */
-export const LATE_HARM = 2;
 
 /** O que os tiros de um quadro fazem a uma pessoa. `roomAt`: cômodo do navio `ship` em que está um ponto do mundo. */
 export function shotHarms({ flights, landings, from, to }: Volley, victim: Victim, roomAt: (ship: string, point: Readonly<Vec3>) => string | null, groundAt: GroundHitFinder): Blow[] {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Shot, World } from '../combat/flight';
 import { Projectiles } from '../combat/projectiles';
-import { LATE_HARM, shotHarms, type Blow } from './crossfire';
+import { shotHarms } from './crossfire';
 import { createVitals, FULL_HEALTH, healthAt, hurtByShot } from './vitals';
-import { damageFrom, type Victim } from './damage';
+import { damageFrom, LATE_HARM, type Blow, type Victim } from './damage';
 
 const NOW = 31_400_000;
 const SEA: World = { waterAt: () => 0, strikeAt: () => null, groundAt: () => null };

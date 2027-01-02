@@ -16,6 +16,8 @@ const NOTICES: Readonly<Record<DamageCause, string>> = {
   ball: 'Uma bala de canhão acertou você',
   splinters: 'As lascas do casco acertaram você',
   bomb: 'A explosão levou você',
+  bullet: 'Você foi atingido por um tiro',
+  blade: 'Você foi ferido à espada',
 };
 
 /** O que a tela mostra a quem morreu: quanto escureceu, de 0 a 1, e a causa. */

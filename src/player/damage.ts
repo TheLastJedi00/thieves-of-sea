@@ -1,3 +1,4 @@
+import { bulletDamage, SWORD, type GunKind } from '../combat/arms';
 import { flightAt, FLIGHT_STEP, type Shot } from '../combat/flight';
 import type { Landing } from '../combat/projectiles';
 import type { GroundHitFinder } from '../world/ground-hit';
@@ -5,7 +6,7 @@ import { PLAYER_HEIGHT, PLAYER_RADIUS, type Vec3 } from './nav';
 import { EYE_HEIGHT, GRAVITY } from './player';
 
 /** De que se fere, e por isso se morre. */
-export type DamageCause = 'fall' | 'drown' | 'lava' | 'ball' | 'splinters' | 'bomb';
+export type DamageCause = 'fall' | 'drown' | 'lava' | 'ball' | 'splinters' | 'bomb' | 'bullet' | 'blade';
 
 /** Dano por segundo do que fere enquanto dura, e o do primeiro contato com a lava viva. */
 export const DROWNING = 10;
@@ -26,10 +27,18 @@ export type Harm =
   /** `speed`: descida em relação ao que se tocou, em m/s. `depth`: água até o fundo. São os de `Contact`. */
   | { readonly kind: 'fall'; readonly surface: 'land' | 'splash'; readonly speed: number; readonly depth: number }
   | { readonly kind: 'ball'; readonly distance: number }
-  | { readonly kind: 'splinters' | 'bomb'; readonly distance: number; readonly sheltered: boolean };
+  | { readonly kind: 'splinters' | 'bomb'; readonly distance: number; readonly sheltered: boolean }
+  /** `distance`: quanto a bala andou. */
+  | { readonly kind: 'bullet'; readonly gun: GunKind; readonly distance: number }
+  | { readonly kind: 'blade' };
 
 /** Dano de um tiro num instante. `shot` impede que ele conte duas vezes. */
 export type ShotHarm = Exclude<Harm, { kind: 'fall' }> & { readonly t: number; readonly shot: string };
+/** O que atinge alguém, e quem o causou. */
+export type Blow = ShotHarm & { readonly by: number | null };
+
+/** Um tiro que a rede trouxe tarde ainda fere por onde já passou, mas não além disto, em segundos. */
+export const LATE_HARM = 2;
 
 /** Altura de que se cai para chegar a `speed`, em metros. */
 export const fallHeight = (speed: number): number => speed ** 2 / (2 * GRAVITY);
@@ -47,6 +56,10 @@ export function damageFrom(harm: Harm): number {
       return harm.distance <= BALL.reach ? BALL.damage : 0;
     case 'splinters':
       return !harm.sheltered && harm.distance <= SPLINTERS.reach ? SPLINTERS.damage : 0;
+    case 'bullet':
+      return bulletDamage(harm.gun, harm.distance);
+    case 'blade':
+      return SWORD.damage;
     case 'bomb':
       return harm.sheltered ? 0 : BOMB.damage * Math.min(1, Math.max(0, (BOMB.reach - harm.distance) / (BOMB.reach - BOMB.full)));
   }
