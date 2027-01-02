@@ -1,3 +1,4 @@
+import type { Arms } from '../combat/arms';
 import { fuseEnd } from '../combat/cannon';
 import { dropped, inHand, tossed } from '../combat/toss';
 import { MAX_MARKERS } from '../controls/chart-markers';
@@ -57,6 +58,8 @@ export class Deckhand {
   /** Um canhão do navio disparou desde o último quadro. */
   fired = false;
   session: Session | null = null;
+  /** O estado das armas (`Armory`), ou `null` com todas cheias e paradas. */
+  arms: Arms | null = null;
   /** O que as mãos pregam (`Repairs`), ou nada para quem enche um balde, e quanto já se fez dele. */
   mending: { readonly hand: Hand | null; readonly progress: Pick<HoldTask, 'startedAt' | 'duration'> } | null = null;
   /** A tábua entrou com a tecla ainda apertada: até soltá-la, ela não puxa a corda que está ali. */
@@ -89,7 +92,7 @@ export class Deckhand {
   reset(): void {
     this.stint++;
     this.operator = IDLE_OPERATOR;
-    this.grip = KIT_GRIP;
+    this.lose();
     this.seated = this.asking = this.mending = null;
     this.waiting = false;
   }
@@ -174,9 +177,10 @@ export class Deckhand {
     if (item) this.react(own, { kind: 'dropped', item, t }, t);
   }
 
-  /** Perde o que recolheu: ficam os itens iniciais. */
+  /** Perde o que recolheu: ficam os itens iniciais, com as armas cheias. */
   lose(): void {
     this.grip = KIT_GRIP;
+    this.arms = null;
   }
 
   /** Um quadro das mãos no navio do jogador, que já está como a sessão o mostra em `t`. */

@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Vector3, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
 import type { Prompt } from '../controls/operator';
 import { GOODS } from '../economy/prices';
 import { chestId, clueOf } from '../economy/treasure';
@@ -9,11 +9,11 @@ import { freshItem, isDigTool } from '../items/items';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import type { MateState, Session } from '../net/session';
 import { DIG_REACH, DIG_TIME, digPlace, EMPTY_TIME, NOWHERE, stepDig, withHole, type Digging, type DigPlace, type Hole } from '../player/digging';
-import { lampAt } from '../ships/lamp-at';
 import { ISLANDS, type Island } from '../world/islands';
 import { LAND } from '../world/land';
 import { digSpotsOf } from '../world/places';
 import type { Deckhand } from './deckhand';
+import { handLamp } from './hand-lamp';
 import { HuntView, type Held } from './hunt-view';
 import type { Seafarer } from './seafarer';
 import type { MapEvents, MapState } from './treasure-map';
@@ -136,7 +136,7 @@ export class Hunt {
     const { treasure, holes, port: { deckhand } } = this;
     const item = deckhand.inHand;
     const thrust = this.digging ? Math.abs(Math.sin(this.digging.at * 4)) : 0;
-    const held = inHand && item && isDigTool(item) ? { kind: item.kind, thrust, lamp: this.lamp(camera) } satisfies Held : null;
+    const held = inHand && item && isDigTool(item) ? { kind: item.kind, thrust, lamp: handLamp(this.port.player, camera) } satisfies Held : null;
     const island = treasure && islandAt(camera.position, OFFSHORE);
     // Onde se acabou de cavar, só o buraco.
     const heaps = island ? digSpotsOf(island).filter((spot) => !holes.some((hole) => Math.hypot(hole.x - spot.x, hole.z - spot.z) < DIG_REACH)) : [];
@@ -230,14 +230,6 @@ export class Hunt {
     if (this.holes.some(({ until }) => t >= until)) this.holes = this.holes.filter(({ until }) => t < until);
   }
 
-  /** A luz das luminárias na mão, ou `null` fora de um cômodo. */
-  private lamp({ position }: PerspectiveCamera): Vector3 | null {
-    const { deck, room } = this.port.player;
-    if (!deck || room === null) return null;
-    const { matrixWorld } = deck.object;
-    const at = position.clone().applyMatrix4(new Matrix4().copy(matrixWorld).invert());
-    return lampAt(deck.data.parts.lamps.uniforms, room, at).applyMatrix4(new Matrix4().extractRotation(matrixWorld));
-  }
 }
 
 /** A ilha em que um ponto está, ou a menos de `slack` metros dela. */

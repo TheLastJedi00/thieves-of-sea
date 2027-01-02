@@ -14,6 +14,7 @@ import type { Vitals } from '../../player/vitals';
 import type { SeaMix } from '../../sea/waves';
 import type { RoomId } from '../../ships/layout';
 import type { Person } from '../../crew/crew';
+import type { ArmNoise } from '../armory';
 import type { Battle } from '../battle';
 import type { Vessel } from '../vessel';
 
@@ -52,6 +53,8 @@ export interface SoundScene {
   readonly reading: boolean;
   /** O ouro que a API confirmou, ou `null` para quem joga sozinho. */
   readonly gold: number | null;
+  /** O que as armas de mão fizeram desde o quadro anterior. */
+  readonly arms: readonly ArmNoise[];
   /** Quando o Farol do Norte foi aceso, ou `null`. */
   readonly beaconLit: number | null;
   /** Se os animais dormem: `clock` segue a hora. Passe a `animalsAt`. */
