@@ -1,6 +1,8 @@
 import type { Json } from './codec';
 import type { Guard, MemoryServer } from './memory-transport';
 import type { ShipSlot } from './position';
+import { pileOf } from '../items/inventory';
+import type { StockKind } from '../items/items';
 import { CLAIM_TIME, isHeld, LEASE_TIME, mapNodes, MAX_TRAVEL_SPEED, seaTime } from './schema';
 import { STAGES } from '../damage/sinking';
 import { HARBORS } from '../world/harbors';
@@ -80,7 +82,7 @@ export function sessionRules(server: MemoryServer, map: string, seats: Readonly<
         return held();
       case 'e': {
         const [what, which] = rest;
-        if (what === 's') return typeof after === 'number' && after >= 0 && (before === null || Math.abs(after - (before as number)) === 1 || (held() && reborn()));
+        if (what === 's') return typeof after === 'number' && after >= 0 && (before === null || (after !== before && Math.abs(after - (before as number)) <= pileOf(which as StockKind)) || (held() && reborn()));
         if (what === 'p') return after === null ? before === me.seat || before === null : after === me.seat && (before === null || before === me.seat);
         if (what === 'a') return server.peek(nodes.post(me.slot, `gun${Number(which)}`).path) === me.seat;
         // Só o responsável dispara; carregar e acender não mudam o último tiro.

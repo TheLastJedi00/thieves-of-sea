@@ -15,9 +15,9 @@ describe('o que as mãos pedem ao navio', () => {
     const open: Grip = { ...EMPTY_GRIP, menu: { chest: 'ammo', index: 0 } };
     const asked = askGear(gear, open, input({ kind: 'ammoChest', index: 0 }), 0);
     expect(asked.order).toEqual({ kind: 'take', item: 'ball' });
-    expect(asked.grip).toEqual(EMPTY_GRIP);
-    expect(receive(asked.grip, asked.order!, { done: true, item: BALL }).item).toEqual(BALL);
-    expect(receive(asked.grip, asked.order!, { done: false, reason: 'gone' }).item).toBeNull();
+    expect(asked.grip).toMatchObject({ item: null, menu: null, filling: { item: 'ball' } });
+    expect(receive(asked.grip, asked.order!, { done: true, item: BALL }, 0).grip.item).toEqual(BALL);
+    expect(receive(asked.grip, asked.order!, { done: false, reason: 'gone' }, 0).grip.item).toBeNull();
   });
 
   it('do que acabou nada se pede', () => {
@@ -29,8 +29,8 @@ describe('o que as mãos pedem ao navio', () => {
     const { grip, order } = askGear(gear, { ...EMPTY_GRIP, item: BALL }, input(GUN), 0);
     expect(grip.item).toBeNull();
     expect(order).toEqual({ kind: 'load', gun: 1, item: BALL });
-    expect(receive(grip, order!, { done: false, reason: 'busy' }).item).toEqual(BALL);
-    expect(receive(grip, order!, { done: false, reason: 'lost' }).item).toBeNull();
+    expect(receive(grip, order!, { done: false, reason: 'busy' }, 0).grip.item).toEqual(BALL);
+    expect(receive(grip, order!, { done: false, reason: 'lost' }, 0).grip.item).toBeNull();
     const loaded = fulfil(gear, { kind: 'load', gun: 1, item: BALL }, 0)!.gear;
     expect(fulfil(loaded, { kind: 'load', gun: 1, item: BALL }, 5)).toBeNull();
   });
