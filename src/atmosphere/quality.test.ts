@@ -26,8 +26,8 @@ describe('qualidade automática', () => {
 
   it('o Ultra é o Alto com o pedaço dele, e nenhum outro o baixa', () => {
     const { ultra, high } = QUALITY;
-    expect({ ...ultra, label: high.label, ultra: false, shadowMap: high.shadowMap, wet: high.wet, rainDrops: high.rainDrops, particles: high.particles }).toEqual(high);
-    for (const more of ['shadowMap', 'rainDrops', 'particles'] as const) expect(ultra[more]).toBeGreaterThan(high[more]);
+    expect({ ...ultra, label: high.label, ultra: false, shadowMap: high.shadowMap, wet: high.wet, rainDrops: high.rainDrops, particles: high.particles, voices: high.voices }).toEqual(high);
+    for (const more of ['shadowMap', 'rainDrops', 'particles', 'voices'] as const) expect(ultra[more]).toBeGreaterThan(high[more]);
     expect(Object.values(QUALITY).filter((level) => level.ultra)).toEqual([ultra]);
   });
 

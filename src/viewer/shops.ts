@@ -266,6 +266,11 @@ export class Shops {
     });
   }
 
+  /** O ouro que a API confirmou, ou `null` sem carteira. */
+  get gold(): number | null {
+    return this.port.teller?.wallet?.gold ?? null;
+  }
+
   private async ask(work: () => Promise<void>): Promise<void> {
     try {
       await work();

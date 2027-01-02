@@ -74,6 +74,8 @@ export class Battle {
   landings: readonly Landing[] = [];
   /** Chamado a cada disparo, fim de bala e explosão, com o lugar e o instante: é o que assusta os vendedores. */
   onBang: ((position: Vec3, t: number) => void) | null = null;
+  /** Chamado a cada tiro de canhão e a cada explosão: é de onde sai o som. */
+  onBoom: ((kind: 'shot' | 'explosion', position: Vec3, t: number) => void) | null = null;
   private blasts: Blast[] = [];
   private harms: Blow[] = [];
   private shocks: readonly Shock[] = [];
@@ -126,6 +128,7 @@ export class Battle {
     const burst: Burst = { position, carry, t, seed: seedOf(t), detail: detailAt(distance) };
     this.effects.emit(muzzleBlast(burst, out));
     this.say('bam', burst, distance);
+    this.onBoom?.('shot', position, t);
     this.onBang?.(position, t);
     this.shake(distance, t);
     const inShip = turnToShip(pose, out);
@@ -331,6 +334,7 @@ export class Battle {
     const burst: Burst = { position, carry, t, seed: seedOf(t), detail: detailAt(distance) };
     this.effects.emit(explosion(burst));
     this.say(name, burst, distance);
+    this.onBoom?.('explosion', position, t);
     this.onBang?.(position, t);
     this.shake(distance, t);
     if (struck) this.flash(struck, this.inShip(struck, position), room, t);

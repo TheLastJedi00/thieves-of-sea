@@ -1,4 +1,4 @@
-# Roteiro das specs 012 a 019
+# Roteiro das specs 012 a 021
 
 Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte; se uma delas precisar mudar um contrato, muda aqui também.
 
@@ -14,6 +14,8 @@ Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte;
 | 017 Multiplayer | `017-multiplayer` | 016 |
 | 018 Dano ao casco e naufrágio | `018-dano-naufragio` | 017 |
 | 019 Postos avançados | `019-postos-avancados` | 018 |
+| 020 Melhorias gráficas, esteira do navio e menu de pausa | `020-melhorias-graficas-menu` | 019 |
+| 021 Áudio e efeitos sonoros | `021-audio` | 020, entrega A (menu de pausa) |
 | Futura: 60 FPS em celular | a planejar | Todas as anteriores |
 
 ## Decisões do usuário
