@@ -207,6 +207,7 @@ Além das tempestades, o céu ganha nuvens comuns, determinísticas a partir do 
 | **Mar das Brasas** (vulcânico) | Nuvens de cinzas vulcânicas espessas, pardas/chumbo, com leve reflexo avermelhado na base próximo a vulcões e pôr do sol | Moderada a alta (55%–75%) |
 | **Mar do Meio** | Mistura natural das regiões vizinhas | Moderada (35%–55%) |
 
+- **O céu inteiro é o do mar de quem olha** (fix de 2027-01-02): cor, tamanho e cobertura saem da região do jogador, e não da região embaixo de cada nuvem, para não se ver ao longe onde um mar acaba nem o tamanho do mapa. De um mar a outro, a cor muda em todas juntas e as nuvens crescem ou encolhem uma a uma, ao longo de 2.400 m.
 - As nuvens andam com o vento, em pixels inteiros, e mudam de forma devagar, tufo a tufo, sem estalar nem repetir um bloco óbvio. Reagem à hora: douradas de manhã, brancas ao meio-dia, alaranjadas no pôr do sol, azul-escuras sob a lua.
 - No reflexo da água (`atmosphereMirrored`), só no Alto e no Ultra, e como manchas largas de cor, para não chiar sobre as marolas.
 

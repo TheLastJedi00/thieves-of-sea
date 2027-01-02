@@ -1,12 +1,13 @@
 /**
  * Nuvens de bom tempo do mapa inteiro, só do relógio do mar e de tabelas fixas. Puro: nada passa pela rede.
- * Cada mar tem o seu campo de nuvens, que anda com o vento dominante dele; uma nuvem encolhe onde o mar dela
- * deixa de valer, e a do vizinho cresce. O desenho do céu e a sombra saem desta mesma lista.
+ * Cada mar tem o seu campo de nuvens, que anda com o vento dominante dele. O céu inteiro é o do mar de quem olha,
+ * até o horizonte: nuvem nenhuma denuncia outro mar ao longe, nem o tamanho do mapa. Na travessia, as de um mar
+ * encolhem uma a uma, as do outro crescem, e a cor de todas muda junta. O céu e a sombra saem desta mesma lista.
  */
 import { lerp, smoothstep } from '../core/math';
 import type { RegionId } from '../world/map';
 import { draw } from './lightning';
-import { regionWeights } from './regions';
+import { regionWeights, type RegionBlend } from './regions';
 import { windOf } from './seas';
 
 /** Altura da base das nuvens e quanto elas andam, em metros e m/s. */
@@ -17,7 +18,11 @@ export const CLOUD_REACH = 7000;
 /** Lado da célula do campo: cada uma tem no máximo uma nuvem. */
 const CELL = 720;
 /** Uma nuvem com menos que isto do tamanho inteiro não existe. */
-const SMALLEST = 0.35;
+const SMALLEST = 0.1;
+/** O céu passa de um mar a outro ao longo de 2.400 m, mais devagar que o vento. */
+const SKY_BLEND: RegionBlend = { half: 1200, middle: [300, 1700] };
+/** Parte da travessia em que cada nuvem cresce. */
+const GROWTH = 0.1;
 
 export type CloudColor = readonly [r: number, g: number, b: number];
 
@@ -35,8 +40,8 @@ export interface CloudLook {
 
 /** Nuvens de cada mar. */
 export const CLOUD_LOOKS: Readonly<Record<RegionId, CloudLook>> = {
-  palms: { share: 0.44, width: [380, 760], tall: 0.44, tint: [1, 1, 0.98], ember: 0 },
-  middle: { share: 0.5, width: [380, 800], tall: 0.42, tint: [0.95, 0.96, 0.97], ember: 0 },
+  palms: { share: 0.48, width: [380, 760], tall: 0.44, tint: [1, 1, 0.98], ember: 0 },
+  middle: { share: 0.74, width: [380, 800], tall: 0.42, tint: [0.95, 0.96, 0.97], ember: 0 },
   crags: { share: 0.94, width: [660, 1080], tall: 0.4, tint: [0.56, 0.63, 0.71], ember: 0 },
   embers: { share: 0.88, width: [620, 1020], tall: 0.4, tint: [0.44, 0.36, 0.31], ember: 1 },
 };
@@ -58,10 +63,15 @@ const FIELDS = (Object.keys(CLOUD_LOOKS) as RegionId[]).map((id, index) => {
   return { id, index, look: CLOUD_LOOKS[id], dx: x * CLOUD_SPEED, dz: z * CLOUD_SPEED };
 });
 
-/** As nuvens a até `reach` metros do ponto, sem ordem. */
+/** As nuvens que se veem do ponto, a até `reach` metros dele, sem ordem. */
 export function cloudsAround(x: number, z: number, t: number, reach = CLOUD_REACH): Cloud[] {
   const clouds: Cloud[] = [];
+  const weights = regionWeights(x, z, SKY_BLEND);
+  const blend = (of: (look: CloudLook) => number): number => FIELDS.reduce((sum, { id, look }) => sum + weights[id] * of(look), 0);
+  const tint: CloudColor = [blend((look) => look.tint[0]), blend((look) => look.tint[1]), blend((look) => look.tint[2])];
+  const ember = blend((look) => look.ember);
   for (const { id, index, look, dx, dz } of FIELDS) {
+    if (weights[id] === 0) continue;
     // O campo inteiro anda: a célula se conta a partir dele.
     const [fromX, fromZ] = [dx * t, dz * t];
     const first = Math.floor((x - fromX - reach) / CELL);
@@ -73,10 +83,12 @@ export function cloudsAround(x: number, z: number, t: number, reach = CLOUD_REAC
       if (pick(0) >= look.share) continue;
       const cloud = { x: fromX + (i + lerp(0.2, 0.8, pick(1))) * CELL, z: fromZ + (j + lerp(0.2, 0.8, pick(2))) * CELL };
       if (Math.hypot(cloud.x - x, cloud.z - z) > reach) continue;
-      const size = smoothstep(0, 0.6, regionWeights(cloud.x, cloud.z)[id]);
+      // Cada uma tem a sua vez de crescer: o céu não muda todo de uma vez.
+      const turn = (1 - GROWTH) * pick(6);
+      const size = smoothstep(turn, turn + GROWTH, weights[id]);
       if (size < SMALLEST) continue;
       const width = size * lerp(...look.width, pick(3));
-      clouds.push({ ...cloud, width, height: width * look.tall * lerp(0.8, 1.2, pick(4)), seed: pick(5), tint: look.tint, ember: look.ember });
+      clouds.push({ ...cloud, width, height: width * look.tall * lerp(0.8, 1.2, pick(4)), seed: pick(5), tint, ember });
     }
   }
   return clouds;
