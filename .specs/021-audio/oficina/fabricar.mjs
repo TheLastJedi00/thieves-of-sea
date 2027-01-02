@@ -142,7 +142,6 @@ const SOUNDS = {
   'vela-abre': [2, (i) => mix([swell(lp(noise(1.2), 1300), 0.65, 1.2), 0, 0.5], ...[0, 0.17, 0.32, 0.5, 0.62].map((at, n) => [pitch(r(`cloth${1 + ((n + i) % 4)}`), 0.72), at, 0.9]), [env(lp(noise(0.4), 420), 0.008, 0.07), 0.85, 2.2])],
   'vela-recolhe': [2, (i) => mix(...[0, 0.2, 0.42, 0.64].map((at, n) => [pitch(r(`cloth${1 + ((n + i + 1) % 4)}`), 0.85), at, 1 - n * 0.15]), [r('clothBelt'), 0.5, 0.5])],
   'vela-estufa': [2, (i) => mix([env(lp(noise(0.5), 330 + 60 * i), 0.01, 0.07), 0, 2.4], [thump(0.35, 100, 55, 0.06), 0, 0.7], [pitch(r('cloth2'), 0.6), 0, 0.5])],
-  'vela-bate': [4, (i) => mix([env(lp(noise(0.24), 900 + 200 * i), 0.006, 0.03), 0, 1.3], [env(hp(noise(0.1), 1500), 0.001, 0.012), 0.012, 0.35], [pitch(r(`cloth${i + 1}`), 1.1), 0, 0.4])],
   'timao-malagueta': [3, (i) => mix([k('impactWood_light', i), 0, 1], [r('metalClick'), 0, 0.1])],
   'timao-centro': [1, () => mix([k('impactWood_medium', 3), 0, 1], [pitch(k('impactWood_light', 2), 0.75), 0.07, 0.8])],
   'timao-rangido': [3, (i) => swell(lp(creak(0.6, (q) => 34 + 8 * i + 20 * sin(PI * q), [[380, 9, 0.8], [760, 12, 1], [1500, 10, 0.5]], 0.2), 800), 0.5, 0.7)],

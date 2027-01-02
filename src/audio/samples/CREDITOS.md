@@ -37,7 +37,6 @@ Todo arquivo desta pasta é livre: as fontes são CC0 ou de domínio público, e
 | `vela-abre` | 2 | RPG sounds |
 | `vela-recolhe` | 2 | RPG sounds |
 | `vela-estufa` | 2 | RPG sounds |
-| `vela-bate` | 4 | RPG sounds |
 | `timao-malagueta` | 3 | Impact Sounds, RPG sounds |
 | `timao-centro` | 1 | Impact Sounds |
 | `timao-rangido` | 3 | Sintetizado |
