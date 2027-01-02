@@ -95,6 +95,17 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     }
   });
 
+  it.each(['viewer/soundscape.ts', 'viewer/sounds/scene.ts', 'audio/engine.ts', 'audio/loops.ts', 'audio/textures.ts'])('%s, do som, está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const sound = chunkOf('viewer/soundscape.ts')!;
+    expect(withImports(sound)).toContain(chunkOf(file)!.fileName);
+    expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
+    expect(entry.dynamicImports).toContain(sound.fileName);
+    expect(gzipSync(sound.code).length).toBeLessThan(20 * 1024);
+    // Um arquivo embutido no código (data:) seria bloqueado pela CSP do jogo publicado.
+    expect(sound.code).not.toContain('data:audio');
+  });
+
   it('nada do painel de desenvolvimento vai junto', () => {
     for (const file of ['viewer/dev-panel.ts', 'viewer/dev-hooks.ts', 'viewer/dev-rival.ts', 'viewer/dev-cargo.ts', 'viewer/dev-wardrobe.ts']) expect(chunkOf(file)).toBeUndefined();
   });

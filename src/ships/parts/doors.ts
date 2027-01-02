@@ -57,6 +57,11 @@ export class Doors {
     this.leaves = doors.map(doorLeaf);
   }
 
+  /** Abertura de cada porta, de 0 a 1, na ordem de `sills`. */
+  get swings(): readonly number[] {
+    return this.states.map(({ swing }) => swing);
+  }
+
   /** `players`: pés dos jogadores, no espaço do navio. */
   update(players: readonly Passer[], dt: number): void {
     this.states = this.states.map((state, i) => {

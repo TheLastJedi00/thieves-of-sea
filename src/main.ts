@@ -68,6 +68,7 @@ import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
 import type { Hunt } from './viewer/hunt';
 import type { Shops } from './viewer/shops';
+import type { Soundscape } from './viewer/soundscape';
 import type { Vendors } from './viewer/vendors';
 import { FIRST_PERSON_FOV } from './viewer/first-person';
 import { Deckhand } from './viewer/deckhand';
@@ -159,6 +160,8 @@ let outposts: Outposts | null = null;
 let clouds: CloudBank | null = null;
 /** A esteira dos navios, baixada logo depois do começo. */
 let wakes: WakeMap | null = null;
+/** O som, baixado logo depois do começo. */
+let sounds: Soundscape | null = null;
 const ultra = new UltraSwitch(stage, async () => {
   const { UltraFrame } = await import('./ultra/frame');
   return () => new UltraFrame(stage, ocean.passes);
@@ -176,6 +179,7 @@ const quality = new QualityControl(coarse ? 'low' : 'high', (settings) => {
   if (clouds) clouds.effects = settings.clouds;
   if (wakes) wakes.effects = settings.wake;
   if (outposts) outposts.low = settings.fewPlumes;
+  if (sounds) sounds.most = settings.voices;
   setWetLook(settings.wet);
   ultra.on = settings.ultra;
   effects = settings;
@@ -193,6 +197,7 @@ const spray = new Spray(clock.now());
 const hullSpray = new HullSpray(spray, clock.now());
 const soaking = new Soaking();
 const cliffSpray = new CliffSpray(spray, clock.now());
+cliffSpray.onSlam = (point, strength, blowhole) => sounds?.voice.at(blowhole ? 'sopro' : 'onda-pedra', point, { level: 0.3 + 0.7 * strength });
 stage.scene.add(spray);
 battle = new Battle(stage.scene, spray, clock.now());
 battle.effects.limit = particles;
@@ -272,6 +277,7 @@ function hear(event: SessionEvent): void {
   if (event.kind === 'grounding') {
     const { shock } = event;
     const here = player.deck === own;
+    sounds?.voice.aboard(shock.kind === 'ship' ? 'choque' : 'encalhe', own, shock.point, { level: 0.3 + 0.7 * shock.strength });
     solo?.wounds.bump(own, shock, shock.kind === 'ship' ? fleet.at(Number(shock.other) as ShipSlot) : null, clock.now());
     if (shock.kind !== 'ship') return void (here && battle.jolt(shock.strength, shock.t));
     battle.ram(fighting(own), shock, here);
@@ -494,6 +500,7 @@ stage.onUpdate((dt) => {
   // Encalhado ou afundando, o casco não bate nas ondas.
   hullSpray.update(afloat.filter((ship) => !ship.voyage.aground && now < sinksAt(ship)).map(splashing), sea, now, (it, slams) => {
     soaking.splash(afloat.find((ship) => ship.frame.id === it.key)!, slams);
+    for (const slam of slams) sounds?.voice.aboard('onda-casco', afloat.find((ship) => ship.frame.id === it.key)!, it.points[slam.point], { level: 0.3 + 0.7 * slam.strength });
     if (it.key === own.frame.id) aboard?.damage.slam(own, slams, it.points, seaWeather(sea, now, ship.position.x, ship.position.z).mix.storm, now);
   });
   const mixAt = (x: number, z: number): SeaMix => seaWeather(sea, now, x, z).mix;
@@ -518,6 +525,7 @@ stage.onUpdate((dt) => {
   stage.lighting.rays.covered = islands.sunCover;
   if (stage.output) stage.output.room = indoors && deck ? { id: room, ship: deck.object, lamps: deck.data.parts.lamps.uniforms } : null;
   stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, indoors && deck!.data.parts.lamps.litIn(room), dt);
+  if (feet) sounds?.update({ t: now, eye, own, ships: fleet.ships, deck: decks.find((it) => it === deck) ?? null, room: room ?? null, body: player.body, feet, vitals: survival.vitals, depth, mix: weather.mix, atmosphere, storms, enclosure, mates, people: company?.crew.people ?? [], battle, grip: deckhand.grip, hand: deckhand.mending?.hand ?? null, carrying: laden, reading: operator.reading || Boolean(hunt?.front), gold: shops?.gold ?? null, beaconLit: lighthouse.litAt, asleep: islands.fauna.asleep }, stage.camera);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
@@ -575,6 +583,7 @@ function relocate(): void {
   battle.reset();
   islands.arrive();
   outposts?.arrive();
+  sounds?.engine.reset();
 }
 
 function leaveVoyage(): boolean {
@@ -638,6 +647,7 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
       } },
       { label: 'Desfoque de movimento', options: [{ id: 'off', label: 'Desligado' }, { id: 'on', label: 'Ligado' }], now: ultra.blur ? 'on' : 'off', pick: (id) => (ultra.blur = id === 'on'), shown: () => quality.choice === 'ultra' },
       { label: 'Resolução', options: RENDER_SCALES.map((scale) => ({ id: String(scale), label: `${scale * 100}%` })), now: String(stage.renderScale), pick: (id) => (stage.renderScale = Number(id) as typeof stage.renderScale) },
+      ...(sounds?.settings ?? []),
     ],
     crew: () => entry?.crew ?? null,
     ship: () => fleet.own!.config.id as ShipId,
@@ -649,7 +659,7 @@ function showSheet({ PauseSheet }: typeof import('./menu/sheet')): void {
 }
 
 // Só em desenvolvimento: acesso pelo console para inspecionar a cena (ex.: posicionar a câmera).
-if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
+if (import.meta.env.DEV) Object.assign(window, { viewer: { stage, showcase, ocean, submersion, islands, clock, spray, rain, player, input, quality, dev, fleet, get crew() { return company?.crew; }, deckhand, skies, get aboard() { return aboard; }, get wounds() { return solo?.wounds; }, vessel: () => fleet.own, other: () => fleet.others[0] ?? null, grip: () => deckhand.grip, battle, lighthouse, volcanoes, get clouds() { return clouds; }, get wakes() { return wakes; }, get sounds() { return sounds; }, get outposts() { return outposts; }, get vendors() { return vendors; }, get hunt() { return hunt; } } });
 
 stage.start();
 
@@ -669,6 +679,11 @@ void import('./viewer/chart-view').then((chunk) => {
 void import('./ocean/wake-map').then(({ WakeMap }) => {
   wakes = new WakeMap(ocean);
   wakes.effects = effects.wake;
+}).catch(() => undefined);
+
+void import('./viewer/soundscape').then(({ Soundscape }) => {
+  sounds = new Soundscape();
+  sounds.most = effects.voices;
 }).catch(() => undefined);
 
 // O jogador nasce à vista de um posto. Se o pedaço não baixar, o jogo segue sem as construções.

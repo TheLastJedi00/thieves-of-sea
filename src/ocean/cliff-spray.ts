@@ -20,6 +20,8 @@ export const SURF_REACH = 120;
 
 /** Liga as ondas que estouram nos paredões, em volta do olho, aos jatos, avaliando cada passo do relógio uma única vez. */
 export class CliffSpray {
+  /** Chamado a cada onda que estoura, com o lugar dela: é de onde sai o som. */
+  onSlam: ((point: { readonly x: number; readonly y: number; readonly z: number }, strength: number, blowhole: boolean) => void) | null = null;
   private last: number;
 
   constructor(private readonly spray: Spray, start: number, private readonly islands: readonly Island[] = ISLANDS, private readonly groundAt = terrainAt) {
@@ -51,6 +53,8 @@ export class CliffSpray {
 
   private launch({ point: { x, z, outX, outZ, blowhole }, tick, strength, seed }: CliffSlam, sea: SeaState): void {
     const time = tick * SLAM_TICK;
-    this.spray.splash({ origin: new Vector3(x, blowhole ? this.groundAt(x, z) : waterHeight(sea, x, z, time), z), outward: new Vector3(outX, 0, outZ), strength, seed, time, blowhole });
+    const origin = new Vector3(x, blowhole ? this.groundAt(x, z) : waterHeight(sea, x, z, time), z);
+    this.onSlam?.(origin, strength, Boolean(blowhole));
+    this.spray.splash({ origin, outward: new Vector3(outX, 0, outZ), strength, seed, time, blowhole });
   }
 }

@@ -39,3 +39,15 @@ export function flashAt(id: number, t: number): Flash {
   const strength = lerp(0.65, 1, draw(id, slot, 2)) * smoothstep(0, RISE, age) * fall * fall;
   return { strength, across: lerp(-0.6, 0.6, draw(id, slot, 3)), height: lerp(0.25, 0.75, draw(id, slot, 4)) };
 }
+
+/** Relâmpagos da tempestade `id` que começam depois de `from` e até `to`. A mesma conta de `flashAt`. */
+export function flashesBetween(id: number, from: number, to: number): { readonly t: number; readonly across: number; readonly height: number }[] {
+  const skipped = (k: number): boolean => draw(id, k, 1) > CHANCE;
+  const found = [];
+  for (let slot = Math.floor(from / SLOT); slot <= Math.floor(to / SLOT); slot++) {
+    const t = slot * SLOT + draw(id, slot, 0) * (SLOT - GAP);
+    if (t <= from || t > to || (skipped(slot) && !skipped(slot - 1))) continue;
+    found.push({ t, across: lerp(-0.6, 0.6, draw(id, slot, 3)), height: lerp(0.25, 0.75, draw(id, slot, 4)) });
+  }
+  return found;
+}
