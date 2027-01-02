@@ -6,6 +6,7 @@ import { DamageSounds } from './sounds/damage-sounds';
 import { HandSounds } from './sounds/hand-sounds';
 import { HelmSounds } from './sounds/helm-sounds';
 import { HullSounds } from './sounds/hull-sounds';
+import { IslandSounds } from './sounds/island-sounds';
 import { RigSounds } from './sounds/rig-sounds';
 import { Voice, type SoundPart, type SoundScene } from './sounds/scene';
 import { SeaSounds } from './sounds/sea-sounds';
@@ -37,7 +38,7 @@ export class Soundscape {
   private volumes = remembered();
   private readonly ahead = new Vector3();
   /** Os assuntos. Assunto novo: um arquivo em `sounds/` e uma linha aqui. */
-  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new BodySounds(), new HandSounds()];
+  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new BodySounds(), new HandSounds(), new IslandSounds()];
 
   constructor() {
     this.engine.setVolumes(this.volumes);
