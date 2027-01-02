@@ -3,6 +3,7 @@ import { AudioEngine, type Volumes } from '../audio/engine';
 import { BattleSounds } from './sounds/battle-sounds';
 import { BodySounds } from './sounds/body-sounds';
 import { DamageSounds } from './sounds/damage-sounds';
+import { HandSounds } from './sounds/hand-sounds';
 import { HelmSounds } from './sounds/helm-sounds';
 import { HullSounds } from './sounds/hull-sounds';
 import { RigSounds } from './sounds/rig-sounds';
@@ -36,13 +37,16 @@ export class Soundscape {
   private volumes = remembered();
   private readonly ahead = new Vector3();
   /** Os assuntos. Assunto novo: um arquivo em `sounds/` e uma linha aqui. */
-  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new BodySounds()];
+  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new BodySounds(), new HandSounds()];
 
   constructor() {
     this.engine.setVolumes(this.volumes);
     // O navegador só deixa o som começar num gesto. Chamar de novo não faz mal.
     for (const gesture of ['pointerup', 'keydown', 'touchend'] as const) window.addEventListener(gesture, () => this.engine.unlock(), { passive: true });
     document.addEventListener('visibilitychange', () => this.engine.hide(document.hidden));
+    document.addEventListener('click', ({ target }) => {
+      if (target instanceof Element && target.closest('.lobby button') && !target.closest('.selector')) this.voice.here('botao');
+    });
     void this.engine.fetch();
   }
 
