@@ -1,6 +1,6 @@
-import type { Scene, Vector3 } from 'three';
+import { Vector3, type Scene } from 'three';
 import type { Atmosphere } from '../atmosphere/atmosphere';
-import { hullSight } from '../atmosphere/sight';
+import { apparent, hullSight, type Lens } from '../atmosphere/sight';
 import { EMPTY_STOVE } from '../items/galley';
 import type { ShipSlot } from '../net/position';
 import type { ShipState } from '../net/session';
@@ -41,11 +41,11 @@ export class Strangers {
     }
   }
 
-  /** Mostra deles o que se vê de `eye`, no detalhe que a distância pede. `aboard`: onde o jogador está. */
-  show(atmosphere: Atmosphere, eye: Vector3, aboard: Pick<Vessel, 'object'> | null, dt: number): void {
+  /** Mostra deles o que se vê de `eye`, no detalhe que a distância pede. `aboard`: onde o jogador está; `lens`: a luneta. */
+  show(atmosphere: Atmosphere, eye: Vector3, aboard: Pick<Vessel, 'object'> | null, dt: number, lens: Lens | null = null): void {
     const others = this.ships;
     const away = others.map(({ object }) => eye.distanceTo(object.position));
-    const chosen = chooseLevels(others.map((ship, i) => ({ distance: away[i], aboard: ship === aboard, level: ship.data.levels!.level })));
+    const chosen = chooseLevels(others.map((ship, i) => ({ distance: apparent(new Vector3().subVectors(ship.object.position, eye), away[i], lens), aboard: ship === aboard, level: ship.data.levels!.level })));
     this.seen = others.filter(({ data: { levels } }, i) => {
       const sight = hullSight(atmosphere, away[i]);
       // Nunca há dois inteiros na tela: o novo espera o outro sair.
