@@ -4,7 +4,7 @@ import { hullSight } from '../atmosphere/sight';
 import { mod, smoothstep } from '../core/math';
 import { MeshBuilder } from '../core/mesh-builder';
 import { browning } from '../items/galley';
-import { DIG_KINDS, isLit, isMeat, ITEM_KINDS, type ItemKind } from '../items/items';
+import { DIG_KINDS, isArm, isLit, isMeat, ITEM_KINDS, type ArmKind, type ItemKind } from '../items/items';
 import type { ShipSlot } from '../net/position';
 import { CREW_SIZE, SHIP_SLOTS } from '../net/names';
 import type { MateState } from '../net/session';
@@ -109,7 +109,7 @@ function template(key: string, build: () => BufferGeometry): BufferGeometry {
   return geometry;
 }
 const bodyOf = (ship: ShipSlot, seat: number, detail: Detail, outfit = 0) => template(`${ship}/${seat}/${detail}/${outfit}`, () => buildBody(lookOf(ship, seat), detail, outfitOf(outfit)));
-const itemOf = (kind: ItemKind) =>
+const itemOf = (kind: Exclude<ItemKind, ArmKind>) =>
   template(kind, () => {
     const b = new MeshBuilder();
     if (kind === 'shovel') buildShovel(b);
@@ -204,7 +204,7 @@ export class Crew extends Mesh<BufferGeometry> {
         this.poses.shine(name, lamp, sight);
       };
       for (const part of BODY_PARTS) put(part, new Matrix4().multiplyMatrices(near, this.bones[part]));
-      if (!mate.item || memory.detail === 'far') continue;
+      if (!mate.item || isArm(mate.item) || memory.detail === 'far') continue;
       const palm = IN_PALM.clone().applyMatrix4(this.bones.foreR);
       const held = new Matrix4().compose(palm, ITEM_TURN, new Vector3().setScalar(ITEM_SCALE));
       put('item', new Matrix4().multiplyMatrices(near, held));
@@ -276,7 +276,7 @@ export class Crew extends Mesh<BufferGeometry> {
 
   /** Junta as malhas de quem está na tela. Só quando muda quem está, o que veste, o que tem na mão ou o detalhe. */
   private compose(bodies: readonly { readonly mate: MateState; readonly memory: Memory }[]): void {
-    const held = (mate: MateState, detail: Detail) => (detail === 'near' && mate.item ? mate.item.kind : null);
+    const held = (mate: MateState, detail: Detail) => (detail === 'near' && mate.item && !isArm(mate.item) ? mate.item.kind : null);
     const composition = bodies.map(({ mate, memory: { detail } }) => `${mate.ship}/${mate.seat}/${mate.outfit}/${detail}/${held(mate, detail)}`).join();
     if (composition === this.composition) return;
     this.composition = composition;

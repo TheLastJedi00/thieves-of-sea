@@ -24,8 +24,7 @@ import { Doors } from './parts/doors';
 import { HELM_CHUNK_PART, HELM_PART, HELM_SHARDS_PART, helmPose } from './parts/fittings';
 import { holePart, PATCH_SLIDE } from './parts/holes';
 import { FLAG_PART, poseVanes, TRUCE_PART, windVanes, type Vane } from './parts/vanes';
-import { shovelPart, SHOVELS } from './parts/rack';
-import { bucketPart, pilePose, PLANKS_PART } from './parts/tools';
+import { pilePose, PLANKS_PART } from './parts/tools';
 import { halyardPart, runBraces, runHalyard } from './parts/tackle';
 import type { Station } from '../player/targeting';
 import { stationPart } from './stations';
@@ -77,11 +76,9 @@ export class ShipParts {
     });
   }
 
-  /** A pilha de tábuas, com `planks` do estoque cheio, de 0 a 1, e os baldes nos ganchos: some primeiro o do alto da escada. As pás no suporte do convés. */
-  poseTools(planks: number, buckets: number, shovels = SHOVELS): void {
+  /** A pilha de tábuas, com `planks` do estoque cheio, de 0 a 1. Os baldes nos ganchos e as pás no suporte são enfeite: cada um leva os seus. */
+  poseTools(planks: number): void {
     this.poses.move(PLANKS_PART, planks > 0 ? pilePose(this.layout, planks) : NOWHERE);
-    this.layout.bucketHooks.forEach((_, i) => this.poses.move(bucketPart(i), i < buckets ? UNMOVED : NOWHERE));
-    for (let i = 0; i < SHOVELS; i++) this.poses.move(shovelPart(i), i < shovels ? UNMOVED : NOWHERE);
   }
 
   /** Destaca o posto que está na mira, e só ele. */

@@ -306,7 +306,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       // Nas mãos, o caixote toma o lugar do que houver nelas.
       if (where === 'hands') {
         deckhand.letGo();
-        deckhand.grip = fillHands(deckhand.grip, null);
+        deckhand.grip = fillHands(deckhand.grip, null, clock.now());
       }
       layCargo(loaded, where, player, fleet.own, clock.now());
     },
@@ -323,7 +323,7 @@ export function devHooks({ hud, interaction, clock, skies, fleet, player, deckha
       }
     }),
     give: (kind) => {
-      deckhand.grip = fillHands(deckhand.grip, kind);
+      deckhand.grip = fillHands(deckhand.grip, kind, clock.now());
     },
     showLevels: (on) => {
       islands.terrain.uniforms.terrainLevels.value = Number(on);

@@ -2,7 +2,7 @@ import { IDLE_CANNON, lightFuse, load } from '../combat/cannon';
 import { toggleMarker, type MarkerOutcome } from '../controls/chart-markers';
 import type { ChartView } from '../controls/chart';
 import { cook, EMPTY_STOVE, rest, takeOut } from '../items/galley';
-import { freshItem, fullStock, isAmmo, isDigTool, isLit, isMeat, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
+import { freshItem, fullStock, isAmmo, isMeat, isStorable, type Item, type Meat, type StockConfig, type StockKind } from '../items/items';
 import { refusal, type GearOrder, type GearReply } from '../items/orders';
 import type { ShipSlot } from './position';
 import { LIMITS, settled, type MapNodes, type NodeRef, type Post } from './schema';
@@ -34,6 +34,10 @@ export class GearDesk {
   /** `cooked`: as carnes assadas como quem pede as vê. O item que se dá ao navio já saiu da mão, também no banco. */
   async order(order: GearOrder, cooked: readonly Meat[], t: number): Promise<GearReply> {
     try {
+      if (order.kind === 'take') {
+        const count = await this.draw(order.item, order.count ?? 1);
+        return count > 0 ? { done: true, item: freshItem(order.item), ...(count > 1 && { count }) } : { done: false, reason: refusal(order) };
+      }
       const item = await this.serve(order, cooked, t);
       if (item === undefined) return { done: false, reason: refusal(order) };
       return { done: true, item: item && settled(this.nodes.item(this.seat), item) };
@@ -43,16 +47,22 @@ export class GearDesk {
     }
   }
 
+  /** Tira até `most` itens novos do baú, e diz quantos vieram. */
+  private async draw(item: StockKind, most: number): Promise<number> {
+    let count = 0;
+    const taken = await this.change(this.nodes.stock(this.slot, item), (stock) => {
+      const left = stock ?? this.full[item];
+      count = Math.min(most, left);
+      return count > 0 ? left - count : undefined;
+    });
+    return taken ? count : 0;
+  }
+
   /** O item que veio para a mão, `null` se nenhum, ou `undefined` se não deu. */
-  private async serve(order: GearOrder, cooked: readonly Meat[], t: number): Promise<Item | null | undefined> {
+  private async serve(order: Exclude<GearOrder, { kind: 'take' }>, cooked: readonly Meat[], t: number): Promise<Item | null | undefined> {
     const { nodes, slot } = this;
     const given = (done: boolean): null | undefined => (done ? null : undefined);
     switch (order.kind) {
-      case 'take': {
-        const { item } = order;
-        const taken = await this.change(nodes.stock(slot, item), (count) => ((count ?? this.full[item]) > 0 ? (count ?? this.full[item]) - 1 : undefined));
-        return taken ? freshItem(item) : undefined;
-      }
       case 'takeCooked': {
         const wanted = cooked[order.index];
         if (!wanted) return undefined;
@@ -65,10 +75,12 @@ export class GearDesk {
         return taken ? wanted : undefined;
       }
       case 'store': {
-        const { item } = order;
-        if (isLit(item) || item.kind === 'bucket' || isDigTool(item)) return undefined;
-        if (isMeat(item) && item.cooked > 0) return given(await this.change(nodes.cooked(slot), (list) => ((list?.length ?? 0) < LIMITS.maxCooked ? [...(list ?? []), item] : undefined)));
-        return given(await this.change(nodes.stock(slot, item.kind), (count) => ((count ?? this.full[item.kind]) < LIMITS.maxStock ? (count ?? this.full[item.kind]) + 1 : undefined)));
+        const { item, rest = [] } = order;
+        if (!isStorable(item)) return undefined;
+        // Uma pilha é toda igual: toda crua, num nó, ou toda assada, no outro.
+        const pile = [...rest, item].filter(isStorable);
+        if (isMeat(item) && item.cooked > 0) return given(await this.change(nodes.cooked(slot), (list) => ((list?.length ?? 0) + pile.length <= LIMITS.maxCooked ? [...(list ?? []), ...pile.filter(isMeat)] : undefined)));
+        return given(await this.change(nodes.stock(slot, item.kind), (count) => ((count ?? this.full[item.kind]) + pile.length <= LIMITS.maxStock ? (count ?? this.full[item.kind]) + pile.length : undefined)));
       }
       case 'cook': {
         const { item } = order;

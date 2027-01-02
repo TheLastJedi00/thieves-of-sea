@@ -9,6 +9,7 @@ import { isSunk, type ShipDamage } from '../damage/damage';
 import { bilgeLabel, handOf, isFilling, isFoundering, jobAt, noticesOf, progressOf, sailRoom, sameJob, timeOf, type Job } from '../damage/repair';
 import type { ActionStates } from '../input/actions';
 import { targetState } from '../items/crew';
+import { isHeavy, spend, swap } from '../items/inventory';
 import type { Bucket } from '../items/items';
 import { mainDeed, sideDeed } from '../items/rules';
 import type { Spray } from '../ocean/spray';
@@ -75,7 +76,7 @@ export class Repairs {
     const damage = own.flood?.damage ?? null;
     this.job = damage && this.hammer(damage, target, actions, t);
     if (desk.work(this.job, t, deckhand.grip.item?.kind === 'plank')) {
-      deckhand.grip = { ...deckhand.grip, item: null };
+      deckhand.grip = spend(deckhand.grip);
       deckhand.nailed = true;
       this.job = null;
     }
@@ -115,7 +116,7 @@ export class Repairs {
       if (t < this.dipping.startedAt + DIP_TIME) return;
       this.dipping = null;
       const water = desk.dip(t);
-      if (water > 0) deckhand.grip = { ...deckhand.grip, item: { kind: 'bucket', water } };
+      if (water > 0) deckhand.grip = swap(deckhand.grip, { kind: 'bucket', water });
       return;
     }
     const state = targetState(own.gear, target, t);
@@ -128,7 +129,7 @@ export class Repairs {
     const { origin } = player;
     const start = tossed(origin, player.view.sight!, t);
     const { impact, aboard } = whereFalls(start, port.worldOf({ from: origin.key, thrown: true }), { id: own.frame.id, poseAt: own.frame.poseAt, holds: own.data.hit });
-    deckhand.grip = { ...deckhand.grip, item: { kind: 'bucket', water: 0 } };
+    deckhand.grip = swap(deckhand.grip, { kind: 'bucket', water: 0 });
     if (aboard) {
       desk.pourBack(water, t);
       port.announce('A água voltou ao porão', 2);
@@ -172,8 +173,9 @@ export class Repairs {
     const { kind, broken } = target;
     const { item } = this.deckhand.grip;
     if (item?.kind === 'plank') return jobAt(damage, target, t) ? prompt : { title: 'O mastro está caindo' };
-    if (kind === 'hole' && !item) return { ...prompt, title: 'Furo · traga uma tábua' };
-    if (kind === 'stump' || item) return prompt;
+    if (isHeavy(item)) return prompt;
+    if (kind === 'hole') return prompt.interact ? prompt : { ...prompt, title: 'Furo · traga uma tábua' };
+    if (kind === 'stump') return prompt;
     // Na adriça, o estado da vela já se vê; com a verga quebrada, ela não abre além da metade.
     const { interact, ...rest } = prompt;
     const stuck = kind === 'sail' && damage.masts[target.index].yard && sailAt(own.controls, target.index, t) >= BROKEN_YARD - 0.01;

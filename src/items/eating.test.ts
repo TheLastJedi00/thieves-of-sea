@@ -38,24 +38,24 @@ describe('regras das mãos', () => {
     }
   });
 
-  it('com alvo, E e Q fazem o de antes da comida', () => {
+  it('com alvo, E e Q fazem o do alvo, e não se come', () => {
     /** Mãos livres, carne crua, carne assada, bala, bomba e bomba acesa. */
     const hands: (Item | null)[] = [null, freshItem('pork'), pork(12), freshItem('ball'), freshItem('bomb'), { kind: 'bomb', litAt: T }];
     const main: Partial<Record<StationKind, Deed[]>> = {
       foodChest: ['open', 'store', 'store', null, null, null],
-      ammoChest: ['open', null, null, 'store', 'store', null],
+      ammoChest: ['open', 'open', 'open', 'store', 'store', null],
       stove: [null, 'cook', 'cook', null, null, null],
       cannon: ['man', 'man', 'man', 'load', 'load', 'load'],
       lamp: hands.map(() => 'operate'),
     };
-    const busy: Deed[] = ['operate', null, null, null, null, null];
+    const busy: Deed[] = ['operate', 'operate', 'operate', null, null, null];
     const inHand: Deed[] = [null, 'throw', 'throw', 'throw', 'lightBomb', 'throw'];
     for (const kind of KINDS.filter((k) => k !== 'ladder' && k !== 'beacon')) {
       const ropes = ['sail', 'brace', 'capstan', 'helm', 'mapTable'].includes(kind);
       expect(hands.map((h) => mainDeed(h, { kind }, { hungry: true })), kind).toEqual(main[kind] ?? busy);
-      expect(hands.map((h) => sideDeed(h, { kind })), kind).toEqual(ropes ? ['operate', ...inHand.slice(1)] : inHand);
+      expect(hands.map((h) => sideDeed(h, { kind })), kind).toEqual(ropes ? ['operate', 'operate', 'operate', ...inHand.slice(3)] : inHand);
     }
-    expect(hands.map((h) => mainDeed(h, { kind: 'stove', filled: true }, { hungry: true }))).toEqual(['takeOut', null, null, null, null, null]);
+    expect(hands.map((h) => mainDeed(h, { kind: 'stove', filled: true }, { hungry: true }))).toEqual(['takeOut', 'takeOut', 'takeOut', null, null, null]);
     expect(hands.map((h) => sideDeed(h, { kind: 'cannon', filled: true }))).toEqual(hands.map(() => 'lightFuse'));
   });
 

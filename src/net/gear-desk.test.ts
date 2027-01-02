@@ -101,6 +101,25 @@ describe('baús, fogão e canhões por transação', () => {
     expect(await done(a.desk.order({ kind: 'takeCooked', index: 0 }, [meat], NOW))).toEqual({ done: false, reason: 'gone' });
   });
 
+  it('dois pegam pilhas das últimas tábuas: cada um leva o que houver, e a soma é a do navio', async () => {
+    const pile = { ...freshItem('plank') };
+    for (const delays of [[20, 90], [90, 20], [50, 50]]) {
+      const { server, mates: [a, b], done } = await crew(delays.map((delay) => ({ delay })));
+      const { path } = nodes.stock(0, 'plank');
+      server.put({ [path]: 7 });
+      const take: GearOrder = { kind: 'take', item: 'plank', count: 5 };
+      const replies = await done(Promise.all([a.desk.order(take, [], NOW), b.desk.order(take, [], NOW)]));
+      expect(replies.map((reply) => (reply.done ? (reply.count ?? 1) : 0)).sort()).toEqual([2, 5]);
+      expect(server.peek(path)).toBe(0);
+      expect(await done(a.desk.order(take, [], NOW))).toEqual({ done: false, reason: 'gone' });
+      expect(await done(a.desk.order({ kind: 'store', item: pile, rest: [pile, pile, pile, pile], chest: 'planks' }, [], NOW))).toMatchObject({ done: true });
+      expect(server.peek(path)).toBe(5);
+      const roast = { ...PORK, cooked: 12 };
+      expect(await done(b.desk.order({ kind: 'store', item: roast, rest: [{ ...roast, cooked: 11 }], chest: 'food' }, [], NOW))).toMatchObject({ done: true });
+      expect(nodes.cooked(0).read(server.peek(nodes.cooked(0).path))).toHaveLength(2);
+    }
+  });
+
   it('a queda no meio perde o item da mão', async () => {
     const { server, mates: [a] } = await crew([{ delay: 100 }]);
     const reply = a.desk.order({ kind: 'load', gun: 0, item: BALL }, [], NOW);
