@@ -183,10 +183,12 @@ export type IconName = keyof typeof ICONS;
 export const iconRows = (name: IconName): readonly string[] => ICONS[name].trim().split('\n');
 
 /** O ícone, com `scale` pixels de CSS por pixel do desenho. */
-export function drawIcon(name: IconName, scale: number): HTMLCanvasElement {
-  const rows = iconRows(name);
+export const drawIcon = (name: IconName, scale: number): HTMLCanvasElement => drawRows(iconRows(name), scale);
+
+/** Um desenho em letras, com estas cores. */
+export function drawRows(rows: readonly string[], scale: number, colors = ICON_COLORS): HTMLCanvasElement {
   return scaledPixels(scale, ICON_SIZE, ICON_SIZE, (x, y) => {
-    const color = ICON_COLORS[rows[y]![x]!];
+    const color = colors[rows[y]![x]!];
     return color ? cssColor(color) : null;
   });
 }

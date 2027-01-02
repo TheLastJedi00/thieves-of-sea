@@ -474,7 +474,8 @@ body {
     left: auto;
     right: calc(var(--safe-right) + 18px);
     top: auto;
-    bottom: calc(var(--safe-bottom) + 24px);
+    /* Acima da barra de inventário. */
+    bottom: calc(var(--safe-bottom) + 56px);
     transform: none;
     display: grid;
     grid-template-rows: 60px 60px;

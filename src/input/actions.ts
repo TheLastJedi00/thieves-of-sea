@@ -16,9 +16,11 @@ export interface Look {
   readonly pitch: number;
 }
 
-/** O que as mãos fazem: a ação principal e a secundária do que está na mira. */
-export type Action = 'interact' | 'interactAlt';
-export const ACTIONS: readonly Action[] = ['interact', 'interactAlt'];
+/** A ação principal e a secundária do que está na mira. */
+export type HandAction = 'interact' | 'interactAlt';
+/** O que as mãos fazem: o que está na mira e o que é das armas (atacar, mirar pela luneta e recarregar). */
+export type Action = HandAction | 'attack' | 'aim' | 'reload';
+export const ACTIONS: readonly Action[] = ['interact', 'interactAlt', 'attack', 'aim', 'reload'];
 
 export interface ActionState {
   /** Apertada agora. */
@@ -29,7 +31,8 @@ export interface ActionState {
 export type ActionStates = Readonly<Record<Action, ActionState>>;
 
 const IDLE: ActionState = { held: false, pressed: false };
-export const NO_ACTIONS: ActionStates = { interact: IDLE, interactAlt: IDLE };
+const eachAction = (stateOf: (action: Action) => ActionState): ActionStates => Object.fromEntries(ACTIONS.map((action) => [action, stateOf(action)])) as Record<Action, ActionState>;
+export const NO_ACTIONS: ActionStates = eachAction(() => IDLE);
 
 /** O que o corpo faz além de andar: saltar (na água, subir), mergulhar e correr. */
 export type MotionKey = 'jump' | 'dive' | 'run';
@@ -94,7 +97,9 @@ const KEYS: Readonly<Record<string, Move>> = {
 };
 
 /** Tecla → ação. */
-export const ACTION_KEYS: Readonly<Record<string, Action>> = { KeyE: 'interact', KeyQ: 'interactAlt' };
+export const ACTION_KEYS: Readonly<Record<string, Action>> = { KeyE: 'interact', KeyQ: 'interactAlt', KeyR: 'reload' };
+/** Botão do mouse preso → ação. */
+export const MOUSE_ACTIONS: Readonly<Record<number, Action>> = { 0: 'attack', 2: 'aim' };
 
 /** `Ctrl` fica de fora: com `W`, fecharia a aba. */
 export const MOTION_KEYS: Readonly<Record<string, MotionKey>> = { Space: 'jump', KeyC: 'dive', ShiftLeft: 'run', ShiftRight: 'run' };
@@ -190,6 +195,10 @@ class Holders<K extends string> {
     this.holders.delete(holder);
   }
 
+  has(holder: string | number): boolean {
+    return this.holders.has(holder);
+  }
+
   release(): void {
     this.holders.clear();
     this.pressed.clear();
@@ -209,18 +218,14 @@ export class MotionTracker extends Holders<MotionKey> {
 export class ActionTracker extends Holders<Action> {
   take(): ActionStates {
     const held = new Set(this.holders.values());
-    const state = (action: Action): ActionState => ({ held: held.has(action), pressed: this.pressed.has(action) });
-    const states = { interact: state('interact'), interactAlt: state('interactAlt') };
+    const states = eachAction((action) => ({ held: held.has(action), pressed: this.pressed.has(action) }));
     this.pressed.clear();
     return states;
   }
 }
 
 /** Junta as ações de várias fontes. */
-export const combineActions = (list: readonly ActionStates[]): ActionStates => {
-  const any = (action: Action): ActionState => ({ held: list.some((a) => a[action].held), pressed: list.some((a) => a[action].pressed) });
-  return { interact: any('interact'), interactAlt: any('interactAlt') };
-};
+export const combineActions = (list: readonly ActionStates[]): ActionStates => eachAction((action) => ({ held: list.some((a) => a[action].held), pressed: list.some((a) => a[action].pressed) }));
 
 /** Soma giros até serem lidos. */
 export class LookAccumulator {

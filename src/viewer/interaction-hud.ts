@@ -1,12 +1,12 @@
 import type { Prompt } from '../controls/operator';
 import type { MenuEntry } from '../items/crew';
-import type { Action, MotionKey } from '../input/actions';
+import type { HandAction, MotionKey } from '../input/actions';
 import { headingLabel } from '../sea/heading';
 import { drawIcon, type IconName } from '../ui/icons';
 import { addHoldRing, createPixelButton } from '../ui/pixel-button';
 
-const KEY: Record<Action, string> = { interact: 'E', interactAlt: 'Q' };
-const ICON: Record<Action, IconName> = { interact: 'hand', interactAlt: 'drop' };
+const KEY: Record<HandAction, string> = { interact: 'E', interactAlt: 'Q' };
+const ICON: Record<HandAction, IconName> = { interact: 'hand', interactAlt: 'drop' };
 const HANDS = ['interact', 'interactAlt'] as const;
 
 export function helmLabel(helm: number): string {
@@ -30,7 +30,7 @@ const div = (className: string, parent: HTMLElement): HTMLDivElement => {
  */
 export class InteractionHud {
   readonly root = document.createElement('div');
-  readonly buttons: Readonly<Record<Action | Exclude<MotionKey, 'run'>, HTMLButtonElement>>;
+  readonly buttons: Readonly<Record<HandAction | Exclude<MotionKey, 'run'>, HTMLButtonElement>>;
   private readonly crosshair: HTMLElement;
   private readonly title: HTMLElement;
   /** Rumo, distância e quadrante do ponto na mira do mapa. */
@@ -38,12 +38,12 @@ export class InteractionHud {
   /** Quanto já se segurou da ação. */
   private readonly progress: HTMLElement;
   /** O mesmo, na borda do botão de cada mão. */
-  private readonly rings: Readonly<Record<Action, (share: number) => void>>;
+  private readonly rings: Readonly<Record<HandAction, (share: number) => void>>;
   private readonly names: HTMLElement;
   /** O nome de cada ação, ao lado do ícone dela: só no toque. */
-  private readonly labels: Readonly<Record<Action, HTMLElement>>;
+  private readonly labels: Readonly<Record<HandAction, HTMLElement>>;
   /** Tecla e nome, no botão: só com mouse. */
-  private readonly words: Readonly<Record<Action, HTMLElement>>;
+  private readonly words: Readonly<Record<HandAction, HTMLElement>>;
   private readonly helm: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly heading: HTMLElement;
@@ -67,7 +67,7 @@ export class InteractionHud {
     this.title = div('prompt-title', text);
     this.title.setAttribute('role', 'status');
     const names = (this.names = div('prompt-labels', text));
-    const named = (action: Action): HTMLElement => {
+    const named = (action: HandAction): HTMLElement => {
       const line = div('prompt-label', names);
       line.append(drawIcon(ICON[action], 1), document.createElement('span'));
       return line;
@@ -88,7 +88,7 @@ export class InteractionHud {
       return element;
     };
     this.buttons = { interactAlt: button('interactAlt', ICON.interactAlt), interact: button('interact', ICON.interact), dive: button('dive', 'dive', pad, 'Mergulhar'), jump: button('jump', 'jump', pad, 'Saltar') };
-    const worded = (action: Action): HTMLElement => {
+    const worded = (action: HandAction): HTMLElement => {
       const words = document.createElement('span');
       words.className = 'words';
       this.buttons[action].append(words);

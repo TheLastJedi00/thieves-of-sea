@@ -1,12 +1,12 @@
 import { atRest } from './work';
 import { describe, expect, it } from 'vitest';
-import type { ActionStates } from '../input/actions';
+import { NO_ACTIONS, type ActionStates } from '../input/actions';
 import { galleon } from '../ships/configs/galleon';
 import { IDLE_OPERATOR, operate, promptFor, sailName, type Hands, type Operator } from './operator';
 import { anchorAt, createControls, helmAt, sailAt, yardAt, type ShipControls } from './ship-controls';
 
 const { handling, masts } = galleon;
-const NOTHING: ActionStates = { interact: { held: false, pressed: false }, interactAlt: { held: false, pressed: false } };
+const NOTHING: ActionStates = NO_ACTIONS;
 const press = (key: 'interact' | 'interactAlt', pressed = true): ActionStates => ({ ...NOTHING, [key]: { held: true, pressed } });
 const hands = (partial: Partial<Hands>): Hands => ({ target: null, actions: NOTHING, moveX: 0, people: 1, ...partial });
 

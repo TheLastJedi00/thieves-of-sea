@@ -76,7 +76,7 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     expect(entry.dynamicImports).toContain(chunk.fileName);
   });
 
-  it.each(['viewer/gun-camera.ts', 'combat/gun-guide.ts'])('%s, dos canhões, está lá, fora do começo', (file) => {
+  it.each(['viewer/gun-camera.ts', 'combat/gun-guide.ts', 'viewer/hotbar.ts', 'ui/item-icons.ts'])('%s, dos canhões e da barra, está lá, fora do começo', (file) => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const chunk = chunkOf(file)!;
     expect(withImports(entry)).not.toContain(chunk.fileName);

@@ -68,6 +68,7 @@ import type { Aboard, AboardPort } from './viewer/aboard';
 import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
 import type { GunCamera } from './viewer/gun-camera';
+import type { Hotbar } from './viewer/hotbar';
 import type { Hunt } from './viewer/hunt';
 import type { Shops } from './viewer/shops';
 import type { Soundscape } from './viewer/soundscape';
@@ -113,7 +114,10 @@ const vitalsHud = new VitalsHud(app);
 const interaction = new InteractionHud(app);
 const touch = new TouchControls(stage.canvas, undefined, safeInsets);
 const keyboard = new KeyboardMouse(stage.canvas);
-const input = new Input([keyboard, touch, new ActionButtons(interaction.buttons, interaction.list, interaction.zoom)]);
+const buttons = new ActionButtons(interaction.buttons, interaction.list, interaction.zoom);
+const input = new Input([keyboard, touch, buttons]);
+/** A barra de inventário, baixada logo depois do começo. */
+let hotbar: Hotbar | null = null;
 input.enabled = true;
 app.append(touch.element);
 /** A câmera está fora dos olhos do jogador (`?dev`), e uma tela de entrada está na frente. */
@@ -490,6 +494,8 @@ stage.onUpdate((dt) => {
   interaction.showMotion(!feet || survival.dead || holdsBody(operator) || grip.gun !== null || shops?.isOpen ? null : player.pad, laden);
   interaction.showChart(operator.reading && own.chart.view ? { route: routeLabel(aimInfo(own.chart.view, place)), zoom: own.chart.view.zoom } : null);
   interaction.showList(grip.menu && { entries: menuOf(own.gear.stock, grip.menu.chest), index: grip.menu.index });
+  const barred = !feet || survival.dead || deckhand.post === 'held' || grip.menu !== null || shops?.isOpen || hunt?.front;
+  hotbar?.show(barred ? null : { bag: grip.bag, locked: laden || isHeavy(grip.item), loaded: {} }, now);
   interaction.showGun(grip.gun === null ? null : aimLabel(own.gear.cannons[grip.gun], data.traverse, now));
   if (isBeyond(beyond, ship.position.x, ship.position.z) !== beyond) {
     beyond = !beyond;
@@ -684,6 +690,12 @@ void import('./lighting/cloud-bank').then(({ CloudBank }) => {
 void import('./viewer/chart-view').then((chunk) => {
   charts = chunk;
   if (fleet.own) spreadChart(fleet.own);
+}).catch(() => undefined);
+
+void import('./viewer/hotbar').then(({ Hotbar }) => {
+  hotbar = new Hotbar(interaction.root);
+  buttons.addPanel(hotbar.root);
+  buttons.addArms(hotbar.attack, hotbar.aim);
 }).catch(() => undefined);
 
 void import('./viewer/gun-camera').then(({ GunCamera }) => {
