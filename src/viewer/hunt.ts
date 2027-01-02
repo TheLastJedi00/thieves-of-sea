@@ -8,18 +8,20 @@ import { carries, roomFor, stow, without } from '../items/inventory';
 import { freshItem, isDigTool } from '../items/items';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import type { MateState, Session } from '../net/session';
-import { DIG_REACH, DIG_TIME, digPlace, EMPTY_TIME, NOWHERE, stepDig, withHole, type Digging, type DigPlace, type Hole } from '../player/digging';
+import { DIG_REACH, DIG_TIME, digPlace, EMPTY_TIME, HOLE_GAP, NOWHERE, stepDig, withHole, type Digging, type DigPlace, type Hole } from '../player/digging';
 import { ISLANDS, type Island } from '../world/islands';
 import { LAND } from '../world/land';
 import { digSpotsOf } from '../world/places';
 import type { Deckhand } from './deckhand';
 import { handLamp } from './hand-lamp';
-import { HuntView, type Held } from './hunt-view';
+import { HuntView, type Held, type Rising } from './hunt-view';
 import type { Seafarer } from './seafarer';
 import type { MapEvents, MapState } from './treasure-map';
 
 /** Quem cava o mesmo lugar está a menos disto, em metros. */
-const TOGETHER = 5;
+const TOGETHER = 2 * DIG_REACH + 2;
+/** A menos disto de um buraco, o monte de terra revolvida some, em metros. */
+const CLEARED = 1.5;
 /** Onde a terra revolvida de uma ilha já interessa, além do raio dela, em metros. */
 const OFFSHORE = 100;
 
@@ -45,6 +47,9 @@ export interface HuntFrame {
 interface Seen {
   readonly place: DigPlace;
   readonly since: number;
+  /** Desde quando ele cava ali, e para onde olha. */
+  readonly from: number;
+  readonly yaw: number;
 }
 
 /**
@@ -62,6 +67,8 @@ export class Hunt {
   /** À espera de saber quem ficou com o baú. */
   private claiming = false;
   private holes: readonly Hole[] = [];
+  /** O baú que emerge à vista, das mãos deste jogador ou das de um colega. */
+  private rising: Rising | null = null;
   private readonly seen = new Map<number, Seen>();
   /** O mapa da tripulação no último quadro. */
   private known: ActiveTreasure | null | undefined = undefined;
@@ -122,25 +129,28 @@ export class Hunt {
     const { body } = player;
     this.place = shovel && ashore && !aimed ? digPlace(body, body.yaw, islandAt(body, 0), LAND) : null;
     this.dig(actions, t);
+    this.rising = this.rise(t);
   }
 
   /** O aviso da mira: com a pá em terra, cava-se. Atrás do mapa aberto, nenhum. */
   prompt(prompt: Prompt | null): Prompt | null {
     if (this.open) return null;
-    if (!this.place || !prompt || prompt.interact) return prompt;
-    return { ...prompt, interact: { label: 'Cavar', hold: true } };
+    if (!this.place || prompt?.interact) return prompt;
+    // A pá é de todos, e por si só não gera aviso.
+    return { title: 'Pá', ...prompt, interact: { label: 'Cavar', hold: true } };
   }
 
   /** Desenha o que está na mão e no chão, com a câmera já no lugar. `inHand`: a câmera está nos olhos. */
   draw(camera: PerspectiveCamera, inHand: boolean): void {
-    const { treasure, holes, port: { deckhand } } = this;
+    const { treasure, rising, port: { deckhand } } = this;
+    const holes = rising ? [rising.place, ...this.holes.filter(({ x, z }) => Math.hypot(x - rising.place.x, z - rising.place.z) > HOLE_GAP)] : this.holes;
     const item = deckhand.inHand;
     const thrust = this.digging ? Math.abs(Math.sin(this.digging.at * 4)) : 0;
     const held = inHand && item && isDigTool(item) ? { kind: item.kind, thrust, lamp: handLamp(this.port.player, camera) } satisfies Held : null;
     const island = treasure && islandAt(camera.position, OFFSHORE);
     // Onde se acabou de cavar, só o buraco.
-    const heaps = island ? digSpotsOf(island).filter((spot) => !holes.some((hole) => Math.hypot(hole.x - spot.x, hole.z - spot.z) < DIG_REACH)) : [];
-    this.view.show(camera, held, heaps, holes, LAND.terrainAt);
+    const heaps = island ? digSpotsOf(island).filter((spot) => !holes.some((hole) => Math.hypot(hole.x - spot.x, hole.z - spot.z) < CLEARED)) : [];
+    this.view.show(camera, held, heaps, holes, rising, LAND.terrainAt);
     const clue = this.open && treasure ? clueOf(treasure, treasure.id) : null;
     const look = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     this.map.show(clue && treasure && { id: treasure.id, title: GOODS[treasure.chest].name, clue, heading: Math.atan2(look.x, -look.z) });
@@ -176,6 +186,25 @@ export class Hunt {
   /** O baú enterrado em `place`, primeiro o da própria tripulação: o de outra também se cava. */
   private buriedAt({ island, spot }: DigPlace): ActiveTreasure | null {
     return [this.treasure, ...this.session.treasures].find((it) => it?.island === island && it.dig === spot) ?? null;
+  }
+
+  /** Quanto já saiu da terra o baú que alguém cava. */
+  private rise(t: number): Rising | null {
+    const { digging, rising, seen } = this;
+    // À espera da resposta, ele fica todo fora.
+    if (this.claiming) return rising && { ...rising, done: 1 };
+    const mine = digging && this.buriedAt(digging.place);
+    if (mine) {
+      const { place, done } = digging;
+      return { place, chest: mine.chest, yaw: rising?.place === place ? rising.yaw : this.port.player.body.yaw, done };
+    }
+    for (const { place, from, yaw } of seen.values()) {
+      const buried = this.buriedAt(place);
+      if (!buried) continue;
+      const people = [...seen.values()].filter((it) => it.place.island === place.island && it.place.spot === place.spot).length;
+      return { place, chest: buried.chest, yaw, done: Math.min(1, ((t - from) * people) / DIG_TIME) };
+    }
+    return null;
   }
 
   private dig({ interact }: ActionStates, t: number): void {
@@ -220,7 +249,7 @@ export class Hunt {
       }
       const { place } = mate;
       const spot = digPlace(place!, place!.yaw, islandAt(place!, 0), LAND);
-      if (!before) spot && seen.set(mate.seat, { place: spot, since: t });
+      if (!before) spot && seen.set(mate.seat, { place: spot, since: t, from: t, yaw: place!.yaw });
       else if (t >= before.since + EMPTY_TIME) {
         this.holes = withHole(this.holes, before.place, t);
         // Quem segue cavando ali o mantém aberto.

@@ -4,13 +4,17 @@ import type { DigKind } from '../items/items';
 import type { Vec3 } from '../player/nav';
 import { PART_ATTRIBUTE, PartPoses } from '../ships/part-poses';
 import { NOWHERE } from '../ships/ship-parts';
-import { buildShovel, buildTreasureMap } from '../ships/treasure-models';
+import type { Chest } from '../economy/treasure';
+import { buildShovel, buildTreasureMap, TREASURE_HULLS, TREASURE_MODELS } from '../ships/treasure-models';
 import { createCrowdMaterial } from '../textures/crowd-material';
 import { surfaceLayer } from '../textures/surfaces';
 
 /** Lugares de terra revolvida e buracos desenhados de uma vez: os mais perto. */
 export const MOST_HEAPS = 12;
 export const MOST_HOLES = 6;
+const CHESTS = ['chestPlain', 'chestIron', 'chestCrown'] as const satisfies readonly Chest[];
+/** Quanto de terra cobre o baú, em metros. */
+const COVER = 0.1;
 /** Até onde se veem, em metros. */
 const REACH = 90;
 /** Quanto do céu some num cômodo. */
@@ -59,7 +63,18 @@ export function huntGeometry(): { geometry: BufferGeometry; names: string[] } {
   add('map', buildTreasureMap);
   for (let i = 0; i < MOST_HEAPS; i++) add(`heap${i}`, buildHeap);
   for (let i = 0; i < MOST_HOLES; i++) add(`hole${i}`, buildHole);
+  for (const kind of CHESTS) add(kind, TREASURE_MODELS[kind]);
   return { geometry: b.toGeometry().setAttribute(PART_ATTRIBUTE, new Float32BufferAttribute(rows, 1)), names };
+}
+
+/** O baú que sai da terra enquanto se cava. */
+export interface Rising {
+  readonly place: Readonly<Vec3>;
+  readonly chest: Chest;
+  /** Para onde olha quem cava: o baú sai de frente para ele. */
+  readonly yaw: number;
+  /** De 0, todo enterrado, a 1, todo fora. */
+  readonly done: number;
 }
 
 /** O que está na mão, e quanto a pá já entrou na terra, de 0 a 1. */
@@ -86,7 +101,7 @@ export class HuntView extends Mesh<BufferGeometry> {
   }
 
   /** `groundAt`: a altura do chão, de que sai a inclinação de cada monte. */
-  show(camera: PerspectiveCamera, held: Held | null, heaps: readonly Readonly<Vec3>[], holes: readonly Readonly<Vec3>[], groundAt: (x: number, z: number) => number): void {
+  show(camera: PerspectiveCamera, held: Held | null, heaps: readonly Readonly<Vec3>[], holes: readonly Readonly<Vec3>[], rising: Rising | null, groundAt: (x: number, z: number) => number): void {
     const eye = camera.position;
     this.position.copy(eye);
     for (const kind of ['shovel', 'map'] as const) {
@@ -101,7 +116,17 @@ export class HuntView extends Mesh<BufferGeometry> {
       this.poses.shine(kind, held.lamp ?? new Vector3(), 1);
     }
     const shown = this.lay('heap', MOST_HEAPS, heaps, eye, groundAt) + this.lay('hole', MOST_HOLES, holes, eye, groundAt);
-    this.visible = held !== null || shown > 0;
+    for (const kind of CHESTS) {
+      if (rising?.chest !== kind) {
+        this.poses.move(kind, NOWHERE);
+        continue;
+      }
+      const { place: { x, y, z }, yaw, done } = rising;
+      const sunk = (1 - done) * (TREASURE_HULLS[kind][1] + COVER);
+      this.poses.move(kind, new Matrix4().makeRotationY(yaw).setPosition(x - eye.x, y - sunk - eye.y, z - eye.z));
+      this.poses.shine(kind, new Vector3(), 1);
+    }
+    this.visible = held !== null || rising !== null || shown > 0;
   }
 
   dispose(): void {

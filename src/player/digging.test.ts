@@ -55,10 +55,12 @@ describe('cavar', () => {
     expect(digPlace({ x: 1500, y: 0, z: 1000 }, 0, null, LAND)).toBeNull();
     const flat = (height: number) => ({ terrainAt: () => height });
     expect(digPlace({ x: 0, y: 0, z: 0 }, 0, island, flat(0))).toBeNull();
+    // Com um barranco logo adiante, ela entra junto aos pés.
+    expect(digPlace({ x: 0, y: 3, z: 0 }, 0, island, { terrainAt: (_, z) => (z < -0.5 ? 9 : 3) })).toMatchObject({ z: -0.3 });
     expect(digPlace({ x: 0, y: 3, z: 0 }, 0, island, flat(3))).toMatchObject({ spot: NOWHERE, z: -0.7 });
   });
 
-  it('em todo lugar de cavar do mundo, alguém de pé o alcança com a pá; a 3 m, já não', () => {
+  it('em todo lugar de cavar do mundo, alguém de pé o alcança com a pá; longe do raio, já não', () => {
     const lost: string[] = [];
     for (const island of ISLANDS) {
       digSpotsOf(island).forEach(({ id, x, z }, spot) => {

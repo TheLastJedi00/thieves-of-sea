@@ -342,7 +342,7 @@ export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, fi
   };
   const sideVerb = side && (side !== 'throw' || gun === null) ? verbs[side] : undefined;
   // Encher e despejar são do balde, e não do que estiver na mira.
-  const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, main === 'store' || isHeavy(item) || !item || !isKit(item) ? item : null, t, doused, fit.charted);
+  const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, main === 'store' || isHeavy(item) || !item || !isKit(item) ? item : null, t, doused, fit.charted) ?? (side === 'read' ? itemLabel(item!) : null);
   if (!title) return null;
   return { title, ...(main === 'eat' ? { interact: eatOffer(item as Meat) } : main && verbs[main] ? { interact: { label: verbs[main], hold: main === 'mend' } } : {}), ...(sideVerb ? { interactAlt: offer(sideVerb) } : {}) };
 }
