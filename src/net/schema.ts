@@ -33,7 +33,7 @@ import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlo
 export * from './names';
 
 /** Sobe a cada mudança que uma versão antiga não entende: mapas de versões diferentes não se misturam. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const SHIP_IDS = Object.keys(CREW_SIZE) as ShipId[];
 /** A maior tripulação. */
@@ -143,7 +143,7 @@ const vitals: Codec<VitalsReport> = as(
   ({ health, breath, under, burning, death }) => ({ h: health, b: breath, u: under || null, l: burning || null, d: death && ([death.t, death.cause, death.by] as const) }),
 );
 
-/** Um tiro de canhão ou um arremesso, como todos o recebem. A identidade é `jogador-sequência`. */
+/** Um tiro, de canhão ou de arma de mão, um golpe de espada ou um arremesso, como todos o recebem. A identidade é `jogador-sequência`. */
 export interface ShotReport extends Omit<Shot, 'id' | 'ammo'> {
   /** Sequência de quem o publica: dela sai o lugar no anel. */
   readonly seq: number;

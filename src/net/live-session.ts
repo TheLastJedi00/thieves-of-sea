@@ -4,7 +4,7 @@ import type { Chart } from '../controls/chart-table';
 import { companyOf, type Company, type Neighbour } from '../controls/alongside';
 import type { Wounds } from '../controls/ship-controls';
 import type { Seabed } from '../controls/grounding';
-import type { Item } from '../items/items';
+import { isArm, type Item } from '../items/items';
 import { refusal, usesHand, type GearOrder, type GearReply } from '../items/orders';
 import { WORLD } from '../player/frames';
 import type { WaterAt } from '../player/water';
@@ -422,8 +422,8 @@ class LiveSession implements Session {
   throwItem(shot: Omit<ShotReport, 'seq' | 'by'>): { readonly id: string; readonly shot: ShotReport } {
     this.touch();
     const { changes, id, report } = this.numbered({ ...shot, by: null });
-    // O item sai da mão com o arremesso: uma queda entre os dois o deixaria nos dois lugares.
-    if (this.online && !this.alone) this.tell(changes, this.nodes.item(this.seat), null);
+    // O item sai da mão com o arremesso: uma queda entre os dois o deixaria nos dois lugares. A arma fica nela.
+    if (this.online && !this.alone && !isArm(shot.item)) this.tell(changes, this.nodes.item(this.seat), null);
     void this.wire.write(changes);
     return { id, shot: report };
   }

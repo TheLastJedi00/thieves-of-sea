@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { armShot } from '../combat/arm-shot';
 import { freshItem } from '../items/items';
 import { atRest } from '../controls/work';
 import type { ShipSlot } from './position';
@@ -32,10 +33,12 @@ interface Scene {
   readonly work: number;
   /** Artilheiros por navio, que carregam e disparam sem parar. */
   readonly gunners: number;
+  /** Todos trocam tiros de revólver e golpes de espada, sem parar. */
+  readonly brawl?: boolean;
 }
 
 /** MB por hora que cada um baixa, com dano, baldes e carga, e os tiros por minuto. */
-async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
+async function measure({ plans, rate, work, gunners, brawl = false }: Scene, seconds = 30) {
   const fleet = new Fleet(plans);
   const { sailors, server } = fleet;
   // De velas abertas: parado, a rota não muda.
@@ -45,7 +48,7 @@ async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
   const targets = plans.length;
   for (const sailor of sailors) {
     sailor.session.onEvent((event) => {
-      if (event.kind !== 'shot' || event.shot.from === null || (event.shot.from + 1) % targets !== sailor.slot) return;
+      if (event.kind !== 'shot' || event.shot.thrown || event.shot.from === null || (event.shot.from + 1) % targets !== sailor.slot) return;
       const { id, shot: { t, seq } } = event;
       sailor.session.damage.hurt(t + 1, (hull) => ({ id: shotKey({ id, t }), source: 'ball', t: t + 1, holes: seq % 4 ? [(event.seat * 3 + seq) % hull.slots.length] : [], masts: seq % 4 ? [] : [seq % hull.masts], yards: [], helm: false, side: 1 }));
     });
@@ -99,7 +102,20 @@ async function measure({ plans, rate, work, gunners }: Scene, seconds = 30) {
     }
   };
   const pause = (ms: number): Promise<void> => new Promise((resolve) => server.schedule(server.now + ms, resolve));
+  /** Um tambor de revólver, a recarga com a espada, e de novo. */
+  const fight = async (sailor: Sailor): Promise<void> => {
+    await pause(sailor.seat * 130);
+    for (let i = 0; ; i++) {
+      const arm = i % 10 < 5 ? 'revolver' : 'sword';
+      sailor.item = { kind: arm };
+      const look = { x: Math.sin(i), y: -0.1, z: Math.cos(i) };
+      sailor.session.throwItem(armShot(arm, { eye: { x: sailor.body.x + OPEN.x, y: 4, z: sailor.body.z + OPEN.z }, look }, sailor.slot, sailor.t));
+      shots++;
+      await pause(arm === 'sword' ? 600 : 500);
+    }
+  };
   for (let i = 0; i < WARMUP / step; i++) await frame();
+  if (brawl) for (const sailor of sailors) void fight(sailor);
   for (const slot of new Set(sailors.map((it) => it.slot))) sailors.filter((it) => it.slot === slot).slice(0, gunners).forEach((sailor, i) => void gun(sailor, i));
   if (gunners > 0) for (const sailor of sailors) if (sailor.seat % 3 === 2) void toil(sailor);
   const before = sailors.map(({ session }) => session.traffic.bytes);
@@ -141,6 +157,12 @@ describe('tráfego por jogador e hora, com dano, baldes e carga', () => {
   it('encontro de dois navios', async () => {
     const plans: Plan[] = [0, 1].map((i) => ({ ship: 'brigantine', crew: 3, place: near(i) }));
     expect(report('encontro', await measure({ plans, rate: 4, work: 15, gunners: 1 }))).toBeLessThan(18);
+  });
+
+  // Com a mesma movimentação do encontro. Com todos mudando de rumo 6 vezes por segundo, são uns 20 MB.
+  it('abordagem, seis pessoas trocando tiros e golpes: até 18 MB', async () => {
+    const plans: Plan[] = [0, 1].map((i) => ({ ship: 'brigantine', crew: 3, place: near(i) }));
+    expect(report('abordagem', await measure({ plans, rate: 4, work: 15, gunners: 0, brawl: true }))).toBeLessThan(18);
   });
 
   // São 5 s de conta com a máquina livre, e mais de 20 s com a suíte inteira em paralelo.

@@ -144,7 +144,7 @@
         ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4000000000"
        },
        "1": {
-        ".validate": "(newData.val() === 'fall' || newData.val() === 'drown' || newData.val() === 'lava' || newData.val() === 'ball' || newData.val() === 'splinters' || newData.val() === 'bomb')"
+        ".validate": "(newData.val() === 'fall' || newData.val() === 'drown' || newData.val() === 'lava' || newData.val() === 'ball' || newData.val() === 'splinters' || newData.val() === 'bomb' || newData.val() === 'bullet' || newData.val() === 'blade')"
        },
        "2": {
         ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 11 && newData.val() % 1 === 0"
