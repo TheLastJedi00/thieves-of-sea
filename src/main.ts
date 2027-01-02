@@ -66,6 +66,7 @@ import type { ChartView } from './viewer/chart-view';
 import type { Aboard, AboardPort } from './viewer/aboard';
 import type { aloneOn } from './viewer/alone';
 import type { Company } from './viewer/company';
+import type { GunCamera } from './viewer/gun-camera';
 import type { Hunt } from './viewer/hunt';
 import type { Shops } from './viewer/shops';
 import type { Soundscape } from './viewer/soundscape';
@@ -103,6 +104,8 @@ const hud = new Hud(app, stage);
 const showcase = new Showcase(stage, hud);
 const player = new Seafarer(stage.camera, FIXTURES);
 const readingCamera = new ReadingCamera(stage.camera);
+/** A câmera dos canhões, baixada logo depois do começo: até lá, mira-se pelos olhos. */
+let gunCamera: GunCamera | null = null;
 stage.camera.fov = FIRST_PERSON_FOV;
 stage.camera.updateProjectionMatrix();
 const vitalsHud = new VitalsHud(app);
@@ -359,7 +362,9 @@ stage.onUpdate((dt) => {
   const read = input.read();
   // A câmera livre fica com as teclas: o corpo não anda nem mexe em nada.
   const browsed = dev?.flying ? NO_INPUT : (shops?.take(read) ?? read);
-  const actions = hunt?.take(browsed) ?? browsed;
+  const taken = hunt?.take(browsed) ?? browsed;
+  // Com o menu aberto, as mãos param, e o canhão também.
+  const actions = gunCamera?.steer(taken, own, input.enabled ? deckhand.grip.gun : null, now, dt) ?? taken;
   // Num navio que mergulha, só está quem ainda não saiu.
   const decks = fleet.ships.filter((ship) => now < (ship.flood?.leaveAt ?? Infinity) || ship === player.deck);
   const mates = [...(session?.mates ?? []), ...(dev?.mates(now) ?? [])];
@@ -377,6 +382,7 @@ stage.onUpdate((dt) => {
     else if (turn.fate === 'returned') deckhand.grip = EMPTY_GRIP;
     aboard?.freight.handle({ target: player.target, actions: hands, fate: turn.fate, free: deckhand.free }, now);
     readingCamera.update(dt, reading, ship, ship.getObjectByName('map_table')!.position);
+    gunCamera?.update(own, deckhand.grip.gun, waterAt, now, dt);
   }
   const { sea, day } = skies;
   // Com a câmera em órbita, o mar fica no navio; de resto, em quem olha.
@@ -404,6 +410,9 @@ stage.onUpdate((dt) => {
   /** Navio e cômodo em que o jogador está, e o posto do navio dele na mira. */
   const deck = feet && player.deck;
   const room = deck && player.room;
+  /** A câmera saiu dos olhos para um canhão. No Galeão, ela vê o lado de fora (`sight`), com o corpo ainda no porão (`room`). */
+  const leaning = gunCamera !== null && gunCamera.amount > 0;
+  const sight = gunCamera?.outside ? null : room;
   const load = player.target?.kind === 'cargo' || player.target?.kind === 'cargoSpot' ? player.target : null;
   /** Com um volume nos braços, ou um na mira, os postos não têm as mãos. */
   const laden = aboard?.freight.carrying === true;
@@ -445,11 +454,11 @@ stage.onUpdate((dt) => {
   const buckets = hooked();
   data.parts.poseTools(own.gear.stock.fresh.plank / data.stores.plank, buckets, hunt?.kit.shovels);
   data.parts.poseLids(grip.menu?.chest ?? null, dt);
-  items!.hold(ship, grip.item, feet && stage.camera, deck === own ? room : null);
+  items!.hold(ship, grip.item, feet && !leaning ? stage.camera : null, deck === own ? room : null);
   items!.fly(ship, battle.flying(fighting(own), now));
   company?.update({ mates, shaded: effects.shadowMap > 0 ? own.slot : null, ladders: FIXTURES.ladders, eye, atmosphere, t: now, dt });
   aboard?.freight.draw(stage.camera, now);
-  hunt?.draw(stage.camera, feet !== null);
+  hunt?.draw(stage.camera, feet !== null && !leaning);
   company?.crew.fuses.forEach((tip, i) => battle.fizz(tip, now, i));
   for (const at of decks) at.data.parts.doors.update([...(feet && deck === at ? [{ ...feet, running: player.body.running }] : []), ...(company?.crew.aboard(at.slot) ?? [])], dt);
   if (deck && deck !== sheltering) {
@@ -491,7 +500,7 @@ stage.onUpdate((dt) => {
   vendors?.update({ feet, others: company?.crew.people ?? [], eye, night: outposts?.lit ?? atmosphere.night, listening: !survival.dead && !operator.reading, t: now });
   interaction.showHelm(operator.steering ? { helm: helmAt(own.controls, now), heading: place.heading } : null);
 
-  company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room, t: now });
+  company?.label({ camera: stage.camera, ship: decks.find((ship) => ship === deck) ?? null, room: sight, t: now });
 
   fleet.strangers?.show(atmosphere, eye, deck, dt);
   aboard?.flooding.show(fleet.ships, eye, (x, z) => waterColorAt(weather.mix, x, z), now);
@@ -517,15 +526,15 @@ stage.onUpdate((dt) => {
   volcanoes.drawLandmark(islands.terrain, eye, () => islands.update(stage.camera, atmosphere, weather.mix, now, dt));
 
   // Dentro de um cômodo quase não se vê o mar, e debaixo d'água, só o avesso dele: sem reflexo nem transparência para calcular.
-  const indoors = room != null;
+  const indoors = sight != null;
   const seesSea = !indoors && depth === null;
   ocean.passes.enabled = seesSea;
   ship.getObjectByName('shafts')!.visible = effects.shafts && indoors && deck === own && atmosphere.sunDisc + atmosphere.moonDisc > 0;
   stage.lighting.rays.enabled = effects.sunRays && seesSea;
   stage.lighting.rays.covered = islands.sunCover;
-  if (stage.output) stage.output.room = indoors && deck ? { id: room, ship: deck.object, lamps: deck.data.parts.lamps.uniforms } : null;
-  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, indoors && deck!.data.parts.lamps.litIn(room), dt);
-  if (feet) sounds?.update({ t: now, eye, own, ships: fleet.ships, deck: decks.find((it) => it === deck) ?? null, room: room ?? null, body: player.body, feet, vitals: survival.vitals, depth, mix: weather.mix, atmosphere, storms, enclosure, mates, people: company?.crew.people ?? [], battle, grip: deckhand.grip, hand: deckhand.mending?.hand ?? null, carrying: laden, reading: operator.reading || Boolean(hunt?.front), gold: shops?.gold ?? null, beaconLit: lighthouse.litAt, asleep: islands.fauna.asleep }, stage.camera);
+  if (stage.output) stage.output.room = indoors && deck ? { id: sight, ship: deck.object, lamps: deck.data.parts.lamps.uniforms } : null;
+  stage.renderer.toneMappingExposure = adaptExposure(stage.renderer.toneMappingExposure, indoors ? 1 : enclosure, atmosphere.night, indoors && deck!.data.parts.lamps.litIn(sight), dt);
+  if (feet) sounds?.update({ t: now, eye: (leaning && player.view.eye) || eye, own, ships: fleet.ships, deck: decks.find((it) => it === deck) ?? null, room: room ?? null, body: player.body, feet, vitals: survival.vitals, depth, mix: weather.mix, atmosphere, storms, enclosure, mates, people: company?.crew.people ?? [], battle, grip: deckhand.grip, hand: deckhand.mending?.hand ?? null, carrying: laden, reading: operator.reading || Boolean(hunt?.front), gold: shops?.gold ?? null, beaconLit: lighthouse.litAt, asleep: islands.fauna.asleep }, stage.camera);
 });
 
 stage.onBeforeRender(() => stage.lighting.withoutFog(() => ocean.passes.render(stage.renderer, stage.scene, stage.camera)));
@@ -555,6 +564,7 @@ function takeShip(id: string, berth: ShipState | null): Vessel {
   fleet.own = own;
   deckhand.reset();
   readingCamera.reset();
+  gunCamera?.reset();
   input.release();
   data.parts.pose(own.controls, placeOf(own, now), now, mooringOf(own, now), own.damage);
   floatVessel(own, now);
@@ -674,6 +684,10 @@ void import('./lighting/cloud-bank').then(({ CloudBank }) => {
 void import('./viewer/chart-view').then((chunk) => {
   charts = chunk;
   if (fleet.own) spreadChart(fleet.own);
+}).catch(() => undefined);
+
+void import('./viewer/gun-camera').then(({ GunCamera }) => {
+  gunCamera = new GunCamera(stage.camera, interaction.root.style);
 }).catch(() => undefined);
 
 void import('./ocean/wake-map').then(({ WakeMap }) => {
