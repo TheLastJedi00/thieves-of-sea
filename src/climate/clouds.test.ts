@@ -66,10 +66,42 @@ describe('nuvens de bom tempo', () => {
 
   it('quem anda vê as mesmas nuvens: elas são do mundo', () => {
     const near = (list: Cloud[], x: number, z: number) => list.filter((cloud) => Math.hypot(cloud.x - x, cloud.z - z) < 3000).map(key).sort();
-    expect(near(cloudsAround(1000, 1000, NOW), 1400, 800)).toEqual(near(cloudsAround(1800, 600, NOW), 1400, 800));
+    expect(near(cloudsAround(3400, 2400, NOW), 3800, 2200)).toEqual(near(cloudsAround(4200, 2000, NOW), 3800, 2200));
   });
 
-  it('na fronteira, nenhuma estala: a de um mar encolhe até sumir pequena', () => {
-    for (const { width } of cloudsAround(0, 2500, NOW)) expect(width).toBeGreaterThan(0.35 * Math.min(...Object.values(CLOUD_LOOKS).map((look) => look.width[0])) - 1);
+  it('o céu inteiro tem a cor do mar de quem olha, mesmo com outro mar à vista', () => {
+    for (const [id, [x, z]] of Object.entries(PLACES) as [RegionId, [number, number]][]) {
+      const { tint, ember } = CLOUD_LOOKS[id];
+      const clouds = cloudsAround(x, z, NOW);
+      expect(clouds.length, id).toBeGreaterThan(50);
+      for (const cloud of clouds) {
+        cloud.tint.forEach((value, i) => expect(value, id).toBeCloseTo(tint[i], 6));
+        expect(cloud.ember, id).toBeCloseTo(ember, 6);
+      }
+    }
+  });
+
+  it('de um mar a outro, a cor é uma só e muda aos poucos, e nenhuma nuvem grande surge ou some', () => {
+    const STEP = 20;
+    const routes: [[number, number], [number, number]][] = [[PLACES.palms, PLACES.embers], [PLACES.middle, PLACES.crags], [PLACES.crags, PLACES.embers]];
+    for (const [[x0, z0], [x1, z1]] of routes) {
+      const steps = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / STEP);
+      let before: Cloud[] | null = null;
+      for (let n = 0; n <= steps; n++) {
+        const [x, z] = [x0 + ((x1 - x0) * n) / steps, z0 + ((z1 - z0) * n) / steps];
+        const now = cloudsAround(x, z, NOW, 3000);
+        expect(new Set(now.map(({ tint }) => tint.join())).size).toBe(1);
+        if (before) {
+          now[0].tint.forEach((value, i) => expect(Math.abs(value - before![0].tint[i])).toBeLessThan(0.02));
+          const old = new Map(before.map((cloud) => [cloud.seed, cloud.width]));
+          const seeds = new Set(now.map(({ seed }) => seed));
+          // As da beira do alcance entram e saem por andar.
+          const inner = (cloud: Cloud) => Math.hypot(cloud.x - x, cloud.z - z) < 2900;
+          for (const cloud of now) if (inner(cloud)) expect(Math.abs(cloud.width - (old.get(cloud.seed) ?? 0))).toBeLessThan(0.45 * 1080);
+          for (const cloud of before) if (inner(cloud) && !seeds.has(cloud.seed)) expect(cloud.width).toBeLessThan(0.45 * 1080);
+        }
+        before = now;
+      }
+    }
   });
 });
