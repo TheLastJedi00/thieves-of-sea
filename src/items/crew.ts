@@ -118,7 +118,7 @@ export const workTarget = (grip: Grip, target: Target): Target =>
 
 /** Inclinação do joystick a partir da qual o canhão se move. */
 const AIM_THRESHOLD = 0.35;
-const direction = (value: number): -1 | 0 | 1 => (Math.abs(value) < AIM_THRESHOLD ? 0 : value > 0 ? 1 : -1);
+export const direction = (value: number): -1 | 0 | 1 => (Math.abs(value) < AIM_THRESHOLD ? 0 : value > 0 ? 1 : -1);
 
 /** Larga o canhão assumido, com a mira onde está. */
 export function letGoGun(gear: Gear, grip: Grip, traverse: number, t: number): { gear: Gear; grip: Grip } {
