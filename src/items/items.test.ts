@@ -130,9 +130,9 @@ describe('regras das mãos', () => {
     expect(both(null, at('cannon', true, true))).toEqual(['man', null]);
   });
 
-  it('com um item, só as luminárias entre os trabalhos do navio', () => {
+  it('com a bala nas duas mãos, só as luminárias entre os trabalhos do navio; a carne se guarda sozinha', () => {
     for (const hand of [raw, ball]) {
-      for (const kind of ['sail', 'capstan', 'helm', 'mapTable'] as const) expect(both(hand, at(kind))).toEqual([null, 'throw']);
+      for (const kind of ['sail', 'capstan', 'helm', 'mapTable'] as const) expect(both(hand, at(kind))).toEqual(hand === raw ? ['operate', 'operate'] : [null, 'throw']);
       expect(both(hand, at('lamp'))).toEqual(['operate', 'throw']);
       expect(both(hand, null)).toEqual([null, 'throw']);
     }
@@ -140,12 +140,12 @@ describe('regras das mãos', () => {
 
   it('cada item vai para o seu baú, e a carne, para o fogão livre', () => {
     expect(mainDeed(raw, at('foodChest'))).toBe('store');
-    expect(mainDeed(raw, at('ammoChest'))).toBeNull();
+    expect(mainDeed(raw, at('ammoChest'))).toBe('open');
     expect(mainDeed(ball, at('ammoChest'))).toBe('store');
     expect(mainDeed(ball, at('foodChest'))).toBeNull();
     expect(mainDeed(lit, at('ammoChest'))).toBeNull();
     expect(mainDeed(raw, at('stove'))).toBe('cook');
-    expect(mainDeed(raw, at('stove', true))).toBeNull();
+    expect(mainDeed(raw, at('stove', true))).toBe('takeOut');
     expect(mainDeed(ball, at('stove'))).toBeNull();
   });
 

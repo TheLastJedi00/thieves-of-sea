@@ -16,12 +16,12 @@ export function ringCells(n: number): readonly (readonly [number, number])[] {
 }
 
 /** Botão de pergaminho translúcido com um ícone. `small`: os do alto, de 46 px; os outros têm 60. */
-export function createPixelButton(icon: IconName, label: string, small = false): HTMLButtonElement {
+export function createPixelButton(icon: IconName | HTMLCanvasElement, label: string, small = false): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = small ? 'pad small' : 'pad';
   button.setAttribute('aria-label', label);
-  button.append(drawIcon(icon, small ? 2 : 3));
+  button.append(typeof icon === 'string' ? drawIcon(icon, small ? 2 : 3) : icon);
   button.addEventListener('contextmenu', (event) => event.preventDefault());
   // `:active` se perde quando o dedo escorrega para fora, e o jogo ainda conta como segurar.
   button.addEventListener('pointerdown', () => button.classList.add('down'));

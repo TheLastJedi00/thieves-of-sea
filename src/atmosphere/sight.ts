@@ -2,6 +2,17 @@
 import { lerp, smoothstep } from '../core/math';
 import type { Atmosphere } from './atmosphere';
 
+/** A luneta aberta: quantas vezes ela aproxima, e para onde aponta. */
+export interface Lens {
+  readonly zoom: number;
+  readonly look: Readonly<Record<'x' | 'y' | 'z', number>>;
+}
+/** O que passa da borda da luneta e ainda conta como dentro dela, em metros: um navio é comprido. */
+const LENS_SLACK = 20;
+/** A que distância uma coisa parece estar: na luneta, mais perto. `away`: dos olhos até ela. */
+export const apparent = (away: Lens['look'], distance: number, lens: Lens | null | undefined): number =>
+  lens && away.x * lens.look.x + away.y * lens.look.y + away.z * lens.look.z > 0.96 * distance - LENS_SLACK ? distance / lens.zoom : distance;
+
 /** Entre estas distâncias, em metros, o casco se desfaz de dia e à noite. */
 const HULL_FADE = { day: [1200, 1600], night: [80, 160] } as const;
 /** Até onde se vê uma luz, em metros. */

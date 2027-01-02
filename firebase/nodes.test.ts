@@ -6,6 +6,7 @@ import { startVoyage } from '../src/controls/voyage';
 import { IDLE_CANNON } from '../src/combat/cannon';
 import { nextDawn } from '../src/atmosphere/day';
 import { SHIPS } from '../src/ships';
+import { pileOf } from '../src/items/inventory';
 import { fullStock } from '../src/items/items';
 import { intact, type ShipDamage } from '../src/damage/damage';
 import { atRest } from '../src/controls/work';
@@ -126,11 +127,11 @@ describe('o que cada um diz de si', () => {
     ['lugar', (j) => m.whereabouts(j), [0, 3, 'A1', 'T20', 'J10'], [4, -1, 1.5, 'U1', 'A0', 'A21', 'a1', true]],
     ['mãos', (j) => m.hands(j), [{ work: { post: 'sail', index: 0, dir: 1 }, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 0 }, { work: { post: 'hole', index: 3, dir: -1 }, dropAnchor: false, buckets: 7 }, { work: { post: 'dig', index: 63, dir: 1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: -2.375 }],
       [{ w: ['remo', 0, 1] }, { w: ['sail', 64, 1] }, { w: ['sail', 0, 0] }, { w: ['sail', 0] }, { w: ['sail', 0, 1, 1] }, { w: ['dig', 64, 1] }, { a: 'sim' }, { n: 'x' }, { a: true, z: 1 }, 'w']],
-    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }], [['plank', 1], ['shovel', 1], ['map', 0], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
-    ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }],
+    ['item', (j) => m.item(j), [{ kind: 'pork', cooked: 0 }, { kind: 'snake', cooked: 12.345 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: t }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }, { kind: 'sword' }, { kind: 'revolver' }, { kind: 'rifle' }], [['plank', 1], ['shovel', 1], ['sword', 1], ['rifle', 0], ['revolver', t], ['canhao'], ['map', 0], ['bucket', 1.5], ['ouro', 0], ['pork'], ['pork', -1], ['ball', 'x'], ['bomb', t, 1], 'pork']],
+    ['vida', (j) => m.vitals(j), [{ health: work, breath: { value: 5, rate: -1, since: t }, under: true, burning: false, death: null }, { health: { ...work, value: 0 }, breath: { ...work, value: 9 }, under: false, burning: true, death: { t, cause: 'ball', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'fall', by: null } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'bullet', by: 2 } }, { health: work, breath: { ...work, value: 9 }, under: false, burning: false, death: { t, cause: 'blade', by: 2 } }],
       [{ h: [101, 0, t], b: [9, 0, t] }, { h: [100, 0, t] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'raio'] }, { h: [100, 0, t], b: [9, 0, t], d: [t, 'ball', 12] }, { h: [100, 0, t], b: [9, 0, t], x: 1 }]],
-    ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false, by: 11 })],
-      [{ q: 1, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 201, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], n: 4 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], b: 12 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], z: 1 }]],
+    ['tiro', (j) => m.shot(j, 0), [shot(0), shot(16, { item: { kind: 'pork', cooked: 0 }, explodesAt: null, from: null, thrown: false, by: 11 }), ...(['sword', 'revolver', 'rifle'] as const).map((kind) => shot(0, { item: { kind }, explodesAt: null, velocity: { x: 0, y: 0, z: -180 } }))],
+      [{ q: 1, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['rifle', 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['mosquete'] }, { q: 0, f: [t, 1, 2, 3, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 201, 1, 1], i: ['ball'] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1] }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], n: 4 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], b: 12 }, { q: 0, f: [t, 1, 2, 3, 1, 1, 1], i: ['ball'], z: 1 }]],
   ];
   it.each(cases)('%s: só no próprio nó, e só no formato', async (_, node, good, bad) => {
     for (const value of good) await allowed('bia', set(node(1), value));
@@ -488,21 +489,25 @@ describe('carga', () => {
 });
 
 describe('o que a tripulação muda', () => {
-  it.each(SHIPS.map((ship) => ({ id: ship.id as 'sloop' | 'brigantine' | 'galleon', stores: ship.stores })))('estoque ($id): de 1 em 1, do cheio, de zero ao dobro do básico', async ({ id, stores }) => {
+  it.each(SHIPS.map((ship) => ({ id: ship.id as 'sloop' | 'brigantine' | 'galleon', stores: ship.stores })))('estoque ($id): munição de 1 em 1, o resto até uma pilha, do cheio, de zero ao dobro do básico', async ({ id, stores }) => {
     await put(set(m.ship(OWN), { ship: id, crew: CREW, harbor: 'porto-do-meio' }));
     for (const kind of LIMITS.itemKinds) {
       const { path } = m.stock(OWN, kind);
       const full = fullStock(stores).fresh[kind];
       // Nó ausente é estoque cheio.
-      await denied('bia', { [path]: full - 2 }, `${path} de cheio`);
+      const most = pileOf(kind);
+      await denied('bia', { [path]: full - most - 1 }, `${path} de cheio`);
       await denied('bia', { [path]: full });
       await allowed('bia', { [path]: full - 1 });
       await denied('bia', { [path]: null });
-      await denied('bia', { [path]: full + 1 });
+      if (most === 1) await denied('bia', { [path]: full + 1 });
       await denied('caio', { [path]: full });
       await denied('eva', { [path]: full });
       await allowed('ana', { [path]: full });
+      await allowed('ana', { [path]: Math.max(full - most, 0) });
+      await allowed('ana', { [path]: full });
       await put({ [path]: 0 });
+      await denied('bia', { [path]: most + 1 });
       await rejects('bia', path, [-1, 0.5, '1', { a: 1 }]);
       await put({ [path]: 2 * full });
       await denied('bia', { [path]: 2 * full + 1 });
@@ -516,13 +521,16 @@ describe('o que a tripulação muda', () => {
     for (const value of [null, ['pedido-2']]) await denied('bia', { [`m/${MAP}/e/0/s/z`]: value });
   });
 
-  it('carnes assadas: uma por vez, até 40', async () => {
+  it('carnes assadas: entra até uma pilha, sai uma, até 40', async () => {
     const { path, write } = m.cooked(OWN);
     const meats = (count: number) => write(Array.from({ length: count }, (_, i) => ({ kind: 'pork' as const, cooked: i + 1 })));
-    await denied('bia', { [path]: meats(2) });
+    await denied('bia', { [path]: meats(6) });
+    await allowed('bia', { [path]: meats(5) });
+    await denied('bia', { [path]: meats(3) });
+    await put({ [path]: null });
     await allowed('bia', { [path]: meats(1) });
     await allowed('bia', { [path]: meats(2) });
-    await denied('bia', { [path]: meats(4) });
+    await denied('bia', { [path]: meats(8) });
     await denied('caio', { [path]: meats(1) });
     await denied('bia', { [path]: null });
     await allowed('bia', { [path]: meats(1) });

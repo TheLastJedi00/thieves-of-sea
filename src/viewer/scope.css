@@ -1,0 +1,31 @@
+/* A luneta do rifle: um círculo no centro exato da tela, e o escuro em volta. */
+.scope {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100vw, 100vh);
+  height: min(100vw, 100vh);
+  transform: translate(-50%, -50%);
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 200vmax #0b0806;
+  pointer-events: none;
+}
+
+.scope[hidden] {
+  display: none;
+}
+
+/* Com a luneta aberta, nada marca a mira, e a barra sai da frente. */
+.scoped .crosshair,
+.scoped .hotbar,
+.scoped .prompt-text,
+.hud:has(~ .scoped) > .stats {
+  display: none;
+}
+
+/* Com mouse, os avisos de ação ficariam no meio do vidro. No toque, são os botões do canto. */
+@media not (pointer: coarse) {
+  .scoped .prompt-actions {
+    display: none;
+  }
+}

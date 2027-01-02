@@ -1,4 +1,4 @@
-# Roteiro das specs 012 a 021
+# Roteiro das specs 012 a 022
 
 Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte; se uma delas precisar mudar um contrato, muda aqui também.
 
@@ -16,6 +16,7 @@ Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte;
 | 019 Postos avançados | `019-postos-avancados` | 018 |
 | 020 Melhorias gráficas, esteira do navio e menu de pausa | `020-melhorias-graficas-menu` | 019 |
 | 021 Áudio e efeitos sonoros | `021-audio` | 020, entrega A (menu de pausa) |
+| 022 Inventário e armas | `022-inventario-armas` | 021 |
 | Futura: 60 FPS em celular | a planejar | Todas as anteriores |
 
 ## Decisões do usuário
@@ -43,6 +44,8 @@ Decisões do usuário e contratos entre as specs. Cada spec detalha a sua parte;
 - **Conta Google que já tem progresso**: o jogador escolhe com qual dos dois ficar. O ouro não se soma.
 - **Farol do Norte**: começa apagado; a tripulação sobe e o acende.
 - **Navio inimigo**: dá para subir a bordo, mas não operar velas, baús, canhões nem outros postos.
+- **Inventário** (022): barra de 9 casas, a primeira de mão vazia. Todos têm pá, balde, espada, revólver e rifle. Bala de canhão e baús vão nas duas mãos.
+- **Armas** (022): munição limitada, reposta de graça no navio. Quem morre perde só o que recolheu.
 - **Entrega da 019**: em três PRs.
 - **Uso**: projeto pessoal, sem fins comerciais, para um grupo pequeno, mas aberto a quem mais quiser jogar.
 

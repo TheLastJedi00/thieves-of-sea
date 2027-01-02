@@ -161,6 +161,8 @@ triângulo e cada draw call contam. Esta skill descreve como modelar respeitando
 
 - **Itens**: até 120 triângulos, centrados na origem e ao longo de X, em `item-models.ts`; a silhueta os
   distingue, e a cor do cozimento corre pela textura. Peça que some usa `NOWHERE` (escala zero).
+- **Arma de mão** (`arm-models.ts`): empunhadura na origem, ponta em +X, alto em +Y. Duas formas: a da própria mão (até 300 triângulos) e a dos
+  outros (até 120), com o mesmo contorno.
 - **Objeto de carga** (`treasure-models.ts`): até 150 triângulos, apoiado em y = 0, com silhueta própria (o teste as compara aos pares) e
   recortes em `treasure-cuts.ts`. A camada `wares` está cheia: recorte novo pede outro lugar.
 - **Efeitos** não são geometria: partículas de `src/effects/recipes.ts`, com sprite em `effects-art.ts`.

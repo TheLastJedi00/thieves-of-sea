@@ -1,10 +1,10 @@
 /** Ruídos de base dos sons contínuos, gerados uma vez. Cada um dura um tempo diferente, para a soma nunca se repetir à mostra. Puro. */
 
 export const TEXTURE_RATE = 32000;
-export const TEXTURE_IDS = ['white', 'brown', 'spatter', 'slosh', 'bubbles', 'crackle', 'crickets'] as const;
+export const TEXTURE_IDS = ['white', 'brown', 'spatter', 'slosh', 'bubbles', 'crackle', 'crickets', 'cloth'] as const;
 export type TextureId = (typeof TEXTURE_IDS)[number];
 /** Duração de cada laço, em segundos. */
-export const TEXTURE_TIME: Readonly<Record<TextureId, number>> = { white: 5.3, brown: 8.9, spatter: 6.1, slosh: 7.9, bubbles: 4.7, crackle: 3.7, crickets: 7.3 };
+export const TEXTURE_TIME: Readonly<Record<TextureId, number>> = { white: 5.3, brown: 8.9, spatter: 6.1, slosh: 7.9, bubbles: 4.7, crackle: 3.7, crickets: 7.3, cloth: 6.7 };
 
 /** Sorteio com semente: todo aparelho gera os mesmos ruídos. */
 function lottery(seed: number): () => number {
@@ -29,6 +29,17 @@ const puff = (random: () => number, [dull, clear]: readonly [number, number], [b
     const k = i / length;
     value += (random() * 2 - 1 - value) * pass;
     add(i, value * level * Math.min(1, k * 6) * (1 - k) ** 2);
+  }
+};
+
+/** Um tremular do pano: umas poucas dobras que batem no ar, cada vez mais juntas ou mais soltas, e nunca no mesmo compasso. */
+const flutter = (random: () => number) => (add: (i: number, value: number) => void): void => {
+  let at = 0;
+  for (let n = 2 + Math.floor(random() * 6); n > 0; n--) {
+    const from = Math.floor(at * TEXTURE_RATE);
+    const level = 0.3 + 0.7 * random();
+    puff(random, [0.02, 0.07], [0.05, 0.19])((i, value) => add(from + i, value * level));
+    at += 0.05 + 0.2 * random() ** 1.5;
   }
 };
 
@@ -66,6 +77,7 @@ const MAKERS: Readonly<Record<TextureId, (out: Float32Array, random: () => numbe
     const [level, fall] = [0.15 + 0.85 * random() ** 3, 20 + 90 * random()];
     for (let i = 0; i < fall * 6; i++) add(i, (random() * 2 - 1) * level * Math.exp(-i / fall));
   }),
+  cloth: (out, random) => scatter(out, random, 11, (add) => flutter(random)(add)),
   crickets: (out, random) => {
     // Três grilos, cada um com o seu tom e o seu compasso.
     for (const [tone, beat, level] of [[4300, 0.61, 1], [4750, 0.73, 0.6], [3900, 0.913, 0.45]]) {

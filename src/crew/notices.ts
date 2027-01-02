@@ -21,6 +21,8 @@ const ENDS: Readonly<Record<Death['death']['cause'], string>> = {
   ball: 'foi derrubado por uma bala',
   splinters: 'foi derrubado pelas lascas',
   bomb: 'foi derrubado por uma bomba',
+  bullet: 'foi atingido por um tiro',
+  blade: 'foi ferido à espada',
 };
 
 /** O aviso de uma morte, para a tripulação de quem caiu e para a de quem o derrubou. `null` para as outras. */

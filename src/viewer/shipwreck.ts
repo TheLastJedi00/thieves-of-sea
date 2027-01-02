@@ -26,7 +26,7 @@ const TRUCE: Prompt = { title: 'Em trégua' };
 /** O que o naufrágio pede ao jogo. */
 export interface WreckPort extends Sea {
   readonly player: Seafarer;
-  readonly deckhand: { readonly grip: { readonly item: Item | null }; letGo(): void };
+  readonly deckhand: { readonly grip: { readonly item: Item | null }; letGo(): void; lose(): void };
   /** Sozinho, quem muda o dano e o navio. Em rede é o responsável, dentro da sessão. */
   readonly alone: { readonly wounds: Pick<SoloDamage, 'renew' | 'endTruce'>; readonly bench: Pick<SoloBench, 'renew'> } | null;
   readonly freight: () => Pick<Freight, 'spill' | 'letGo'> | null;
@@ -81,6 +81,7 @@ export class Shipwreck {
     if (t >= sunk && this.mourned !== sunk) {
       this.mourned = sunk;
       deckhand.letGo();
+      if (player.deck === own) deckhand.lose();
       this.port.announce('Abandonar o navio! Ele volta num porto', 5);
     }
     if (alone) for (const ship of ships) if (inTruce(ship.damage, t) && isArmed(ship.gear.cannons, ship === own ? [deckhand.grip.item] : [])) alone.wounds.endTruce(ship, t);

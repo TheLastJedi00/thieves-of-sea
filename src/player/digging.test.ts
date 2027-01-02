@@ -3,7 +3,6 @@ import { ISLANDS } from '../world/islands';
 import { LAND } from '../world/land';
 import { landSpace } from '../world/land-space';
 import { digSpotsOf } from '../world/places';
-import { ShovelRack, SHOVEL_RETURN } from '../items/shovels';
 import { DIG_REACH, DIG_TIME, digPlace, EMPTY_TIME, HOLE_TIME, NOWHERE, stepDig, withHole, type Digging, type DigPlace } from './digging';
 import { overlaps, STEP_HEIGHT, supportAt } from './nav';
 
@@ -75,28 +74,5 @@ describe('cavar', () => {
       });
     }
     expect(lost).toEqual([]);
-  });
-});
-
-describe('pás do suporte', () => {
-  const hand = (seat: number, shovel: boolean, near = false) => ({ seat, shovel, near });
-
-  it('as do navio menos as que estão nas mãos; largada longe, volta em 60 s, e ao pé do suporte, na hora', () => {
-    const rack = new ShovelRack(2);
-    expect(rack.count([hand(0, false), hand(1, false)], T)).toBe(2);
-    expect(rack.count([hand(0, true), hand(1, false)], T + 1)).toBe(1);
-    expect(rack.count([hand(0, true), hand(1, true)], T + 2)).toBe(0);
-    expect(rack.count([hand(0, false, true), hand(1, true)], T + 3)).toBe(1);
-    expect(rack.count([hand(0, false), hand(1, false)], T + 4)).toBe(1);
-    expect(rack.count([hand(0, false), hand(1, false)], T + 4 + SHOVEL_RETURN - 0.1)).toBe(1);
-    expect(rack.count([hand(0, false), hand(1, false)], T + 4 + SHOVEL_RETURN)).toBe(2);
-  });
-
-  it('quem sai do jogo com uma a perde, e a conta nunca passa do navio nem fica negativa', () => {
-    const rack = new ShovelRack(2);
-    rack.count([hand(0, true), hand(1, true), hand(2, true)], T);
-    expect(rack.count([hand(0, true), hand(1, true), hand(2, true)], T)).toBe(0);
-    expect(rack.count([], T + 1)).toBe(0);
-    expect(rack.count([], T + 1 + SHOVEL_RETURN)).toBe(2);
   });
 });

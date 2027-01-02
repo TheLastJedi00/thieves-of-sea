@@ -143,6 +143,10 @@ export function strikeRig(targets: RigTargets, state: RigState, from: Vec3, to: 
   return first;
 }
 
+/** Em que fração do trecho ele entra num mastro, ou `Infinity`. */
+export const strikeMast = (targets: RigTargets, state: RigState, from: Vec3, to: Vec3): number =>
+  Math.min(Infinity, ...capsulesOf(targets, state).filter(({ part }) => part === 'mast').map((capsule) => enters(capsule, from, to)));
+
 /** As peças a até `reach` metros de um ponto do navio. */
 export const rigAround = (targets: RigTargets, state: RigState, point: Vec3, reach: number): RigPart[] =>
   capsulesOf(targets, state).filter((capsule) => awayFrom(capsule, point) - capsule.radius <= reach).map(({ part, index }) => ({ part, index }));

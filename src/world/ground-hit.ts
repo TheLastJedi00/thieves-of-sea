@@ -1,4 +1,4 @@
-import type { ShipNav, Vec3 } from '../player/nav';
+import type { NavSpace, ShipNav, Vec3 } from '../player/nav';
 import { LAND, type Land } from './land';
 import { terrainSoil } from './land-space';
 import { clearanceAt } from './shore';
@@ -78,8 +78,12 @@ function isHollow({ piece, space, localX, localZ }: PlacedPiece, x: number, y: n
 /** Primeiro toque nas paredes, nos blocos, nos pisos e nas rampas de uma peça. */
 function strikePiece({ piece, space, localX, localZ }: PlacedPiece, from: Vec3, to: Vec3): number {
   const local = ({ x, y, z }: Vec3): Vec3 => ({ x: localX(x, z), y: y - piece.y, z: localZ(x, z) });
-  const [a, b] = [local(from), local(to)];
-  let first = Math.min(strikeWalls(piece.nav, a, b), ...piece.nav.blocks.map((block) => strikeBox(block, a, b)));
+  return strikeNav(space, piece.nav, local(from), local(to));
+}
+
+/** O mesmo num mapa de navegação, no espaço dele: a fração do trecho, ou `Infinity`. */
+export function strikeNav(space: NavSpace, nav: ShipNav, a: Vec3, b: Vec3): number {
+  let first = Math.min(strikeWalls(nav, a, b), ...nav.blocks.map((block) => strikeBox(block, a, b)));
   // Num trecho curto, piso e rampa são quase planos: basta ver se a altura deles ficou para trás.
   const floor = space.supportAt(b.x, b.z, a.y, 0);
   if (floor && floor.y > b.y) first = Math.min(first, (a.y - floor.y) / (a.y - b.y));

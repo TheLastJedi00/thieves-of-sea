@@ -61,6 +61,14 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
     for (const clothes of ['crew/outfits.ts', 'textures/outfit-art.ts']) expect(withImports(entry)).not.toContain(chunkOf(clothes)!.fileName);
   });
 
+  it.each(['viewer/armory.ts', 'viewer/arm-view.ts', 'combat/gunfire.ts', 'effects/arm-recipes.ts'])('%s, das armas, está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const armory = chunkOf('viewer/armory.ts')!;
+    expect(withImports(armory)).toContain(chunkOf(file)!.fileName);
+    expect(withImports(entry)).not.toContain(chunkOf(file)!.fileName);
+    expect(entry.dynamicImports).toEqual(expect.arrayContaining([armory.fileName, chunkOf('viewer/scope.ts')!.fileName]));
+  });
+
   it.each(['viewer/shops.ts', 'viewer/shop-panel.ts', 'economy/counter.ts', 'net/teller.ts'])('%s, das lojas, está lá, fora do começo', (file) => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const floor = chunkOf('viewer/shop-floor.ts')!;
@@ -70,6 +78,13 @@ describe('dano, carga e naufrágio no jogo publicado', () => {
   });
 
   it.each(['menu/sheet.ts', 'viewer/stats.ts', 'viewer/gpu-timer.ts'])('%s, do menu de pausa, está lá, fora do começo', (file) => {
+    const entry = chunks.find(({ isEntry }) => isEntry)!;
+    const chunk = chunkOf(file)!;
+    expect(withImports(entry)).not.toContain(chunk.fileName);
+    expect(entry.dynamicImports).toContain(chunk.fileName);
+  });
+
+  it.each(['viewer/gun-camera.ts', 'combat/gun-guide.ts', 'viewer/hotbar.ts', 'ui/item-icons.ts'])('%s, dos canhões e da barra, está lá, fora do começo', (file) => {
     const entry = chunks.find(({ isEntry }) => isEntry)!;
     const chunk = chunkOf(file)!;
     expect(withImports(entry)).not.toContain(chunk.fileName);

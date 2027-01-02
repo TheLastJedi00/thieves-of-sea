@@ -61,9 +61,9 @@ const SAMPLES: readonly (readonly [name: string, ref: NodeRef<any>, values: read
   ['saída', m.leftAt(0), [SERVER]],
   ['lugar', m.whereabouts(3), [0, 3, 'A1', 'T20']],
   ['mãos', m.hands(0), [IDLE_HANDS, { work: { post: 'brace', index: 3, dir: -1 }, dropAnchor: false, buckets: null }, { work: null, dropAnchor: false, buckets: 0 }, { work: null, dropAnchor: true, buckets: 7 }, { work: null, dropAnchor: false, buckets: -0.125 }]],
-  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }]],
-  ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null)]],
-  ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }]],
+  ['item', m.item(0), [{ kind: 'fish', cooked: 0 }, { kind: 'pork', cooked: 7.25 }, { kind: 'ball', litAt: null }, { kind: 'bomb', litAt: NOW }, { kind: 'plank' }, { kind: 'bucket', water: 0 }, { kind: 'bucket', water: 0.4 }, { kind: 'shovel' }, { kind: 'map' }, { kind: 'sword' }, { kind: 'revolver' }, { kind: 'rifle' }]],
+  ['vida', m.vitals(0), [reportVitals(createVitals(), null), reportVitals({ ...createVitals(), under: true, burning: true }, null), reportVitals(hurt(createVitals(), 200, 'ball', NOW), 0), reportVitals(hurt(createVitals(), 200, 'fall', NOW), null), reportVitals(hurt(createVitals(), 200, 'bullet', NOW), 3), reportVitals(hurt(createVitals(), 200, 'blade', NOW), 3)]],
+  ['tiro', m.shot(0, 21), [shot, { ...shot, from: null, thrown: true, item: { kind: 'snake', cooked: 3 }, explodesAt: null }, { ...shot, thrown: true, item: { kind: 'rifle' }, velocity: { x: -180, y: 0, z: 0.01 }, explodesAt: null }]],
   ['concessão', m.lease(0), [{ seat: 0, at: SERVER }]],
   ['rota', m.voyage(0), [voyage, { ...voyage, aground, seat: seating }, { ...voyage, aground: { ...aground, tide: 630_720_002 } }]],
   ['rota com contatos', m.voyage(2), [{ ...voyage, touches: [

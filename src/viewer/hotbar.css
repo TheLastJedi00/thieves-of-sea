@@ -1,0 +1,127 @@
+/* A barra de nove casas: embaixo, no centro, dentro da área segura. */
+.hotbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 10px);
+  transform: translateX(-50%);
+  display: flex;
+  pointer-events: none;
+}
+
+.hotbar[hidden],
+.hotbar [hidden],
+.arm-actions [hidden] {
+  display: none;
+}
+
+.hotbar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  margin-right: -2px;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  font: inherit;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.62);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.hotbar button[aria-selected='true'] {
+  z-index: 1;
+  background: rgba(239, 226, 196, 0.72);
+  outline: 3px solid var(--parchment);
+  outline-offset: -1px;
+}
+
+/* As duas mãos ocupadas: nada se troca até soltá-las. */
+.hotbar.locked button {
+  opacity: 0.45;
+}
+
+.hotbar kbd,
+.hotbar .count {
+  position: absolute;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hotbar kbd {
+  left: 3px;
+  top: 2px;
+  opacity: 0.75;
+}
+
+.hotbar button[aria-selected='true'] kbd {
+  color: var(--ink);
+}
+
+.hotbar .count {
+  right: 1px;
+  bottom: 1px;
+  padding: 1px 2px;
+  font-size: 11px;
+  background: var(--ink);
+}
+
+.hotbar-name {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--parchment);
+  background: rgba(42, 29, 20, 0.78);
+}
+
+.arm-actions {
+  display: none;
+}
+
+/* No toque, as casas cabem em 360 px, e os botões sobem para cima delas. */
+@media (pointer: coarse) {
+  .hotbar {
+    bottom: calc(var(--safe-bottom) + 6px);
+  }
+
+  .hotbar button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .hotbar kbd {
+    display: none;
+  }
+
+  /* Atacar fica onde, na água, se mergulha; mirar, acima dele. */
+  .arm-actions {
+    position: absolute;
+    right: calc(var(--safe-right) + 18px);
+    bottom: calc(var(--safe-bottom) + 130px);
+    display: grid;
+    grid-template-rows: 60px 60px;
+    gap: 14px;
+  }
+
+  .arm-actions .attack {
+    grid-row: 2;
+  }
+
+  .arm-actions .aim {
+    grid-row: 1;
+  }
+
+  .arm-actions .aim[aria-pressed='true'] {
+    background: var(--parchment);
+  }
+}

@@ -1,4 +1,4 @@
-import { ACTION_KEYS, ActionTracker, ChoiceTracker, DRAG_LOOK_SPEED, DoubleTap, LOCKED_LOOK_SPEED, LookAccumulator, MOTION_KEYS, MotionTracker, isMoveKey, keyToPick, keysToMove, lookFromDrag, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
+import { ACTION_KEYS, ActionTracker, ChoiceTracker, DRAG_LOOK_SPEED, DoubleTap, LOCKED_LOOK_SPEED, LookAccumulator, MOTION_KEYS, MOUSE_ACTIONS, MotionTracker, isMoveKey, keyToPick, keysToMove, lookFromDrag, type ActionStates, type Choice, type InputSource, type Look, type Motion, type Move } from './actions';
 import { capturePointer, listen, type InputElement, type InputPage } from './dom';
 
 /** Arrasto, em pixels, a partir do qual soltar o botão não conta como clique. */
@@ -7,8 +7,8 @@ const CLICK_SLOP = 4;
 /**
  * Teclado e mouse: WASD ou setas pela posição física da tecla, `E` e `Q` nas ações, números e roda
  * nas listas, `Espaço` salta, `C` mergulha e `Shift` ou dois toques em `W` correm, e olhar com o mouse capturado
- * (pointer lock), pedido ao clicar no elemento e solto com Esc pelo próprio navegador. Sem
- * captura, o olhar é por arrasto.
+ * (pointer lock), pedido ao clicar no elemento e solto com Esc pelo próprio navegador. Com ele capturado, o botão
+ * esquerdo ataca e o direito mira: o clique que o captura, nunca. Sem captura, o olhar é por arrasto.
  */
 export class KeyboardMouse implements InputSource {
   private readonly pressed = new Set<string>();
@@ -78,6 +78,16 @@ export class KeyboardMouse implements InputSource {
       if (this.active && !this.locked && !this.dragged && event.pointerType !== 'touch') this.lock();
     });
 
+    // `mousedown`, e não `pointerdown`, que com dois botões só avisa do primeiro.
+    listen<MouseEvent>(page.document, 'mousedown', signal, ({ button }) => {
+      const action = MOUSE_ACTIONS[button];
+      if (this.active && this.locked && action) this.acting.press(`mouse${button}`, action);
+    });
+    listen<MouseEvent>(page.document, 'mouseup', signal, ({ button }) => this.acting.lift(`mouse${button}`));
+    listen<MouseEvent>(element, 'contextmenu', signal, (event) => {
+      if (this.active) event.preventDefault();
+    });
+
     listen<WheelEvent>(element, 'wheel', signal, (event) => {
       if (this.active && event.deltaY !== 0) this.choosing.scroll(Math.sign(event.deltaY));
     });
@@ -87,6 +97,7 @@ export class KeyboardMouse implements InputSource {
     });
     listen(page.document, 'pointerlockchange', signal, () => {
       this.drag = null;
+      if (!this.locked) for (const button of Object.keys(MOUSE_ACTIONS)) this.acting.lift(`mouse${button}`);
       // A captura pode chegar depois de a fonte ser desligada.
       if (!this.active) this.unlock();
     });

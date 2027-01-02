@@ -1,5 +1,6 @@
 import { type PerspectiveCamera, Vector3 } from 'three';
 import { AudioEngine, type Volumes } from '../audio/engine';
+import { ArmsSounds } from './sounds/arms-sounds';
 import { BattleSounds } from './sounds/battle-sounds';
 import { BodySounds } from './sounds/body-sounds';
 import { DamageSounds } from './sounds/damage-sounds';
@@ -38,7 +39,7 @@ export class Soundscape {
   private volumes = remembered();
   private readonly ahead = new Vector3();
   /** Os assuntos. Assunto novo: um arquivo em `sounds/` e uma linha aqui. */
-  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new BodySounds(), new HandSounds(), new IslandSounds()];
+  private readonly parts: readonly SoundPart[] = [new SeaSounds(), new HelmSounds(), new RigSounds(), new HullSounds(), new DamageSounds(), new BattleSounds(), new ArmsSounds(), new BodySounds(), new HandSounds(), new IslandSounds()];
 
   constructor() {
     this.engine.setVolumes(this.volumes);

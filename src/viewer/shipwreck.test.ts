@@ -45,7 +45,7 @@ function sinking(index: number, others: Vessel[] = [], rank = 0) {
   const player = new Seafarer(new PerspectiveCamera(), new WorldFixtures([]));
   player.place(bodyAt(object, 'captain', own.frame.id), [own], T);
   const [letGo, moved, said] = [vi.fn(), vi.fn(), [] as string[]];
-  const deckhand: { grip: { item: Item | null }; letGo: typeof letGo } = { grip: { item: null }, letGo };
+  const deckhand: { grip: { item: Item | null }; letGo: typeof letGo; lose: () => void } = { grip: { item: null }, letGo, lose: vi.fn() };
   /** O que o banco devolve no quadro seguinte. */
   let fresh: Partial<Vessel> | null = null;
   const bench = { renew: (state: Pick<Vessel, 'controls' | 'voyage' | 'gear'>) => void (fresh = state) };

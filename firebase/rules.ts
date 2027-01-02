@@ -1,4 +1,5 @@
-import { AMMO, DIG_KINDS, MEATS, fullStock, type StockKind } from '../src/items/items';
+import { PILE, pileOf } from '../src/items/inventory';
+import { AMMO, ARM_KINDS, DIG_KINDS, MEATS, fullStock, type StockKind } from '../src/items/items';
 import { ZOOMS } from '../src/controls/chart';
 import { MAX_MARKERS } from '../src/controls/chart-markers';
 import { FULL_BREATH, FULL_HEALTH } from '../src/player/vitals';
@@ -48,9 +49,9 @@ const work = (min: number, max: number): Rules => tuple([num(min, max), num(-100
 const meat = tuple([oneOf(MEATS), num(0, 1e6)]);
 const ammo = tuple([oneOf(AMMO)], [time]);
 const item: Rules = {
-  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket', ...DIG_KINDS])], [time]),
-  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua, a pá e o mapa não têm nada.
-  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket', ...DIG_KINDS], "newData.child('0').val()")})`),
+  ...tuple([oneOf([...MEATS, ...AMMO, 'plank', 'bucket', ...DIG_KINDS, ...ARM_KINDS])], [time]),
+  // O tempo de forno da carne sempre vai; o do pavio, só aceso; a água do balde, só com ela; a tábua, a pá, o mapa e as armas não têm nada.
+  ...check(`newData.hasChildren(['0']) && (newData.hasChild('1') ? ${equals(MEATS, "newData.child('0').val()")} && newData.child('1').val() <= 1000000 || ${equals(['bucket'], "newData.child('0').val()")} && newData.child('1').val() <= 1 || ${equals(AMMO, "newData.child('0').val()")} : ${equals([...AMMO, 'plank', 'bucket', ...DIG_KINDS, ...ARM_KINDS], "newData.child('0').val()")})`),
 };
 
 // Quem é quem.
@@ -180,12 +181,18 @@ const basicOf = (kind: StockKind): string => {
 const stock = (kind: StockKind): Rules => {
   const was = `(data.exists() ? data.val() : ${basicOf(kind)})`;
   // Sem o nó, o estoque é o cheio: apagá-lo seria enchê-lo.
-  const step = `(newData.val() - ${was} === 1 || ${was} - newData.val() === 1)`;
+  // Vai e vem até uma pilha por vez.
+  const most = pileOf(kind);
+  const step = most === 1 ? `(newData.val() - ${was} === 1 || ${was} - newData.val() === 1)` : `(newData.val() !== ${was} && newData.val() - ${was} <= ${most} && ${was} - newData.val() <= ${most})`;
   // O navio que volta do naufrágio traz o básico.
   return crewed(check(`${isInt(0, LIMITS.maxStock)} && newData.val() <= 2 * ${basicOf(kind)}`), `newData.isNumber() && (${step} || (${RENEWS} && newData.val() === ${basicOf(kind)}))`);
 };
-/** Duas listas cujo tamanho difere em até 1: cada índice de uma tem o anterior na outra. */
-const ONE_BY_ONE = Array.from({ length: LIMITS.maxCooked - 1 }, (_, i) => [`(!newData.hasChild('${i + 1}') || data.hasChild('${i}'))`, `(!data.hasChild('${i + 1}') || newData.hasChild('${i}'))`]).flat().join(' && ');
+/** Duas listas em que a nova tem até uma pilha a mais, ou uma carne a menos: cada índice de uma tem, na outra, o de antes disso. */
+const has = (list: string, i: number): string => `${list}.hasChild('${i}')`;
+const PILE_BY_PILE = [
+  ...Array.from({ length: LIMITS.maxCooked - PILE }, (_, i) => `(!${has('newData', i + PILE)} || ${has('data', i)})`),
+  ...Array.from({ length: LIMITS.maxCooked - 1 }, (_, i) => `(!${has('data', i + 1)} || ${has('newData', i)})`),
+].join(' && ');
 /** Lista cujos índices são os de `$i` que `pattern` aceita. */
 const listOf = (pattern: string, rule: Rules): Rules => ({ ...check("newData.hasChild('0')"), $i: { ...rule, ...check(`$i.matches(${pattern}) && ${rule['.validate']}`) } });
 
@@ -265,7 +272,7 @@ export const DATABASE_RULES: Rules = {
       e: {
         $n: {
           s: Object.fromEntries(LIMITS.itemKinds.map((kind) => [kind, stock(kind)])),
-          k: crewed(listOf(`/^[1-${LIMITS.maxCooked / 10 - 1}]?[0-9]$/`, meat), `(${ONE_BY_ONE} || (!newData.exists() && (${HOLDER}) && ${reborn(up(3))}))`),
+          k: crewed(listOf(`/^[1-${LIMITS.maxCooked / 10 - 1}]?[0-9]$/`, meat), `(${PILE_BY_PILE} || (!newData.exists() && (${HOLDER}) && ${reborn(up(3))}))`),
           f: crewed(object({ m: meat, t: time })),
           c: { $gun: crewed({ ...object({}, { l: tuple([ammo, time]), f: time, t: time }), ...check(`newData.hasChildren() && ${gunKey}`) }, FIRED) },
           a: { $gun: { '.write': `${CREW} && ${holdsPost("'c' + $gun")} && newData.exists()`, ...tuple([axis, axis]) } },

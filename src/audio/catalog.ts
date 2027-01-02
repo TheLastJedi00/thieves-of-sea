@@ -41,7 +41,6 @@ export const SHOTS = {
   'vela-abre': shot(2, 60, 0.6, 1),
   'vela-recolhe': shot(2, 60, 0.5, 1),
   'vela-estufa': shot(2, 60, 0.65, 1),
-  'vela-bate': shot(4, 60, 0.35, 0),
   'timao-malagueta': shot(3, 12, 0.3, 1),
   'timao-centro': shot(1, 12, 0.5, 1),
   'timao-rangido': shot(3, 12, 0.22, 0),
@@ -73,6 +72,12 @@ export const SHOTS = {
   'impacto-pedra': shot(2, 200, 0.7, 2, 'effects', true),
   'bala-passa': shot(2, 8, 0.8, 2),
   recarga: shot(2, 20, 0.5, 1),
+  // Armas de mão
+  'tiro-rifle': shot(2, 700, 0.85, 2, 'effects', true),
+  'tiro-revolver': shot(2, 400, 0.75, 2, 'effects', true),
+  'espada-ar': shot(3, 15, 0.45, 2),
+  'espada-acerta': shot(2, 25, 0.7, 2),
+  'arma-vazia': shot(1, 10, 0.5, 3),
   // Jogador e itens
   'passo-madeira': shot(5, 15, 0.6, 3),
   'passo-areia': shot(5, 12, 0.28, 3),
@@ -128,6 +133,7 @@ export const LOOPS = {
   vulcao: loop(800, 0.9, 1, 'ambience'),
   lava: loop(30, 0.6, 1, 'ambience'),
   submerso: loop(Infinity, 0.6, 3, 'ambience'),
+  'vela-solta': loop(10, 0.08, 0, 'effects'),
   'casco-marcha': loop(40, 0.5, 2, 'effects'),
   'agua-entrando': loop(25, 0.5, 2, 'effects'),
   'agua-porao': loop(25, 0.5, 2, 'effects'),

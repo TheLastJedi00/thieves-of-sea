@@ -12,7 +12,7 @@ import { atRest, type Work } from '../controls/work';
 import { MEMORY, type BlowSource, type Hole, type MastDamage, type ShipDamage } from '../damage/damage';
 import type { Chest } from '../economy/treasure';
 import type { Stove } from '../items/galley';
-import { AMMO, DIG_KINDS, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Bucket, type DigTool, type Item, type Meat, type Plank, type StockKind } from '../items/items';
+import { AMMO, ARM_KINDS, DIG_KINDS, isAmmo, isMeat, MEATS, STOCK_KINDS, type Ammo, type Arm, type Bucket, type DigTool, type Item, type Meat, type Plank, type StockKind } from '../items/items';
 import type { DamageCause } from '../player/damage';
 import { WORLD, type FrameId } from '../player/frames';
 import { createVitals, FULL_BREATH, FULL_HEALTH, type Vitals } from '../player/vitals';
@@ -33,7 +33,7 @@ import { POSITION_LENGTH, readPosition, writePosition, type Sample, type ShipSlo
 export * from './names';
 
 /** Sobe a cada mudança que uma versão antiga não entende: mapas de versões diferentes não se misturam. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const SHIP_IDS = Object.keys(CREW_SIZE) as ShipId[];
 /** A maior tripulação. */
@@ -91,10 +91,11 @@ const ammo: Codec<Ammo> = as(tuple(oneOf(AMMO), nullable(time)), ([kind, litAt])
 const plank: Codec<Plank> = as(tuple(oneOf(['plank'] as const)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
 /** Vazio, só o nome. */
 const bucket: Codec<Bucket> = as(tuple(oneOf(['bucket'] as const), nullable(share)), ([kind, water]) => ({ kind, water: water ?? 0 }), ({ kind, water }) => [kind, water || null] as const);
-const digTool: Codec<DigTool> = as(tuple(oneOf(DIG_KINDS)), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
+/** O que se leva e não tem estado: pá, mapa e armas. */
+const tool: Codec<DigTool | Arm> = as(tuple(oneOf([...DIG_KINDS, ...ARM_KINDS])), ([kind]) => ({ kind }), ({ kind }) => [kind] as const);
 const item: Codec<Item> = {
-  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : value.kind === 'bucket' ? bucket.write(value) : digTool.write(value)),
-  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw) ?? digTool.read(raw),
+  write: (value) => (isMeat(value) ? meat.write(value) : isAmmo(value) ? ammo.write(value) : value.kind === 'plank' ? plank.write(value) : value.kind === 'bucket' ? bucket.write(value) : tool.write(value)),
+  read: (raw) => meat.read(raw) ?? ammo.read(raw) ?? plank.read(raw) ?? bucket.read(raw) ?? tool.read(raw),
 };
 
 /** O que só enfeita: estranho, vale como ausente, e não esconde o resto do nó. */
@@ -127,7 +128,7 @@ const hands: Codec<Hands> = as(
   ({ work, dropAnchor, buckets }) => ({ w: work, a: dropAnchor || null, n: buckets }),
 );
 
-export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb'] as const satisfies readonly DamageCause[];
+export const CAUSES = ['fall', 'drown', 'lava', 'ball', 'splinters', 'bomb', 'bullet', 'blade'] as const satisfies readonly DamageCause[];
 /** A vida de um jogador, como os outros a veem. */
 export interface VitalsReport extends Pick<Vitals, 'health' | 'breath' | 'under' | 'burning'> {
   /** `by`: lugar de quem o derrubou, ou `null`. */
@@ -142,7 +143,7 @@ const vitals: Codec<VitalsReport> = as(
   ({ health, breath, under, burning, death }) => ({ h: health, b: breath, u: under || null, l: burning || null, d: death && ([death.t, death.cause, death.by] as const) }),
 );
 
-/** Um tiro de canhão ou um arremesso, como todos o recebem. A identidade é `jogador-sequência`. */
+/** Um tiro, de canhão ou de arma de mão, um golpe de espada ou um arremesso, como todos o recebem. A identidade é `jogador-sequência`. */
 export interface ShotReport extends Omit<Shot, 'id' | 'ammo'> {
   /** Sequência de quem o publica: dela sai o lugar no anel. */
   readonly seq: number;
