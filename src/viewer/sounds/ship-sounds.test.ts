@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { windAt } from '../../climate/climate';
 import { LIVE_SEA } from '../../sea/sea-state';
 import { dropAnchor, haulSail, steer } from '../../controls/ship-controls';
 import { intact, patch, settle, type ShipDamage } from '../../damage/damage';
@@ -96,6 +97,22 @@ describe('velas, lampiões e portas', () => {
     stage.ship.controls = { ...controls, lamps: controls.lamps.map((lit, i) => (i === 1 ? false : lit)) };
     stage.run(1);
     expect(stage.shots.map(({ id, at }) => [id, at])).toEqual([['lampiao-apaga', data.stations.find(({ kind, index }) => kind === 'lamp' && index === 1)!.position]]);
+  });
+
+  it('a vela solta tremula ao pé do mastro, sem nenhuma batida, e a recolhida se cala', () => {
+    const stage = new Stage(new RigSounds());
+    // Proa ao vento: o pano não enche.
+    const { dirX, dirZ } = windAt(1500, 300, T);
+    const { ship } = stage;
+    const sails = (value: number) => (ship.controls = { ...ship.controls, sails: ship.controls.sails.map(() => atRest(value)) });
+    ship.voyage = { ...ship.voyage, course: { ...ship.voyage.course, heading: Math.atan2(-dirX, dirZ) } };
+    sails(1);
+    const force = stage.run(0.3).loops.get('pano-ship-0-0')?.[0] ?? 0;
+    expect(force).toBeGreaterThan(0.3);
+    expect(force).toBeLessThanOrEqual(1);
+    expect(stage.shots).toEqual([]);
+    sails(0);
+    expect(stage.run(0.3).loops.size).toBe(0);
   });
 
   it('a porta abre e fecha', () => {

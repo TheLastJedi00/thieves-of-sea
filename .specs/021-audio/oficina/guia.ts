@@ -25,7 +25,6 @@ export const SHOT_GUIDE: Readonly<Record<ShotId, Guide>> = {
   'vela-abre': g('Vela se abre', 'A vela começa a abrir.'),
   'vela-recolhe': g('Vela se recolhe', 'A vela começa a fechar.', 'g'),
   'vela-estufa': g('Vela enche', 'O pano pega o vento e estufa com um baque.'),
-  'vela-bate': g('Vela solta batendo', 'O pano bate enquanto a vela está mal ajustada ao vento.', 'm', [7, 0.38]),
   'timao-malagueta': g('Timão girando', 'Um toque a cada punho da roda que passa.', 'g', [6, 0.3]),
   'timao-centro': g('Timão no centro', 'A roda passa pelo meio.', 'g'),
   'timao-rangido': g('Roda range', 'De vez em quando, com a roda girando.', 's'),
@@ -98,6 +97,7 @@ export const LOOP_GUIDE: Readonly<Record<LoopId, Guide & { readonly start: reado
   vento: { ...g('Vento', 'Sempre, na força do vento do lugar.', 's'), start: [0.5, 0] },
   chuva: { ...g('Chuva', 'Quando chove. Debaixo de um teto, vira batida abafada.', 's'), start: [0.7, 0] },
   praia: { ...g('Vaga na praia', 'Perto da areia, uma vaga a cada 3,5 s, no tempo da espuma que se vê.', 's'), start: [0.7, 0] },
+  'vela-solta': { ...g('Vela solta', 'O pano tremula, baixo e sem ritmo, ao lado do mastro.', 's'), start: [0.6, 0] },
   'casco-marcha': { ...g('Água no casco', 'Marulho com o navio parado, e água cortada em marcha.', 's'), start: [0.6, 0] },
   'agua-entrando': { ...g('Água entrando', 'Um jorro em cada furo aberto. Cessa quando se tapa.', 's'), start: [0.7, 0] },
   'agua-porao': { ...g('Porão alagado', 'Água balançando dentro do navio.', 's'), start: [0.7, 0] },
@@ -116,7 +116,7 @@ export const REVISED: readonly (LoopId | ShotId)[] = ['chuva', 'praia', 'casco-m
 
 export const SECTIONS: readonly { readonly name: string; readonly loops: readonly LoopId[]; readonly shots: readonly ShotId[] }[] = [
   { name: 'Mar e tempo', loops: ['mar', 'vento', 'chuva', 'praia', 'submerso'], shots: ['trovao-perto', 'trovao-longe', 'onda-casco', 'onda-pedra', 'sopro'] },
-  { name: 'Navio', loops: ['casco-marcha'], shots: ['ancora-catraca', 'ancora-corrente', 'ancora-fundo', 'corda-rangido', 'corda-trava', 'vela-abre', 'vela-recolhe', 'vela-estufa', 'vela-bate', 'timao-malagueta', 'timao-centro', 'timao-rangido', 'porta-abre', 'porta-fecha', 'casco-range', 'lampiao-acende', 'lampiao-apaga', 'farol-acende'] },
+  { name: 'Navio', loops: ['casco-marcha', 'vela-solta'], shots: ['ancora-catraca', 'ancora-corrente', 'ancora-fundo', 'corda-rangido', 'corda-trava', 'vela-abre', 'vela-recolhe', 'vela-estufa', 'timao-malagueta', 'timao-centro', 'timao-rangido', 'porta-abre', 'porta-fecha', 'casco-range', 'lampiao-acende', 'lampiao-apaga', 'farol-acende'] },
   { name: 'Dano e água a bordo', loops: ['agua-entrando', 'agua-porao'], shots: ['casco-quebra', 'mastro-estala', 'mastro-cai', 'mastro-baque', 'encalhe', 'choque', 'martelo', 'balde-enche', 'balde-despeja', 'naufragio-gemido'] },
   { name: 'Combate', loops: ['pavio'], shots: ['canhao', 'canhao-longe', 'explosao', 'explosao-longe', 'impacto-madeira', 'impacto-agua', 'impacto-areia', 'impacto-pedra', 'bala-passa', 'recarga'] },
   { name: 'Jogador e itens', loops: ['fritura'], shots: ['passo-madeira', 'passo-areia', 'passo-areia-molhada', 'passo-mato', 'passo-pedra', 'passo-cascalho', 'passo-agua', 'salto', 'pouso-madeira', 'pouso-chao', 'escada', 'bracada', 'mergulho', 'bolhas', 'coracao', 'folego', 'pancada', 'queimadura', 'morte', 'mordida', 'cavar', 'cavar-bau', 'carga-pega', 'carga-pousa', 'moedas', 'moedas-muitas', 'botao', 'pergaminho'] },

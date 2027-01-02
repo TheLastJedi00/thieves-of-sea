@@ -1,3 +1,4 @@
+import { draw } from '../climate/lightning';
 import type { LoopId } from './catalog';
 import type { TextureId } from './textures';
 
@@ -28,6 +29,7 @@ export const LOOP_KNOBS: Readonly<Record<LoopId, { readonly x: string; readonly 
   vulcao: { x: 'Atividade' },
   lava: { x: 'Calor' },
   submerso: { x: 'Profundidade: 1 a partir de 10 m' },
+  'vela-solta': { x: 'Agitação: abertura da vela e força do vento', y: 'Qual mastro: cada um tem as suas lufadas' },
   'casco-marcha': { x: 'Velocidade: 1 é a maior do navio' },
   'agua-entrando': { x: 'Tamanho do jorro', y: 'Furo coberto pela água do porão' },
   'agua-porao': { x: 'Água no porão' },
@@ -50,6 +52,18 @@ export function breakAt(t: number): number {
 export function backwashAt(t: number): number {
   const k = (((t % BREAK_PERIOD) + BREAK_PERIOD) % BREAK_PERIOD) / BREAK_PERIOD;
   return k < 0.75 ? Math.sin((Math.PI * k) / 0.75) ** 2 : 0;
+}
+
+/** Segundos de cada trecho das lufadas, e a parte mais fraca delas, em que o pano se cala. */
+const GUST = 0.83;
+const LULL = 0.42;
+/** As lufadas que sacodem um pano solto, de 0 a 1: sorteadas, com pausas, sem compasso. `who` de 0 a 1 separa os mastros. */
+export function gustAt(t: number, who = 0): number {
+  const at = t / GUST + who * 977;
+  const slot = Math.floor(at);
+  const k = at - slot;
+  const force = draw(41, slot, 5) + (draw(41, slot + 1, 5) - draw(41, slot, 5)) * k * k * (3 - 2 * k);
+  return Math.max(0, (force - LULL) / (1 - LULL));
 }
 
 type Dial = number | ((x: number, y: number, t: number) => number);
@@ -101,6 +115,11 @@ export const LOOP_LAYERS: Readonly<Record<LoopId, readonly Layer[]>> = {
   submerso: [
     layer('brown', 'lowpass', (x, _, t) => (0.45 + 0.25 * x) * (0.75 + 0.25 * swell(t, 6.9, 4.1)), (x) => 330 - 150 * x),
     layer('bubbles', 'lowpass', (x, _, t) => 0.22 * (1 - 0.5 * x) * swell(t, 5.9, 3.3), 900, 0.7, 0.7),
+  ],
+  // Pano que tremula, grave e abafado, em lufadas.
+  'vela-solta': [
+    layer('cloth', 'lowpass', (x, y, t) => (0.5 + 0.5 * x) * gustAt(t, y), (x, y, t) => 300 + 300 * x * gustAt(t, y), 0.7, 0.9),
+    layer('brown', 'lowpass', (x, y, t) => 0.8 * x * gustAt(t, y) ** 2, 240),
   ],
   'casco-marcha': [
     layer('white', 'lowpass', (x) => 0.65 * x, (x) => 450 + 1700 * x),

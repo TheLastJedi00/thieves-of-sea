@@ -3,14 +3,15 @@ import { sailAt, yardAt } from '../../controls/ship-controls';
 import { trimsAt } from '../../controls/sailing';
 import { LOST_TRIM } from '../../sea/sail-trim';
 import { placeOf, type Vessel } from '../vessel';
-import { awayFrom, recent, type SoundPart, type SoundScene, type Voice } from './scene';
+import { awayFrom, onShip, recent, type SoundPart, type SoundScene, type Voice } from './scene';
 
 /** Além daqui, em metros do meio do navio, nada disto se ouve: nem se calcula. */
 const REACH = 90;
-/** Segundos entre os rangidos de uma corda puxada e entre as batidas do pano solto. */
+/** Segundos entre os rangidos de uma corda puxada. */
 const CREAK = 0.65;
-const FLAP = 0.4;
-/** Abertura em que a vela se enche, e a partir da qual o pano solto bate. */
+/** Quanto cada mar sacode o pano solto. */
+const SHAKE = { coast: 0.35, open: 0.6, storm: 1 } as const;
+/** Abertura em que a vela se enche, e a partir da qual o pano solto tremula. */
 const FULL = 0.5;
 const SLACK = 0.2;
 
@@ -32,7 +33,8 @@ interface Before {
 export class RigSounds implements SoundPart {
   private readonly memory = new WeakMap<Vessel, Before>();
 
-  update({ t, ships, eye }: SoundScene, voice: Voice): void {
+  update({ t, ships, eye, mix }: SoundScene, voice: Voice): void {
+    const shake = SHAKE.coast * mix.coast + SHAKE.open * mix.open + SHAKE.storm * mix.storm;
     for (const ship of ships) {
       if (awayFrom(ship, eye) > REACH) continue;
       const { controls, data } = ship;
@@ -57,8 +59,7 @@ export class RigSounds implements SoundPart {
         if (last.sail < FULL && mast.sail >= FULL && !loose) voice.aboard('vela-estufa', ship, spot);
         if (mast.moving && marksCrossed(before.t, t, CREAK) > 0) voice.aboard('corda-rangido', ship, spot);
         if (last.moving && !mast.moving) voice.aboard('corda-trava', ship, spot);
-        // Cada mastro bate no seu tempo.
-        if (loose && mast.sail > SLACK && marksCrossed(before.t + i * 0.13, t + i * 0.13, FLAP) > 0) voice.aboard('vela-bate', ship, spot, { level: mast.sail });
+        if (loose && mast.sail > SLACK) voice.keep(`pano-${ship.frame.id}-${i}`, 'vela-solta', mast.sail * shake, i / masts.length, onShip(ship, data.parts.mastPoint(i, 1, 0, 0)), { ship });
       });
       for (const { kind, index, position, room } of data.stations) {
         if (kind !== 'lamp' || now.lamps[index] === before.lamps[index]) continue;
