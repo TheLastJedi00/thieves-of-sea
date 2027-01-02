@@ -164,9 +164,10 @@ describe('pá e mapa do tesouro', () => {
     expect(gearPrompt(gear, EMPTY_GRIP, rack, 0, { charted: true })).toEqual({ title: 'Mapa do tesouro', interactAlt: { label: 'Pegar o mapa', hold: false } });
   });
 
-  it('E abre o mapa e Q o guarda; com a pá em terra, Q o abre sem a largar', () => {
+  it('E abre o mapa, e Q não o tira da barra; com a pá em terra, Q o abre sem a largar', () => {
     expect(use(MAP, { actions: E })).toMatchObject({ grip: { item: MAP }, events: [{ kind: 'read' }] });
-    expect(use(MAP, { actions: Q })).toMatchObject({ grip: { item: null }, events: [] });
+    expect(use(MAP, { actions: Q })).toMatchObject({ grip: { item: MAP }, events: [] });
+    expect(gearPrompt(gear, { ...EMPTY_GRIP, item: MAP }, null, 0)).toEqual({ title: 'Mapa do tesouro', interact: { label: 'Abrir o mapa', hold: false } });
     expect(use(SHOVEL, { actions: Q, seeking: true })).toMatchObject({ grip: { item: SHOVEL }, events: [{ kind: 'read' }] });
     expect(use(SHOVEL, { actions: Q })).toMatchObject({ grip: { item: SHOVEL }, events: [] });
   });
@@ -175,7 +176,7 @@ describe('pá e mapa do tesouro', () => {
     for (const hand of [SHOVEL, MAP]) {
       for (const target of TARGETS) for (const seeking of [false, true]) {
         expect([null, 'operate', 'man', 'read', 'open', 'take', 'takeOut']).toContain(mainDeed(hand, target));
-        expect([null, 'read', 'putAway', 'lightFuse', 'operate']).toContain(sideDeed(hand, target, { seeking }));
+        expect([null, 'read', 'lightFuse', 'operate']).toContain(sideDeed(hand, target, { seeking }));
       }
       for (const kind of ['foodChest', 'ammoChest', 'planks', 'shovelRack'] as const) expect(mainDeed(hand, { kind, filled: true })).not.toBe('store');
       expect(dropAll(gear, { ...EMPTY_GRIP, item: hand }, 0.3, 0).events).toEqual([]);

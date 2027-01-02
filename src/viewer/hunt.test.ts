@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { chestId, clueOf, treasureAt } from '../economy/treasure';
 import { NO_ACTIONS, type ActionStates } from '../input/actions';
 import { EMPTY_GRIP, type Grip } from '../items/crew';
+import { choose } from '../items/inventory';
 import { freshItem, type ItemKind } from '../items/items';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import { deckOf, Fleet, nodes, OPEN, type Sailor } from '../net/test-fleet';
@@ -191,6 +192,10 @@ describe('o mapa aberto', () => {
     const map = mapOf('abcDEF012345');
     await give(map);
     expect(ana.grip.item).toEqual({ kind: 'map' });
+    // Noutra casa, o mapa segue na barra, e o suporte não dá outro.
+    ana.grip = choose(ana.grip, 0, ana.sailor.t);
+    await run(50);
+    expect([ana.grip.item, ana.hunt.kit.charted]).toEqual([null, false]);
     ana.openMap();
     await run(50);
     expect(ana.shown).toMatchObject({ id: map.id });

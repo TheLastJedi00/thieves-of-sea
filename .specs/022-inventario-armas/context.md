@@ -71,7 +71,7 @@ Limitações de hoje, conferidas no código:
 
 - Cada um tem a própria pá e o próprio balde. Ganchos e suporte ficam como **enfeite**: saem os postos de pegar e devolver, e as contas `bucketsLeft` e `ShovelRack`.
 - Isso não muda o equilíbrio do naufrágio: os navios já têm um balde por tripulante (2, 3 e 4).
-- O suporte das pás continua sendo onde se pega o **mapa do tesouro**, que ocupa uma casa livre. Com a pá na mão em terra, `Q` ainda o abre.
+- O suporte das pás continua sendo onde se pega o **mapa do tesouro**, que ocupa uma casa livre e fica nela até o tesouro acabar: não há como guardá-lo, e o suporte não dá um segundo. Com a pá na mão em terra, `Q` ainda o abre.
 
 ### Água, escada, morte e queda da rede
 

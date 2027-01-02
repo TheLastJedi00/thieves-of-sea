@@ -48,7 +48,7 @@ export interface Fitness extends Readiness {
   readonly mode?: BodyMode;
   /** A água no porão apagou o fogão. */
   readonly doused?: boolean;
-  /** A tripulação tem um mapa do tesouro. */
+  /** A tripulação tem um mapa do tesouro, e ele ainda não está na barra deste jogador. */
   readonly charted?: boolean;
 }
 
@@ -289,9 +289,6 @@ export function askGear(gear: Gear, before: Grip, input: CrewInput, t: number): 
       case 'read':
         events.push({ kind: 'read' });
         break;
-      case 'putAway':
-        if (gun !== null) break;
-        return { ...aiming, grip: spend(grip) };
       case 'lightFuse':
         return { ...aiming, order: { kind: 'light', gun: at!.index } };
       case 'lightBomb':
@@ -341,9 +338,9 @@ export function gearPrompt(gear: Gear, grip: Grip, target: Target, t: number, fi
   const verbs: Partial<Record<NonNullable<Deed>, string>> = {
     open: 'Abrir', store: 'Guardar', cook: 'Assar', takeOut: 'Tirar', load: 'Carregar', man: gun === null ? 'Assumir' : 'Largar',
     lightFuse: 'Acender o pavio', lightBomb: 'Acender a bomba', throw: 'Arremessar', take: 'Pegar', mend: 'Pregar', fill: 'Encher', pour: 'Despejar',
-    read: 'Abrir o mapa', unroll: 'Pegar o mapa', putAway: 'Guardar',
+    read: 'Abrir o mapa', unroll: 'Pegar o mapa',
   };
-  const sideVerb = side && ((side !== 'throw' && side !== 'putAway') || gun === null) ? verbs[side] : undefined;
+  const sideVerb = side && (side !== 'throw' || gun === null) ? verbs[side] : undefined;
   // Encher e despejar são do balde, e não do que estiver na mira.
   const title = main === 'fill' || (side === 'pour' && !main) ? itemLabel(item!) : titleOf(gear, at, main === 'store' || isHeavy(item) || !item || !isKit(item) ? item : null, t, doused, fit.charted);
   if (!title) return null;

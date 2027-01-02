@@ -4,7 +4,7 @@ import { GOODS } from '../economy/prices';
 import { chestId, clueOf } from '../economy/treasure';
 import { NO_ACTIONS, NO_CHOICE, type ActionStates, type InputActions } from '../input/actions';
 import type { Fitness } from '../items/crew';
-import { roomFor, stow, without } from '../items/inventory';
+import { carries, roomFor, stow, without } from '../items/inventory';
 import { freshItem, isDigTool } from '../items/items';
 import { chestSpot, type ActiveTreasure } from '../net/schema';
 import type { MateState, Session } from '../net/session';
@@ -118,7 +118,7 @@ export class Hunt {
     this.watch(t);
     const shovel = deckhand.grip.item?.kind === 'shovel';
     const ashore = player.deck === null && player.body.mode === 'walk' && !player.survival.dead;
-    this.kit = { charted: this.treasure !== null, seeking: ashore && this.treasure !== null };
+    this.kit = { charted: this.treasure !== null && !carries(deckhand.grip, 'map'), seeking: ashore && this.treasure !== null };
     const { body } = player;
     this.place = shovel && ashore && !aimed ? digPlace(body, body.yaw, islandAt(body, 0), LAND) : null;
     this.dig(actions, t);
@@ -162,7 +162,7 @@ export class Hunt {
       const dug = known && session.salvage.takenIn(chestSpot(known.id)) !== null;
       if (dug && known.id !== this.mine) announce(`${GOODS[known.chest].name}: alguém o tirou da terra`, 4);
       if (treasure && known !== undefined) {
-        const given = this.promised && roomFor(deckhand.grip, freshItem('map')) > 0;
+        const given = this.promised && !carries(deckhand.grip, 'map') && roomFor(deckhand.grip, freshItem('map')) > 0;
         if (given) deckhand.grip = stow(deckhand.grip, [freshItem('map')], t).hold;
         announce(given ? 'O mapa do tesouro é seu: abra-o com a ação principal, e cave com a sua pá.' : 'Há um mapa do tesouro a bordo, no suporte das pás', 5);
       }

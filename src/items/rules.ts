@@ -7,7 +7,7 @@ export interface TargetState {
   readonly kind: StationKind;
   /** Fogão ou canhão com algo dentro. */
   readonly filled?: boolean;
-  /** A tripulação tem um mapa do tesouro, e ele se pega ali. */
+  /** Há um mapa do tesouro a pegar ali. */
   readonly charted?: boolean;
   /** Canhão recuando ou com o pavio aceso: não recebe munição nem se acende. */
   readonly busy?: boolean;
@@ -26,7 +26,7 @@ export interface Readiness {
 }
 
 /** O que cada botão faz. `operate` é o trabalho de `src/controls`: o item da barra se guarda sozinho, e só o que ocupa as duas mãos o impede. `mend`, `fill` e `pour` mudam o dano do navio (`src/damage/`). `read` abre o mapa do tesouro. */
-export type Deed = 'operate' | 'take' | 'mend' | 'fill' | 'pour' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | 'eat' | 'read' | 'unroll' | 'putAway' | null;
+export type Deed = 'operate' | 'take' | 'mend' | 'fill' | 'pour' | 'open' | 'store' | 'cook' | 'takeOut' | 'load' | 'man' | 'lightFuse' | 'lightBomb' | 'throw' | 'eat' | 'read' | 'unroll' | null;
 
 /** Se o alvo pede as duas mãos, e elas estão ocupadas. */
 export const handsNeeded = (hand: Item | null, target: TargetState | null): boolean => isHeavy(hand) && target !== null && !accepts(target.kind, 'item');
@@ -79,11 +79,11 @@ export function sideDeed(hand: Item | null, target: TargetState | null, { seekin
     case 'sword':
     case 'revolver':
     case 'rifle':
+    // O mapa fica na barra até o tesouro acabar.
+    case 'map':
       return null;
     case 'shovel':
       return seeking ? 'read' : null;
-    case 'map':
-      return 'putAway';
     // Um balde vazio não se arremessa: ele nunca se perde.
     case 'bucket':
       return hand.water > 0 ? 'pour' : null;
