@@ -88,3 +88,18 @@ As fases 1, 2 e 3 podem andar em paralelo. Depois, a 4 com a 5, e a 6 com a 7.
 3. Medir quadro, memória, bundle e tráfego, antes e depois.
 4. Atualizar `CLAUDE.md`, `roteiro.md` e as skills. Abrir o PR, com as decisões no topo.
 5. Pedir ao usuário o teste no celular e com amigos, para ajustar a tabela das armas.
+
+## Andamento
+
+Fases 1 a 7 prontas e juntas em `release/022-inventario-armas`. O usuário dispensou o teste no Chrome e os portões 🔒: ele confere no jogo.
+
+**Decisões tomadas na execução**
+
+- **Recarga dos outros**: não vai à rede. Cada tela a deduz dos tiros que viu (no rifle, depois de cada um; no revólver, depois do quinto).
+- **Balas**: não somam a velocidade do navio de quem atira, atravessam pessoas e ignoram portas fechadas.
+- **Espada**: o golpe anda com o navio de quem a usa.
+- **Canhão**: campo de visão de 90°, e o menu aberto para o giro. As tampas das portinholas do Galeão abrem mais, para não tapar a câmera.
+- **Ataque com a arma vazia** estala e já começa a recarga. A recarga sozinha existe só no toque.
+- **Som**: cinco gravações novas, e a recarga, as balas que passam e os impactos reaproveitam as que havia, mais agudos e mais baixos.
+
+**Falta ver na tela**: armas na mão em retrato e paisagem, luneta a 20, 100 e 250 m, barra em 360 px, câmera do canhão nos três navios, medida de quadro nos quatro níveis e a escuta dos sons.
