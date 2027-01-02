@@ -1,8 +1,7 @@
 import type { ActionState } from '../input/actions';
 import type { BodyInput, Step, Surroundings } from './body';
-import type { Blow } from './crossfire';
 import { holdCurrent, isBusy, stepReturn, type Return } from './current';
-import type { DamageCause } from './damage';
+import type { Blow, DamageCause } from './damage';
 import { wakesUp } from './death';
 import type { Body } from './frames';
 import type { HoldTask } from './hold-task';
@@ -28,7 +27,7 @@ export interface Moment {
 }
 
 /** De que se morre por um tiro. */
-const SHOTS: readonly DamageCause[] = ['ball', 'splinters', 'bomb'];
+const SHOTS: readonly DamageCause[] = ['ball', 'splinters', 'bomb', 'bullet', 'blade'];
 /** Tempo sem passos do corpo a partir do qual ele esteve parado, e não só entre dois quadros, em segundos. */
 const PAUSE = 0.1;
 
